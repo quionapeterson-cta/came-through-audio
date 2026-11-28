@@ -86,11 +86,13 @@ export const livePriceAudit = createServerFn({ method: "GET" })
     try {
       const stripe = createStripeClient("live");
       const keys = soldPrices().map((row) => row.lookupKey);
-      // Stripe allows at most 10 lookup keys per request, so fetch in batches of 10.
+      // Stripe allows at most 10 lookup keys per request, so fetch in batches of 10. Active only, the same filter
+      // checkout uses: an archived price keeps its lookup key, and reading it here would fail the audit on a duplicate
+      // that Buy can never pick (founder, 2026-11-28).
       const data: unknown[] = [];
       for (let i = 0; i < keys.length; i += 10) {
         const batch = keys.slice(i, i + 10);
-        const page = await stripe.prices.list({ lookup_keys: batch, limit: 100 });
+        const page = await stripe.prices.list({ lookup_keys: batch, active: true, limit: 100 });
         data.push(...page.data);
       }
       const audit = auditLivePrices(data as StripePriceLike[]);
