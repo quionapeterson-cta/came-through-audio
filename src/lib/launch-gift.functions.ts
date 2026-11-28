@@ -8,11 +8,19 @@ import { getPaymentsEnvironment } from "./payments-env";
 
 /**
  * The launch gift promised in the testimonial release (§11): a free 3-month Catalog Plus account. Granted by a super
- * admin from Admin → Company Contracts once a release is fully signed, and only to an account using the signer's
- * email. Like collaborator trials, it's a server-written plan row the browser can never write: its id
- * `launch_gift_<party id>` links it to the signed release (one gift per release) and records who granted it.
+ * admin from Admin → Company Contracts, and only to an account using the signer's email. Like collaborator trials, it's
+ * a server-written plan row the browser can never write: its id `launch_gift_<party id>` links it to the signed
+ * release (one gift per release) and records who granted it.
+ *
+ * Who counts (founder, 2026-11-28): everyone who has signed a release, from the moment they sign. Two things used to
+ * hide them — the release goes out in two versions (the built-in blueprint, and the founder's saved-template wording,
+ * which saves as blueprint "custom"), and the company countersigns last, so a release stayed "sent" long after its
+ * participant had signed. A release is therefore recognised by its §11 wording as well as its blueprint, and it counts
+ * while it is still out for signature.
  */
-const RELEASE = "company-testimonial-release";
+const RELEASES = ["company-testimonial-release", "photo-video-release"];
+/** The release's §11 heading, in the signed text, so a saved-template or reworded copy still counts. */
+const GIFT_CLAUSE = /launch gift/i;
 const GIFT_MONTHS = 3;
 const giftId = (partyId: string) => `launch_gift_${partyId}`;
 
@@ -43,38 +51,69 @@ async function superAdminDb(context: {
   return (await import("@/integrations/supabase/client.server")).supabaseAdmin;
 }
 
-type SignedParty = {
+type ReleaseContract = {
+  id: string;
+  title: string;
+  blueprint: string;
+  status: string;
+  body?: string | null;
+};
+
+type ReleaseParty = {
   id: string;
   legal_name: string;
   email: string;
-  is_owner: boolean;
   signed_at: string | null;
-  contracts: { title: string; blueprint: string; status: string; is_company: boolean };
+  contract_id: string;
 };
 
-/** Every participant who fully signed a testimonial release, whether they have an account yet, and their gift. */
+/** Either version of the release: the built-in blueprint, or saved-template or reworded wording that keeps §11. */
+const isRelease = (c: ReleaseContract) => RELEASES.includes(c.blueprint) || GIFT_CLAUSE.test(c.body ?? "");
+
+/** Every release that is or has been out for signature, whichever version it was sent as. */
+async function releaseContracts(db: Awaited<ReturnType<typeof superAdminDb>>) {
+  const columns = "id, title, blueprint, status, body";
+  const [{ data: byBlueprint }, { data: byText }] = await Promise.all([
+    db
+      .from("contracts" as never)
+      .select(columns)
+      .in("blueprint", RELEASES)
+      .in("status", ["sent", "signed"]),
+    db
+      .from("contracts" as never)
+      .select(columns)
+      .ilike("body", "%LAUNCH GIFT%")
+      .in("status", ["sent", "signed"]),
+  ]);
+  const all = new Map<string, ReleaseContract>();
+  for (const c of [...(byBlueprint ?? []), ...(byText ?? [])] as ReleaseContract[]) all.set(c.id, c);
+  return [...all.values()].filter(isRelease);
+}
+
+/** Every participant who has signed a release, whether they have an account yet, and their gift. */
 export const listLaunchGifts = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }): Promise<LaunchGiftRow[]> => {
     const db = await superAdminDb(context);
+    const releases = await releaseContracts(db);
+    const titles = new Map(releases.map((c) => [c.id, c.title]));
+    if (!titles.size) return [];
     const { data, error } = await db
       .from("contract_parties" as never)
-      .select(
-        "id, legal_name, email, is_owner, signed_at, contracts!inner(title, blueprint, status, is_company)",
-      )
+      .select("id, legal_name, email, signed_at, contract_id")
+      .in("contract_id", [...titles.keys()])
       .eq("is_owner", false)
-      .eq("contracts.blueprint", RELEASE)
-      .eq("contracts.is_company", true)
-      .eq("contracts.status", "signed");
+      .not("signed_at", "is", null)
+      .order("signed_at", { ascending: false });
     if (error) throw new Error("Couldn't load signed releases.");
-    const parties = (data ?? []) as unknown as SignedParty[];
-    const { data: gifts } = await db
-      .from("subscriptions")
-      .select("paddle_subscription_id, current_period_end")
-      .in(
-        "paddle_subscription_id",
-        parties.map((p) => giftId(p.id)),
-      );
+    const parties = (data ?? []) as unknown as ReleaseParty[];
+    const ids = parties.map((p) => giftId(p.id));
+    const { data: gifts } = ids.length
+      ? await db
+          .from("subscriptions")
+          .select("paddle_subscription_id, current_period_end")
+          .in("paddle_subscription_id", ids)
+      : { data: [] as { paddle_subscription_id: string; current_period_end: string | null }[] };
     const ends = new Map(
       (gifts ?? []).map((g) => [g.paddle_subscription_id, g.current_period_end]),
     );
@@ -86,7 +125,7 @@ export const listLaunchGifts = createServerFn({ method: "GET" })
         );
         return {
           partyId: p.id,
-          contractTitle: p.contracts.title,
+          contractTitle: titles.get(p.contract_id) ?? "",
           name: p.legal_name,
           email: p.email,
           signedAt: p.signed_at ?? "",
@@ -97,7 +136,7 @@ export const listLaunchGifts = createServerFn({ method: "GET" })
     );
   });
 
-/** Starts the 3-month Catalog Plus gift today for a signed release's participant, and emails them. Runs once per release. */
+/** Starts the 3-month Catalog Plus gift today for someone who signed a release, and emails them. Once per signer. */
 export const grantLaunchGift = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: { partyId: string }) =>
@@ -107,24 +146,22 @@ export const grantLaunchGift = createServerFn({ method: "POST" })
     const db = await superAdminDb(context);
     const { data: row } = await db
       .from("contract_parties" as never)
-      .select(
-        "id, legal_name, email, is_owner, signed_at, contracts!inner(title, blueprint, status, is_company)",
-      )
+      .select("id, legal_name, email, is_owner, signed_at, contract_id")
       .eq("id", data.partyId)
       .maybeSingle();
-    const p = row as unknown as SignedParty | null;
-    if (
-      !p ||
-      p.is_owner ||
-      !p.signed_at ||
-      p.contracts.blueprint !== RELEASE ||
-      !p.contracts.is_company ||
-      p.contracts.status !== "signed"
-    ) {
-      throw new Error(
-        "Launch gifts are only for participants of a fully signed testimonial release.",
-      );
-    }
+    const p = row as unknown as
+      | (ReleaseParty & { is_owner: boolean })
+      | null;
+    if (!p || p.is_owner || !p.signed_at)
+      throw new Error("Launch gifts are only for people who have signed a release.");
+    const { data: contract } = await db
+      .from("contracts" as never)
+      .select("id, title, blueprint, status, body")
+      .eq("id", p.contract_id)
+      .maybeSingle();
+    const k = contract as unknown as ReleaseContract | null;
+    if (!k || !isRelease(k) || (k.status !== "sent" && k.status !== "signed"))
+      throw new Error("Launch gifts are only for people who have signed a release.");
     const { data: existing } = await db
       .from("subscriptions")
       .select("current_period_end")
