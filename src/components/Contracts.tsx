@@ -98,6 +98,7 @@ import { companySignLink } from "@/lib/contract-sign.functions";
 import {
   grantLaunchGift,
   listLaunchGifts,
+  resendLaunchGiftEmail,
   syncLaunchGifts,
   type LaunchGiftRow,
 } from "@/lib/launch-gift.functions";
@@ -1665,6 +1666,7 @@ function LaunchGifts() {
   const list = useServerFn(listLaunchGifts);
   const grant = useServerFn(grantLaunchGift);
   const catchUp = useServerFn(syncLaunchGifts);
+  const resend = useServerFn(resendLaunchGiftEmail);
   const [rows, setRows] = useState<LaunchGiftRow[]>();
   const [busy, setBusy] = useState<string>();
   const [catching, setCatching] = useState(false);
@@ -1719,6 +1721,18 @@ function LaunchGifts() {
       setBusy(undefined);
     }
   };
+  /** Re-sends the email for a gift that already started. The three months are untouched — only the message goes again. */
+  const sendAgain = async (r: LaunchGiftRow) => {
+    setBusy(r.partyId);
+    try {
+      const sent = await resend({ data: { partyId: r.partyId } });
+      toast.success(`The launch-gift email is on its way to ${sent.to}.`);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Couldn't send the launch-gift email.");
+    } finally {
+      setBusy(undefined);
+    }
+  };
   const date = (d: string) =>
     new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
   if (!rows) return <Spinner />;
@@ -1731,7 +1745,9 @@ function LaunchGifts() {
           page only reads the list — press Catch up gifts to start any that are still owed (anyone
           who signed before the automatic grant existed). The gift goes on the free account that
           uses the email they signed with; until that account exists we email them the address to
-          use, and the button on a row is only for starting it by hand.
+          use, and the button on a row is only for starting it by hand. If a signer never got the
+          email — a send can fail while the gift still starts — Resend email sends it again without
+          restarting their three months.
         </p>
         <Button size="sm" variant="outline" disabled={catching} onClick={() => void catchUpNow()}>
           {catching ? <Loader2 className="h-4 w-4 animate-spin" /> : <Gift className="h-4 w-4" />}
@@ -1754,9 +1770,27 @@ function LaunchGifts() {
                 </div>
               </div>
               {r.giftEndsAt ? (
-                <Badge variant="outline" className="border-primary text-primary">
-                  Gift active · ends {date(r.giftEndsAt)}
-                </Badge>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge variant="outline" className="border-primary text-primary">
+                    Gift active · ends {date(r.giftEndsAt)}
+                  </Badge>
+                  {r.hasAccount && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={busy === r.partyId}
+                      onClick={() => void sendAgain(r)}
+                      title="Send the active-gift email again — the three months are not restarted"
+                    >
+                      {busy === r.partyId ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <Mail className="h-4 w-4" />
+                      )}
+                      Resend email
+                    </Button>
+                  )}
+                </div>
               ) : !r.hasAccount ? (
                 <span className="text-sm text-muted-foreground">
                   No account with this email yet · emailed them the address to use

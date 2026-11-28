@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { emailLayout, escapeHtml, SITE_URL } from "./email-layout";
-import { mailKey, sendMail } from "./mailer";
+import { mailKey, sendMail, type MailResult } from "./mailer";
 import { COMPANY_LEGAL_NAME } from "./contract-blueprints";
 import { getPaymentsEnvironment } from "./payments-env";
 import {
@@ -175,6 +175,53 @@ async function signedReleaseParties(db: Db) {
   return { parties: (data ?? []) as unknown as ReleaseParty[], titles };
 }
 
+/**
+ * One loud line when a gift email doesn't go out (founder, 2026-11-28).
+ *
+ * The three months are already written by the time the send runs, so a failed send leaves a signer with a running gift
+ * and no message telling them. This line and the Resend email button in Admin → Launch gifts are the whole recovery
+ * path, and `no-key` names the missing variable, because on a host with no sending key every gift email fails.
+ */
+function reportGiftEmailFailure(what: string, partyId: string, email: string, res: MailResult) {
+  const reason = res.status ?? res.detail ?? "network";
+  console.error(
+    `[launch-gift] ${what} FAILED for party ${partyId} (${email}) [${reason}]` +
+      (res.detail === "no-key"
+        ? " — no sending key on this host: set RESEND_API_KEY (Lovable → Cloud → Secrets)."
+        : " — the gift stands; resend it from Admin → Company Contracts → Launch gifts."),
+  );
+}
+
+/** The active-gift email, built in one place so the first send and a resend can never drift apart. */
+async function sendActiveGiftEmail(
+  party: { id: string; legal_name: string; email: string },
+  end: Date,
+  key: string,
+): Promise<boolean> {
+  const email = party.email.trim();
+  const html = emailLayout(
+    `<p style="font-size:12px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:#004AAD;margin:0">Your launch gift</p>
+<h1 style="font-size:24px;margin:8px 0 16px">${LAUNCH_GIFT_PLAN}, free for 3 months</h1>
+<p style="font-size:15px;line-height:1.6">Hi ${escapeHtml(party.legal_name || "there")}, thank you for signing our Photo, Video &amp; Testimonial Release. Your free ${LAUNCH_GIFT_PLAN} account is active now, through ${giftDay(end)}. Every tool is open: your catalog, splits, WAV embedding, contracts and blueprints.</p>
+<p style="font-size:15px;line-height:1.6">Use this email address to sign in: <strong>${escapeHtml(email)}</strong></p>
+<a href="${SITE_URL}/workspace" style="display:inline-block;background:#004AAD;color:#ffffff;text-decoration:none;font-weight:700;padding:14px 28px;border-radius:8px">Open your workspace</a>
+<p style="font-size:13px;line-height:1.6;color:#555">It ends on its own in 3 months; you won't be charged, and nothing renews.</p>
+`,
+    {
+      reason: `You're receiving this because you signed a testimonial release with ${COMPANY_LEGAL_NAME}, which includes this launch gift.`,
+    },
+  );
+  const res = await sendMail({
+    from: "collaborate",
+    to: [email],
+    subject: `Your free 3 months of ${LAUNCH_GIFT_PLAN} are active`,
+    html,
+    key,
+  });
+  if (!res.ok) reportGiftEmailFailure("ACTIVE-GIFT EMAIL", party.id, email, res);
+  return res.ok;
+}
+
 /** Starts the 3 months from today, then emails them. Called only once per party — the caller checks the row first. */
 async function startGift(
   db: Db,
@@ -198,26 +245,7 @@ async function startGift(
   });
   if (error) throw new Error("Couldn't start the gift. Try again.");
 
-  const email = party.email.trim();
-  const html = emailLayout(
-    `<p style="font-size:12px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:#004AAD;margin:0">Your launch gift</p>
-<h1 style="font-size:24px;margin:8px 0 16px">${LAUNCH_GIFT_PLAN}, free for 3 months</h1>
-<p style="font-size:15px;line-height:1.6">Hi ${escapeHtml(party.legal_name || "there")}, thank you for signing our Photo, Video &amp; Testimonial Release. Your free ${LAUNCH_GIFT_PLAN} account is active now, through ${giftDay(end)}. Every tool is open: your catalog, splits, WAV embedding, contracts and blueprints.</p>
-<p style="font-size:15px;line-height:1.6">Use this email address to sign in: <strong>${escapeHtml(email)}</strong></p>
-<a href="${SITE_URL}/workspace" style="display:inline-block;background:#004AAD;color:#ffffff;text-decoration:none;font-weight:700;padding:14px 28px;border-radius:8px">Open your workspace</a>
-<p style="font-size:13px;line-height:1.6;color:#555">It ends on its own in 3 months; you won't be charged, and nothing renews.</p>
-`,
-    {
-      reason: `You're receiving this because you signed a testimonial release with ${COMPANY_LEGAL_NAME}, which includes this launch gift.`,
-    },
-  );
-  await sendMail({
-    from: "collaborate",
-    to: [email],
-    subject: `Your free 3 months of ${LAUNCH_GIFT_PLAN} are active`,
-    html,
-    key: mailKey("launch-gift", party.id),
-  });
+  await sendActiveGiftEmail(party, end, mailKey("launch-gift", party.id));
   return end;
 }
 
@@ -236,13 +264,15 @@ async function sendReservedGift(party: { id: string; legal_name: string; email: 
       reason: `You're receiving this because you signed a testimonial release with ${COMPANY_LEGAL_NAME}, which includes this launch gift.`,
     },
   );
-  await sendMail({
+  const res = await sendMail({
     from: "collaborate",
     to: [email],
     subject: `Your free 3 months of ${LAUNCH_GIFT_PLAN} are reserved`,
     html,
     key: mailKey("launch-gift-waiting", party.id),
   });
+  if (!res.ok) reportGiftEmailFailure("RESERVED-GIFT EMAIL", party.id, email, res);
+  return res.ok;
 }
 
 /**
@@ -423,4 +453,50 @@ export const grantLaunchGift = createServerFn({ method: "POST" })
       );
     const end = await startGift(db, p, userId as unknown as string, context.userId);
     return { endsAt: end.toISOString() };
+  });
+
+/**
+ * Super admin: sends the active-gift email again (founder, 2026-11-28).
+ *
+ * A gift can be running with no email behind it — the first send hit a host with no sending key, Resend refused it, or it
+ * bounced — and the first send's idempotency key is spent, so Resend would drop an identical retry. The resend therefore
+ * carries its own key, bucketed to the minute so a double click is still one email. It only re-sends the message: the
+ * three months are read, never restarted or extended.
+ */
+export const resendLaunchGiftEmail = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: { partyId: string }) =>
+    z.object({ partyId: z.string().uuid() }).parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    const db = await superAdminDb(context);
+    const { data: row } = await db
+      .from("contract_parties" as never)
+      .select("id, legal_name, email, is_owner, signed_at, contract_id")
+      .eq("id", data.partyId)
+      .maybeSingle();
+    const p = row as unknown as (ReleaseParty & { is_owner: boolean }) | null;
+    if (!p || p.is_owner || !p.signed_at)
+      throw new Error("Launch gifts are only for people who have signed a release.");
+    const gift = await giftRow(db, p.id);
+    if (!gift?.current_period_end)
+      throw new Error("That gift hasn't started yet — start it first, which emails them.");
+    const { data: userId } = await db.rpc(
+      "user_id_by_email" as never,
+      { _email: p.email.trim() } as never,
+    );
+    if (!userId)
+      throw new Error(
+        `No account uses ${p.email} yet, so the active-gift email would have nowhere to point. Grant the gift once they sign up with that address.`,
+      );
+    const sent = await sendActiveGiftEmail(
+      p,
+      new Date(gift.current_period_end),
+      mailKey("launch-gift-resend", p.id, Math.floor(Date.now() / 60_000)),
+    );
+    if (!sent)
+      throw new Error(
+        "The email didn't go out — this host has no working sending key. The gift itself is unchanged.",
+      );
+    return { sent: true as const, to: p.email };
   });
