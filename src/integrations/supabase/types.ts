@@ -3689,6 +3689,10 @@ export type Database = {
           user_id: string
         }[]
       }
+      fix_contract_party_email: {
+        Args: { _email: string; _party_id: string }
+        Returns: Json
+      }
       founding_spots: {
         Args: { _env: string }
         Returns: {
