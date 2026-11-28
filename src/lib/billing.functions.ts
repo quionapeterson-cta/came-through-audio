@@ -721,6 +721,14 @@ export const setSubscriptionCancellation = createServerFn({ method: "POST" })
       const updated = await stripe.subscriptions.update(data.subscriptionId, {
         cancel_at_period_end: data.cancel,
       });
+      // Write the flag on our own row now. The console and the member's profile read this table, and leaving it to the
+      // Stripe webhook meant "Stop at renewal" kept showing "renews" after the change (found in the super-admin run,
+      // 2026-11-28: the row only moved a second later, when the webhook landed, and never at all without one).
+      await d
+        .from("subscriptions")
+        .update({ cancel_at_period_end: !!updated.cancel_at_period_end })
+        .eq("stripe_subscription_id", data.subscriptionId)
+        .eq("environment", env);
       await record({
         actorId: ctx.userId,
         actorEmail,
