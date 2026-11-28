@@ -14,11 +14,19 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { ALL_BADGES, COLLECTIONS, METRIC_UNIT, TIER_LABEL, type BadgeDef } from "@/lib/badges";
+import {
+  ALL_BADGES,
+  COLLECTIONS,
+  FOUNDER_BADGES,
+  METRIC_UNIT,
+  TIER_LABEL,
+  type BadgeDef,
+} from "@/lib/badges";
 import { artUrl } from "@/lib/art-url";
 import {
   listBadgeSettings,
   logBadgeDrop,
+  reportFounderBadge,
   setBadgeArt,
   setBadgesEnabled,
 } from "@/lib/badges.functions";
@@ -334,9 +342,111 @@ function Repeatable({
 }
 
 /**
- * Super admins, Branding, Marketing & Sales and Support see every badge, how many users hold it, and turn badges on or off for new unlocks, one at a time or a whole collection. Switching one off never
- * takes it from anyone who already earned it. Badges still waiting on art are listed but can't be switched yet, and
- * every picture opens full size for review (founder, 2026-11-06).
+ * The founder's own four badges (founder, 2026-11-28). A super admin sees them here alone and claims one by typing what
+ * the art says; the server matches the words and writes the badge, so nothing is granted by loading a page. They are not
+ * in COLLECTIONS, not switchable, and not in BADGES, so no check or support grant can ever hand one out.
+ */
+function FounderBadges({
+  art,
+  mine,
+  onPeek,
+}: {
+  art: Record<string, string>;
+  mine: string[];
+  onPeek: (p: BadgePeek) => void;
+}) {
+  const report = useServerFn(reportFounderBadge);
+  const qc = useQueryClient();
+  const [said, setSaid] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function claim() {
+    setBusy(true);
+    try {
+      const result = await report({ data: { report: said } });
+      toast.success(
+        result.already
+          ? `${result.title} is already on your shelf.`
+          : `${result.title} is yours. It is on your profile now.`,
+      );
+      setSaid("");
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ["badge-settings"] }),
+        qc.invalidateQueries({ queryKey: ["badges"] }),
+      ]);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Couldn't claim the founder badge.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="rounded-2xl border border-primary/40 bg-card p-5">
+      <h3 className="text-lg font-bold">
+        Founder badges{" "}
+        <span className="text-sm font-normal text-muted-foreground">· super admin only</span>
+      </h3>
+      <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
+        Your own four badges. Nobody else sees them, no check awards them, and Support can't unlock
+        one. Claim each by reporting what it says, word for word. Click a badge to read it full
+        size.
+      </p>
+      <ul className="mt-4 grid gap-2 md:grid-cols-2">
+        {FOUNDER_BADGES.map((b) => {
+          const held = mine.includes(b.id);
+          return (
+            <li key={b.id} className="flex items-start gap-3 rounded-xl border border-border p-2">
+              <Thumb badge={b} src={art[b.id]} onPeek={onPeek} />
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2 font-semibold">
+                  {b.title}
+                  {held ? (
+                    <Badge>On your shelf</Badge>
+                  ) : (
+                    <Badge variant="outline">Not claimed</Badge>
+                  )}
+                </div>
+                <div className="text-xs text-muted-foreground">{b.milestone}</div>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      <form
+        className="mt-4 flex flex-wrap gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (said.trim()) void claim();
+        }}
+      >
+        <label htmlFor="founder-badge-report" className="sr-only">
+          What the badge says
+        </label>
+        <Input
+          id="founder-badge-report"
+          value={said}
+          onChange={(e) => setSaid(e.target.value)}
+          maxLength={200}
+          placeholder={'Report what the badge says, e.g. "Karma Came Hit!"'}
+          className="min-w-0 flex-1"
+        />
+        <Button type="submit" disabled={busy || said.trim().length < 2}>
+          {busy ? "Checking…" : "Report badge"}
+        </Button>
+      </form>
+      <p className="mt-2 text-xs text-muted-foreground">
+        The words are the only key. A report that doesn't name one of these four changes nothing.
+      </p>
+    </section>
+  );
+}
+
+/**
+ * Super admins, Branding, Marketing & Sales and Support see every member badge, how many users hold it, and turn badges
+ * on or off for new unlocks, one at a time or a whole collection. Switching one off never takes it from anyone who
+ * already earned it. Badges still waiting on art are listed but can't be switched yet, and every picture opens full
+ * size for review (founder, 2026-11-06). The founder's own four badges sit above this list, for a super admin only.
  */
 export function BadgeSwitchboard() {
   const fetchSettings = useServerFn(listBadgeSettings);
@@ -368,6 +478,7 @@ export function BadgeSwitchboard() {
     <div className="mt-6 space-y-6">
       <ReferenceDownload art={art} />
       <DropReminder last={q.data?.lastDrop ?? null} />
+      {q.data?.superAdmin && <FounderBadges art={art} mine={q.data.mine ?? []} onPeek={setPeek} />}
       <Repeatable art={art} earned={earned} onPeek={setPeek} />
       <p className="max-w-3xl text-sm text-muted-foreground">
         Turning a badge off stops new unlocks only. Anyone who already earned it keeps it on their

@@ -105,6 +105,20 @@ Script"`), `SIGNATURE_CSS` for the screen, `SIGNATURE_FILE` for the `.ttf` a PDF
   rejected badge is never a public picture. Art in the bucket is not a live badge: the badge still needs its `BadgeDef`,
   a real `metric` in badge-rules.ts, and one earned run before it ships (see the engineering steps in the panel).
 
+## Founder Badges (always follow)
+
+- **The four founder badges are a super admin's alone** (founder, 2026-11-28): Karma Came Songwriter, Lyricist, Hitmaker
+  and Founder, the 512px art in the bucket's `icons/serious/CTA FOUNDERS BADGES/Founders Badges Webp/` folder, mirrored
+  into `public/` at the same keys. They are declared `founderOnly` in `src/lib/badges.ts` and live in `FOUNDER_BADGES` /
+  `ALL_BADGES` only — never in `BADGES` — so no metric, support badge grant or badge switch can award one. Never move
+  them into `BADGES`, `BADGE_TAB`, `COLLECTIONS` or the staff Badge Reference.
+- **A report claims one, and that is the only way in** (founder, 2026-11-28): Admin → Badges shows the four to a super
+  admin with one text box; `reportFounderBadge` (`src/lib/badges.functions.ts`) checks `has_role(…, 'super_admin')`,
+  matches the typed words through `founderBadgeForReport` (case, punctuation and spacing ignored), writes the report in
+  `badge_grants`, and only then writes `user_badges`. Opening the page grants nothing, a second report changes nothing,
+  and the phrase list lives beside each badge's `report` field — never inline in the panel. The panel and the shelf are
+  shown from the server's `founder` flag; do not let the browser decide who is a super admin.
+
 ## Staff Panels: The HR Admin Is Staff (always follow)
 
 - **Ask `resolveAccess`, never `public.is_staff`, before handing a staff panel to its own seat** (founder, 2026-11-23):

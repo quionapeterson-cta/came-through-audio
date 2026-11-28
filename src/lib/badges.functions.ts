@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { ALL_BADGES, BADGES, badgeById } from "@/lib/badges";
+import { BADGES, badgeById, founderBadgeForReport } from "@/lib/badges";
 import { badgeMetrics, evaluateBadges, type BadgeData } from "@/lib/badge-rules";
 import { fromCatalogRow } from "@/lib/catalog";
 import { getPaymentsEnvironment } from "@/lib/payments-env";
@@ -27,6 +27,8 @@ export type BadgeCheck = {
   metrics: Record<string, number>;
   disabled: string[];
   /** Founder-replaced art, by badge id. */ art: Record<string, string>;
+  /** A super admin sees the founder's own badges; nobody else does. */
+  founder: boolean;
 };
 
 const validZone = (tz: string) => {
@@ -55,6 +57,11 @@ export const checkBadges = createServerFn({ method: "POST" })
     const fail = (what: string) => {
       throw new Error(`Couldn't check badges (${what}).`);
     };
+    // The founder's own badges are hidden from every other shelf. Read the role once here, so the client never decides.
+    const { data: isFounder } = await context.supabase.rpc(
+      "has_role" as never,
+      { _user_id: uid, _role: "super_admin" } as never,
+    );
 
     const [
       catalogs,
@@ -305,7 +312,7 @@ export const checkBadges = createServerFn({ method: "POST" })
     const art = Object.fromEntries(
       ((artRows.data ?? []) as { badge_id: string; src: string }[]).map((r) => [r.badge_id, r.src]),
     ) as Record<string, string>;
-    return { earned, metrics, disabled, art };
+    return { earned, metrics, disabled, art, founder: !!isFounder };
   });
 
 /**
@@ -385,7 +392,7 @@ export const listBadgeSettings = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     await assertBadgeStaff(context as never);
-    const [settings, counts, drops, artRows] = await Promise.all([
+    const [settings, counts, drops, artRows, mineRows, superUser] = await Promise.all([
       context.supabase.from("badge_settings" as never).select("badge_id, enabled, updated_at"),
       context.supabase.rpc("badge_earned_counts" as never),
       context.supabase
@@ -398,9 +405,21 @@ export const listBadgeSettings = createServerFn({ method: "GET" })
         .from("badge_art" as never)
         .select("badge_id, src")
         .then((r) => (r.error ? { data: [] as { badge_id: string; src: string }[] } : r)),
+      // The caller's own founder badges: the panel needs to know which ones are already on the shelf.
+      context.supabase
+        .from("user_badges" as never)
+        .select("badge_id")
+        .eq("user_id", context.userId),
+      context.supabase.rpc(
+        "has_role" as never,
+        { _user_id: context.userId, _role: "super_admin" } as never,
+      ),
     ]);
     if (settings.error || counts.error) throw new Error("Couldn't load badge settings.");
     return {
+      // The founder badges section is a super admin's alone; every other badge manager never receives it.
+      superAdmin: !!superUser.data,
+      mine: ((mineRows.data ?? []) as { badge_id: string }[]).map((r) => r.badge_id),
       // Missing until the badge-drops migration runs; the reminder then counts from today.
       lastDrop: ((drops.data ?? []) as { note: string; created_at: string }[])[0] ?? null,
       settings: (settings.data ?? []) as unknown as {
@@ -470,10 +489,11 @@ export const setBadgesEnabled = createServerFn({ method: "POST" })
   .inputValidator((d) =>
     z
       .object({
+        // Only member badges can be switched; the founder's own four are never on this list.
         ids: z
-          .array(z.string().refine((id) => ALL_BADGES.some((b) => b.id === id)))
+          .array(z.string().refine((id) => BADGES.some((b) => b.id === id)))
           .min(1)
-          .max(ALL_BADGES.length),
+          .max(BADGES.length),
         enabled: z.boolean(),
       })
       .parse(d),
@@ -491,6 +511,64 @@ export const setBadgesEnabled = createServerFn({ method: "POST" })
       .upsert(rows as never, { onConflict: "badge_id" });
     if (error) throw new Error("Couldn't save the badge setting.");
     return { ok: true };
+  });
+
+/**
+ * The founder claims one of their own badges by reporting what it says (founder, 2026-11-28). Super admin only, one
+ * earning only, and the report is recorded in badge_grants before the badge is written. Reading the row first means a
+ * second report changes nothing, so the badge can never stack or celebrate twice.
+ */
+export const reportFounderBadge = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) =>
+    z.object({ report: z.string().trim().min(2, "Report what the badge says.").max(200) }).parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    const { data: isSuper } = await context.supabase.rpc(
+      "has_role" as never,
+      { _user_id: context.userId, _role: "super_admin" } as never,
+    );
+    if (!isSuper) throw new Error("Only a super admin can claim a founder badge.");
+    const badge = founderBadgeForReport(data.report);
+    if (!badge)
+      throw new Error(
+        "That doesn't name one of your founder badges. Report what the badge says, word for word.",
+      );
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: held, error: readError } = await supabaseAdmin
+      .from("user_badges" as never)
+      .select("times, earned_at")
+      .eq("user_id", context.userId)
+      .eq("badge_id", badge.id)
+      .maybeSingle();
+    if (readError) throw new Error("Couldn't read your badges. Try again.");
+    if (held)
+      return { ok: true as const, already: true as const, badgeId: badge.id, title: badge.title };
+
+    const now = new Date().toISOString();
+    // Logged first: a founder badge is never granted without its record.
+    const logged = await supabaseAdmin.from("badge_grants" as never).insert({
+      user_id: context.userId,
+      badge_id: badge.id,
+      ticket_id: null,
+      reason: `Founder badge reported: "${data.report.slice(0, 80)}"`,
+      granted_by: context.userId,
+    } as never);
+    if (logged.error)
+      throw new Error("Couldn't record the founder badge, so it wasn't granted. Try again.");
+    const { error } = await supabaseAdmin.from("user_badges" as never).upsert(
+      {
+        user_id: context.userId,
+        badge_id: badge.id,
+        times: 1,
+        earned_at: now,
+        seen_at: null,
+        log: [{ at: now }],
+      } as never,
+      { onConflict: "user_id,badge_id" },
+    );
+    if (error) throw new Error("Couldn't grant the founder badge. Try again.");
+    return { ok: true as const, already: false as const, badgeId: badge.id, title: badge.title };
   });
 
 /** Branding logs a new badge release (holiday, promotion, new badge); Admin → Badges reminds them six months later. */

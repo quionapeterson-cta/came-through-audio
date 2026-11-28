@@ -18,6 +18,7 @@ import { badgePrefs, loadOnboarding, saveOnboarding, type Onboarding } from "@/l
 import { useServerFn } from "@tanstack/react-start";
 import { useQueryClient } from "@tanstack/react-query";
 import {
+  ALL_BADGES,
   BADGES,
   BADGE_TABS,
   COLLECTIONS,
@@ -55,7 +56,9 @@ export function useBadgeStates(userId: string | undefined) {
     const held = new Map((d?.earned ?? []).map((e) => [e.id, e]));
     const off = new Set(d?.disabled ?? []);
     const art = d?.art ?? {};
-    return BADGES.map((badge): BadgeState => ({
+    // A super admin's shelf carries the founder's own four; everyone else only ever sees the member badges.
+    const list = d?.founder ? ALL_BADGES : BADGES;
+    return list.map((badge): BadgeState => ({
       badge,
       count: d?.metrics[badge.metric] ?? 0,
       earned: held.get(badge.id),

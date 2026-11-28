@@ -27,7 +27,8 @@ export type CollectionId =
   | "producer"
   | "live"
   | "hiphop"
-  | "spiritual";
+  | "spiritual"
+  | "founders";
 /** `always`: locked badges show even before any progress. The rest appear once the user starts that kind of work. */
 export const COLLECTIONS: { id: CollectionId; title: string; always?: boolean }[] = [
   { id: "core", title: "Came Through", always: true },
@@ -80,6 +81,13 @@ export type BadgeDef = {
   artPending?: boolean;
   /** The picture lives only in the R2 bucket, uploaded by hand, so the repo keeps no fallback copy of it. */
   artInBucket?: boolean;
+  /**
+   * A founder's own badge (founder, 2026-11-28): only a super admin sees it on the shelf or can claim it, and it is
+   * never awarded by a metric. The report phrases below are the only way in.
+   */
+  founderOnly?: boolean;
+  /** What the badge itself says, in the words a founder may report to claim it (punctuation and case ignored). */
+  report?: string[];
   /**
    * Every-time task badges (founder, 2026-10-25): after each 10 earnings the next badge's art in this list takes over
    * (11th–20th uses the first, and so on, then it cycles). The count and dates keep growing as ×N.
@@ -321,6 +329,9 @@ export const BADGE_TAB: Record<string, BadgeTab | undefined> = {
 
 /** The tab whose work earns a badge. There is no default: an unlisted badge fails loudly instead of landing on "account". */
 export function badgeTab(badge: BadgeDef): BadgeTab {
+  // A founder badge is not a member badge, so it has no id in BADGE_TAB; it sits with the account shelf instead. Keeping
+  // it out of BADGE_TAB is what keeps `badges.test.ts` honest about the member badges (founder, 2026-11-28).
+  if (badge.founderOnly) return "account";
   const tab = BADGE_TAB[badge.id];
   if (!tab) throw new Error(`Badge "${badge.id}" is not mapped to a workspace tab.`);
   return tab;
@@ -2041,7 +2052,80 @@ const SPIRITUAL: BadgeDef[] = [
   },
 ];
 
-/** Every badge, including ones waiting on art. */
+/**
+ * The founder's own four badges (founder, 2026-11-28). They live in `ALL_BADGES` so an earned row can still be read,
+ * but never in `BADGES`: no metric awards them, Support can't unlock them and the switchboard can't switch them. A
+ * super admin claims one by reporting what it says, which `founderBadgeForReport` matches below.
+ */
+const F = `${S}/CTA FOUNDERS BADGES/Founders Badges Webp`;
+export const FOUNDER_BADGES: BadgeDef[] = [
+  {
+    id: "karma_came_songwriter",
+    title: "Karma Came Songwriter",
+    collection: "founders",
+    tier: "ultimate",
+    milestone: "A founder's badge: report what it says to claim it",
+    action: "Report what your badge says",
+    metric: "founderReports",
+    goal: 1,
+    founderOnly: true,
+    report: ["pen game certified", "karma came songwriter", "songwriter"],
+    src: `${F}/karma_came_songwriter_transparent_512x512.webp`,
+    description:
+      "The pen is certified. This is the founder's own songwriter badge, and it is only ever claimed by reporting what the art says.",
+    popup: "You Came Through: Karma Came Songwriter is on your shelf.",
+  },
+  {
+    id: "karma_came_lyricist",
+    title: "Karma Came Lyricist",
+    collection: "founders",
+    tier: "ultimate",
+    milestone: "A founder's badge: report what it says to claim it",
+    action: "Report what your badge says",
+    metric: "founderReports",
+    goal: 1,
+    founderOnly: true,
+    report: ["wordsmith", "bars that heal", "karma came lyricist", "lyricist"],
+    src: `${F}/karma_came_lyricist_transparent_512x512.webp`,
+    description:
+      "Wordsmith, bars that heal. This is the founder's own lyricist badge, and it is only ever claimed by reporting what the art says.",
+    popup: "You Came Through: Karma Came Lyricist is on your shelf.",
+  },
+  {
+    id: "karma_came_hitmaker",
+    title: "Karma Came Hitmaker",
+    collection: "founders",
+    tier: "ultimate",
+    milestone: "A founder's badge: report what it says to claim it",
+    action: "Report what your badge says",
+    metric: "founderReports",
+    goal: 1,
+    founderOnly: true,
+    report: ["hooks that stick", "melody queen", "karma came hit", "hitmaker"],
+    src: `${F}/karma_came_hitmaker_transparent_512x512.webp`,
+    description:
+      "Hooks that stick, melody queen. This is the founder's own hitmaker badge, and it is only ever claimed by reporting what the art says.",
+    popup: "You Came Through: Karma Came Hitmaker is on your shelf.",
+  },
+  {
+    id: "karma_came_founder",
+    title: "Karma Came Founder",
+    collection: "founders",
+    tier: "ultimate",
+    milestone: "A founder's badge: report what it says to claim it",
+    action: "Report what your badge says",
+    metric: "founderReports",
+    goal: 1,
+    founderOnly: true,
+    report: ["built the blueprint", "crown keeper", "karma came founder", "founder"],
+    src: `${F}/fix_founder_the_blueprint__karma_came_512x512.webp`,
+    description:
+      "Built the blueprint, crown keeper. The founder's own badge, and it is only ever claimed by reporting what the art says.",
+    popup: "You Came Through: Karma Came Founder is on your shelf.",
+  },
+];
+
+/** Every badge, including ones waiting on art and the founder's own. */
 export const ALL_BADGES: BadgeDef[] = [
   ...CORE,
   ...LYRICS,
@@ -2052,10 +2136,36 @@ export const ALL_BADGES: BadgeDef[] = [
   ...HIPHOP,
   ...SPIRITUAL,
   ...NIGHT,
+  ...FOUNDER_BADGES,
 ];
-/** Badges that can be earned and shown today. */
-export const BADGES: BadgeDef[] = ALL_BADGES.filter((b) => !b.artPending);
+/**
+ * Badges that can be earned and shown today. The founder badges are deliberately left out: only a report claims them,
+ * never a metric, so `evaluateBadges` must never see them.
+ */
+export const BADGES: BadgeDef[] = ALL_BADGES.filter((b) => !b.artPending && !b.founderOnly);
 export const badgeById = (id: string) => ALL_BADGES.find((b) => b.id === id);
+
+/** Case, punctuation and spacing stop mattering, so typing the badge's line by hand still matches. */
+const reportKey = (text: string) =>
+  text
+    .normalize("NFKD")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+
+/** The founder badge a report claims, or undefined when the words don't name one. Pure, so it is testable. */
+export function founderBadgeForReport(report: string): BadgeDef | undefined {
+  const said = reportKey(report);
+  if (!said) return undefined;
+  return FOUNDER_BADGES.find((badge) =>
+    (badge.report ?? []).some((phrase) => {
+      const want = reportKey(phrase);
+      if (!want) return false;
+      // The typed report has to contain a full phrase. A partial like "Karma Came" must not pick a badge by accident.
+      return said === want || said.includes(want);
+    }),
+  );
+}
 
 /** "1st", "2nd", "3rd", "11th", "22nd"… */
 export const ordinal = (n: number) => {

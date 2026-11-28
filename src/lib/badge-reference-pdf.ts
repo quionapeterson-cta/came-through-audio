@@ -128,12 +128,14 @@ export async function buildBadgeReferencePdf(
   overrides: Record<string, string> = {},
 ) {
   const pdf = await newBrandedPdf();
-  const live = ALL_BADGES.filter((b) => !b.artPending).length;
+  // The founder's own four badges are private to a super admin, so the staff reference never lists or fetches them.
+  const memberBadges = ALL_BADGES.filter((b) => !b.founderOnly);
+  const live = memberBadges.filter((b) => !b.artPending).length;
   let y = brandHeader(
     pdf,
     "Badge Reference",
     "Every badge and milestone, in earning order",
-    `${live} live · ${ALL_BADGES.length - live} waiting on art`,
+    `${live} live · ${memberBadges.length - live} waiting on art`,
   );
 
   const width = pdf.internal.pageSize.getWidth() - MARGIN * 2;
@@ -154,7 +156,7 @@ export async function buildBadgeReferencePdf(
   // Art the founder replaced comes from its own key, so the document matches what members see.
   const art = new Map(
     await Promise.all(
-      ALL_BADGES.map(
+      memberBadges.map(
         async (b) => [b.id, b.artPending ? null : await loadArt(overrides[b.id] ?? b.src)] as const,
       ),
     ),
