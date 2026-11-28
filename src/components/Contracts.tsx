@@ -1667,6 +1667,7 @@ function LaunchGifts() {
   const catchUp = useServerFn(syncLaunchGifts);
   const [rows, setRows] = useState<LaunchGiftRow[]>();
   const [busy, setBusy] = useState<string>();
+  const [catching, setCatching] = useState(false);
   const load = () =>
     list()
       .then(setRows)
@@ -1675,12 +1676,29 @@ function LaunchGifts() {
         setRows([]);
       });
   useEffect(() => {
-    // The gift is automatic: opening this panel starts any three months that are owed and not running yet — for
-    // anyone who signed before the automatic grant existed — and emails the signer the address to use.
-    catchUp()
-      .then(setRows)
-      .catch(() => void load());
+    // Opening the panel only reads. Nothing is granted and no email goes out until a super admin asks for the
+    // catch-up below: a page load is never a send.
+    void load();
   }, []);
+  const catchUpNow = async () => {
+    if (
+      !(await confirmAction({
+        title: "Start every launch gift that's owed?",
+        text: "Every signer of a release who doesn't have their three months yet gets Catalog Management free for 3 months starting today, and is emailed the address to sign in with. Gifts already running are left alone.",
+        action: "Start gifts",
+      }))
+    )
+      return;
+    setCatching(true);
+    try {
+      setRows(await catchUp());
+      toast.success("Launch gifts are caught up.");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Couldn't catch up the gifts.");
+    } finally {
+      setCatching(false);
+    }
+  };
   const give = async (r: LaunchGiftRow) => {
     if (
       !(await confirmAction({
@@ -1706,13 +1724,20 @@ function LaunchGifts() {
   if (!rows) return <Spinner />;
   return (
     <section className="space-y-4">
-      <p className="text-sm text-muted-foreground">
-        Everyone who signed a testimonial release gets 3 months of Catalog Management free (release
-        §11). It starts and is emailed automatically the moment they sign, and opening this page
-        catches up anyone who signed before that — nothing to press. The gift goes on the free
-        account that uses the email they signed with; until that account exists we email them the
-        address to use, and the button below is only for starting it by hand.
-      </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <p className="max-w-3xl text-sm text-muted-foreground">
+          Everyone who signed a testimonial release gets 3 months of Catalog Management free
+          (release §11). It starts and is emailed automatically the moment they sign. Opening this
+          page only reads the list — press Catch up gifts to start any that are still owed (anyone
+          who signed before the automatic grant existed). The gift goes on the free account that
+          uses the email they signed with; until that account exists we email them the address to
+          use, and the button on a row is only for starting it by hand.
+        </p>
+        <Button size="sm" variant="outline" disabled={catching} onClick={() => void catchUpNow()}>
+          {catching ? <Loader2 className="h-4 w-4 animate-spin" /> : <Gift className="h-4 w-4" />}
+          Catch up gifts
+        </Button>
+      </div>
       {rows.length === 0 ? (
         <Empty icon={Gift} text="No fully signed testimonial releases yet." />
       ) : (
