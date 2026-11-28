@@ -197,7 +197,13 @@ export async function sendRetentionEmail(
   idempotencyKey: string,
 ): Promise<boolean> {
   const key = resendKey();
-  if (!key) return false;
+  if (!key) {
+    // A staff action promises the member a confirmation, so a missing key has to show up in the logs instead of a
+    // silent no-op (found in the super-admin billing run, 2026-11-28: the free month was granted, no email arrived,
+    // and nothing anywhere said why).
+    console.error(`Retention email ${email.kind} not sent: RESEND_API_KEY is not configured`);
+    return false;
+  }
   const { subject, html } = render(email);
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",
