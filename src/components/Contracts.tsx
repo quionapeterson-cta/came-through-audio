@@ -95,7 +95,12 @@ import { ContractGenerator } from "@/components/ContractGenerator";
 import type { GeneratedDraft } from "@/lib/contract-generator";
 import { sendContractInvite } from "@/lib/contracts-email.functions";
 import { companySignLink } from "@/lib/contract-sign.functions";
-import { grantLaunchGift, listLaunchGifts, type LaunchGiftRow } from "@/lib/launch-gift.functions";
+import {
+  grantLaunchGift,
+  listLaunchGifts,
+  syncLaunchGifts,
+  type LaunchGiftRow,
+} from "@/lib/launch-gift.functions";
 import {
   grantLifetimeAccess,
   listBetaFeedback,
@@ -1659,6 +1664,7 @@ function Outreach() {
 function LaunchGifts() {
   const list = useServerFn(listLaunchGifts);
   const grant = useServerFn(grantLaunchGift);
+  const catchUp = useServerFn(syncLaunchGifts);
   const [rows, setRows] = useState<LaunchGiftRow[]>();
   const [busy, setBusy] = useState<string>();
   const load = () =>
@@ -1669,13 +1675,17 @@ function LaunchGifts() {
         setRows([]);
       });
   useEffect(() => {
-    void load();
+    // The gift is automatic: opening this panel starts any three months that are owed and not running yet — for
+    // anyone who signed before the automatic grant existed — and emails the signer the address to use.
+    catchUp()
+      .then(setRows)
+      .catch(() => void load());
   }, []);
   const give = async (r: LaunchGiftRow) => {
     if (
       !(await confirmAction({
         title: `Start ${r.name}'s launch gift?`,
-        text: `Catalog Plus, free for 3 months starting today, on the account for ${r.email}. We email them that it's active. It ends on its own.`,
+        text: `Catalog Management, free for 3 months starting today, on the account for ${r.email}. We email them that it's active. It ends on its own.`,
         action: "Grant gift",
       }))
     )
@@ -1697,9 +1707,11 @@ function LaunchGifts() {
   return (
     <section className="space-y-4">
       <p className="text-sm text-muted-foreground">
-        Everyone who fully signed a testimonial release gets 3 months of Catalog Plus free, starting
-        on launch day (release §11). Grant each one on launch day. They need a free account with the
-        email they signed with.
+        Everyone who signed a testimonial release gets 3 months of Catalog Management free (release
+        §11). It starts and is emailed automatically the moment they sign, and opening this page
+        catches up anyone who signed before that — nothing to press. The gift goes on the free
+        account that uses the email they signed with; until that account exists we email them the
+        address to use, and the button below is only for starting it by hand.
       </p>
       {rows.length === 0 ? (
         <Empty icon={Gift} text="No fully signed testimonial releases yet." />
@@ -1722,7 +1734,7 @@ function LaunchGifts() {
                 </Badge>
               ) : !r.hasAccount ? (
                 <span className="text-sm text-muted-foreground">
-                  No account with this email yet
+                  No account with this email yet · emailed them the address to use
                 </span>
               ) : (
                 <Button size="sm" disabled={busy === r.partyId} onClick={() => void give(r)}>

@@ -269,6 +269,12 @@ export const signByLink = createServerFn({ method: "POST" })
         ).catch((e) => console.error("Signed-copy email failed:", e));
       }
     }
+
+    // A signed release carries the launch gift (§11), and it is automatic: the three months start here, with the
+    // signature, and the email says which address to sign in with. It never fails the signature.
+    const { grantLaunchGiftForParty } = await import("./launch-gift.functions");
+    await grantLaunchGiftForParty(p.id);
+
     return { ok: true };
   });
 

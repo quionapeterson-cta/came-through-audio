@@ -12,7 +12,7 @@ import {
   type SignerEmailRow,
 } from "@/lib/contract-party-email.functions";
 
-export const Route = createFileRoute("/admin/party-emails")({
+export const Route = createFileRoute("/admin_/party-emails")({
   head: () => ({
     meta: [
       { title: "Signer Emails — Came Through Audio" },

@@ -15,6 +15,7 @@ import { Route as BetaRouteImport } from './routes/beta'
 import { Route as ContactRouteImport } from './routes/contact'
 import { Route as ContactUsRouteImport } from './routes/contact-us'
 import { Route as FaqRouteImport } from './routes/faq'
+import { Route as LaunchGiftRouteImport } from './routes/launch-gift'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as PlansRouteImport } from './routes/plans'
 import { Route as PrivacyNoticeRouteImport } from './routes/privacy-notice'
@@ -29,6 +30,7 @@ import { Route as TreatmentPlanRouteImport } from './routes/treatment-plan'
 import { Route as UnlockRouteImport } from './routes/unlock'
 import { Route as VerifiedRouteImport } from './routes/verified'
 import { Route as WorkspaceRouteImport } from './routes/workspace'
+import { Route as AdminPartyEmailsRouteImport } from './routes/admin_.party-emails'
 import { Route as AdminStaffRouteImport } from './routes/admin_.staff'
 import { Route as AuthCallbackRouteImport } from './routes/auth.callback'
 import { Route as ContractPartyIdRouteImport } from './routes/contract.$partyId'
@@ -82,6 +84,11 @@ const ContactUsRoute = ContactUsRouteImport.update({
 const FaqRoute = FaqRouteImport.update({
   id: '/faq',
   path: '/faq',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LaunchGiftRoute = LaunchGiftRouteImport.update({
+  id: '/launch-gift',
+  path: '/launch-gift',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LoginRoute = LoginRouteImport.update({
@@ -152,6 +159,11 @@ const VerifiedRoute = VerifiedRouteImport.update({
 const WorkspaceRoute = WorkspaceRouteImport.update({
   id: '/workspace',
   path: '/workspace',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminPartyEmailsRoute = AdminPartyEmailsRouteImport.update({
+  id: '/admin_/party-emails',
+  path: '/admin/party-emails',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AdminStaffRoute = AdminStaffRouteImport.update({
@@ -289,6 +301,7 @@ export interface FileRoutesByFullPath {
   '/contact': typeof ContactRoute
   '/contact-us': typeof ContactUsRoute
   '/faq': typeof FaqRoute
+  '/launch-gift': typeof LaunchGiftRoute
   '/login': typeof LoginRoute
   '/plans': typeof PlansRoute
   '/privacy-notice': typeof PrivacyNoticeRoute
@@ -303,6 +316,7 @@ export interface FileRoutesByFullPath {
   '/unlock': typeof UnlockRoute
   '/verified': typeof VerifiedRoute
   '/workspace': typeof WorkspaceRoute
+  '/admin/party-emails': typeof AdminPartyEmailsRoute
   '/admin/staff': typeof AdminStaffRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/contract/$partyId': typeof ContractPartyIdRoute
@@ -335,6 +349,7 @@ export interface FileRoutesByTo {
   '/contact': typeof ContactRoute
   '/contact-us': typeof ContactUsRoute
   '/faq': typeof FaqRoute
+  '/launch-gift': typeof LaunchGiftRoute
   '/login': typeof LoginRoute
   '/plans': typeof PlansRoute
   '/privacy-notice': typeof PrivacyNoticeRoute
@@ -349,6 +364,7 @@ export interface FileRoutesByTo {
   '/unlock': typeof UnlockRoute
   '/verified': typeof VerifiedRoute
   '/workspace': typeof WorkspaceRoute
+  '/admin/party-emails': typeof AdminPartyEmailsRoute
   '/admin/staff': typeof AdminStaffRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/contract/$partyId': typeof ContractPartyIdRoute
@@ -382,6 +398,7 @@ export interface FileRoutesById {
   '/contact': typeof ContactRoute
   '/contact-us': typeof ContactUsRoute
   '/faq': typeof FaqRoute
+  '/launch-gift': typeof LaunchGiftRoute
   '/login': typeof LoginRoute
   '/plans': typeof PlansRoute
   '/privacy-notice': typeof PrivacyNoticeRoute
@@ -396,6 +413,7 @@ export interface FileRoutesById {
   '/unlock': typeof UnlockRoute
   '/verified': typeof VerifiedRoute
   '/workspace': typeof WorkspaceRoute
+  '/admin_/party-emails': typeof AdminPartyEmailsRoute
   '/admin_/staff': typeof AdminStaffRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/contract/$partyId': typeof ContractPartyIdRoute
@@ -430,6 +448,7 @@ export interface FileRouteTypes {
     | '/contact'
     | '/contact-us'
     | '/faq'
+    | '/launch-gift'
     | '/login'
     | '/plans'
     | '/privacy-notice'
@@ -444,6 +463,7 @@ export interface FileRouteTypes {
     | '/unlock'
     | '/verified'
     | '/workspace'
+    | '/admin/party-emails'
     | '/admin/staff'
     | '/auth/callback'
     | '/contract/$partyId'
@@ -476,6 +496,7 @@ export interface FileRouteTypes {
     | '/contact'
     | '/contact-us'
     | '/faq'
+    | '/launch-gift'
     | '/login'
     | '/plans'
     | '/privacy-notice'
@@ -490,6 +511,7 @@ export interface FileRouteTypes {
     | '/unlock'
     | '/verified'
     | '/workspace'
+    | '/admin/party-emails'
     | '/admin/staff'
     | '/auth/callback'
     | '/contract/$partyId'
@@ -522,6 +544,7 @@ export interface FileRouteTypes {
     | '/contact'
     | '/contact-us'
     | '/faq'
+    | '/launch-gift'
     | '/login'
     | '/plans'
     | '/privacy-notice'
@@ -536,6 +559,7 @@ export interface FileRouteTypes {
     | '/unlock'
     | '/verified'
     | '/workspace'
+    | '/admin_/party-emails'
     | '/admin_/staff'
     | '/auth/callback'
     | '/contract/$partyId'
@@ -569,6 +593,7 @@ export interface RootRouteChildren {
   ContactRoute: typeof ContactRoute
   ContactUsRoute: typeof ContactUsRoute
   FaqRoute: typeof FaqRoute
+  LaunchGiftRoute: typeof LaunchGiftRoute
   LoginRoute: typeof LoginRoute
   PlansRoute: typeof PlansRoute
   PrivacyNoticeRoute: typeof PrivacyNoticeRoute
@@ -583,6 +608,7 @@ export interface RootRouteChildren {
   UnlockRoute: typeof UnlockRoute
   VerifiedRoute: typeof VerifiedRoute
   WorkspaceRoute: typeof WorkspaceRoute
+  AdminPartyEmailsRoute: typeof AdminPartyEmailsRoute
   AdminStaffRoute: typeof AdminStaffRoute
   AuthCallbackRoute: typeof AuthCallbackRoute
   ContractPartyIdRoute: typeof ContractPartyIdRoute
@@ -651,6 +677,13 @@ declare module '@tanstack/react-router' {
       path: '/faq'
       fullPath: '/faq'
       preLoaderRoute: typeof FaqRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/launch-gift': {
+      id: '/launch-gift'
+      path: '/launch-gift'
+      fullPath: '/launch-gift'
+      preLoaderRoute: typeof LaunchGiftRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/login': {
@@ -749,6 +782,13 @@ declare module '@tanstack/react-router' {
       path: '/workspace'
       fullPath: '/workspace'
       preLoaderRoute: typeof WorkspaceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin_/party-emails': {
+      id: '/admin_/party-emails'
+      path: '/admin/party-emails'
+      fullPath: '/admin/party-emails'
+      preLoaderRoute: typeof AdminPartyEmailsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/admin_/staff': {
@@ -929,6 +969,7 @@ const rootRouteChildren: RootRouteChildren = {
   ContactRoute: ContactRoute,
   ContactUsRoute: ContactUsRoute,
   FaqRoute: FaqRoute,
+  LaunchGiftRoute: LaunchGiftRoute,
   LoginRoute: LoginRoute,
   PlansRoute: PlansRoute,
   PrivacyNoticeRoute: PrivacyNoticeRoute,
@@ -943,6 +984,7 @@ const rootRouteChildren: RootRouteChildren = {
   UnlockRoute: UnlockRoute,
   VerifiedRoute: VerifiedRoute,
   WorkspaceRoute: WorkspaceRoute,
+  AdminPartyEmailsRoute: AdminPartyEmailsRoute,
   AdminStaffRoute: AdminStaffRoute,
   AuthCallbackRoute: AuthCallbackRoute,
   ContractPartyIdRoute: ContractPartyIdRoute,

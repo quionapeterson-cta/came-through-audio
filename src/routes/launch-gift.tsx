@@ -17,12 +17,12 @@ export const Route = createFileRoute("/launch-gift")({
       {
         name: "description",
         content:
-          "Claim the free 3 months of Catalog Plus included with the Photo, Video & Testimonial Release you signed.",
+          "The free 3 months of Catalog Management included with the Photo, Video & Testimonial Release you signed.",
       },
       { property: "og:title", content: "Your launch gift is waiting" },
       {
         property: "og:description",
-        content: "3 months of Catalog Plus, free, starting the day you claim them.",
+        content: "3 months of Catalog Management, free, added automatically when you sign.",
       },
       { name: "robots", content: "noindex" },
     ],
@@ -34,9 +34,9 @@ const day = (d: string) =>
   new Date(d).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
 
 /**
- * Where a release signer starts their launch gift (founder, 2026-11-28): 3 months of Catalog Plus, from the day they
- * claim it, not from launch day. The gift is matched to the account by the email the release was signed with, so the
- * page only ever shows someone their own.
+ * Where a release signer checks their launch gift (founder, 2026-11-28): 3 months of Catalog Management, started
+ * automatically the moment they sign. The gift is matched to the account by the email the release was signed with, so
+ * the page only ever shows someone their own; anyone whose account appeared after signing starts it here.
  */
 function LaunchGiftPage() {
   const { user, loading } = useAuth();
@@ -65,7 +65,7 @@ function LaunchGiftPage() {
     setBusy(true);
     try {
       const r = await claim();
-      toast.success(`Your 3 months of Catalog Plus are active through ${day(r.endsAt)}.`);
+      toast.success(`Your 3 months of Catalog Management are active through ${day(r.endsAt)}.`);
       load();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "The gift couldn't be started.");
@@ -92,18 +92,20 @@ function LaunchGiftPage() {
               Your launch gift
             </p>
             <h1 className="mt-2 text-3xl font-bold">
-              {gift?.endsAt ? "Your 3 months are running" : "3 months of Catalog Plus, free"}
+              {gift?.endsAt ? "Your 3 months are running" : "3 months of Catalog Management, free"}
             </h1>
             <p className="mt-3 text-sm text-ink-muted">
               You signed our Photo, Video &amp; Testimonial Release, and section 11 includes a free
-              3-month Catalog Plus account. <b className="text-ink-foreground">It starts the day you
-              claim it</b> — not on launch day — so there's nothing to lose by waiting until you're
-              ready to use it.
+              3-month Catalog Management account.{" "}
+              <b className="text-ink-foreground">It's added automatically</b> as soon as your
+              signature lands — on the account that uses the email you signed with. If your account
+              isn't there yet, start it here once it is.
             </p>
             <p className="mt-3 text-sm">
               <Gift className="mr-1 inline h-4 w-4 align-[-2px] text-brand-electric" />
-              Catalog Plus unlocks your catalog, metadata embedding and your master vault. It ends on
-              its own when the 3 months are up, and you won't be charged.
+              Catalog Management unlocks everything: your catalog, metadata embedding, your master
+              vault, contracts and blueprints. It ends on its own after 3 months, and you won't be
+              charged.
             </p>
             {gift && (
               <p className="mt-2 text-xs text-ink-muted">
@@ -120,8 +122,8 @@ function LaunchGiftPage() {
           ) : !user ? (
             <div className="space-y-3">
               <p className="text-sm text-ink-muted">
-                Sign in or sign up free with the email you signed the release with — the gift is tied
-                to that address, and it waits for you until you claim it.
+                Sign in or sign up free with the email you signed the release with — the gift is
+                tied to that address, and it waits for you until you claim it.
               </p>
               <SignupCard returnPath="/launch-gift" onAuthed={load} />
             </div>
@@ -152,8 +154,8 @@ function LaunchGiftPage() {
                 Active through {day(gift.endsAt)}
               </p>
               <p className="mt-2 text-sm text-ink-muted">
-                Everything in Catalog Plus is open. When it ends you keep your catalog, songs and
-                splits; only the paid tools close.
+                Everything in Catalog Management is open. When it ends you keep your catalog, songs
+                and splits; only the paid tools close.
               </p>
               <Button asChild className="mt-4">
                 <Link to="/workspace">Open my workspace</Link>
