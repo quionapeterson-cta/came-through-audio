@@ -11,6 +11,7 @@
  * turnaround or an outcome; no legal, tax or financial advice. A question about a specific account goes to Support.
  */
 import { LIBRARY_COUNTS } from "./library-counts";
+import { DISTRIBUTION_FAQS } from "./help-desk-distribution-faqs";
 
 export const HELP_DESK_TOPICS = [
   "Getting started",
@@ -726,26 +727,29 @@ const tokenise = (text: string) =>
 
 /**
  * The closest answers for a question, best first. Nothing comes back when the question shares too little with these, so
- * the desk falls back to its ordinary instructions instead of being handed an unrelated policy.
+ * the desk falls back to its ordinary instructions instead of being handed an unrelated policy. Both the product's own
+ * hundred questions and the distribution searches are searched, so the desk can answer "what is an ISRC" with the same
+ * authority as "who pays the royalties".
  */
 export function matchingFaqs(question: string, limit = 3): HelpDeskFaq[] {
   const asked = [...new Set(tokenise(question))];
   if (!asked.length) return [];
   return (
-    HELP_DESK_FAQS.map((faq) => {
-      const title = new Set(tokenise(faq.q));
-      const body = new Set(tokenise(faq.a));
-      let score = 0;
-      let hits = 0;
-      for (const word of asked) {
-        const inTitle = title.has(word);
-        const inBody = body.has(word);
-        if (!inTitle && !inBody) continue;
-        hits += 1;
-        score += inTitle ? 2 : 1;
-      }
-      return { faq, score, coverage: hits / asked.length, titleTerms: title.size };
-    })
+    [...HELP_DESK_FAQS, ...DISTRIBUTION_FAQS]
+      .map((faq) => {
+        const title = new Set(tokenise(faq.q));
+        const body = new Set(tokenise(faq.a));
+        let score = 0;
+        let hits = 0;
+        for (const word of asked) {
+          const inTitle = title.has(word);
+          const inBody = body.has(word);
+          if (!inTitle && !inBody) continue;
+          hits += 1;
+          score += inTitle ? 2 : 1;
+        }
+        return { faq, score, coverage: hits / asked.length, titleTerms: title.size };
+      })
       // Half the question has to be answered here, or the desk is handed an off-topic policy and repeats it.
       .filter((scored) => scored.coverage >= 0.5 && scored.score >= 2)
       // A title that spends its words on the question beats one that only mentions them in passing.

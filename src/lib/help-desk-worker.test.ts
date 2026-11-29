@@ -178,6 +178,13 @@ describe("the knowledge base", () => {
     for (const claimed of cheats) expect(claimed).toBeLessThanOrEqual(CHEAT_SHEETS.length);
   });
 
+  it("coaches distribution questions without inventing a delivery promise", () => {
+    expect(SYSTEM_PROMPT).toContain("Distribution questions");
+    expect(SYSTEM_PROMPT).toContain("We are not a distributor");
+    expect(SYSTEM_PROMPT).toContain("remind them we are the first stop before distribution");
+    expect(SYSTEM_PROMPT).toContain("Never promise streams, playlisting");
+  });
+
   it("answers as an independent-first label-services company, not a traditional label", () => {
     expect(SYSTEM_PROMPT).toMatch(/do NOT sign artists/i);
     expect(SYSTEM_PROMPT).toMatch(/keep their masters/i);

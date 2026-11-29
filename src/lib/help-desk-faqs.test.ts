@@ -114,6 +114,14 @@ describe("the help desk's hundred questions", () => {
     for (const claimed of cheats) expect(claimed).toBeLessThanOrEqual(CHEAT_SHEETS.length);
   });
 
+  it("answers distribution searches from the same desk", () => {
+    expect(matchingFaqs("what is an isrc")[0]?.id).toMatch(/^dist-/);
+    expect(matchingFaqs("can i distribute a cover song")[0]?.id).toBe("dist-cover-song");
+    expect(matchingFaqs("does came through audio distribute my music")[0]?.id).toBe(
+      "dist-do-you-distribute",
+    );
+  });
+
   it("names the ten shipped categories in the library's order", () => {
     const faq = HELP_DESK_FAQS.find((entry) => entry.id === "desk-contract-templates");
     expect(faq).toBeDefined();
