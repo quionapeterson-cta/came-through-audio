@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { faqContext, HELP_DESK_FAQS, HELP_DESK_TOPICS, matchingFaqs } from "./help-desk-faqs";
+import {
+  ARTIST_SEAT_PRICES,
+  ASSISTANCE_PER_SONG_AGENCY,
+  assistanceFees,
+  PLAN_TIERS,
+} from "./plans";
+import { PACKAGES } from "./proof";
+import { BRANDING_PRICE } from "./brand-kit";
+import { CONTRACT_PRICE } from "./contract-generator";
+import { VAULT_PRICE } from "./retention";
+import { BLUEPRINTS } from "./contract-blueprints";
 
 describe("the help desk's hundred questions", () => {
   it("is a hundred questions, each asked and identified once", () => {
@@ -43,5 +54,35 @@ describe("the help desk's hundred questions", () => {
     expect(all).not.toMatch(/within \d+ (business )?days/i);
     // The only discount that may be offered is the two the founder approved.
     expect(all).not.toMatch(/promo code|coupon code/i);
+  });
+
+  it("quotes only prices the app actually charges, so a change cannot drift", () => {
+    const allowed = new Set<string>([
+      ...PLAN_TIERS.map((plan) => plan.price),
+      ...ARTIST_SEAT_PRICES.map((seat) => seat.price),
+      BRANDING_PRICE,
+      CONTRACT_PRICE,
+      `$${VAULT_PRICE.toFixed(2)}`,
+      ...PACKAGES.map((pack) => `$${pack.price.toFixed(2)}`),
+      `$${ASSISTANCE_PER_SONG_AGENCY.toFixed(2)}`,
+      `$${assistanceFees("single", 1).base.toFixed(2)}`,
+      `$${assistanceFees("album", 1).base.toFixed(2)}`,
+    ]);
+    const quoted = new Set(
+      HELP_DESK_FAQS.map((faq) => faq.a)
+        .join(" ")
+        .match(/\$\d+(?:\.\d{2})?/g) ?? [],
+    );
+    expect([...quoted].filter((price) => !allowed.has(price))).toEqual([]);
+  });
+
+  it("claims no more contract templates than the library holds", () => {
+    const claims = HELP_DESK_FAQS.flatMap((faq) =>
+      [...`${faq.q} ${faq.a}`.matchAll(/(\d+)\+ (?:contract )?templates?/gi)].map((match) =>
+        Number(match[1]),
+      ),
+    );
+    expect(claims.length).toBeGreaterThan(0);
+    for (const claimed of claims) expect(claimed).toBeLessThanOrEqual(BLUEPRINTS.length);
   });
 });

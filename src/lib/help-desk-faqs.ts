@@ -112,7 +112,7 @@ export const HELP_DESK_FAQS: HelpDeskFaq[] = [
     "desk-refund-window",
     "Plans & billing",
     "How long do I have to ask for a refund?",
-    "Thirty days from the order gets a full refund on plans, AI Protection packages, a branding kit, a generated contract and Expert Registration as long as the team has not started the work. Past thirty days a plan may be refunded for its unused time, which Billing decides case by case — so ask rather than assume.",
+    "Thirty days from the payment is a full refund on a plan, a branding kit or a generated contract, and on Expert Registration until our team starts the work. AI Protection is refundable only before its certificate, QR code or timestamp exists. Past thirty days a plan still refunds the unused part of the year — what was paid × days left ÷ 365 — and Billing works that out with you.",
   ),
   f(
     "desk-charged-twice",
@@ -136,7 +136,7 @@ export const HELP_DESK_FAQS: HelpDeskFaq[] = [
     "desk-plus-vs-collaborate",
     "Plans & billing",
     "What is the difference between Catalog Plus and Catalog & Collaborate?",
-    "Plus ($24.99 a year) is MP3 embedding, My Catalog with downloads and split sheet generation. Collaborate ($44.99) adds collaborator e-signatures, 1-Click Agency Exports and The Financial Lab.",
+    "Plus ($24.99 a year) is MP3 embedding, My Catalog with the master, artwork, lyrics and catalog PDF downloads, and split sheet generation. Collaborate ($44.99) adds collaborator e-signatures, 1-Click Agency Exports with the Neighbouring Rights Pack, and The Financial Lab.",
   ),
   f(
     "desk-catalog-management",
@@ -306,7 +306,7 @@ export const HELP_DESK_FAQS: HelpDeskFaq[] = [
     "desk-low-health",
     "Registrations & royalties",
     "Why is my Royalty Health score low?",
-    "The score is half details and half registrations. A missing ISRC, UPC or ISWC, a writer without a legal name or IPI, a split that is not settled, or a song that is not registered with an agency will all pull it down — the report names which one to fix first.",
+    "The score is half details and half registrations. A missing ISRC, UPC or ISWC, a writer without a legal name or IPI, or a song that is not registered with an agency will pull it down — the report names which one to fix first, and also flags splits that must be settled before registration.",
   ),
   f(
     "desk-fix-health",
@@ -330,7 +330,7 @@ export const HELP_DESK_FAQS: HelpDeskFaq[] = [
     "desk-export-missing-song",
     "Registrations & royalties",
     "Why was a song left out of my export?",
-    "The export leaves out a song with unsettled splits, because splits must be settled before registering, and it warns you which songs to fix. Fill them in and export again — nothing is lost.",
+    "It is missing something the agency's own file requires, usually a writer's legal name or role, and the export names exactly what is missing and links you to the field. Unsettled splits do not leave a song out — they come with a warning naming the songs to fix, because splits must be settled before registration assistance starts.",
   ),
   f(
     "desk-who-collects",
@@ -448,7 +448,7 @@ export const HELP_DESK_FAQS: HelpDeskFaq[] = [
     "desk-send-signature",
     "Contracts & blueprints",
     "How do I send a contract to someone to sign?",
-    "Describe the deal or pick a template, generate the draft, then send it for e-signature from the same tab. Signers get an email link; signed copies land in the Signed Contract Vault on Catalog Management.",
+    "Describe the deal or pick a template, generate the draft, then send it for e-signature from the same tab — contract signing requests come with Catalog Management. Signers get an email link, and signed copies land in the Signed Contract Vault.",
   ),
   f(
     "desk-edit-after-sending",
@@ -460,7 +460,7 @@ export const HELP_DESK_FAQS: HelpDeskFaq[] = [
     "desk-producer-agreement",
     "Contracts & blueprints",
     "Do you have a producer agreement?",
-    "Yes: Producer Agreement, plus Exclusive and Non-Exclusive Beat Licenses, Beat Buyout & Rights Assignment, and a Mixing & Mastering agreement. They are included with Catalog Management, or $3.99 per generated contract on the other paid plans.",
+    "Yes: Producer Agreement, plus Exclusive and Non-Exclusive Beat Licenses, Beat Buyout & Rights Assignment, and a Mixing & Mastering agreement. The library is included with Catalog Management, and elsewhere a generated contract is $3.99.",
   ),
   f(
     "desk-sync-license",
@@ -502,7 +502,7 @@ export const HELP_DESK_FAQS: HelpDeskFaq[] = [
     "desk-contract-price",
     "Contracts & blueprints",
     "How much is a contract?",
-    "$3.99 to open a generated draft as your contract on Catalog Plus and Catalog & Collaborate; all 77+ templates are included with Catalog Management. The generator drafts the agreement, and you can send it for e-signature either way.",
+    "$3.99 to open a generated draft as your contract on any plan, and included with Catalog Management, which also brings the whole 77+ template library. The generator drafts the agreement from our blueprints; sending it for e-signature with the Signed Contract Vault comes with Catalog Management.",
   ),
 
   // AI Protection
@@ -516,7 +516,7 @@ export const HELP_DESK_FAQS: HelpDeskFaq[] = [
     "desk-ai-protection-price",
     "AI Protection",
     "How much is AI Protection?",
-    "One-time per release: Single $2.99 (up to 3 songs), EP $9.99 (up to 6), Album $16.99 (up to 12), Album+ $24.99 (up to 20). It is not refundable once the certificate, QR code or timestamp has been produced.",
+    "One-time per release: Single $2.99 per song for up to 3 songs, EP $9.99 for up to 6, Album $16.99 for up to 12, Album+ $24.99 for up to 20. It is not refundable once the certificate, QR code or timestamp has been produced.",
   ),
   f(
     "desk-timestamp",
@@ -540,7 +540,7 @@ export const HELP_DESK_FAQS: HelpDeskFaq[] = [
     "desk-proof-video",
     "AI Protection",
     "How long should my AI Protection video be?",
-    "A short session is the point: play or perform enough for the fingerprint to identify the work, sign the attestation, and finish. There is no prize for length, and a long file is storage you have to keep.",
+    "Five to sixty seconds is the window: play or perform enough for the fingerprint to identify the work, sign the attestation, and finish. There is no prize for length, and a long file is storage you have to keep.",
   ),
 
   // PDF & documents
@@ -656,7 +656,7 @@ export const HELP_DESK_FAQS: HelpDeskFaq[] = [
     "desk-reply-time",
     "Support",
     "How quickly will I hear back?",
-    "Most replies go out in about 48 hours, and a busy week or a holiday can take longer. That is a typical wait rather than a promise, and a ticket is answered in the order it arrives.",
+    "Most replies go out in about 48 hours, and a busy week or a holiday can take longer. That is a typical wait rather than a promise.",
   ),
   f(
     "desk-bug",
