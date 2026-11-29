@@ -1,6 +1,7 @@
 import { DOCS } from "@/lib/docs";
 import { HELP_DESK_FAQS } from "@/lib/help-desk-faqs";
 import { DISTRIBUTION_FAQS } from "@/lib/help-desk-distribution-faqs";
+import { STREAMING_FAQS } from "@/lib/help-desk-streaming-faqs";
 import { FAQS } from "@/lib/faq";
 import { GLOSSARY } from "@/lib/glossary";
 import { GUIDES } from "@/lib/guides";
@@ -75,6 +76,7 @@ const SAME: Record<string, string> = {
   bmi: "pro",
   sesac: "pro",
   isrcs: "isrc",
+  counts: "count",
   upcs: "upc",
   songs: "song",
   writers: "writer",
@@ -275,16 +277,17 @@ function index(): Corpus {
 }
 
 /**
- * The Help Desk's googled questions, indexed on their own (founder, 2026-11-29): the hundred product questions and the
- * hundred distribution searches. They are asked exactly the way people search, so the chat can still answer them
- * without the AI desk — and they are kept in a separate index so a fallback answer can never displace one of our own
- * that already wins. Every one links to /faq, which lists both sets, so the link always lands on the answer.
+ * The Help Desk's googled questions, indexed on their own (founder, 2026-11-29): the hundred product questions, the
+ * hundred distribution searches and the hundred streaming searches. They are asked exactly the way people search, so
+ * the chat can still answer them without the AI desk — and they are kept in a separate index so a fallback answer can
+ * never displace one of our own that already wins. Every one links to /faq, which lists all three sets, so the link
+ * always lands on the answer.
  */
 let deskCache: Corpus | undefined;
 function deskIndex(): Corpus {
   if (!deskCache) {
     deskCache = countTerms(
-      [...HELP_DESK_FAQS, ...DISTRIBUTION_FAQS].map((faq) => ({
+      [...HELP_DESK_FAQS, ...DISTRIBUTION_FAQS, ...STREAMING_FAQS].map((faq) => ({
         id: faq.id,
         title: faq.q,
         text: faq.a,
@@ -336,8 +339,8 @@ function rank(question: string, limit: number, corpus: Corpus): HelpAnswer[] {
  *
  * This is the desk's second tier (founder, 2026-11-29): Groq answers first, and this search is reached only when the
  * worker could not answer. Inside it, our own FAQ, glossary, Help Center and guides are searched first and answer
- * everything they can, exactly as before; only when they have nothing does it fall back to the Help Desk's two hundred
- * attempted searches. Because that fallback is reached only on an empty result, no answer that already wins can move.
+ * everything they can, exactly as before; only when they have nothing does it fall back to the Help Desk's three
+ * hundred attempted searches. Because that fallback is reached only on an empty result, no answer that already wins can move.
  */
 export function searchHelp(question: string, limit = 3): HelpAnswer[] {
   const own = rank(question, limit, index());

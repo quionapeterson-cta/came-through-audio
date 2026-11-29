@@ -12,13 +12,14 @@ import {
 import { FAQ_CATEGORIES, FAQS } from "@/lib/faq";
 import { HELP_DESK_FAQS, HELP_DESK_TOPICS } from "@/lib/help-desk-faqs";
 import { DISTRIBUTION_FAQS } from "@/lib/help-desk-distribution-faqs";
+import { STREAMING_FAQS } from "@/lib/help-desk-streaming-faqs";
 
 /**
  * The questions the help desk is trained on, listed here because the chat's local fallback links its answers to this
- * page: the hundred product questions and the hundred distribution searches. Keep both on the page, or that link lands
- * on a page that cannot show the answer it promised.
+ * page: the hundred product questions, the hundred distribution searches and the hundred streaming searches. Keep all
+ * three on the page, or that link lands on a page that cannot show the answer it promised.
  */
-const DESK_ANSWERS = [...HELP_DESK_FAQS, ...DISTRIBUTION_FAQS];
+const DESK_ANSWERS = [...HELP_DESK_FAQS, ...DISTRIBUTION_FAQS, ...STREAMING_FAQS];
 
 export const Route = createFileRoute("/faq")({
   head: () => ({
@@ -129,7 +130,7 @@ function FaqPage() {
             <section>
               <h2 className="text-center text-2xl font-bold">Questions people search</h2>
               <p className="mt-2 text-center text-sm text-muted-foreground">
-                The distribution and paperwork questions the help desk is trained on.
+                The distribution, streaming and paperwork questions the help desk is trained on.
               </p>
             </section>
           )}

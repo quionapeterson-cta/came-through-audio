@@ -3,10 +3,13 @@ import { describe, expect, it } from "vitest";
 import { faqContext, HELP_DESK_ANSWERS, matchingFaqs } from "./help-desk-context";
 import { DISTRIBUTION_FAQS } from "./help-desk-distribution-faqs";
 import { HELP_DESK_FAQS } from "./help-desk-faqs";
+import { STREAMING_FAQS } from "./help-desk-streaming-faqs";
 
 describe("help desk context", () => {
   it("searches both sets, product answers first where they win", () => {
-    expect(HELP_DESK_ANSWERS).toHaveLength(HELP_DESK_FAQS.length + DISTRIBUTION_FAQS.length);
+    expect(HELP_DESK_ANSWERS).toHaveLength(
+      HELP_DESK_FAQS.length + DISTRIBUTION_FAQS.length + STREAMING_FAQS.length,
+    );
     expect(matchingFaqs("what is an isrc")[0]?.id).toBe("dist-isrc");
     expect(matchingFaqs("can i distribute a cover song")[0]?.id).toBe("dist-cover-song");
     expect(matchingFaqs("does came through audio distribute my music")[0]?.id).toBe(
@@ -28,7 +31,9 @@ describe("help desk context", () => {
     const faqPage = readFileSync("src/routes/faq.tsx", "utf8");
     expect(faqPage).toContain("HELP_DESK_FAQS");
     expect(faqPage).toContain("DISTRIBUTION_FAQS");
+    expect(faqPage).toContain("STREAMING_FAQS");
     expect(readFileSync("src/lib/help-search.ts", "utf8")).toContain("DISTRIBUTION_FAQS");
+    expect(readFileSync("src/lib/help-search.ts", "utf8")).toContain("STREAMING_FAQS");
     // The product module stays free of the distribution copy; only the Worker join and these readers import it.
     expect(readFileSync("src/lib/help-desk-faqs.ts", "utf8")).not.toContain(
       "help-desk-distribution-faqs",

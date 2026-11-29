@@ -36,6 +36,13 @@ describe("the Help Desk's hundred questions as a fallback", () => {
     expect(answer?.link?.to).toBe("/faq");
   });
 
+  it("falls back to the streaming answers too, still linked to /faq", () => {
+    const answer = searchHelp("how many seconds count as a stream")[0];
+    expect(answer?.id).toBe("stream-what-counts-as-a-stream");
+    expect(answer?.link?.to).toBe("/faq");
+    expect(searchHelp("why is my artwork blurry on spotify")[0]?.id).toBe("stream-blurry-artwork");
+  });
+
   it("never displaces an answer our own content already gives", () => {
     // Both corpora hold an answer here; the FAQ that shipped first still wins.
     expect(searchHelp("How do refunds work?")[0]?.title).toBe("How do the plans and refunds work?");
