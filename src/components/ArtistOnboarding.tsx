@@ -419,6 +419,8 @@ export function ArtistOnboarding({
       </Dialog>
       <DialogContent
         className="max-h-[90vh] max-w-5xl overflow-y-auto"
+        // Setup is unfinished, so the dialog stays until the last step; a Close X here would do nothing.
+        hideClose={firstRun}
         onInteractOutside={(e) => firstRun && e.preventDefault()}
         onEscapeKeyDown={(e) => firstRun && e.preventDefault()}
       >
