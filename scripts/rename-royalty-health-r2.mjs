@@ -20,12 +20,20 @@
  * Nothing is written until every check above passes, so an abort leaves the folder
  * exactly as it was. `--dry-run` prints the plan and stops.
  *
+ * Object requests are signed for R2's S3-compatible endpoint, because Cloudflare
+ * rejects the ordinary R2 API token (the "Object Read & Write" one the R2 page
+ * issues) on the REST API with HTTP 403 "Authentication error". An R2 API token
+ * already carries S3 credentials: its token id is the Access Key ID and the
+ * SHA-256 of its value is the Secret Access Key, so the script asks
+ * /accounts/:id/tokens/verify for the id and derives the rest. Those credentials
+ * are used once, in memory, and are never printed or written down.
+ *
  * The token is read from CLOUDFLARE_API_TOKEN and is never printed, logged or
  * written to a file. Nothing else is needed: the account, bucket and folder can be
  * overridden with CLOUDFLARE_ACCOUNT_ID, R2_BUCKET and R2_PREFIX if they ever move.
  */
 
-import { createHash } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 
@@ -38,15 +46,45 @@ const EXPECTED_COUNT = 12;
 const DRY_RUN = process.argv.includes("--dry-run");
 const TOKEN = (process.env.CLOUDFLARE_API_TOKEN || "").trim();
 
+const S3_HOST = `${ACCOUNT_ID}.r2.cloudflarestorage.com`;
+const S3_REGION = "auto";
+const EMPTY = Buffer.alloc(0);
+const TOKEN_HINT =
+  `It needs an R2 API token with Object Read & Write (scoped to ${BUCKET}) or Admin Read & Write.\n` +
+  `Create one under R2 → Manage API Tokens, then save its value as CLOUDFLARE_API_TOKEN remotely ` +
+  `(never in a file that git tracks).`;
+
 const script = "node scripts/rename-royalty-health-r2.mjs";
+
+let credentials = null;
 
 function bail(message) {
   console.error(`\n✖ ${message}\n`);
   process.exit(1);
 }
 
+const sha256 = (payload) => createHash("sha256").update(payload).digest("hex");
+const hmac = (key, payload) => createHmac("sha256", key).update(payload).digest();
+
+/** RFC 3986 escaping, which SigV4 requires on both sides of a signature. */
+function escapeComponent(value) {
+  return encodeURIComponent(value).replace(
+    /[!'()*]/g,
+    (character) => `%${character.codePointAt(0).toString(16).toUpperCase()}`,
+  );
+}
+
 function encodeKey(key) {
-  return key.split("/").map(encodeURIComponent).join("/");
+  return key.split("/").map(escapeComponent).join("/");
+}
+
+function decodeXml(value) {
+  return value
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&");
 }
 
 function etagOf(object) {
@@ -59,39 +97,124 @@ function nameOf(key) {
   return key.split("/").pop();
 }
 
-/** One Cloudflare API call. The token travels in the header only. */
-async function request(pathname, init = {}) {
-  const url = `${API}/accounts/${ACCOUNT_ID}/r2/buckets/${encodeURIComponent(BUCKET)}${pathname}`;
-  const response = await fetch(url, {
-    ...init,
-    headers: { Authorization: `Bearer ${TOKEN}`, ...(init.headers || {}) },
-  });
-  const text = await response.text();
+/**
+ * An R2 API token *is* an S3 credential pair. The verify endpoint only returns the
+ * id (the Access Key ID); the secret is the SHA-256 of the token value.
+ */
+async function resolveCredentials() {
   let payload = null;
+  let response;
+  try {
+    response = await fetch(`${API}/accounts/${ACCOUNT_ID}/tokens/verify`, {
+      headers: { Authorization: `Bearer ${TOKEN}` },
+    });
+  } catch (error) {
+    bail(`Cloudflare could not be reached: ${error.message}\n\nNothing was changed.`);
+  }
+  const text = await response.text();
   try {
     payload = text ? JSON.parse(text) : null;
   } catch {
     payload = null;
   }
-  if (!response.ok || !payload?.success) {
+  const id = payload?.result?.id;
+  if (!response.ok || !id) {
     const why =
       payload?.errors?.map((error) => `${error.code}: ${error.message}`).join("; ") ||
-      text.slice(0, 300) ||
+      text.slice(0, 200) ||
       response.statusText;
-    throw new Error(`${init.method || "GET"} ${pathname} — HTTP ${response.status} — ${why}`);
+    bail(
+      `CLOUDFLARE_API_TOKEN is not a usable Cloudflare API token for account ${ACCOUNT_ID}.\n` +
+        `Cloudflare said: HTTP ${response.status} — ${why}\n\n${TOKEN_HINT}\n\nNothing was changed.`,
+    );
   }
-  return payload;
+  credentials = { accessKeyId: String(id), secretAccessKey: sha256(TOKEN) };
+}
+
+/** One signed S3 request against the bucket. Credentials live in memory only. */
+async function s3(method, key, { query = {}, body, contentType } = {}) {
+  const payload = body ? Buffer.from(body) : EMPTY;
+  const payloadHash = sha256(payload);
+  const canonicalUri = key === null ? `/${BUCKET}` : `/${BUCKET}/${encodeKey(key)}`;
+  const canonicalQuery = Object.keys(query)
+    .sort()
+    .map((name) => `${escapeComponent(name)}=${escapeComponent(query[name])}`)
+    .join("&");
+  const amzDate = new Date()
+    .toISOString()
+    .replace(/[:-]/g, "")
+    .replace(/\.\d{3}/, "");
+  const dateStamp = amzDate.slice(0, 8);
+  const headers = {
+    host: S3_HOST,
+    "x-amz-content-sha256": payloadHash,
+    "x-amz-date": amzDate,
+  };
+  const signedHeaders = Object.keys(headers).sort().join(";");
+  const canonicalHeaders = Object.keys(headers)
+    .sort()
+    .map((name) => `${name}:${headers[name]}\n`)
+    .join("");
+  const scope = `${dateStamp}/${S3_REGION}/s3/aws4_request`;
+  const canonicalRequest = [
+    method,
+    canonicalUri,
+    canonicalQuery,
+    canonicalHeaders,
+    signedHeaders,
+    payloadHash,
+  ].join("\n");
+  const stringToSign = ["AWS4-HMAC-SHA256", amzDate, scope, sha256(canonicalRequest)].join("\n");
+  let signingKey = Buffer.from(`AWS4${credentials.secretAccessKey}`, "utf8");
+  for (const part of [dateStamp, S3_REGION, "s3", "aws4_request"]) {
+    signingKey = hmac(signingKey, part);
+  }
+  const signature = createHmac("sha256", signingKey).update(stringToSign).digest("hex");
+  const authorization =
+    `AWS4-HMAC-SHA256 Credential=${credentials.accessKeyId}/${scope}, ` +
+    `SignedHeaders=${signedHeaders}, Signature=${signature}`;
+
+  const url = `https://${S3_HOST}${canonicalUri}${canonicalQuery ? `?${canonicalQuery}` : ""}`;
+  const response = await fetch(url, {
+    method,
+    headers: {
+      "x-amz-content-sha256": payloadHash,
+      "x-amz-date": amzDate,
+      authorization,
+      ...(contentType ? { "Content-Type": contentType } : {}),
+    },
+    body: body ? payload : undefined,
+  });
+  const text = await response.text();
+  if (!response.ok) {
+    const why =
+      response.status === 401 || response.status === 403
+        ? `the token was refused for this bucket (${text.slice(0, 200) || "AccessDenied"}).\n${TOKEN_HINT}`
+        : text.slice(0, 300) || response.statusText;
+    throw new Error(
+      `${method} ${key === null ? `${PREFIX}/` : nameOf(key)} — HTTP ${response.status} — ${why}`,
+    );
+  }
+  return { text, headers: response.headers };
 }
 
 async function listObjects() {
   const objects = [];
   let cursor = null;
   for (let page = 0; page < 50; page += 1) {
-    const query = new URLSearchParams({ prefix: `${PREFIX}/`, per_page: "1000" });
-    if (cursor) query.set("cursor", cursor);
-    const payload = await request(`/objects?${query.toString()}`);
-    objects.push(...(payload.result || []));
-    cursor = payload.result_info?.cursor || null;
+    const query = { "list-type": "2", "max-keys": "1000", prefix: `${PREFIX}/` };
+    if (cursor) query["continuation-token"] = cursor;
+    const { text } = await s3("GET", null, { query });
+    for (const block of text.split("<Contents>").slice(1)) {
+      const key = /<Key>([\s\S]*?)<\/Key>/.exec(block)?.[1];
+      if (!key) continue;
+      const etag = (/<ETag>&quot;([^&<]+)&quot;<\/ETag>/.exec(block) ||
+        /<ETag>"([^"]+)"<\/ETag>/.exec(block) ||
+        [])[1];
+      const size = Number(/<Size>(\d+)<\/Size>/.exec(block)?.[1] ?? NaN);
+      objects.push({ key: decodeXml(key), etag: etag || "", size });
+    }
+    cursor = /<NextContinuationToken>([\s\S]*?)<\/NextContinuationToken>/.exec(text)?.[1] || null;
     if (!cursor) break;
   }
   return objects;
@@ -187,6 +310,7 @@ async function main() {
   console.log(`Folder:   ${PREFIX}/`);
   console.log(`Local:    ${LOCAL_DIR}\n`);
 
+  await resolveCredentials();
   const files = await readLocalFiles();
   const before = await listObjects();
   const { toUpload, toDelete, problems } = planRename(files, before);
@@ -214,11 +338,7 @@ async function main() {
   }
 
   for (const file of toUpload) {
-    await request(`/objects/${encodeKey(file.key)}`, {
-      method: "PUT",
-      headers: { "Content-Type": "image/webp" },
-      body: file.bytes,
-    });
+    await s3("PUT", file.key, { body: file.bytes, contentType: "image/webp" });
     console.log(`  uploaded  ${file.name}`);
   }
 
@@ -239,7 +359,7 @@ async function main() {
   }
 
   for (const object of toDelete) {
-    await request(`/objects/${encodeKey(object.key)}`, { method: "DELETE" });
+    await s3("DELETE", object.key);
     console.log(`  deleted   ${nameOf(object.key)}`);
   }
 
