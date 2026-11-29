@@ -669,7 +669,7 @@ export const HELP_DESK_FAQS: HelpDeskFaq[] = [
 
 /** The words a question is matched on. Same idea as help-search, kept small so the Worker stays light. */
 const STOP = new Set(
-  "a an and are as at be but by can do does for from get got have how i if in is it its me my of on or our so that the their them then there this to us was we what when where which who why will with you your im ive dont cant should would could please tell about".split(
+  "a an and are as at be but by can do does for from get got have how i if in is it its me my of on or our so that the their them then there this to us was we what when where which who why will with you your im ive dont cant should would could please tell about difference between vs versus".split(
     " ",
   ),
 );
