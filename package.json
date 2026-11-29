@@ -14,6 +14,7 @@
     "format": "prettier --write .",
     "check:copy": "node scripts/check-vendor-copy.mjs",
     "db:drift": "node scripts/check-migration-ledger.mjs",
+    "r2:royalty-health-rename": "node scripts/rename-royalty-health-r2.mjs",
     "test": "vitest run",
     "test:watch": "vitest"
   },
