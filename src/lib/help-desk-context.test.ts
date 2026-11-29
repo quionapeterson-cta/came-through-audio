@@ -39,9 +39,10 @@ describe("help desk context", () => {
   it("publishes both sets wherever the fallback sends people", () => {
     // The fallback's "See all questions" link goes to /faq, so the page has to list both sets.
     const faqPage = readFileSync("src/routes/faq.tsx", "utf8");
-    expect(faqPage).toContain("HELP_DESK_FAQS");
-    expect(faqPage).toContain("DISTRIBUTION_FAQS");
-    expect(faqPage).toContain("STREAMING_FAQS");
+    const faqSearch = readFileSync("src/lib/faq-search.ts", "utf8");
+    expect(faqPage).toContain("FAQ_PAGE_DESK_ANSWERS");
+    for (const set of ["HELP_DESK_FAQS", "DISTRIBUTION_FAQS", "STREAMING_FAQS"])
+      expect(faqSearch).toContain(set);
     expect(readFileSync("src/lib/help-search.ts", "utf8")).toContain("DISTRIBUTION_FAQS");
     expect(readFileSync("src/lib/help-search.ts", "utf8")).toContain("STREAMING_FAQS");
     // The product module stays free of the distribution copy; only the Worker join and these readers import it.

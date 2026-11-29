@@ -10,16 +10,16 @@ import {
   AccordionTrigger,
 } from "@/components/ui/accordion";
 import { FAQ_CATEGORIES, FAQS } from "@/lib/faq";
-import { HELP_DESK_FAQS, HELP_DESK_TOPICS } from "@/lib/help-desk-faqs";
-import { DISTRIBUTION_FAQS } from "@/lib/help-desk-distribution-faqs";
-import { STREAMING_FAQS } from "@/lib/help-desk-streaming-faqs";
+import { FAQ_PAGE_DESK_ANSWERS, filterFaqs } from "@/lib/faq-search";
+import { HELP_DESK_TOPICS } from "@/lib/help-desk-faqs";
 
 /**
  * The questions the help desk is trained on, listed here because the chat's local fallback links its answers to this
- * page: the product questions, the hundred distribution searches and the hundred streaming searches. Keep all
- * three on the page, or that link lands on a page that cannot show the answer it promised.
+ * page: the product questions, the hundred distribution searches and the hundred streaming searches. The list and the
+ * search's symbol handling live in `src/lib/faq-search.ts`, where they are tested; keep all three sets in it, or that
+ * link lands on a page that cannot show the answer it promised.
  */
-const DESK_ANSWERS = [...HELP_DESK_FAQS, ...DISTRIBUTION_FAQS, ...STREAMING_FAQS];
+const DESK_ANSWERS = FAQ_PAGE_DESK_ANSWERS;
 
 export const Route = createFileRoute("/faq")({
   head: () => ({
@@ -38,34 +38,15 @@ export const Route = createFileRoute("/faq")({
 });
 
 /**
- * Lowercase words without punctuation, so "ISRC?" finds "isrc" — and so a search for the copyright marks finds the
- * answer about them, because © and ℗ are how people type "composition" and "master".
+ * Every FAQ, grouped by topic, with a search box that matches every word typed in the question or answer
+ * (`filterFaqs` in `src/lib/faq-search.ts`, where the © / ℗ mapping is tested).
  */
-const words = (s: string) =>
-  s
-    .toLowerCase()
-    .replace(/©|\(c\)/g, " copyright ")
-    .replace(/℗|\(p\)/g, " master ")
-    // "vs" is a joiner, not a word the answers carry, so a search for "© vs ℗" would otherwise ask for both words.
-    .replace(/\bvs\.?\b|\bversus\b/g, " ")
-    .replace(/[^\p{L}\p{N}\s]/gu, " ")
-    .split(/\s+/)
-    .filter(Boolean);
-
-/** Every FAQ, grouped by topic, with a search box that matches every word typed in the question or answer. */
 function FaqPage() {
   const [query, setQuery] = useState("");
-  const found = useMemo(() => {
-    const terms = words(query);
-    const matches = <T extends { q: string; a: string }>(list: T[]) => {
-      if (!terms.length) return list;
-      return list.filter((f) => {
-        const hay = words(`${f.q} ${f.a}`).join(" ");
-        return terms.every((t) => hay.includes(t));
-      });
-    };
-    return { faq: matches(FAQS), desk: matches(DESK_ANSWERS) };
-  }, [query]);
+  const found = useMemo(
+    () => ({ faq: filterFaqs(FAQS, query), desk: filterFaqs(DESK_ANSWERS, query) }),
+    [query],
+  );
   const total = found.faq.length + found.desk.length;
 
   return (
