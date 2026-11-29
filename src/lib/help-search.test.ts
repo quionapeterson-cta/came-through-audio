@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { searchHelp } from "./help-search";
 
 describe("help chat search (no AI)", () => {
-  it("answers from our own content", () => {
+  it("answers from our own content first", () => {
     expect(searchHelp("How do refunds work?")[0]?.title).toBe("How do the plans and refunds work?");
     expect(searchHelp("what is the MLC")[0]?.source).toBe("Glossary");
     expect(searchHelp("how do i reset my password")[0]?.id).toBe("basic-password");
@@ -15,6 +15,29 @@ describe("help chat search (no AI)", () => {
   it("never gives away a paid guide, only where to find it", () => {
     const guide = searchHelp("home recording cheat sheet", 10).find((a) => a.source === "Guide");
     if (guide) expect(guide.text).toContain("Contracts & Blueprints");
+  });
+});
+
+describe("the Help Desk's hundred questions as a fallback", () => {
+  it("answers a googled question nothing else covers", () => {
+    const answer = searchHelp("why did my upload fail")[0];
+    expect(answer?.id).toBe("desk-upload-failed");
+    expect(answer?.source).toBe("FAQ");
+    expect(answer?.link?.to).toBe("/faq");
+    // A question our own content already answers (the glossary's "samples") never reaches the fallback.
+    expect(searchHelp("how do i clear a sample")[0]?.id).toBe("term-samples");
+    expect(searchHelp("can i get a refund", 10).some((a) => a.id.startsWith("desk-"))).toBe(false);
+  });
+
+  it("never displaces an answer our own content already gives", () => {
+    // Both corpora hold an answer here; the FAQ that shipped first still wins.
+    expect(searchHelp("How do refunds work?")[0]?.title).toBe("How do the plans and refunds work?");
+    expect(searchHelp("how do i reset my password")[0]?.id).toBe("basic-password");
+    expect(searchHelp("what is the MLC")[0]?.source).toBe("Glossary");
+  });
+
+  it("still invents nothing when neither has an answer", () => {
+    expect(searchHelp("what is the weather today")).toEqual([]);
   });
 });
 

@@ -1,4 +1,5 @@
 import { DOCS } from "@/lib/docs";
+import { HELP_DESK_FAQS } from "@/lib/help-desk-faqs";
 import { FAQS } from "@/lib/faq";
 import { GLOSSARY } from "@/lib/glossary";
 import { GUIDES } from "@/lib/guides";
@@ -258,24 +259,50 @@ function entries(): Entry[] {
   }));
 }
 
-let cache: { list: Entry[]; df: Map<string, number> } | undefined;
-function index() {
-  if (!cache) {
-    const list = entries();
-    const df = new Map<string, number>();
-    for (const e of list) for (const t of new Set(e.terms)) df.set(t, (df.get(t) ?? 0) + 1);
-    cache = { list, df };
-  }
+type Corpus = { list: Entry[]; df: Map<string, number> };
+
+function countTerms(list: Entry[]): Corpus {
+  const df = new Map<string, number>();
+  for (const e of list) for (const t of new Set(e.terms)) df.set(t, (df.get(t) ?? 0) + 1);
+  return { list, df };
+}
+
+let cache: Corpus | undefined;
+function index(): Corpus {
+  if (!cache) cache = countTerms(entries());
   return cache;
 }
 
-/** Best answers for a question: the top one and up to 2 related, or none when nothing matches well enough. */
-export function searchHelp(question: string, limit = 3): HelpAnswer[] {
+/**
+ * The Help Desk's hundred googled questions, indexed on their own (founder, 2026-11-29). They are asked exactly the way
+ * people search, so the chat can still answer them without the AI desk — and they are kept in a separate index so a
+ * fallback answer can never displace one of our own that already wins.
+ */
+let deskCache: Corpus | undefined;
+function deskIndex(): Corpus {
+  if (!deskCache) {
+    deskCache = countTerms(
+      HELP_DESK_FAQS.map((faq) => ({
+        id: faq.id,
+        title: faq.q,
+        text: faq.a,
+        link: { label: "See all questions", to: "/faq" },
+        source: "FAQ" as const,
+        terms: words(`${faq.q} ${faq.a}`),
+        titleTerms: new Set(words(faq.q)),
+      })),
+    );
+  }
+  return deskCache;
+}
+
+/** One corpus ranked for a question. */
+function rank(question: string, limit: number, corpus: Corpus): HelpAnswer[] {
   const q = [...new Set(words(question))];
   if (!q.length) return [];
   // "What is…" / "What's…" asks for a definition, so the glossary leads.
   const define = /^\s*(what\s*(is|are|'?s)|define|meaning of)\b/i.test(question);
-  const { list, df } = index();
+  const { list, df } = corpus;
   const n = list.length;
   const scored = list
     .map((e) => {
@@ -300,4 +327,18 @@ export function searchHelp(question: string, limit = 3): HelpAnswer[] {
   return scored
     .slice(0, limit)
     .map(({ e }) => ({ id: e.id, title: e.title, text: e.text, link: e.link, source: e.source }));
+}
+
+/**
+ * Best answers for a question: the top one and up to 2 related, or none when nothing matches well enough.
+ *
+ * Our own FAQ, glossary, Help Center and guides are searched first and answer everything they can, exactly as before.
+ * Only when they have nothing does the chat fall back to the Help Desk's hundred googled questions, so a member still
+ * gets an answer while Groq is unavailable — and because the fallback is reached only on an empty result, no answer that
+ * already wins can move.
+ */
+export function searchHelp(question: string, limit = 3): HelpAnswer[] {
+  const own = rank(question, limit, index());
+  if (own.length) return own;
+  return rank(question, limit, deskIndex());
 }
