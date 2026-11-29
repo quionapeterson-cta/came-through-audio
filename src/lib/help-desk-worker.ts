@@ -4,7 +4,7 @@
  * per-IP window and the prompt are decided in one place, and the Worker only wires them to a request.
  */
 
-import { faqContext } from "./help-desk-faqs";
+import { faqContext } from "./help-desk-context";
 import { LIBRARY_COUNTS } from "./library-counts";
 
 /**

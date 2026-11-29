@@ -1,0 +1,32 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { faqContext, HELP_DESK_ANSWERS, matchingFaqs } from "./help-desk-context";
+import { DISTRIBUTION_FAQS } from "./help-desk-distribution-faqs";
+import { HELP_DESK_FAQS } from "./help-desk-faqs";
+
+describe("help desk context", () => {
+  it("searches both sets, product answers first where they win", () => {
+    expect(HELP_DESK_ANSWERS).toHaveLength(HELP_DESK_FAQS.length + DISTRIBUTION_FAQS.length);
+    expect(matchingFaqs("what is an isrc")[0]?.id).toBe("dist-isrc");
+    expect(matchingFaqs("can i distribute a cover song")[0]?.id).toBe("dist-cover-song");
+    expect(matchingFaqs("does came through audio distribute my music")[0]?.id).toBe(
+      "dist-do-you-distribute",
+    );
+    expect(matchingFaqs("how do I split a song with my producer")[0]?.id).toMatch(/^desk-/);
+    expect(matchingFaqs("what is the weather in lagos")).toEqual([]);
+  });
+
+  it("hands the model the matched answer, not just a topic", () => {
+    const context = faqContext("what is an isrc");
+    expect(context).toContain("COMPANY ANSWERS THAT MAY HELP");
+    expect(context).toContain("A unique code for one recording");
+    expect(faqContext("what is the weather in lagos")).toBe("");
+  });
+
+  it("keeps distribution copy out of the module the browser loads", () => {
+    const productModule = readFileSync("src/lib/help-desk-faqs.ts", "utf8");
+    expect(productModule).not.toContain("help-desk-distribution-faqs");
+    const search = readFileSync("src/lib/help-search.ts", "utf8");
+    expect(search).not.toContain("help-desk-distribution-faqs");
+  });
+});

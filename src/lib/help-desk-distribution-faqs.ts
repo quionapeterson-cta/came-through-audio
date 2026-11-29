@@ -225,13 +225,13 @@ export const DISTRIBUTION_FAQS: HelpDeskFaq[] = [
     "dist-streaming-royalties",
     "Registrations & royalties",
     "How do streaming royalties work?",
-    "Stores pay the distributor a share of revenue per stream, and the distributor passes your share after its cut. The composition's publishing share is separate and does not arrive with the master money.",
+    "Stores report streams and their revenue to the distributor, which passes your share after its cut; there is no fixed rate per stream. The composition's publishing share is separate and does not arrive with the master money.",
   ),
   dist(
     "dist-when-paid",
     "Registrations & royalties",
     "When do I get paid for streams?",
-    "After the store reports and the distributor's payment threshold is met; timing varies by distributor and country. Statements, not expectations, are what you can check.",
+    "After the store reports and any minimum payout is met; timing varies by distributor and country. Statements, not expectations, are what you can check.",
   ),
   dist(
     "dist-distributor-cut",
@@ -243,19 +243,19 @@ export const DISTRIBUTION_FAQS: HelpDeskFaq[] = [
     "dist-low-royalties",
     "Registrations & royalties",
     "Why are my royalties so low?",
-    "A per-stream rate shared with collaborators and the distributor, plus any unclaimed publishing, adds up quickly. Registered writers, correct splits and complete metadata are what stop a share going missing.",
+    "A share of each stream split with collaborators and the distributor, plus any unclaimed publishing, adds up quickly. Registered writers, correct splits and complete metadata are what stop a share going missing.",
   ),
   dist(
     "dist-master-vs-publishing",
     "Registrations & royalties",
     "What's the difference between master and publishing royalties?",
-    "The master is the recording and belongs to its owner; publishing is the composition and belongs to its writers and publishers. A distributor normally collects only the master side.",
+    "The master is the recording and belongs to its owner; publishing is the composition and belongs to its writers and publishers. A distributor usually collects only the master side.",
   ),
   dist(
     "dist-mechanical",
     "Registrations & royalties",
     "Do distributors collect mechanical royalties?",
-    "Usually not — in the US, digital mechanicals for the composition go through publishers and The MLC. Registering the song properly is a step before release, not after the first statement.",
+    "Many do not — in the US, digital mechanicals for the composition go through publishers and The MLC. Registering the song properly is a step before release, not after the first statement.",
   ),
   dist(
     "dist-performance",
@@ -267,7 +267,7 @@ export const DISTRIBUTION_FAQS: HelpDeskFaq[] = [
     "dist-soundexchange",
     "Registrations & royalties",
     "What is SoundExchange for?",
-    "It collects digital, satellite and radio performance royalties for the recording, separate from a PRO. Register the recording there as well as the composition at your PRO.",
+    "It collects non-interactive digital and satellite performance royalties for the recording, separate from a PRO. Register the recording there as well as the composition at your PRO.",
   ),
   dist(
     "dist-the-mlc",
@@ -287,7 +287,7 @@ export const DISTRIBUTION_FAQS: HelpDeskFaq[] = [
     "dist-copyright-before-release",
     "Registrations & royalties",
     "Do I need to register my copyright before release?",
-    "You own the copyright once the song is written or recorded; registration is what lets you enforce it with statutory damages. The Copyright blueprint walks the filing, and AI Protection keeps a time-stamped record of the file.",
+    "You own the copyright once the song is written or recorded; in the US, registration is what lets you sue and claim statutory damages. The Copyright blueprint walks the filing, and AI Protection keeps a time-stamped record of the file.",
   ),
   dist(
     "dist-cover-song",
@@ -417,7 +417,7 @@ export const DISTRIBUTION_FAQS: HelpDeskFaq[] = [
     "dist-youtube-topic",
     "Catalog & releases",
     "Why does my song show on a YouTube topic channel?",
-    "Distributors and labels generate topic channels automatically from deliveries. You can claim the artist channel later; the recording itself is already identified.",
+    "Distributors and labels generate topic channels automatically from deliveries. An official artist channel can be requested once you meet the platform's criteria; the recording itself is already identified.",
   ),
   dist(
     "dist-verification",
@@ -491,7 +491,7 @@ export const DISTRIBUTION_FAQS: HelpDeskFaq[] = [
     "dist-deluxe",
     "Catalog & releases",
     "What is a deluxe edition?",
-    "A re-release with extra tracks or versions, delivered as a new product with its own code. The original stays live, so the two are not the same entry.",
+    "A re-release with extra tracks or versions, delivered as a new product with its own UPC. The original stays live, so the two are not the same entry.",
   ),
   dist(
     "dist-remaster",
@@ -527,7 +527,7 @@ export const DISTRIBUTION_FAQS: HelpDeskFaq[] = [
     "dist-advance-deal",
     "Catalog & releases",
     "Should I take a distribution deal with an advance?",
-    "An advance is recouped from your royalties and often comes with rights or term terms, so read it as a loan with strings. The template library has the agreement shapes to compare.",
+    "An advance is recouped from your royalties and often comes with rights or term conditions, so read it as a loan with strings. The template library has the agreement shapes to compare.",
   ),
 
   // Money, tax and terms
@@ -541,13 +541,13 @@ export const DISTRIBUTION_FAQS: HelpDeskFaq[] = [
     "dist-payout-threshold",
     "Plans & billing",
     "Why is my payout below the threshold?",
-    "Distributors hold small balances until a minimum is reached, then carry it forward. It is a payment schedule, not lost money.",
+    "Most distributors hold small balances until a minimum is reached, then carry it forward. It is a payment schedule, not lost money.",
   ),
   dist(
     "dist-tax-form",
     "Plans & billing",
     "What tax form does a distributor need?",
-    "Usually a W-9 for US taxpayers and a W-8BEN for everyone else. The form decides withholding, so fill it in correctly rather than guessing.",
+    "Usually a W-9 for US taxpayers and a W-8BEN for everyone else (a W-8BEN-E for a company). The form decides withholding, so fill it in correctly rather than guessing.",
   ),
   dist(
     "dist-withholding",
@@ -603,7 +603,7 @@ export const DISTRIBUTION_FAQS: HelpDeskFaq[] = [
     "dist-pre-distribution-checklist",
     "Getting started",
     "What is a pre-distribution checklist?",
-    "Master and artwork final, writers and codes in, splits signed, contracts filed, registration details ready. The blueprints here walk each part as a tickable list.",
+    "Master and artwork final, writers and codes in, splits signed, contracts filed, registration details ready. The blueprints cover the setup steps as tickable lists, and Split Sheets holds the split itself.",
   ),
   dist(
     "dist-splits-before-release",
@@ -615,7 +615,7 @@ export const DISTRIBUTION_FAQS: HelpDeskFaq[] = [
     "dist-embed-metadata",
     "Embedding & files",
     "What metadata should be embedded in my master?",
-    "Title, artist, writers, ISRC, album and artwork, carried inside the file itself. Came Through Audio embeds them so the file and the catalog agree.",
+    "Title, artist, writers, ISRC and album, carried inside the file itself. Came Through Audio embeds them so the file and the catalog agree.",
   ),
   dist(
     "dist-artwork-first",
@@ -627,7 +627,7 @@ export const DISTRIBUTION_FAQS: HelpDeskFaq[] = [
     "dist-register-before-release",
     "Registrations & royalties",
     "Should I register my song before or after release?",
-    "Register the composition and recording early so royalties have somewhere to land; the release date is your call. The registration details live with the songwriter record here.",
+    "Register the song with your PRO and the recording with SoundExchange early, so the royalties have somewhere to land; copyright registration is a separate step you can do before or after release. The registration details live with the songwriter record here.",
   ),
   dist(
     "dist-contracts-before-release",

@@ -11,7 +11,6 @@
  * turnaround or an outcome; no legal, tax or financial advice. A question about a specific account goes to Support.
  */
 import { LIBRARY_COUNTS } from "./library-counts";
-import { DISTRIBUTION_FAQS } from "./help-desk-distribution-faqs";
 
 export const HELP_DESK_TOPICS = [
   "Getting started",
@@ -726,16 +725,19 @@ const tokenise = (text: string) =>
     .map((word) => SAME[word] ?? word);
 
 /**
- * The closest answers for a question, best first. Nothing comes back when the question shares too little with these, so
- * the desk falls back to its ordinary instructions instead of being handed an unrelated policy. Both the product's own
- * hundred questions and the distribution searches are searched, so the desk can answer "what is an ISRC" with the same
- * authority as "who pays the royalties".
+ * The closest answers in one set, best first. Nothing comes back when the question shares too little with them, so the
+ * desk falls back to its ordinary instructions instead of being handed an unrelated policy.
+ *
+ * The set is a parameter because the site's own desk (`matchingFaqs`, below) reads only the product's hundred questions:
+ * this module is in the browser bundle through `help-search.ts`, and the distribution answers are Worker context that
+ * the site's fallback never reads. `help-desk-context.ts` is where the two sets are joined, so the text stays out of
+ * every visitor's download.
  */
-export function matchingFaqs(question: string, limit = 3): HelpDeskFaq[] {
+export function rankFaqs(faqs: HelpDeskFaq[], question: string, limit = 3): HelpDeskFaq[] {
   const asked = [...new Set(tokenise(question))];
   if (!asked.length) return [];
   return (
-    [...HELP_DESK_FAQS, ...DISTRIBUTION_FAQS]
+    faqs
       .map((faq) => {
         const title = new Set(tokenise(faq.q));
         const body = new Set(tokenise(faq.a));
@@ -769,11 +771,20 @@ export function matchingFaqs(question: string, limit = 3): HelpDeskFaq[] {
  * The block handed to the model before the question: our own answers, so it repeats a policy we have rather than
  * inventing one. Empty when nothing matches, which leaves the prompt exactly as it was.
  */
-export function faqContext(question: string, limit = 3): string {
-  const matches = matchingFaqs(question, limit);
+export function answerContext(faqs: HelpDeskFaq[], question: string, limit = 3): string {
+  const matches = rankFaqs(faqs, question, limit);
   if (!matches.length) return "";
   return [
     "COMPANY ANSWERS THAT MAY HELP — use these facts and wording where they answer the question. If they do not cover it, follow your own instructions; never contradict them and never add a policy they do not contain.",
     ...matches.map((faq) => `Q: ${faq.q}\nA: ${faq.a}`),
   ].join("\n\n");
+}
+
+/** The product's own answers, for anything that only knows this module (the site's help search). */
+export function matchingFaqs(question: string, limit = 3): HelpDeskFaq[] {
+  return rankFaqs(HELP_DESK_FAQS, question, limit);
+}
+
+export function faqContext(question: string, limit = 3): string {
+  return answerContext(HELP_DESK_FAQS, question, limit);
 }
