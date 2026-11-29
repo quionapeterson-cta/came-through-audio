@@ -112,7 +112,7 @@ export const HELP_DESK_FAQS: HelpDeskFaq[] = [
     "desk-refund-window",
     "Plans & billing",
     "How long do I have to ask for a refund?",
-    "Thirty days from the payment is a full refund on a plan, a branding kit or a generated contract, and on Expert Registration until our team starts the work. AI Protection is refundable only before its certificate, QR code or timestamp exists. Past thirty days a plan still refunds the unused part of the year — what was paid × days left ÷ 365 — and Billing works that out with you.",
+    "30 days from the payment is a full refund on a plan, a branding kit or a generated contract, and on Expert Registration until our team starts the work. AI Protection is refundable only before its certificate, QR code or timestamp exists. Past 30 days a plan still refunds the unused part of the year — what was paid × days left ÷ 365 — and Billing works that out with you.",
   ),
   f(
     "desk-charged-twice",
@@ -166,7 +166,7 @@ export const HELP_DESK_FAQS: HelpDeskFaq[] = [
     "desk-pause-cost",
     "Plans & billing",
     "How does the pause work and what does it cost?",
-    "Pause for as long as you need at $1.99 a month, charged monthly and stopped the moment you resume. The catalog stays read-only and downloadable while you are paused; embedding, uploads, new songs and the other paid tools wait until you resume, and resuming starts a fresh year.",
+    "Pause for as long as you need at $1.99 a month, charged monthly with no end date and stopped the moment you resume. The catalog stays read-only and downloadable while you are paused; embedding, uploads, new songs and the other paid tools wait until you resume, and resuming starts a fresh year.",
   ),
 
   // Privacy & data
@@ -436,7 +436,7 @@ export const HELP_DESK_FAQS: HelpDeskFaq[] = [
     "desk-contract-templates",
     "Contracts & blueprints",
     "What contracts does Came Through Audio have?",
-    "77+ templates in ten groups: production (Producer Agreement, beat licences, Songwriter Collaboration & Split, Featured Artist, Session Musician, Mixing & Mastering, Remix, Sample Clearance), management and team (Artist Management, Booking Agent, Publicist & PR, NDA), rights and licensing (Distribution, Publishing Administration, Sync, Master Use, Copyright Assignment), video, live and touring, label and business, plus fashion, influencer, podcast and events.",
+    "78 templates in the library's ten groups: Music Production (Producer Agreement, beat licences, Songwriter Collaboration & Split, Mixing & Mastering), Management (Artist Management, Booking Agent, NDA), Rights & Distribution (Distribution, Synchronization (Sync) License, Master Use), Visual Production (Video Director, Photography, Cover Artwork), Fashion & Beauty (Wardrobe Stylist, Makeup Artist), Influencers & Brands (Influencer Collaboration, Brand Sponsorship), Podcasting (Co-Host, Guest Release), Live Performance (Booking, Technical Rider, Tour Manager), Business (Label Services, Independent Label License) and Events (Venue Rental, DJ Performance).",
   ),
   f(
     "desk-contract-vs-blueprint",

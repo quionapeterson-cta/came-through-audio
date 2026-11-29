@@ -168,3 +168,6 @@ export function ticketScriptValues(ticket: {
 
 /** The 30-day window the scripts quote, kept next to them so the wording and the rule cannot drift apart. */
 export const SCRIPT_REFUND_WINDOW_DAYS = REFUND_DAYS;
+
+/** The typical first-reply wait member copy quotes (founder, 2026-11-05): a typical wait, never a promise. */
+export const SCRIPT_REPLY_HOURS = 48;

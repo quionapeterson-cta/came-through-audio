@@ -10,7 +10,11 @@ import { PACKAGES } from "./proof";
 import { BRANDING_PRICE } from "./brand-kit";
 import { CONTRACT_PRICE } from "./contract-generator";
 import { VAULT_PRICE } from "./retention";
-import { BLUEPRINTS } from "./contract-blueprints";
+import { BLUEPRINTS, CATEGORIES } from "./contract-blueprints";
+import { SCRIPT_REFUND_WINDOW_DAYS, SCRIPT_REPLY_HOURS } from "./support-scripts";
+import { COLLAB_TRIAL_DAYS } from "./collab-trial.functions";
+import { INACTIVITY_MONTHS, INACTIVITY_REMINDER_DAYS } from "./inactivity";
+import { FAQS } from "./faq";
 
 describe("the help desk's hundred questions", () => {
   it("is a hundred questions, each asked and identified once", () => {
@@ -84,5 +88,67 @@ describe("the help desk's hundred questions", () => {
     );
     expect(claims.length).toBeGreaterThan(0);
     for (const claimed of claims) expect(claimed).toBeLessThanOrEqual(BLUEPRINTS.length);
+  });
+
+  it("names the ten shipped categories and the exact library size", () => {
+    const faq = HELP_DESK_FAQS.find((entry) => entry.id === "desk-contract-templates");
+    expect(faq).toBeDefined();
+    for (const category of CATEGORIES) expect(faq!.a).toContain(category);
+    expect(faq!.a).toContain(`${BLUEPRINTS.length} templates`);
+  });
+
+  it("keeps every window the desk quotes tied to the shipped rule", () => {
+    const answer = (id: string) => {
+      const faq = HELP_DESK_FAQS.find((entry) => entry.id === id);
+      expect(faq, id).toBeDefined();
+      return faq!.a;
+    };
+    // Reply time is the typical wait the support scripts quote, never an SLA.
+    expect(answer("desk-reply-time")).toContain(`${SCRIPT_REPLY_HOURS} hours`);
+    expect(answer("desk-reply-time")).not.toMatch(/\bwithin\b/i);
+    // The refund window, and the year its proration divides by.
+    const refund = answer("desk-refund-window");
+    expect(refund).toContain(`${SCRIPT_REFUND_WINDOW_DAYS} days`);
+    expect(refund).toContain("365");
+    // The catalogue trial an invited collaborator gets is its own 30 days.
+    expect(answer("desk-collaborators-pay")).toContain(`${COLLAB_TRIAL_DAYS}-day`);
+    // A pause is billed monthly and has no end date, by policy.
+    const pause = answer("desk-pause-cost");
+    expect(pause).toContain(`$${VAULT_PRICE.toFixed(2)} a month`);
+    expect(pause).toContain("no end date");
+  });
+
+  it("keeps the Help Center's inactivity window tied to the retention rule", () => {
+    const words = [
+      "zero",
+      "one",
+      "two",
+      "three",
+      "four",
+      "five",
+      "six",
+      "seven",
+      "eight",
+      "nine",
+      "ten",
+    ];
+    const years = words[INACTIVITY_MONTHS / 12];
+    const claims = FAQS.filter((entry) => /two years/i.test(entry.a));
+    expect(claims.length).toBeGreaterThan(0);
+    for (const claim of claims) expect(claim.a).toContain(`${years} years`);
+    // No answer may quote a different inactivity window.
+    const otherYears = words.filter((word) => word !== years).join("|");
+    expect(
+      FAQS.filter((entry) =>
+        new RegExp(`\\b(?:${otherYears})\\s+years?[^.]*sign`, "i").test(entry.a),
+      ),
+    ).toEqual([]);
+    // The four reminders in the copy are the four the job sends.
+    expect(words[INACTIVITY_REMINDER_DAYS.length]).toBe("four");
+    for (const claim of FAQS.filter(
+      (entry) => /email you/i.test(entry.a) && /years/i.test(entry.a),
+    )) {
+      expect(claim.a).toContain(`${words[INACTIVITY_REMINDER_DAYS.length]} times`);
+    }
   });
 });
