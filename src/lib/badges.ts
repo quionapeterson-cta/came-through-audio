@@ -133,6 +133,14 @@ export const METRIC_UNIT: Record<string, [string, string]> = {
   brandKits: ["brand kit", "brand kits"],
   seatKeys: ["key", "keys"],
   healthyReports: ["fully healthy report", "fully healthy reports"],
+  matchedAscap: ["ASCAP match", "ASCAP matches"],
+  matchedBmi: ["BMI match", "BMI matches"],
+  matchedSesac: ["SESAC match", "SESAC matches"],
+  matchedMlc: ["MLC match", "MLC matches"],
+  matchedSoundExchange: ["SoundExchange match", "SoundExchange matches"],
+  isrcMatched: ["ISRC match", "ISRC matches"],
+  metadataClean: ["clean song", "clean songs"],
+  perfectReports: ["100% report", "100% reports"],
   singleArt: ["single cover", "single covers"],
   epArt: ["EP cover", "EP covers"],
   albumArt: ["album cover", "album covers"],
@@ -224,6 +232,14 @@ export const BADGE_TAB: Record<string, BadgeTab | undefined> = {
   brand_kit_bought: "account",
   seat_keys: "account",
   health_report_matched: "health",
+  ascap_matched: "health",
+  bmi_matched: "health",
+  sesac_matched: "health",
+  mlc_matched: "health",
+  soundexchange_matched: "health",
+  isrc_matched: "health",
+  metadata_clean: "health",
+  health_perfect: "health",
   unbreakable: "account",
   unbreakable_2: "account",
   unbreakable_3: "account",
@@ -351,6 +367,8 @@ const S = `${I}/serious`,
   P = `${I}/playful`;
 /** The album-art set (founder, 2026-11-09). Repo and bucket both keep it; the folder name is literal. */
 const A = `${P}/album art badges`;
+/** The Royalty Health set (founder, 2026-11-29). The folder name is literal, spaces and all. */
+const H = `${S}/royalty health badges`;
 
 const CORE: BadgeDef[] = [
   {
@@ -935,11 +953,149 @@ const CORE: BadgeDef[] = [
     metric: "healthyReports",
     goal: 1,
     every: 1,
-    src: `${P}/100_Royalty_Health_Fully_Matched.webp`,
+    src: `${H}/100_Royalty_Health_Fully_Matched.webp`,
     description:
       "Every song on the report matched to a society, a work and a payday. Nothing left unclaimed. Each report that comes back fully healthy earns this again.",
     popup: "Fully matched! Every song on the report is 100% healthy.",
     repeatPopup: "Fully matched again: your {nth} clean report.",
+  },
+  // The Royalty Health set the founder uploaded on 2026-11-29. The files arrived under each other's names, so every
+  // `src` below is the picture whose own words name that badge — never "tidy" a filename into the badge it is, because
+  // the words on the art are what the founder asked it to say. Splits Verified is left out: splits are not Royalty Health.
+  {
+    id: "ascap_matched",
+    title: "ASCAP Matched",
+    collection: "health",
+    tier: "standard",
+    milestone: "Every song found in ASCAP during a Royalty Health Check",
+    action: "Match a song in ASCAP",
+    metric: "matchedAscap",
+    goal: 1,
+    every: 1,
+    src: `${H}/metadata_clean_transparent_512x512.webp`,
+    description:
+      "ASCAP has the work on file. Each song you find there is another one collecting performance money instead of sitting unclaimed.",
+    popup: "ASCAP matched! Your song is on the books.",
+    repeatPopup: "ASCAP matched again: your {nth} song.",
+  },
+  {
+    id: "bmi_matched",
+    title: "BMI Matched",
+    collection: "health",
+    tier: "standard",
+    milestone: "Every song found in BMI during a Royalty Health Check",
+    action: "Match a song in BMI",
+    metric: "matchedBmi",
+    goal: 1,
+    every: 1,
+    src: `${H}/bmi_matched_transparent_512x512.webp`,
+    description:
+      "BMI has the work on file. Each song you find there is another one collecting performance money instead of sitting unclaimed.",
+    popup: "BMI matched! Your song is on the books.",
+    repeatPopup: "BMI matched again: your {nth} song.",
+  },
+  {
+    id: "sesac_matched",
+    title: "SESAC Matched",
+    collection: "health",
+    tier: "standard",
+    milestone: "Every song found in SESAC during a Royalty Health Check",
+    action: "Match a song in SESAC",
+    metric: "matchedSesac",
+    goal: 1,
+    every: 1,
+    src: `${H}/sesac_matched_transparent_512x512.webp`,
+    description:
+      "SESAC has the work on file. Each song you find there is another one collecting performance money instead of sitting unclaimed.",
+    popup: "SESAC matched! Your song is on the books.",
+    repeatPopup: "SESAC matched again: your {nth} song.",
+  },
+  {
+    id: "mlc_matched",
+    title: "The MLC Matched",
+    collection: "health",
+    tier: "standard",
+    milestone: "Every song found in The MLC during a Royalty Health Check",
+    action: "Match a song in The MLC",
+    metric: "matchedMlc",
+    goal: 1,
+    every: 1,
+    src: `${H}/soundexchange_matched_transparent_512x512.webp`,
+    description:
+      "The MLC has the work on file for mechanical and streaming pay. Each song matched is another one collecting what it earned.",
+    popup: "The MLC matched! Your song is on the books.",
+    repeatPopup: "The MLC matched again: your {nth} song.",
+  },
+  {
+    id: "soundexchange_matched",
+    title: "SoundExchange Matched",
+    collection: "health",
+    tier: "standard",
+    milestone: "Every song found in SoundExchange during a Royalty Health Check",
+    action: "Match a song in SoundExchange",
+    metric: "matchedSoundExchange",
+    goal: 1,
+    every: 1,
+    src: `${H}/splits_verified_transparent_512x512.webp`,
+    description:
+      "SoundExchange has the recording on file for digital-radio pay. Each song matched is another one collecting what it earned.",
+    popup: "SoundExchange matched! Your recording is on the books.",
+    repeatPopup: "SoundExchange matched again: your {nth} song.",
+  },
+  {
+    id: "isrc_matched",
+    title: "ISRC Matched",
+    collection: "health",
+    tier: "standard",
+    milestone:
+      "Every song with a real ISRC matched at The MLC or SoundExchange, the agencies that match the recording by it",
+    action: "Match a song's ISRC",
+    metric: "isrcMatched",
+    goal: 1,
+    every: 1,
+    src: `${H}/mlc_matched_transparent_512x512.webp`,
+    description:
+      "A real recording code, matched by the agencies that register recordings. Each song you get there earns this again.",
+    popup: "ISRC matched! Your recording code is on the books.",
+    repeatPopup: "ISRC matched again: your {nth} song.",
+  },
+  {
+    id: "metadata_clean",
+    title: "Metadata Clean",
+    collection: "health",
+    tier: "standard",
+    milestone:
+      "Every song whose Royalty Health read has no missing agency fields and no streaming warnings",
+    action: "Get a song's metadata clean",
+    metric: "metadataClean",
+    goal: 1,
+    every: 1,
+    src: `${H}/ascap_matched_transparent_512x512.webp`,
+    description:
+      "Every field the agencies match by is filled in, and nothing disagrees. Each clean song is one less reason for a payment to go missing.",
+    popup: "Metadata clean! Nothing left for an agency to chase.",
+    repeatPopup: "Metadata clean again: your {nth} clean song.",
+  },
+  {
+    id: "health_perfect",
+    title: "Perfect Score",
+    collection: "health",
+    tier: "standard",
+    milestone: "Every Royalty Health Report, on any scope, that scores 100%",
+    action: "Get a 100% Royalty Health report",
+    metric: "perfectReports",
+    goal: 1,
+    every: 1,
+    alternate: true,
+    src: `${H}/100_Royalty_Health.webp`,
+    rotation: [
+      `${H}/crowned_100_big_crown_512x512.webp`,
+      `${H}/crowned_100_royalty_health_512x512.webp`,
+    ],
+    description:
+      "A 100% Royalty Health report: song, release or whole catalog. The crown changes with each perfect score, and every new report can earn it again.",
+    popup: "Perfect score! Your Royalty Health report came back 100%.",
+    repeatPopup: "Perfect score again: your {nth} 100% report.",
   },
   {
     id: "unbreakable",
@@ -1001,10 +1157,10 @@ const CORE: BadgeDef[] = [
   },
 ];
 
-// The three crown badges (Silver, Jeweled and Gold) were removed on 2026-11-08: the founder judged the crowns a poor fit
-// for Royalty Health, so a healthy song earns the report badge (Fully Matched) and nothing per song. Their art stays in the
-// bucket and in public/icons/playful/crowns/; no badge points at it now, and any row already earned keeps its id in the
-// database (it just has no definition to draw on).
+// The three crown badges (Silver, Jeweled and Gold) were removed on 2026-11-08: the founder judged those crowns a poor fit
+// for Royalty Health. Their art stays in the bucket and in public/icons/playful/crowns/; no badge points at it, and any
+// row already earned keeps its id in the database (it just has no definition to draw on). The per-song health badges added
+// on 2026-11-29 are the founder's new set and live on the pictures that carry their own wording.
 
 const NIGHT: BadgeDef[] = [
   {

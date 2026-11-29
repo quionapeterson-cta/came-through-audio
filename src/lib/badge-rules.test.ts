@@ -86,14 +86,39 @@ describe("badge catalog", () => {
     // The album-art set the founder uploaded on 2026-11-09 is bucket-only until its 512px repo copies land.
     expect(BADGES.filter((b) => b.artInBucket).map((b) => b.id)).toEqual([]);
   });
-  it("carries no crown badge, and Royalty Health keeps only the clean-report badge", () => {
-    // The founder removed all three crowns as a poor fit (2026-11-08); a healthy song earns no badge of its own now.
+  it("carries no removed crown badge, and Royalty Health has the founder's new set", () => {
+    // The founder removed those three crowns as a poor fit (2026-11-08); the per-song set added 2026-11-29 is separate.
     expect(["silver_crown", "jeweled_crown", "gold_crown"].filter((id) => badgeById(id))).toEqual(
       [],
     );
     expect(ALL_BADGES.filter((b) => b.collection === "health").map((b) => b.id)).toEqual([
       "health_report_matched",
+      "ascap_matched",
+      "bmi_matched",
+      "sesac_matched",
+      "mlc_matched",
+      "soundexchange_matched",
+      "isrc_matched",
+      "metadata_clean",
+      "health_perfect",
     ]);
+    // Splits belong to Split Sheets, not Royalty Health (founder, 2026-11-29).
+    expect(badgeById("splits_verified")).toBeUndefined();
+  });
+  it("points each Royalty Health badge at the picture that carries its own wording", () => {
+    // The files arrived under each other's names on 2026-11-29; the art itself is the source of truth.
+    const art = (id: string) => badgeById(id)!.src.split("/").pop();
+    expect(art("ascap_matched")).toBe("metadata_clean_transparent_512x512.webp");
+    expect(art("metadata_clean")).toBe("ascap_matched_transparent_512x512.webp");
+    expect(art("bmi_matched")).toBe("bmi_matched_transparent_512x512.webp");
+    expect(art("sesac_matched")).toBe("sesac_matched_transparent_512x512.webp");
+    expect(art("mlc_matched")).toBe("soundexchange_matched_transparent_512x512.webp");
+    expect(art("soundexchange_matched")).toBe("splits_verified_transparent_512x512.webp");
+    expect(art("isrc_matched")).toBe("mlc_matched_transparent_512x512.webp");
+    expect(art("health_perfect")).toBe("100_Royalty_Health.webp");
+    expect(badgeById("health_report_matched")?.src).toContain(
+      "100_Royalty_Health_Fully_Matched.webp",
+    );
   });
   it("has nothing left waiting on art, so every badge can be earned", () => {
     expect(BADGES.filter((b) => b.collection === "lyrics")).toHaveLength(9);
@@ -391,6 +416,43 @@ describe("badge metrics", () => {
       }),
     );
     expect(m["selfProduced"]).toBe(1);
+  });
+
+  it("counts each agency's found songs, a real ISRC and every 100% report", () => {
+    const found = (trackId: string, society: string) => ({
+      trackId,
+      society,
+      status: "found" as const,
+      source: "self" as const,
+      checkedAt: "2026-10-01T12:00:00Z",
+    });
+    const a = ready({ isrc: "USCTA2600001" });
+    const b = ready({ isrc: "USCTA2600002" });
+    const m = badgeMetrics(
+      data({
+        tracks: [a, b],
+        checks: [
+          found(a.id, "ascap"),
+          found(a.id, "mlc"),
+          found(b.id, "soundexchange"),
+          { ...found(b.id, "bmi"), status: "not_listed" as const },
+        ],
+        healthReports: [
+          { score: 100, scope: "song", createdAt: "2026-10-02T12:00:00Z" },
+          { score: 100, scope: "catalog", createdAt: "2026-10-03T12:00:00Z" },
+          { score: 92, scope: "catalog", createdAt: "2026-10-04T12:00:00Z" },
+        ],
+      }),
+    );
+    expect(m).toMatchObject({
+      matchedAscap: 1,
+      matchedBmi: 0,
+      matchedSesac: 0,
+      matchedMlc: 1,
+      matchedSoundExchange: 1,
+      isrcMatched: 2,
+      perfectReports: 2,
+    });
   });
 
   it("counts health-check months, not checks", () => {

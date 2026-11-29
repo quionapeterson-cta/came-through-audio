@@ -1,5 +1,6 @@
 import { BADGES, INSTRUMENTS, timesEarned, type BadgeDef } from "@/lib/badges";
 import type { CatalogTrack } from "@/lib/catalog";
+import { isIsrc } from "@/lib/audit";
 import { songHealthy, trackReport, type RepertoireCheck } from "@/lib/health";
 import { creditName, isPerformer } from "@/lib/metadata";
 import { releaseKind } from "@/lib/health-checklist";
@@ -138,7 +139,31 @@ export function badgeMetrics(d: BadgeData): Record<string, number> {
     [...t.metadata.writers, ...t.metadata.composers].map((w) => w.pro),
   );
   const country = countryByCode(d.healthCountry ?? guessCountry(pros)) ?? countryByCode("US")!;
-  const healthy = d.tracks.filter((t) => songHealthy(trackReport(t, country, d.checks))).length;
+  // One read per song, shared by the health counts below, so the badge numbers can never disagree with the tab.
+  const reads = d.tracks.map((t) => trackReport(t, country, d.checks));
+  const healthy = reads.filter(songHealthy).length;
+  // Metadata Clean is about the fields themselves: no missing agency requirement and no streaming warning on the read.
+  const metadataClean = reads.filter(
+    (r) => !r.issues.length && !r.findings.some((f) => f.level === "warn"),
+  ).length;
+  // One earning per song found in each agency, read from the same linked marks the Health tab shows (founder, 2026-11-29).
+  const foundIn = (society: string) =>
+    new Set(
+      d.checks
+        .filter((c) => c.society === society && c.status === "found" && own.has(c.trackId))
+        .map((c) => c.trackId),
+    );
+  const ascap = foundIn("ascap"),
+    bmi = foundIn("bmi"),
+    sesac = foundIn("sesac"),
+    mlc = foundIn("mlc"),
+    soundexchange = foundIn("soundexchange");
+  // The MLC and SoundExchange match the recording by its ISRC, so a real code found there is an ISRC match.
+  const isrcMatched = d.tracks.filter(
+    (t) => isIsrc(t.metadata.isrc) && (mlc.has(t.id) || soundexchange.has(t.id)),
+  ).length;
+  // Every saved report that scored 100%, whatever it covered: the Perfect Score badge repeats per report.
+  const perfectReports = (d.healthReports ?? []).filter((r) => r.score === 100).length;
 
   const names = new Set(d.names.map(norm).filter(Boolean));
   const produced = d.tracks.filter((t) =>
@@ -299,6 +324,14 @@ export function badgeMetrics(d: BadgeData): Record<string, number> {
     catalogComplete: d.tracks.length >= 10 && allReady(d.tracks) ? 1 : 0,
     memberYears: Math.max(0, years),
     healthy,
+    metadataClean,
+    matchedAscap: ascap.size,
+    matchedBmi: bmi.size,
+    matchedSesac: sesac.size,
+    matchedMlc: mlc.size,
+    matchedSoundExchange: soundexchange.size,
+    isrcMatched,
+    perfectReports,
     marathonNights: [...evenings.values()].filter((n) => n >= 5).length,
     midnightNights: midnights.size,
     quietMornings: mornings.size,
