@@ -418,6 +418,75 @@ describe("badge metrics", () => {
     expect(m["selfProduced"]).toBe(1);
   });
 
+  it("awards every Royalty Health badge from its metric and repeats the countable ones", () => {
+    const cleanWriter: Contributor = {
+      name: "Ava Writer",
+      legalName: "Ava Writer",
+      role: "Author/Composer",
+      pro: "BMI",
+      ipi: "123456789",
+      percentage: "100",
+    };
+    const clean = (isrc: string, title: string) =>
+      track({
+        title,
+        artist: "CTAudio",
+        duration: "03:30",
+        primaryGenre: "Pop",
+        label: "Karma Came",
+        releaseDate: "2026-01-01",
+        isrc,
+        upc: "012345678901",
+        iswc: "T1234567890",
+        selfPublished: true,
+        samples: "No",
+        writtenFor: "No",
+        writers: [cleanWriter],
+      });
+    const a = clean("USCTA2600001", "Clean One");
+    const b = clean("USCTA2600002", "Clean Two");
+    const found = (trackId: string, society: string) => ({
+      trackId,
+      society,
+      status: "found" as const,
+      source: "self" as const,
+      checkedAt: "2026-10-01T12:00:00Z",
+    });
+    const m = badgeMetrics(
+      data({
+        tracks: [a, b],
+        checks: [
+          found(a.id, "ascap"),
+          found(a.id, "bmi"),
+          found(a.id, "sesac"),
+          found(a.id, "mlc"),
+          found(a.id, "soundexchange"),
+          found(b.id, "ascap"),
+          found(b.id, "mlc"),
+          found(b.id, "soundexchange"),
+        ],
+        healthReports: [
+          { score: 100, scope: "song", createdAt: "2026-01-05T12:00:00Z" },
+          { score: 100, scope: "catalog", createdAt: "2026-02-05T12:00:00Z" },
+          { score: 100, scope: "catalog", createdAt: "2026-03-05T12:00:00Z" },
+        ],
+      }),
+    );
+    expect(m).toMatchObject({ metadataClean: 2, isrcMatched: 2, perfectReports: 3 });
+    const states = evaluateBadges(m);
+    const badge = (id: string) => states.find((s) => s.badge.id === id)!;
+    expect(badge("ascap_matched")).toMatchObject({ earned: true, times: 2 });
+    expect(badge("bmi_matched")).toMatchObject({ earned: true, times: 1 });
+    expect(badge("sesac_matched")).toMatchObject({ earned: true, times: 1 });
+    expect(badge("mlc_matched")).toMatchObject({ earned: true, times: 2 });
+    expect(badge("soundexchange_matched")).toMatchObject({ earned: true, times: 2 });
+    expect(badge("isrc_matched")).toMatchObject({ earned: true, times: 2 });
+    expect(badge("metadata_clean")).toMatchObject({ earned: true, times: 2 });
+    expect(badge("health_perfect")).toMatchObject({ earned: true, times: 3 });
+    expect(badge("health_report_matched")).toMatchObject({ earned: true, times: 2 });
+    expect(states.map((s) => s.badge.id)).not.toContain("splits_verified");
+  });
+
   it("counts each agency's found songs, a real ISRC and every 100% report", () => {
     const found = (trackId: string, society: string) => ({
       trackId,

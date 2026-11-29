@@ -687,12 +687,22 @@ export async function embedMetadata(
   audio: ArrayBuffer,
   metadata: Metadata,
   artwork?: ArrayBuffer,
+  /** Write the lyrics tag and nothing else, for a master whose other details are already in place (founder, 2026-11-29). */
+  lyricsOnly = false,
 ): Promise<Blob> {
-  const data = metadataSchema.parse(metadata);
+  // Lyrics-only deliberately skips the metadata schema: the member already has the audio and may only be supplying the
+  // lyrics, so a blank title or artist must not stop the embed.
+  const data = lyricsOnly ? metadata : metadataSchema.parse(metadata);
   const wav = isWav(audio);
   const writer = new ID3Writer(wav ? new ArrayBuffer(0) : audio);
   // No spare padding inside a WAV chunk (the library adds 4 KB for MP3s, for later in-place edits).
   if (wav) (writer as unknown as { padding: number }).padding = 0;
+  if (lyricsOnly) {
+    if (data.lyrics.trim())
+      writer.setFrame("USLT", { description: "", lyrics: data.lyrics, language: "eng" });
+    if (wav) return wavWithTags(audio, writer.addTag(), data);
+    return new Blob([writer.addTag()], { type: "audio/mpeg" });
+  }
   writer
     .setFrame("TIT2", data.title)
     .setFrame("TPE1", [data.artist, ...data.featured.filter(Boolean)]);

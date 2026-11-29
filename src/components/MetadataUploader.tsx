@@ -291,6 +291,8 @@ export function MetadataUploader({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ url: string; name: string }>();
+  // Embed only the lyrics into a master that already has its other details (founder, 2026-11-29).
+  const [lyricsOnly, setLyricsOnly] = useState(false);
   const [tracks, setTracks] = useState<CatalogTrack[]>([]);
   const [editingId, setEditingId] = useState<string>();
   // My Catalog: adding a song directly (an already-embedded MP3, or details only) instead of going through Embed.
@@ -1227,24 +1229,34 @@ export function MetadataUploader({
       fail("Choose an MP3 or WAV file first, then embed.");
       return;
     }
-    const parsed = metadataSchema.safeParse(metadata);
-    if (!parsed.success) {
-      fail(parsed.error.issues[0]?.message ?? "Check your metadata.");
-      return;
+    const onlyLyrics = lyricsOnly && !!metadata.lyrics.trim();
+    let data = metadata;
+    if (!onlyLyrics) {
+      const parsed = metadataSchema.safeParse(metadata);
+      if (!parsed.success) {
+        fail(parsed.error.issues[0]?.message ?? "Check your metadata.");
+        return;
+      }
+      data = parsed.data;
     }
     setBusy(true);
     setSavedInfo(undefined);
     try {
+      // A lyrics-only embed neither needs the cover nor writes any other tag.
       const cover =
-        artwork ?? (await catalogArtwork(parsed.data.artPath, safeName(parsed.data.title)));
+        onlyLyrics || !data.title
+          ? undefined
+          : (artwork ?? (await catalogArtwork(data.artPath, safeName(data.title))));
       const blob = await embedMetadata(
         await audio.arrayBuffer(),
-        parsed.data,
+        data,
         cover ? await cover.arrayBuffer() : undefined,
+        onlyLyrics,
       );
+      const title = data.title.trim() || audio.name.replace(/\.[^.]+$/, "");
       const file = {
         url: URL.createObjectURL(blob),
-        name: `${safeName(parsed.data.title)}.${extOf(audio.name)}`,
+        name: `${safeName(title)}.${extOf(audio.name)}`,
       };
       const a = document.createElement("a");
       a.href = file.url;
@@ -1254,7 +1266,7 @@ export function MetadataUploader({
       a.remove();
       logBadgeEvent("master_download");
       setResult(file);
-      setSessionDone((d) => [...d, parsed.data.title.trim() || file.name]);
+      setSessionDone((d) => [...d, data.title.trim() || file.name]);
     } catch {
       fail(
         "This file could not be tagged. Check that it is a valid MP3 or WAV and the cover is a valid JPEG or PNG.",
@@ -2783,6 +2795,30 @@ export function MetadataUploader({
                       placeholder="Paste your lyrics"
                       className="w-full rounded-md border border-input bg-background p-3 text-sm"
                     />
+                    {/* For a master whose other tags are already done (founder, 2026-11-29): one lyrics tag, nothing else. */}
+                    <label className="flex items-start gap-2 rounded-lg border border-border bg-muted/30 p-3 text-sm">
+                      <input
+                        type="checkbox"
+                        className="mt-0.5 h-4 w-4 accent-[var(--primary)]"
+                        checked={lyricsOnly}
+                        disabled={busy || !metadata.lyrics.trim() || !audio}
+                        onChange={(e) => setLyricsOnly(e.target.checked)}
+                      />
+                      <span>
+                        <span className="font-semibold">Lyrics only</span>{" "}
+                        <span className="text-muted-foreground">
+                          — already have the audio? Choose your MP3 or WAV above, then check this to
+                          write just these lyrics into the file and skip every other detail.
+                        </span>
+                      </span>
+                    </label>
+                    {lyricsOnly && (
+                      <p className="text-xs text-muted-foreground">
+                        The download keeps your audio and adds only the lyrics tag. Your title,
+                        credits, cover and codes are not written. Save to My Catalog still embeds
+                        your full details.
+                      </p>
+                    )}
                   </FormSection>
                 </div>
               );
@@ -2818,7 +2854,9 @@ export function MetadataUploader({
                   <ul className="space-y-1 text-sm">
                     <li className="flex items-center gap-2">
                       <CheckCircle2 className="h-4 w-4 text-primary" />
-                      Your details are embedded in the master
+                      {lyricsOnly
+                        ? "Your lyrics are embedded in the master"
+                        : "Your details are embedded in the master"}
                     </li>
                     <li className="flex items-center gap-2">
                       <CheckCircle2 className="h-4 w-4 text-primary" />
