@@ -7,6 +7,7 @@ import {
   badgeById,
   badgeTab,
   founderBadgeForReport,
+  isBadgeImage,
 } from "@/lib/badges";
 import { evaluateBadges } from "@/lib/badge-rules";
 
@@ -62,5 +63,21 @@ describe("founder badges", () => {
 
   it("files the founder badges on the account shelf without adding a member tab", () => {
     for (const badge of FOUNDER_BADGES) expect(badgeTab(badge)).toBe("account");
+  });
+
+  it("recognizes a founder badge saved from the live bucket as badge art, not a photo", () => {
+    // With VITE_ART_BASE set the picture is saved as the bucket's absolute address, and must still draw whole.
+    expect(isBadgeImage("/icons/serious/founders/karma-came-founder.webp")).toBe(true);
+    expect(
+      isBadgeImage(
+        "https://art.camethroughaudio.com/icons/serious/CTA%20FOUNDERS%20BADGES/Founders%20Badges%20Webp/fix_founder_the_blueprint__karma_came_512x512.webp",
+      ),
+    ).toBe(true);
+    expect(
+      isBadgeImage("https://x.supabase.co/storage/v1/object/public/avatars/e82a0a17/profile.jpg"),
+    ).toBe(false);
+    expect(isBadgeImage("data:image/jpeg;base64,AAAA")).toBe(false);
+    expect(isBadgeImage("")).toBe(false);
+    expect(isBadgeImage()).toBe(false);
   });
 });

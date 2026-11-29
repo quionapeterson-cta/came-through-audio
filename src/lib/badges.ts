@@ -2220,8 +2220,20 @@ export const DEFAULT_BADGE_PREFS: BadgePrefs = {
   share: true,
 };
 
-/** Avatars are either a badge image (shown whole) or an uploaded photo (shown round). */
-export const isBadgeImage = (src?: string) => !!src && src.startsWith("/icons/");
+/**
+ * Avatars are either a badge image (shown whole) or an uploaded photo (shown round). A badge saved as the picture keeps
+ * the URL it was drawn from, and with `VITE_ART_BASE` set that is the absolute bucket address (founder, 2026-11-28), so
+ * the path is what decides, never just the leading slash. An uploaded photo is never an icon path.
+ */
+export const isBadgeImage = (src?: string) => {
+  if (!src) return false;
+  if (src.startsWith("/icons/")) return true;
+  try {
+    return new URL(src).pathname.startsWith("/icons/");
+  } catch {
+    return false;
+  }
+};
 
 /** The badge a piece of art belongs to (a profile picture that's a badge), for its description on the share screen. */
 export const badgeForArt = (src?: string) =>

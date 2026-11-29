@@ -49,6 +49,7 @@ import {
 } from "@/lib/artist-profile";
 import { ACCOUNT_ROLES, SITUATION_LABEL, SITUATIONS } from "@/lib/roles";
 import { StarSky } from "@/components/StarSky";
+import { shelfArt, useBadgeStates } from "@/components/Badges";
 import { listTracks, saveTrack } from "@/lib/catalog";
 import { propagated, propagationPlan, type Propagation } from "@/lib/profile-propagation";
 import { claimDefaultsSky } from "@/lib/celebrate";
@@ -195,6 +196,14 @@ export function ArtistOnboarding({
     final: Onboarding;
   } | null>(null);
   const [filling, setFilling] = useState(false);
+  // The founder's earned badges are picture choices too, on their own profile only (founder, 2026-11-28). A seat artist's
+  // profile still offers the ordinary five, never the owner's private badges.
+  const { states } = useBadgeStates(userId);
+  const founderPictures = other
+    ? []
+    : states
+        .filter((s) => s.badge.founderOnly && s.earned)
+        .map((s) => ({ key: s.badge.id, src: shelfArt(s), label: s.badge.title }));
 
   useEffect(() => {
     if (!open) return;
@@ -631,6 +640,22 @@ export function ArtistOnboarding({
               {AVATAR_BADGES.map((b) => (
                 <button
                   key={b.src}
+                  type="button"
+                  onClick={() => setOb((o) => ({ ...o, avatar: b.src }))}
+                  className={`flex flex-col items-center gap-2 rounded-xl border-2 p-3 text-xs ${ob.avatar === b.src ? "border-primary bg-accent/40" : "border-border hover:border-primary"}`}
+                >
+                  <img src={b.src} alt="" className="h-10 w-10 object-contain" />
+                  {b.label}
+                </button>
+              ))}
+              {founderPictures.length > 0 && (
+                <p className="col-span-full pt-1 text-xs font-bold uppercase tracking-[1.5px] text-muted-foreground">
+                  Your founder badges
+                </p>
+              )}
+              {founderPictures.map((b) => (
+                <button
+                  key={b.key}
                   type="button"
                   onClick={() => setOb((o) => ({ ...o, avatar: b.src }))}
                   className={`flex flex-col items-center gap-2 rounded-xl border-2 p-3 text-xs ${ob.avatar === b.src ? "border-primary bg-accent/40" : "border-border hover:border-primary"}`}
