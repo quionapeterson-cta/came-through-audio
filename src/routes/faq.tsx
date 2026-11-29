@@ -10,6 +10,15 @@ import {
   AccordionTrigger,
 } from "@/components/ui/accordion";
 import { FAQ_CATEGORIES, FAQS } from "@/lib/faq";
+import { HELP_DESK_FAQS, HELP_DESK_TOPICS } from "@/lib/help-desk-faqs";
+import { DISTRIBUTION_FAQS } from "@/lib/help-desk-distribution-faqs";
+
+/**
+ * The questions the help desk is trained on, listed here because the chat's local fallback links its answers to this
+ * page: the hundred product questions and the hundred distribution searches. Keep both on the page, or that link lands
+ * on a page that cannot show the answer it promised.
+ */
+const DESK_ANSWERS = [...HELP_DESK_FAQS, ...DISTRIBUTION_FAQS];
 
 export const Route = createFileRoute("/faq")({
   head: () => ({
@@ -40,12 +49,16 @@ function FaqPage() {
   const [query, setQuery] = useState("");
   const found = useMemo(() => {
     const terms = words(query);
-    if (!terms.length) return FAQS;
-    return FAQS.filter((f) => {
-      const hay = words(`${f.q} ${f.a}`).join(" ");
-      return terms.every((t) => hay.includes(t));
-    });
+    const matches = <T extends { q: string; a: string }>(list: T[]) => {
+      if (!terms.length) return list;
+      return list.filter((f) => {
+        const hay = words(`${f.q} ${f.a}`).join(" ");
+        return terms.every((t) => hay.includes(t));
+      });
+    };
+    return { faq: matches(FAQS), desk: matches(DESK_ANSWERS) };
   }, [query]);
+  const total = found.faq.length + found.desk.length;
 
   return (
     <div className="min-h-screen bg-background text-foreground">
@@ -84,13 +97,13 @@ function FaqPage() {
         </div>
         {query && (
           <p className="mt-3 text-center text-sm text-muted-foreground">
-            {found.length} {found.length === 1 ? "answer" : "answers"}
+            {total} {total === 1 ? "answer" : "answers"}
           </p>
         )}
 
         <div className="mt-10 space-y-10">
           {FAQ_CATEGORIES.map((c) => {
-            const list = found.filter((f) => f.category === c);
+            const list = found.faq.filter((f) => f.category === c);
             if (!list.length) return null;
             return (
               <section key={c}>
@@ -112,7 +125,38 @@ function FaqPage() {
               </section>
             );
           })}
-          {!found.length && (
+          {found.desk.length > 0 && (
+            <section>
+              <h2 className="text-center text-2xl font-bold">Questions people search</h2>
+              <p className="mt-2 text-center text-sm text-muted-foreground">
+                The distribution and paperwork questions the help desk is trained on.
+              </p>
+            </section>
+          )}
+          {HELP_DESK_TOPICS.map((topic) => {
+            const list = found.desk.filter((f) => f.topic === topic);
+            if (!list.length) return null;
+            return (
+              <section key={topic}>
+                <h2 className="mb-3 text-sm font-bold uppercase tracking-[2px] text-primary">
+                  {topic}
+                </h2>
+                <Accordion type="multiple" className="rounded-2xl border-2 border-foreground">
+                  {list.map((f) => (
+                    <AccordionItem key={f.id} value={f.id} className="px-6 last:border-b-0">
+                      <AccordionTrigger className="text-left text-lg font-bold">
+                        {f.q}
+                      </AccordionTrigger>
+                      <AccordionContent className="text-base leading-relaxed text-foreground">
+                        {f.a}
+                      </AccordionContent>
+                    </AccordionItem>
+                  ))}
+                </Accordion>
+              </section>
+            );
+          })}
+          {!total && (
             <p className="text-center text-muted-foreground">No answers match that yet.</p>
           )}
         </div>

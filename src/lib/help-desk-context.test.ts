@@ -23,10 +23,15 @@ describe("help desk context", () => {
     expect(faqContext("what is the weather in lagos")).toBe("");
   });
 
-  it("keeps distribution copy out of the module the browser loads", () => {
-    const productModule = readFileSync("src/lib/help-desk-faqs.ts", "utf8");
-    expect(productModule).not.toContain("help-desk-distribution-faqs");
-    const search = readFileSync("src/lib/help-search.ts", "utf8");
-    expect(search).not.toContain("help-desk-distribution-faqs");
+  it("publishes both sets wherever the fallback sends people", () => {
+    // The fallback's "See all questions" link goes to /faq, so the page has to list both sets.
+    const faqPage = readFileSync("src/routes/faq.tsx", "utf8");
+    expect(faqPage).toContain("HELP_DESK_FAQS");
+    expect(faqPage).toContain("DISTRIBUTION_FAQS");
+    expect(readFileSync("src/lib/help-search.ts", "utf8")).toContain("DISTRIBUTION_FAQS");
+    // The product module stays free of the distribution copy; only the Worker join and these readers import it.
+    expect(readFileSync("src/lib/help-desk-faqs.ts", "utf8")).not.toContain(
+      "help-desk-distribution-faqs",
+    );
   });
 });

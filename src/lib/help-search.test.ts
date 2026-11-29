@@ -29,6 +29,13 @@ describe("the Help Desk's hundred questions as a fallback", () => {
     expect(searchHelp("can i get a refund", 10).some((a) => a.id.startsWith("desk-"))).toBe(false);
   });
 
+  it("falls back to the distribution answers, linked to the page that lists them", () => {
+    const answer = searchHelp("how do i claim my apple music for artists profile")[0];
+    expect(answer?.id).toBe("dist-apple-artists");
+    expect(answer?.source).toBe("FAQ");
+    expect(answer?.link?.to).toBe("/faq");
+  });
+
   it("never displaces an answer our own content already gives", () => {
     // Both corpora hold an answer here; the FAQ that shipped first still wins.
     expect(searchHelp("How do refunds work?")[0]?.title).toBe("How do the plans and refunds work?");

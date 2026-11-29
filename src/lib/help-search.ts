@@ -1,5 +1,6 @@
 import { DOCS } from "@/lib/docs";
 import { HELP_DESK_FAQS } from "@/lib/help-desk-faqs";
+import { DISTRIBUTION_FAQS } from "@/lib/help-desk-distribution-faqs";
 import { FAQS } from "@/lib/faq";
 import { GLOSSARY } from "@/lib/glossary";
 import { GUIDES } from "@/lib/guides";
@@ -274,15 +275,16 @@ function index(): Corpus {
 }
 
 /**
- * The Help Desk's hundred googled questions, indexed on their own (founder, 2026-11-29). They are asked exactly the way
- * people search, so the chat can still answer them without the AI desk — and they are kept in a separate index so a
- * fallback answer can never displace one of our own that already wins.
+ * The Help Desk's googled questions, indexed on their own (founder, 2026-11-29): the hundred product questions and the
+ * hundred distribution searches. They are asked exactly the way people search, so the chat can still answer them
+ * without the AI desk — and they are kept in a separate index so a fallback answer can never displace one of our own
+ * that already wins. Every one links to /faq, which lists both sets, so the link always lands on the answer.
  */
 let deskCache: Corpus | undefined;
 function deskIndex(): Corpus {
   if (!deskCache) {
     deskCache = countTerms(
-      HELP_DESK_FAQS.map((faq) => ({
+      [...HELP_DESK_FAQS, ...DISTRIBUTION_FAQS].map((faq) => ({
         id: faq.id,
         title: faq.q,
         text: faq.a,
