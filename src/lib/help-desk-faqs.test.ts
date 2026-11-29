@@ -88,7 +88,7 @@ describe("the help desk's hundred questions", () => {
       ),
     );
     expect(claims.length).toBeGreaterThanOrEqual(3);
-    // Headroom on purpose: "77+" stays true as templates are added, but never overstates the library.
+    // Headroom on purpose: the claim stays true as material is added, but never overstates the library.
     for (const claimed of claims) expect(claimed).toBeLessThanOrEqual(BLUEPRINTS.length);
   });
 

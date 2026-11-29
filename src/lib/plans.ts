@@ -1,3 +1,4 @@
+import { LIBRARY_COUNTS } from "./library-counts";
 export type Tier = "free" | "plus" | "collaborate" | "management";
 
 export const TIER_RANK: Record<Tier, number> = { free: 0, plus: 1, collaborate: 2, management: 3 };
@@ -339,7 +340,7 @@ export const PLAN_FEATURES: Feature[] = [
     group: "Business & education",
     from: "management",
     title: "Music Industry Blueprints",
-    tip: "77+ ready-to-sign contracts, 25+ business blueprints and 9+ home recording cheat sheets, each with plain-language guides",
+    tip: `${LIBRARY_COUNTS.contracts}+ ready-to-sign contracts, ${LIBRARY_COUNTS.blueprints}+ business blueprints and ${LIBRARY_COUNTS.cheatSheets}+ home recording cheat sheets, each with plain-language guides`,
     paperwork: true,
   },
   {

@@ -163,7 +163,7 @@ describe("the knowledge base", () => {
       Number(match[1]),
     );
     expect(claims.length).toBeGreaterThan(0);
-    // Headroom on purpose: "77+" stays true as templates are added, but never overstates the library.
+    // Headroom on purpose: the claim stays true as material is added, but never overstates the library.
     for (const claimed of claims) expect(claimed).toBeLessThanOrEqual(BLUEPRINTS.length);
     expect(SYSTEM_PROMPT).toContain(`All ${claims[0]}+ templates are included`);
     const blueprints = [...SYSTEM_PROMPT.matchAll(/(\d+)\+ (?:business )?blueprints?/gi)].map(

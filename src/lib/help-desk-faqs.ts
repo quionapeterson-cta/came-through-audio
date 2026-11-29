@@ -10,6 +10,7 @@
  * Rules for anything added here: no unapproved number, price or deadline; no promise of a stream, a playlist, a
  * turnaround or an outcome; no legal, tax or financial advice. A question about a specific account goes to Support.
  */
+import { LIBRARY_COUNTS } from "./library-counts";
 
 export const HELP_DESK_TOPICS = [
   "Getting started",
@@ -142,7 +143,7 @@ export const HELP_DESK_FAQS: HelpDeskFaq[] = [
     "desk-catalog-management",
     "Plans & billing",
     "What do I get with Catalog Management?",
-    "$89.99 a year buys the whole workspace: WAV embedding, PDF Fill & Sign, contracts with e-signing, 77+ contract templates, 25+ blueprints and 9+ cheat sheets, the Signed Contract Vault and one Personal Branding kit.",
+    `$89.99 a year buys the whole workspace: WAV embedding, PDF Fill & Sign, contracts with e-signing, ${LIBRARY_COUNTS.contracts}+ contract templates, ${LIBRARY_COUNTS.blueprints}+ blueprints and ${LIBRARY_COUNTS.cheatSheets}+ cheat sheets, the Signed Contract Vault and one Personal Branding kit.`,
   ),
   f(
     "desk-upgrade",
@@ -436,7 +437,7 @@ export const HELP_DESK_FAQS: HelpDeskFaq[] = [
     "desk-contract-templates",
     "Contracts & blueprints",
     "What contracts does Came Through Audio have?",
-    "77+ templates in the library's ten groups: Music Production (Producer Agreement, beat licences, Songwriter Collaboration & Split, Mixing & Mastering), Management (Artist Management, Booking Agent, NDA), Rights & Distribution (Distribution, Synchronization (Sync) License, Master Use), Visual Production (Video Director, Photography, Cover Artwork), Fashion & Beauty (Wardrobe Stylist, Makeup Artist), Influencers & Brands (Influencer Collaboration, Brand Sponsorship), Podcasting (Co-Host, Guest Release), Live Performance (Booking, Technical Rider, Tour Manager), Business (Label Services, Independent Label License) and Events (Venue Rental, DJ Performance).",
+    `${LIBRARY_COUNTS.contracts}+ templates in the library's ten groups: Music Production (Producer Agreement, beat licences, Songwriter Collaboration & Split, Mixing & Mastering), Management (Artist Management, Booking Agent, NDA), Rights & Distribution (Distribution, Synchronization (Sync) License, Master Use), Visual Production (Video Director, Photography, Cover Artwork), Fashion & Beauty (Wardrobe Stylist, Makeup Artist), Influencers & Brands (Influencer Collaboration, Brand Sponsorship), Podcasting (Co-Host, Guest Release), Live Performance (Booking, Technical Rider, Tour Manager), Business (Label Services, Independent Label License) and Events (Venue Rental, DJ Performance).`,
   ),
   f(
     "desk-contract-vs-blueprint",
@@ -502,7 +503,7 @@ export const HELP_DESK_FAQS: HelpDeskFaq[] = [
     "desk-contract-price",
     "Contracts & blueprints",
     "How much is a contract?",
-    "$3.99 to open a generated draft as your contract on any plan, and included with Catalog Management, which also brings the whole 77+ template library. The generator drafts the agreement from our blueprints; sending it for e-signature with the Signed Contract Vault comes with Catalog Management.",
+    `$3.99 to open a generated draft as your contract on any plan, and included with Catalog Management, which also brings the whole ${LIBRARY_COUNTS.contracts}+ template library. The generator drafts the agreement from our blueprints; sending it for e-signature with the Signed Contract Vault comes with Catalog Management.`,
   ),
 
   // AI Protection

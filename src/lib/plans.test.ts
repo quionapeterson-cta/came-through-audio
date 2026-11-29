@@ -96,7 +96,7 @@ describe("refund countdown", () => {
     const { BLUEPRINTS } = await import("./contract-blueprints");
     const { BLUEPRINT_GUIDES, CHEAT_SHEETS } = await import("./guides");
     const copy = JSON.stringify(PLAN_FEATURES);
-    // Headroom on purpose: "77+" stays true as templates are added, but never overstates the library.
+    // Headroom on purpose: the claim stays true as material is added, but never overstates the library.
     const contracts = [...copy.matchAll(/(\d+)\+ ready-to-sign contracts/g)].map((match) =>
       Number(match[1]),
     );

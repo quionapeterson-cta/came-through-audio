@@ -1,5 +1,6 @@
 import { PRE_DIST_NOTE, PRO_TIP } from "@/lib/copy";
 import { ARTIST_SEAT_PRICES, TIER_LABEL } from "@/lib/plans";
+import { LIBRARY_COUNTS } from "@/lib/library-counts";
 
 /**
  * Every FAQ answer in one place: the homepage shows the `home` ones (same size as before), /faq shows all of them with
@@ -243,7 +244,7 @@ export const FAQS: Faq[] = [
   {
     category: "Split sheets & contracts",
     q: "What are Blueprints?",
-    a: "With Catalog Management: 77+ ready-to-fill contracts, 25+ business blueprints and 9+ home recording cheat sheets, each with plain-language guides and downloadable as a PDF.",
+    a: `With Catalog Management: ${LIBRARY_COUNTS.contracts}+ ready-to-fill contracts, ${LIBRARY_COUNTS.blueprints}+ business blueprints and ${LIBRARY_COUNTS.cheatSheets}+ home recording cheat sheets, each with plain-language guides and downloadable as a PDF.`,
   },
   {
     category: "Split sheets & contracts",
