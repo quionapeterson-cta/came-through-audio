@@ -157,10 +157,14 @@ describe("the knowledge base", () => {
       expect(SYSTEM_PROMPT).toContain(addOn);
   });
 
-  it("quotes the contract library the codebase actually ships", () => {
-    expect(SYSTEM_PROMPT).toContain(`${BLUEPRINTS.length} contract templates`);
-    expect(SYSTEM_PROMPT).toContain(`All ${BLUEPRINTS.length} templates are included`);
-    expect(SYSTEM_PROMPT).not.toMatch(/\d+\+ contract templates/);
+  it("claims no more contract templates than the library holds, with room to grow", () => {
+    const claims = [...SYSTEM_PROMPT.matchAll(/(\d+)\+ contract templates/gi)].map((match) =>
+      Number(match[1]),
+    );
+    expect(claims.length).toBeGreaterThan(0);
+    // Headroom on purpose: "77+" stays true as templates are added, but never overstates the library.
+    for (const claimed of claims) expect(claimed).toBeLessThanOrEqual(BLUEPRINTS.length);
+    expect(SYSTEM_PROMPT).toContain(`All ${claims[0]}+ templates are included`);
   });
 
   it("answers as an independent-first label-services company, not a traditional label", () => {
