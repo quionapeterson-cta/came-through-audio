@@ -61,6 +61,7 @@ import {
   emptyContributor,
   emptyMetadata,
   embedMetadata,
+  LYRICS_ONLY_UNSUPPORTED,
   creditName,
   metadataSchema,
   savedSchema,
@@ -1231,7 +1232,14 @@ export function MetadataUploader({
     }
     const onlyLyrics = lyricsOnly && !!metadata.lyrics.trim();
     let data = metadata;
-    if (!onlyLyrics) {
+    if (onlyLyrics) {
+      // Title plus an artist or a songwriter still identifies the master this lyric belongs to (founder, 2026-11-29).
+      const namedWriter = [...metadata.writers, ...metadata.composers].some((w) => creditName(w));
+      if (!metadata.title.trim() || (!metadata.artist.trim() && !namedWriter)) {
+        fail("Add the title and artist, or a songwriter name, before embedding lyrics.");
+        return;
+      }
+    } else {
       const parsed = metadataSchema.safeParse(metadata);
       if (!parsed.success) {
         fail(parsed.error.issues[0]?.message ?? "Check your metadata.");
@@ -1267,9 +1275,11 @@ export function MetadataUploader({
       logBadgeEvent("master_download");
       setResult(file);
       setSessionDone((d) => [...d, data.title.trim() || file.name]);
-    } catch {
+    } catch (e) {
       fail(
-        "This file could not be tagged. Check that it is a valid MP3 or WAV and the cover is a valid JPEG or PNG.",
+        onlyLyrics && e instanceof Error && e.message === LYRICS_ONLY_UNSUPPORTED
+          ? e.message
+          : "This file could not be tagged. Check that it is a valid MP3 or WAV and the cover is a valid JPEG or PNG.",
       );
     } finally {
       setBusy(false);
@@ -2808,15 +2818,16 @@ export function MetadataUploader({
                         <span className="font-semibold">Lyrics only</span>{" "}
                         <span className="text-muted-foreground">
                           — already have the audio? Choose your MP3 or WAV above, then check this to
-                          write just these lyrics into the file and skip every other detail.
+                          add the lyrics and keep the title, artist and cover the master already
+                          has.
                         </span>
                       </span>
                     </label>
                     {lyricsOnly && (
                       <p className="text-xs text-muted-foreground">
-                        The download keeps your audio and adds only the lyrics tag. Your title,
-                        credits, cover and codes are not written. Save to My Catalog still embeds
-                        your full details.
+                        The download keeps your audio and its existing tag, changing only the
+                        lyrics. If this file's tag cannot be preserved, the download stops and
+                        nothing is changed. Save to My Catalog still embeds your full details.
                       </p>
                     )}
                   </FormSection>
@@ -2855,7 +2866,7 @@ export function MetadataUploader({
                     <li className="flex items-center gap-2">
                       <CheckCircle2 className="h-4 w-4 text-primary" />
                       {lyricsOnly
-                        ? "Your lyrics are embedded in the master"
+                        ? "Your lyrics are embedded and the master's other tags are kept"
                         : "Your details are embedded in the master"}
                     </li>
                     <li className="flex items-center gap-2">

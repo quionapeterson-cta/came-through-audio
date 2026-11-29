@@ -683,6 +683,148 @@ function wavId3(buf: ArrayBuffer): ArrayBuffer | null {
   return c ? b.slice(c.start, c.start + c.size).buffer : null;
 }
 
+/**
+ * A master whose tag cannot be merged safely. The UI stops the download and shows this, so nobody is told a master
+ * was kept whole when its title, artist or cover would actually be replaced (founder, 2026-11-29).
+ */
+export const LYRICS_ONLY_UNSUPPORTED =
+  "This master's tag is an older or unusual format, so its existing title, artist or cover could not be kept while adding the lyrics. Nothing was downloaded or changed. Save it as a standard MP3 or WAV, or use the full embed.";
+
+const tagSize = (b: Uint8Array, at: number) =>
+  ((b[at]! & 127) << 21) |
+  ((b[at + 1]! & 127) << 14) |
+  ((b[at + 2]! & 127) << 7) |
+  (b[at + 3]! & 127);
+const writeTagSize = (b: Uint8Array, at: number, value: number) => {
+  b[at] = (value >> 21) & 127;
+  b[at + 1] = (value >> 14) & 127;
+  b[at + 2] = (value >> 7) & 127;
+  b[at + 3] = value & 127;
+};
+const u32 = (b: Uint8Array, at: number) =>
+  ((b[at]! << 24) | (b[at + 1]! << 16) | (b[at + 2]! << 8) | b[at + 3]!) >>> 0;
+const writeU32 = (b: Uint8Array, at: number, value: number) => {
+  b[at] = (value >>> 24) & 255;
+  b[at + 1] = (value >>> 16) & 255;
+  b[at + 2] = (value >>> 8) & 255;
+  b[at + 3] = value & 255;
+};
+const utf16le = (text: string) => {
+  const out = new Uint8Array(text.length * 2);
+  const view = new DataView(out.buffer);
+  for (let i = 0; i < text.length; i += 1) view.setUint16(i * 2, text.charCodeAt(i), true);
+  return out;
+};
+const concatBytes = (parts: Uint8Array[]) => {
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let at = 0;
+  for (const p of parts) {
+    out.set(p, at);
+    at += p.length;
+  }
+  return out;
+};
+/** The USLT body: encoding byte, language, an empty descriptor, then the lyrics in the tag version's encoding. */
+function lyricsFrameBody(ver: number, lyrics: string) {
+  return ver === 4
+    ? concatBytes([new Uint8Array([3]), ascii("eng"), new Uint8Array([0]), ascii(lyrics)])
+    : concatBytes([
+        new Uint8Array([1]),
+        ascii("eng"),
+        // The empty descriptor is a UTF-16 NUL (two bytes), then the BOM and the lyrics.
+        new Uint8Array([0, 0, 0xff, 0xfe]),
+        utf16le(lyrics),
+      ]);
+}
+/**
+ * Adds or replaces the lyrics in an existing ID3v2.3/2.4 tag and copies every other frame through untouched, so a
+ * master keeps its title, artist, cover and credits while the lyrics change. Returns a reason instead of guessing when
+ * the tag uses a feature we cannot safely rewrite.
+ */
+function tagWithLyrics(
+  tag: ArrayBuffer,
+  lyrics: string,
+): { tag: ArrayBuffer } | { problem: string } {
+  const b = new Uint8Array(tag);
+  if (b.length < 10 || String.fromCharCode(...b.subarray(0, 3)) !== "ID3")
+    return { problem: "no readable ID3 tag" };
+  const ver = b[3]!;
+  if (ver !== 3 && ver !== 4) return { problem: "an older ID3 version" };
+  const flags = b[5]!;
+  if (flags & 0x80) return { problem: "an unsynchronised tag" };
+  if (flags & 0x40) return { problem: "a tag with an extended header" };
+  if (flags & 0x10) return { problem: "a tag with a footer" };
+  const end = 10 + tagSize(b, 6);
+  if (end > b.length) return { problem: "a truncated tag" };
+  const keep: Uint8Array[] = [];
+  let at = 10;
+  while (at + 10 <= end) {
+    if (!b[at]) break; // padding
+    const id = String.fromCharCode(...b.subarray(at, at + 4));
+    if (!/^[A-Z0-9]{4}$/.test(id)) return { problem: "an unreadable frame" };
+    const size = ver === 4 ? tagSize(b, at + 4) : u32(b, at + 4);
+    if (at + 10 + size > end) return { problem: "a truncated frame" };
+    if (id !== "USLT") keep.push(b.slice(at, at + 10 + size));
+    at += 10 + size;
+  }
+  const body = lyricsFrameBody(ver, lyrics);
+  const frame = new Uint8Array(10 + body.length);
+  frame.set(ascii("USLT"), 0);
+  if (ver === 4) writeTagSize(frame, 4, body.length);
+  else writeU32(frame, 4, body.length);
+  frame.set(body, 10);
+  // A little spare room so a later edit can rewrite the tag in place, the same courtesy the full embed gives an MP3.
+  const padding = 1024;
+  const content = keep.reduce((n, f) => n + f.length, 0) + frame.length + padding;
+  const out = new Uint8Array(10 + content);
+  out.set(ascii("ID3"), 0);
+  out[3] = ver;
+  out[4] = 0;
+  out[5] = 0;
+  writeTagSize(out, 6, content);
+  let write = 10;
+  for (const f of keep) {
+    out.set(f, write);
+    write += f.length;
+  }
+  out.set(frame, write);
+  return { tag: out.buffer };
+}
+/** Rebuilds a WAV with a new id3 chunk, keeping every other chunk (including its INFO title and artist) as it was. */
+function wavWithId3(audio: ArrayBuffer, id3: ArrayBuffer): Blob {
+  const b = new Uint8Array(audio);
+  const keep = wavChunks(b).filter((c) => c.id !== "id3 " && c.id !== "ID3 ");
+  const parts = keep.map((c) => {
+    const raw = b.subarray(c.start - 8, c.start + c.size + (c.size % 2));
+    return raw.length % 2 ? new Uint8Array([...raw, 0]) : raw;
+  });
+  parts.push(chunk("id3 ", new Uint8Array(id3)));
+  const out = new Uint8Array(12 + parts.reduce((n, p) => n + p.length, 0));
+  out.set(ascii("RIFF"), 0);
+  new DataView(out.buffer).setUint32(4, out.length - 8, true);
+  out.set(ascii("WAVE"), 8);
+  let at = 12;
+  for (const p of parts) {
+    out.set(p, at);
+    at += p.length;
+  }
+  return new Blob([out.buffer], { type: "audio/wav" });
+}
+/** The master with its existing tag kept and only the lyrics changed, or null when there is no tag to keep. */
+function mp3WithLyrics(audio: ArrayBuffer, lyrics: string): Blob | null {
+  const b = new Uint8Array(audio);
+  if (b.length < 10 || String.fromCharCode(...b.subarray(0, 3)) !== "ID3") return null;
+  const end = 10 + tagSize(b, 6);
+  if (end > b.length) throw new Error(LYRICS_ONLY_UNSUPPORTED);
+  const merged = tagWithLyrics(b.slice(0, end).buffer, lyrics);
+  if ("problem" in merged) throw new Error(LYRICS_ONLY_UNSUPPORTED);
+  const tag = new Uint8Array(merged.tag);
+  const out = new Uint8Array(tag.length + b.length - end);
+  out.set(tag, 0);
+  out.set(b.subarray(end), tag.length);
+  return new Blob([out.buffer], { type: "audio/mpeg" });
+}
+
 export async function embedMetadata(
   audio: ArrayBuffer,
   metadata: Metadata,
@@ -698,6 +840,19 @@ export async function embedMetadata(
   // No spare padding inside a WAV chunk (the library adds 4 KB for MP3s, for later in-place edits).
   if (wav) (writer as unknown as { padding: number }).padding = 0;
   if (lyricsOnly) {
+    // Keep the master's existing title, artist, cover and every other frame; only the lyrics are added or replaced. A
+    // master with no tag at all gets a lyrics-only tag, because there is nothing there to lose.
+    if (wav) {
+      const tag = wavId3(audio);
+      if (tag) {
+        const merged = tagWithLyrics(tag, data.lyrics);
+        if ("problem" in merged) throw new Error(LYRICS_ONLY_UNSUPPORTED);
+        return wavWithId3(audio, merged.tag);
+      }
+    } else {
+      const kept = mp3WithLyrics(audio, data.lyrics);
+      if (kept) return kept;
+    }
     if (data.lyrics.trim())
       writer.setFrame("USLT", { description: "", lyrics: data.lyrics, language: "eng" });
     if (wav) return wavWithTags(audio, writer.addTag(), data);
