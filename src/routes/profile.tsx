@@ -369,6 +369,13 @@ function ProfilePage() {
           <BadgeShelf
             userId={user.id}
             size={size}
+            onUsePicture={(src) => {
+              if (!ob) return;
+              const next = { ...ob, avatar: src };
+              saveOnboarding(user.id, next);
+              setOb(next);
+              toast.success("Your profile picture is updated.");
+            }}
             onOpen={(s, list) => {
               if (s.earned && badgePrefs(ob).share) {
                 setViewing({

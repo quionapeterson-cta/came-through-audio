@@ -466,10 +466,13 @@ export function BadgeShelf({
   userId,
   size,
   onOpen,
+  onUsePicture,
 }: {
   userId: string;
   size: Size;
   onOpen: (s: BadgeState, list: BadgeState[]) => void;
+  /** Sets an earned founder badge as the profile picture, right from its shelf group. */
+  onUsePicture?: ((src: string) => void) | undefined;
 }) {
   const { states, isLoading, isError } = useBadgeStates(userId);
   const prefs = badgePrefs(loadOnboarding(userId));
@@ -478,15 +481,35 @@ export function BadgeShelf({
     return (
       <p className="text-sm text-destructive">Couldn't load your badges. Refresh to try again.</p>
     );
-  const groups = BADGE_TABS.map((t) => {
-    const mine = states.filter(
-      (s) => badgeTab(s.badge) === t.id && !prefs.hidden.includes(s.badge.collection),
-    );
-    const earned = mine.filter((s) => s.earned);
-    const started = ALWAYS_TABS.has(t.id) || earned.length > 0 || mine.some((s) => s.count > 0);
-    const locked = started ? mine.filter((s) => !s.earned && !s.off).slice(0, UP_NEXT) : [];
-    return { ...t, earned, locked, total: mine.length };
-  }).filter((g) => g.earned.length || g.locked.length);
+  // The founder's own four get their own group first (founder, 2026-11-28). Left in the "Your account" group they sat
+  // among dozens of milestones and looked missing after a claim.
+  const founder = states.filter((s) => s.badge.founderOnly);
+  const groups = [
+    ...(founder.length
+      ? [
+          {
+            id: "founders",
+            title: "Founders",
+            short: "Founders",
+            earned: founder.filter((s) => s.earned),
+            locked: founder.filter((s) => !s.earned && !s.off),
+            total: founder.length,
+          },
+        ]
+      : []),
+    ...BADGE_TABS.map((t) => {
+      const mine = states.filter(
+        (s) =>
+          badgeTab(s.badge) === t.id &&
+          !s.badge.founderOnly &&
+          !prefs.hidden.includes(s.badge.collection),
+      );
+      const earned = mine.filter((s) => s.earned);
+      const started = ALWAYS_TABS.has(t.id) || earned.length > 0 || mine.some((s) => s.count > 0);
+      const locked = started ? mine.filter((s) => !s.earned && !s.off).slice(0, UP_NEXT) : [];
+      return { ...t, earned, locked, total: mine.length };
+    }),
+  ].filter((g) => g.earned.length || g.locked.length);
   // Large is the size small used to be and small is half that (founder, 2026-11-07): each step doubles the columns, so a
   // logo's width halves while every tile stays square. The spacing shrinks with the tiles so the halving is real, not eaten
   // by gaps the same width as a logo.
@@ -567,6 +590,16 @@ export function BadgeShelf({
                     </span>
                   )}
                 </button>
+                {/* A founder badge is usable straight away: one click makes it the profile picture (founder, 2026-11-28). */}
+                {g.id === "founders" && s.earned && onUsePicture && (
+                  <button
+                    type="button"
+                    onClick={() => onUsePicture(shelfArt(s))}
+                    className="mt-1 w-full rounded-md px-1 py-0.5 text-[10px] font-semibold text-primary transition hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    Use as profile picture
+                  </button>
+                )}
               </li>
             ))}
           </ul>
