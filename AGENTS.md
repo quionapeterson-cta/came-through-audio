@@ -66,6 +66,11 @@ Script"`), `SIGNATURE_CSS` for the screen, `SIGNATURE_FILE` for the `.ttf` a PDF
 - Only the founder uploads badge art to the R2 bucket (founder, 2026-11-05). No other person, and no script, puts an
   object in the bucket: staff file ideas, the founder or the Branding lead approves, the founder copies the file to the
   key the queue prints.
+- **`scripts/rename-royalty-health-r2.mjs` is a one-off folder rename, and the founder runs it herself** (founder,
+  2026-11-29): it puts the twelve Royalty Health WebPs in `icons/serious/royalty health badges/` under their clean names
+  and deletes the `IMG_*.webp` keys they arrived as, so the folder stops carrying iPhone names. That is the founder
+  moving her own files, not an exception to the rule above: she runs it with her own token, it covers this folder alone,
+  and no other script may upload badge art.
 - Every new badge goes through Admin → Badges → Badge Protocol (`BadgeProtocolPanel` + `badge-submissions.functions.ts`).
   Branding, Marketing & Social Media and Support submit (public.can_manage_badges); the FOUNDER or the **Branding
   department lead** approves or rejects (founder, 2026-11-08 — one named lead of one department, never a whole department
