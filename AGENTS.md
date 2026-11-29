@@ -306,17 +306,18 @@ Script"`), `SIGNATURE_CSS` for the screen, `SIGNATURE_FILE` for the `.ttf` a PDF
   Desk's own instructions and the company answers that fit the question (`buildMessages` + `faqContext`). Nothing local
   answers before it, and when Groq replies the widget asks no other layer.
 - **The native system is the second tier**: `localAnswer` in `src/lib/help-desk.ts` — first the `KNOWLEDGE` list, then
-  `searchHelp` from `src/lib/help-search.ts` (our FAQ, glossary, Help Center, guides, then the Help Desk's three
-  hundred attempted searches). It answers only when the worker could not, never ahead of Groq, and it is never described
+  `searchHelp` from `src/lib/help-search.ts` (our FAQ, glossary, Help Center, guides, then the Help Desk's attempted
+  searches). It answers only when the worker could not, never ahead of Groq, and it is never described
   as the desk's main brain: the widget says plainly that a local answer came from the help center.
-- **The three hundred answers are three sets, and each is read by both the Worker and the fallback** (founder,
-  2026-11-29): the hundred product questions (`help-desk-faqs.ts`), the hundred distribution searches
+- **The answers are three sets, and each is read by both the Worker and the fallback** (founder, 2026-11-29): the
+  product questions (`help-desk-faqs.ts`, a hundred and one — the googled product set plus the © / ℗ pair, which has to
+  be on the page because the chat is asked it with no matchable words), the hundred distribution searches
   (`help-desk-distribution-faqs.ts`) and the hundred streaming searches (`help-desk-streaming-faqs.ts`).
   `help-desk-context.ts` joins all three for the Worker, `deskIndex()` in `help-search.ts` indexes all three for the
   fallback, and `/faq` lists all three, because the fallback's "See all questions" link lands there. A streaming answer
   that has a next step in the app closes with a `STREAM_PLAN_OFFERS` line naming the tier that holds it, so the plans
   are offered inside the answer instead of in a price list; every one of them has to stay a fact from `plans.ts`.
-  `help-desk-fallback.test.ts` runs all three hundred questions through `localAnswer` and fails if any of them is told
+  `help-desk-fallback.test.ts` runs every desk question through `localAnswer` and fails if any of them is told
   "I couldn't find that".
 - **Workers AI is the third tier and the last**: asked only when the native system has nothing to offer, under its own
   smaller hourly cap, so Cloudflare's neurons stay for contract generation.

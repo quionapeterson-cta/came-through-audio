@@ -18,7 +18,7 @@ describe("help chat search (no AI)", () => {
   });
 });
 
-describe("the Help Desk's hundred questions as a fallback", () => {
+describe("the Help Desk's product questions as a fallback", () => {
   it("answers a googled question nothing else covers", () => {
     const answer = searchHelp("why did my upload fail")[0];
     expect(answer?.id).toBe("desk-upload-failed");

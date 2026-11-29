@@ -6,13 +6,13 @@ import { STREAMING_FAQS } from "./help-desk-streaming-faqs";
 
 /**
  * The native fallback is the desk's second tier, but when Groq cannot answer it is the whole desk: every question the
- * three hundred answers were written for has to find one of them, or a real visitor is told "I couldn't find that".
+ * desk's answers were written for has to find one of them, or a real visitor is told "I couldn't find that".
  * This runs each set through `localAnswer` the way the widget would.
  */
 const ALL = [...HELP_DESK_FAQS, ...DISTRIBUTION_FAQS, ...STREAMING_FAQS];
 
 describe("the native fallback over every desk question", () => {
-  it("answers all three hundred questions instead of saying it couldn't find them", () => {
+  it("answers every desk question instead of saying it couldn't find one", () => {
     const missed = ALL.filter((faq) => localAnswer(faq.q).notFound).map((faq) => faq.id);
     expect(missed).toEqual([]);
   });

@@ -16,7 +16,7 @@ import { STREAMING_FAQS } from "@/lib/help-desk-streaming-faqs";
 
 /**
  * The questions the help desk is trained on, listed here because the chat's local fallback links its answers to this
- * page: the hundred product questions, the hundred distribution searches and the hundred streaming searches. Keep all
+ * page: the product questions, the hundred distribution searches and the hundred streaming searches. Keep all
  * three on the page, or that link lands on a page that cannot show the answer it promised.
  */
 const DESK_ANSWERS = [...HELP_DESK_FAQS, ...DISTRIBUTION_FAQS, ...STREAMING_FAQS];
@@ -37,10 +37,17 @@ export const Route = createFileRoute("/faq")({
   component: FaqPage,
 });
 
-/** Lowercase words without punctuation, so "ISRC?" finds "isrc". */
+/**
+ * Lowercase words without punctuation, so "ISRC?" finds "isrc" — and so a search for the copyright marks finds the
+ * answer about them, because © and ℗ are how people type "composition" and "master".
+ */
 const words = (s: string) =>
   s
     .toLowerCase()
+    .replace(/©|\(c\)/g, " copyright ")
+    .replace(/℗|\(p\)/g, " master ")
+    // "vs" is a joiner, not a word the answers carry, so a search for "© vs ℗" would otherwise ask for both words.
+    .replace(/\bvs\.?\b|\bversus\b/g, " ")
     .replace(/[^\p{L}\p{N}\s]/gu, " ")
     .split(/\s+/)
     .filter(Boolean);

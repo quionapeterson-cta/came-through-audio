@@ -1,6 +1,6 @@
 /**
- * The answers the Worker hands the model: the product's own hundred questions, the distribution searches and the
- * streaming searches.
+ * The answers the Worker hands the model: the product's own questions, the distribution searches and the streaming
+ * searches.
  *
  * This join lives here, not in `help-desk-faqs.ts`, on purpose. `help-search.ts` imports that module in the browser and
  * indexes only the product answers, so importing the distribution set there would ship its text to every visitor for a

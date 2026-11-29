@@ -17,11 +17,12 @@ import { COLLAB_TRIAL_DAYS } from "./collab-trial.functions";
 import { INACTIVITY_MONTHS, INACTIVITY_REMINDER_DAYS } from "./inactivity";
 import { FAQS } from "./faq";
 
-describe("the help desk's hundred questions", () => {
-  it("is a hundred questions, each asked and identified once", () => {
-    expect(HELP_DESK_FAQS).toHaveLength(100);
-    expect(new Set(HELP_DESK_FAQS.map((faq) => faq.id)).size).toBe(100);
-    expect(new Set(HELP_DESK_FAQS.map((faq) => faq.q.toLowerCase())).size).toBe(100);
+describe("the help desk's product questions", () => {
+  it("is the product set, each asked and identified once", () => {
+    // A hundred googled questions plus the © / ℗ pair, which the chat is asked wordlessly and the page has to carry.
+    expect(HELP_DESK_FAQS).toHaveLength(101);
+    expect(new Set(HELP_DESK_FAQS.map((faq) => faq.id)).size).toBe(101);
+    expect(new Set(HELP_DESK_FAQS.map((faq) => faq.q.toLowerCase())).size).toBe(101);
     for (const faq of HELP_DESK_FAQS) {
       expect(HELP_DESK_TOPICS).toContain(faq.topic);
       expect(faq.q.trim().length).toBeGreaterThan(8);
@@ -44,7 +45,7 @@ describe("the help desk's hundred questions", () => {
     expect(faqContext("what is the weather in lagos")).toBe("");
   });
 
-  it("hands the model the matching answers as context, never the whole hundred", () => {
+  it("hands the model the matching answers as context, never the whole set", () => {
     const context = faqContext("how do I split a song with my producer");
     expect(context).toContain("COMPANY ANSWERS THAT MAY HELP");
     expect(context).toContain("Q: ");

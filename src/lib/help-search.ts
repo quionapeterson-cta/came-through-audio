@@ -277,8 +277,8 @@ function index(): Corpus {
 }
 
 /**
- * The Help Desk's googled questions, indexed on their own (founder, 2026-11-29): the hundred product questions, the
- * hundred distribution searches and the hundred streaming searches. They are asked exactly the way people search, so
+ * The Help Desk's googled questions, indexed on their own (founder, 2026-11-29): the product questions, the hundred
+ * distribution searches and the hundred streaming searches. They are asked exactly the way people search, so
  * the chat can still answer them without the AI desk — and they are kept in a separate index so a fallback answer can
  * never displace one of our own that already wins. Every one links to /faq, which lists all three sets, so the link
  * always lands on the answer.
@@ -339,8 +339,8 @@ function rank(question: string, limit: number, corpus: Corpus): HelpAnswer[] {
  *
  * This is the desk's second tier (founder, 2026-11-29): Groq answers first, and this search is reached only when the
  * worker could not answer. Inside it, our own FAQ, glossary, Help Center and guides are searched first and answer
- * everything they can, exactly as before; only when they have nothing does it fall back to the Help Desk's three
- * hundred attempted searches. Because that fallback is reached only on an empty result, no answer that already wins can move.
+ * everything they can, exactly as before; only when they have nothing does it fall back to the Help Desk's attempted
+ * searches. Because that fallback is reached only on an empty result, no answer that already wins can move.
  */
 export function searchHelp(question: string, limit = 3): HelpAnswer[] {
   const own = rank(question, limit, index());

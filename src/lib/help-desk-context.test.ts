@@ -19,11 +19,14 @@ describe("help desk context", () => {
     expect(matchingFaqs("what is the weather in lagos")).toEqual([]);
   });
 
-  it("hands the model nothing rather than an off-topic policy", () => {
-    // "(c)" and "(p)" are single letters, so the only words left are framing ones. Matching on those handed the model
-    // three unrelated policies, and it answered by asking what the visitor meant.
-    expect(matchingFaqs("What is the difference between (c) and (p)?")).toEqual([]);
-    expect(faqContext("What is the difference between (c) and (p)?")).toBe("");
+  it("reads the copyright marks as the words they mean, not as an off-topic match", () => {
+    // "(c)" and "(p)" are symbols, so matching on the framing words alone handed the model three unrelated policies
+    // and it answered by asking what the visitor meant. The marks now stand for their own words.
+    expect(matchingFaqs("What is the difference between (c) and (p)?")[0]?.id).toBe("desk-c-vs-p");
+    expect(matchingFaqs("© vs ℗")[0]?.id).toBe("desk-c-vs-p");
+    expect(faqContext("What is the difference between (c) and (p)?")).toContain(
+      "the sound recording",
+    );
   });
 
   it("hands the model the matched answer, not just a topic", () => {

@@ -1,5 +1,5 @@
 /**
- * The Help Desk's hundred googled questions (founder, 2026-11-29).
+ * The Help Desk's googled product questions (founder, 2026-11-29).
  *
  * People arrive at the chat having searched the web first, so they ask the things the wider internet answers badly for
  * our product: what a split sheet is for, whether we distribute, who pays the royalties, why an export held a song back.
@@ -46,6 +46,12 @@ export const HELP_DESK_FAQS: HelpDeskFaq[] = [
     "Getting started",
     "How do I copyright my song?",
     "Copyright exists as soon as the song is written down or recorded; registering it with the US Copyright Office is a separate step, and it is not something we file for you. The Copyright and IP Protection blueprint walks the steps, and the AI Protection Hub gives you a time-stamped record of the file itself.",
+  ),
+  f(
+    "desk-c-vs-p",
+    "Getting started",
+    "What is the difference between © and ℗?",
+    "The © is the composition — the words and music as written. The ℗ is the sound recording, the specific audio, also called the master. They are two separate copyrights, which is why a cover can be released without the original writer's master and why a sample needs both sides cleared. The composition is registered with a PRO and The MLC and carries an ISWC; each recording of it needs its own ISRC. My Catalog keeps both sides together, and the PRO numbers, IPI numbers, splits and the ℗ line stay private there rather than being written into the file.",
   ),
   f(
     "desk-spotify",
@@ -718,6 +724,10 @@ const tokenise = (text: string) =>
   (
     text
       .toLowerCase()
+      // The marks people type instead of the words: © and ℗ would otherwise be dropped, leaving "(c) and (p)" with
+      // nothing to match, so a symbol question is searched as the words it means.
+      .replace(/©|\(c\)/g, " copyright ")
+      .replace(/℗|\(p\)/g, " master ")
       .replace(/[’']/g, "")
       .match(/[a-z0-9]+/g) ?? []
   )
@@ -728,7 +738,7 @@ const tokenise = (text: string) =>
  * The closest answers in one set, best first. Nothing comes back when the question shares too little with them, so the
  * desk falls back to its ordinary instructions instead of being handed an unrelated policy.
  *
- * The set is a parameter because the site's own desk (`matchingFaqs`, below) reads only the product's hundred questions:
+ * The set is a parameter because the site's own desk (`matchingFaqs`, below) reads only the product's own answers:
  * this module is in the browser bundle through `help-search.ts`, and the distribution answers are Worker context that
  * the site's fallback never reads. `help-desk-context.ts` is where the two sets are joined, so the text stays out of
  * every visitor's download.
