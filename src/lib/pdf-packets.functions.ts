@@ -13,7 +13,8 @@ import {
 import { emailLayout, escapeHtml, ADMIN_EMAIL, SITE_URL } from "@/lib/email-layout";
 
 import { trustedOrigin } from "@/lib/invite-limits";
-import { mailKey, mailboxAddress, resendKey, sendMail } from "@/lib/mailer";
+import { MAILBOXES, mailKey, mailboxAddress, resendKey, sendMail } from "@/lib/mailer";
+import { packetCopyAllowed } from "@/lib/packet-copy";
 import { packetEmailHtml, packetEmailSubject } from "@/lib/packet-email";
 import { DELIVERY_STATUSES, type DeliveryStatus } from "@/lib/resend-events";
 import { templateToPdfBytes } from "@/lib/pdf-template-pdf";
@@ -746,6 +747,15 @@ export const emailPacketCopy = createServerFn({ method: "POST" })
     const packet = row as unknown as PacketRow;
     if (packet.status !== "completed")
       throw new Error("Only a fully executed packet can be sent as a PDF.");
+    const { data: me } = await context.supabase.auth.getUser();
+    if (
+      !packetCopyAllowed(data.email, {
+        signerEmail: packet.recipient_email,
+        senderEmail: me.user?.email,
+        mailboxes: Object.values(MAILBOXES),
+      })
+    )
+      throw new Error("A signed copy can only go to the signer, to you, or to a company mailbox.");
     const link = await packetEmailLink(packet.id);
     const delivery = await deliverCompleted(packet, link, data.email, crypto.randomUUID());
     // Every send is a real email, so it gets its own delivery row and bounce report like the completion email.
