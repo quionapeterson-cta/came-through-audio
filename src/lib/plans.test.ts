@@ -94,7 +94,7 @@ describe("refund countdown", () => {
   it("claims no more contracts or blueprints than the libraries hold, with room to grow", async () => {
     const { PLAN_FEATURES } = await import("./plans");
     const { BLUEPRINTS } = await import("./contract-blueprints");
-    const { BLUEPRINT_GUIDES } = await import("./guides");
+    const { BLUEPRINT_GUIDES, CHEAT_SHEETS } = await import("./guides");
     const copy = JSON.stringify(PLAN_FEATURES);
     // Headroom on purpose: "77+" stays true as templates are added, but never overstates the library.
     const contracts = [...copy.matchAll(/(\d+)\+ ready-to-sign contracts/g)].map((match) =>
@@ -105,6 +105,12 @@ describe("refund countdown", () => {
     const blueprints = [...copy.matchAll(/(\d+)\+ (?:business )?blueprints?/g)].map((match) =>
       Number(match[1]),
     );
+    expect(blueprints.length).toBeGreaterThan(0);
     for (const claimed of blueprints) expect(claimed).toBeLessThanOrEqual(BLUEPRINT_GUIDES.length);
+    const cheats = [...copy.matchAll(/(\d+)\+ (?:home recording )?cheat sheets?/g)].map((match) =>
+      Number(match[1]),
+    );
+    expect(cheats.length).toBeGreaterThan(0);
+    for (const claimed of cheats) expect(claimed).toBeLessThanOrEqual(CHEAT_SHEETS.length);
   });
 });

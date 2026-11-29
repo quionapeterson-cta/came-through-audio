@@ -11,6 +11,7 @@ import { BRANDING_PRICE } from "./brand-kit";
 import { CONTRACT_PRICE } from "./contract-generator";
 import { VAULT_PRICE } from "./retention";
 import { BLUEPRINTS, CATEGORIES } from "./contract-blueprints";
+import { BLUEPRINT_GUIDES, CHEAT_SHEETS } from "./guides";
 import { SCRIPT_REFUND_WINDOW_DAYS } from "./support-scripts";
 import { COLLAB_TRIAL_DAYS } from "./collab-trial.functions";
 import { INACTIVITY_MONTHS, INACTIVITY_REMINDER_DAYS } from "./inactivity";
@@ -99,6 +100,18 @@ describe("the help desk's hundred questions", () => {
     );
     expect(claims.length).toBeGreaterThan(0);
     for (const claimed of claims) expect(claimed).toBeLessThanOrEqual(BLUEPRINTS.length);
+  });
+
+  it("gives blueprints and cheat sheets real counts, with room to grow", () => {
+    const copy = [...HELP_DESK_FAQS.map((faq) => faq.a), ...FAQS.map((entry) => entry.a)];
+    const count = (pattern: RegExp) =>
+      copy.flatMap((text) => [...text.matchAll(pattern)].map((match) => Number(match[1])));
+    const blueprints = count(/(\d+)\+ (?:business )?blueprints?/gi);
+    expect(blueprints.length).toBeGreaterThan(0);
+    for (const claimed of blueprints) expect(claimed).toBeLessThanOrEqual(BLUEPRINT_GUIDES.length);
+    const cheats = count(/(\d+)\+ (?:home recording )?cheat sheets?/gi);
+    expect(cheats.length).toBeGreaterThan(0);
+    for (const claimed of cheats) expect(claimed).toBeLessThanOrEqual(CHEAT_SHEETS.length);
   });
 
   it("names the ten shipped categories in the library's order", () => {

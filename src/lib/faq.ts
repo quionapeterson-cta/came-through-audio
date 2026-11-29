@@ -243,7 +243,7 @@ export const FAQS: Faq[] = [
   {
     category: "Split sheets & contracts",
     q: "What are Blueprints?",
-    a: "With Catalog Management: 77+ ready-to-fill contracts with plain-language guides, step-by-step business blueprints and home recording cheat sheets, each downloadable as a PDF.",
+    a: "With Catalog Management: 77+ ready-to-fill contracts, 25+ business blueprints and 9+ home recording cheat sheets, each with plain-language guides and downloadable as a PDF.",
   },
   {
     category: "Split sheets & contracts",

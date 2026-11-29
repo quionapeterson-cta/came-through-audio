@@ -202,7 +202,7 @@ PLANS (billed yearly, once a year; every plan is unlimited):
 - Free: $0. Royalty Health Checks, the Royalty Inspector, signing split sheets you are invited to, and Support. No card needed. Free does not include catalog uploads, embedding, master downloads or any of the paid tools; those need a paid plan.
 - Catalog Plus: $24.99/year. MP3 embedding, My Catalog with downloads, split sheet generation.
 - Catalog & Collaborate: $44.99/year. Everything in Plus, plus collaborator e-signatures, 1-Click Agency Exports, and The Financial Lab.
-- Catalog Management: $89.99/year. Everything in Collaborate, plus WAV embedding, PDF Fill & Sign, contracts with e-signing, 25+ blueprints, the Signed Contract Vault, and one Personal Branding kit.
+- Catalog Management: $89.99/year. Everything in Collaborate, plus WAV embedding, PDF Fill & Sign, contracts with e-signing, 77+ contract templates, 25+ blueprints and 9+ cheat sheets, the Signed Contract Vault, and one Personal Branding kit.
 - Upgrades are prorated: you pay only the difference for the rest of your year.
 ADD-ONS:
 - Extra artist seats, per added artist per year: $16.99 Catalog Plus, $34.99 Catalog & Collaborate, $69.99 Catalog Management. Up to 10 seats in one purchase. Each seat is its own yearly subscription, with its own login and catalog.

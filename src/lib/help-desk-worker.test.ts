@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ARTIST_SEAT_PRICES, PLAN_TIERS } from "./plans";
 import { PACKAGES } from "./proof";
 import { BLUEPRINTS } from "./contract-blueprints";
-import { BLUEPRINT_GUIDES } from "./guides";
+import { BLUEPRINT_GUIDES, CHEAT_SHEETS } from "./guides";
 import {
   allowedOrigin,
   buildMessages,
@@ -171,6 +171,11 @@ describe("the knowledge base", () => {
     );
     expect(blueprints.length).toBeGreaterThan(0);
     for (const claimed of blueprints) expect(claimed).toBeLessThanOrEqual(BLUEPRINT_GUIDES.length);
+    const cheats = [...SYSTEM_PROMPT.matchAll(/(\d+)\+ (?:home recording )?cheat sheets?/gi)].map(
+      (match) => Number(match[1]),
+    );
+    expect(cheats.length).toBeGreaterThan(0);
+    for (const claimed of cheats) expect(claimed).toBeLessThanOrEqual(CHEAT_SHEETS.length);
   });
 
   it("answers as an independent-first label-services company, not a traditional label", () => {

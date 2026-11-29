@@ -142,7 +142,7 @@ export const HELP_DESK_FAQS: HelpDeskFaq[] = [
     "desk-catalog-management",
     "Plans & billing",
     "What do I get with Catalog Management?",
-    "$89.99 a year buys the whole workspace: WAV embedding, PDF Fill & Sign, contracts with e-signing, the 77+ contract templates, the blueprints, the Signed Contract Vault and one Personal Branding kit.",
+    "$89.99 a year buys the whole workspace: WAV embedding, PDF Fill & Sign, contracts with e-signing, 77+ contract templates, 25+ blueprints and 9+ cheat sheets, the Signed Contract Vault and one Personal Branding kit.",
   ),
   f(
     "desk-upgrade",

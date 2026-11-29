@@ -15,7 +15,7 @@ written for the customer, not for us.
 |---|---|---|---|
 | `catalog_plus_yearly` | Catalog Plus | $24.99 / year | Yearly plan: unlimited catalog, MP3 embedding, split sheets, PDF catalog and lyric downloads, and master MP3 retrieval. |
 | `catalog_collaborate_yearly` | Catalog & Collaborate | $44.99 / year | Yearly plan: everything in Catalog Plus, plus split-sheet e-signatures, 1-Click Agency Exports, The Financial Lab, and registration assistance. |
-| `catalog_management_yearly` | Catalog Management | $89.99 / year | Yearly plan: everything in Catalog & Collaborate, plus WAV embedding, contracts with e-signing, 25+ blueprints, the Signed Contract Vault, and one Personal Branding kit. |
+| `catalog_management_yearly` | Catalog Management | $89.99 / year | Yearly plan: everything in Catalog & Collaborate, plus WAV embedding, contracts with e-signing, 77+ contract templates, 25+ blueprints and 9+ cheat sheets, the Signed Contract Vault, and one Personal Branding kit. |
 
 ## 2. Add-on artist seats (yearly subscriptions, one per added artist)
 
