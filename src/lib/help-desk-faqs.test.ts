@@ -11,7 +11,7 @@ import { BRANDING_PRICE } from "./brand-kit";
 import { CONTRACT_PRICE } from "./contract-generator";
 import { VAULT_PRICE } from "./retention";
 import { BLUEPRINTS, CATEGORIES } from "./contract-blueprints";
-import { SCRIPT_REFUND_WINDOW_DAYS, SCRIPT_REPLY_HOURS } from "./support-scripts";
+import { SCRIPT_REFUND_WINDOW_DAYS } from "./support-scripts";
 import { COLLAB_TRIAL_DAYS } from "./collab-trial.functions";
 import { INACTIVITY_MONTHS, INACTIVITY_REMINDER_DAYS } from "./inactivity";
 import { FAQS } from "./faq";
@@ -80,14 +80,18 @@ describe("the help desk's hundred questions", () => {
     expect([...quoted].filter((price) => !allowed.has(price))).toEqual([]);
   });
 
-  it("claims no more contract templates than the library holds", () => {
+  it("quotes the contract library the codebase actually ships", () => {
     const claims = HELP_DESK_FAQS.flatMap((faq) =>
-      [...`${faq.q} ${faq.a}`.matchAll(/(\d+)\+ (?:contract )?templates?/gi)].map((match) =>
+      [...`${faq.q} ${faq.a}`.matchAll(/(\d+) (?:contract )?templates?/gi)].map((match) =>
         Number(match[1]),
       ),
     );
-    expect(claims.length).toBeGreaterThan(0);
-    for (const claimed of claims) expect(claimed).toBeLessThanOrEqual(BLUEPRINTS.length);
+    expect(claims.length).toBeGreaterThanOrEqual(3);
+    for (const claimed of claims) expect(claimed).toBe(BLUEPRINTS.length);
+    // No answer may fall back to a rounded "NN+" count.
+    expect(HELP_DESK_FAQS.filter((faq) => /\d+\+ (?:contract )?templates?/i.test(faq.a))).toEqual(
+      [],
+    );
   });
 
   it("names the ten shipped categories and the exact library size", () => {
@@ -103,8 +107,8 @@ describe("the help desk's hundred questions", () => {
       expect(faq, id).toBeDefined();
       return faq!.a;
     };
-    // Reply time is the typical wait the support scripts quote, never an SLA.
-    expect(answer("desk-reply-time")).toContain(`${SCRIPT_REPLY_HOURS} hours`);
+    // Reply time is the typical wait the founder approved, never an SLA.
+    expect(answer("desk-reply-time")).toContain("48 hours");
     expect(answer("desk-reply-time")).not.toMatch(/\bwithin\b/i);
     // The refund window, and the year its proration divides by.
     const refund = answer("desk-refund-window");

@@ -142,7 +142,7 @@ export const HELP_DESK_FAQS: HelpDeskFaq[] = [
     "desk-catalog-management",
     "Plans & billing",
     "What do I get with Catalog Management?",
-    "$89.99 a year buys the whole workspace: WAV embedding, PDF Fill & Sign, contracts with e-signing, the 77+ contract templates, the blueprints, the Signed Contract Vault and one Personal Branding kit.",
+    "$89.99 a year buys the whole workspace: WAV embedding, PDF Fill & Sign, contracts with e-signing, the 78 contract templates, the blueprints, the Signed Contract Vault and one Personal Branding kit.",
   ),
   f(
     "desk-upgrade",
@@ -502,7 +502,7 @@ export const HELP_DESK_FAQS: HelpDeskFaq[] = [
     "desk-contract-price",
     "Contracts & blueprints",
     "How much is a contract?",
-    "$3.99 to open a generated draft as your contract on any plan, and included with Catalog Management, which also brings the whole 77+ template library. The generator drafts the agreement from our blueprints; sending it for e-signature with the Signed Contract Vault comes with Catalog Management.",
+    "$3.99 to open a generated draft as your contract on any plan, and included with Catalog Management, which also brings the whole 78 template library. The generator drafts the agreement from our blueprints; sending it for e-signature with the Signed Contract Vault comes with Catalog Management.",
   ),
 
   // AI Protection

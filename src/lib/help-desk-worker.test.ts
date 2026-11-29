@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ARTIST_SEAT_PRICES, PLAN_TIERS } from "./plans";
 import { PACKAGES } from "./proof";
+import { BLUEPRINTS } from "./contract-blueprints";
 import {
   allowedOrigin,
   buildMessages,
@@ -154,6 +155,12 @@ describe("the knowledge base", () => {
     for (const pack of PACKAGES) expect(SYSTEM_PROMPT).toContain(`$${pack.price.toFixed(2)}`);
     for (const addOn of ["$13.99", "$3.99", "$1.99", "$4.99", "$14.99", "$29.99"])
       expect(SYSTEM_PROMPT).toContain(addOn);
+  });
+
+  it("quotes the contract library the codebase actually ships", () => {
+    expect(SYSTEM_PROMPT).toContain(`${BLUEPRINTS.length} contract templates`);
+    expect(SYSTEM_PROMPT).toContain(`All ${BLUEPRINTS.length} templates are included`);
+    expect(SYSTEM_PROMPT).not.toMatch(/\d+\+ contract templates/);
   });
 
   it("answers as an independent-first label-services company, not a traditional label", () => {
