@@ -61,6 +61,22 @@ Script"`), `SIGNATURE_CSS` for the screen, `SIGNATURE_FILE` for the `.ttf` a PDF
 - All outgoing email HTML must be wrapped with emailLayout() from src/lib/email-layout.ts — keeps branding and legal-footer compliance in one place. **Support and Help Center mail names the company, not the street address** (founder, 2026-11-10): a ticket receipt, a staff reply, a member-reply notice and the ticket pages carry `hideAddress: true`, because those are transactional messages answering something the member started, which the postal-address rule for marketing mail does not cover. Marketing mail (and every other kind) keeps the address, so nothing else changes.
 - Badge artwork is served from the Cloudflare R2 bucket (founder, 2026-11-04): the 512px web-ready copies mirror public/icons/<serious|playful>/<set>/ and public/art/clinic/ at the bucket root, and the original 4K masters stay in the bucket's separate 4k/ folder, which the app never requests. Paths stay literal in the data (badges.ts, eagle-status.ts, ClinicArt.tsx); they become a URL in exactly one place, `artUrl()` in src/lib/art-url.ts, which adds `VITE_ART_BASE` and swaps .png/.jpg for the .webp copy. Never hard-code the bucket address anywhere else and never render a raw art path, so the art can move again without a sweep. With `VITE_ART_BASE` unset (local dev, tests) the same paths load from public/, which is the fallback copy. The 4K masters under `art/badges-4k/` are NOT tracked in git (founder, 2026-11-04): they live only in the bucket's `4k/icons/` folder, because they are print archives that the site never loads and they bloat every clone and deploy. Re-rendering them writes to the local folder, which stays ignored. A build with `VITE_ART_BASE` set also drops `public/icons` from `.output` (`scripts/prune-served-art.mjs`, run by `npm run build`), because a deploy that reads the bucket should not ship 179 MB of unused copies; without the variable the folder ships as the fallback.
 
+## Journal Stickers, Not Badges (always follow)
+
+- **The Songwriter Journal art is a sticker set, not a badge set** (founder, 2026-11-29): the 21 files that arrived in the
+  bucket's `songwriter journal/` folder hold 17 pictures, because five `IMG_*.webp` copies were the same art as five
+  `cta_*.png` masters. They are listed in `src/lib/journal-stickers.ts` and served at `icons/playful/songwriter journal/<slug>.webp`
+  from the bucket and from `public/icons/playful/songwriter journal/`; `scripts/rename-songwriter-journal-r2.mjs` (run by the founder, like the royalty
+  health rename) moved them there and deleted the old keys.
+- **Nothing awards a sticker**: no `BadgeDef`, no `metric`, no `goal`, no `every`, no pop-up, no shelf. A journal sticker
+  is something a member places on a page in the journal build that is still to come. Never wire one into badges.ts,
+  badge-rules.ts or the Badge Protocol queue to make it "live" — a picture being in the bucket is not a badge.
+- **Every sticker is transparent, 512 × 512 and under 120 KB**, the same file rule as badge art. The ten `image_*` files
+  that arrived as square RGB JPEG-style renders with a white box behind them were un-matted from their edges (the white
+  lettering inside the art is untouched) before they shipped.
+- **One path rule**: `journal-stickers.ts` holds the literal `/icons/playful/songwriter journal/<slug>.webp` and `artUrl()` is still the only
+  place that knows the bucket. Never hard-code the bucket address, and keep the repo copy so local dev and tests render.
+
 ## Badge Art Protocol (always follow)
 
 - Only the founder uploads badge art to the R2 bucket (founder, 2026-11-05). No other person, and no script, puts an

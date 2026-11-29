@@ -4,6 +4,8 @@
  * per-IP window and the prompt are decided in one place, and the Worker only wires them to a request.
  */
 
+import { faqContext } from "./help-desk-faqs";
+
 /**
  * The model the desk answers with. Cloudflare retired `@cf/meta/llama-3.1-8b-instruct-fp8` on 2026-11-20 (error 5028),
  * so this is the fast FP8 build of the same Llama 3.1 8B family — same answers, smaller bill. The free Workers AI
@@ -299,16 +301,24 @@ HOW TO ANSWER
 - Invent nothing you were not told, and name no button you were not given. The only screen and control names you may use are the eight tabs (Embed Metadata, My Catalog, Royalties and Registrations, AI Protection Hub, Split Sheets, Contracts & Blueprints, PDF Fill & Sign, Support), plus Profile, Plans, Manage billing, Cancel plan, Pause and Resume. Every other button, menu item, dialog or toggle is invented: describe the action in plain words instead — "upload the file", "fill the credits", "send it for signature", "download the tagged master" — and let the screen supply the wording. The same goes for internal processing, plan gating and delivery times: if it is not written above, say a person can confirm it and hand it to Support. Never quote a turnaround for anything our team does.
 - Nothing here is legal, financial or tax advice; for a specific dispute or agreement, speak to a professional.`;
 
-/** The full message list sent to the model: the desk's instructions, where the member is, then the conversation. */
+/**
+ * The full message list sent to the model: the desk's instructions, where the member is, the company's own answers that
+ * fit the question, then the conversation. The answers come from `help-desk-faqs.ts` — the hundred questions people
+ * arrive with — so the desk repeats a policy we have instead of inventing one. A question nothing matches leaves the
+ * prompt exactly as it was.
+ */
 export function buildMessages(input: {
   message: string;
   currentRoute?: string | null;
   history?: HelpTurn[];
 }): { role: "system" | "user" | "assistant"; content: string }[] {
+  const answers = faqContext(input.message);
   const messages: { role: "system" | "user" | "assistant"; content: string }[] = [
     {
       role: "system",
-      content: `${SYSTEM_PROMPT}\n\nWHERE THEY ARE\n${routeNote(input.currentRoute)}`,
+      content:
+        `${SYSTEM_PROMPT}\n\nWHERE THEY ARE\n${routeNote(input.currentRoute)}` +
+        (answers ? `\n\n${answers}` : ""),
     },
   ];
   for (const turn of normaliseHistory(input.history))
