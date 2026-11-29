@@ -953,7 +953,7 @@ const CORE: BadgeDef[] = [
     metric: "healthyReports",
     goal: 1,
     every: 1,
-    src: `${H}/100_Royalty_Health_Fully_Matched.webp`,
+    src: `${H}/royalty-health-fully-matched.webp`,
     description:
       "Every song on the report matched to a society, a work and a payday. Nothing left unclaimed. Each report that comes back fully healthy earns this again.",
     popup: "Fully matched! Every song on the report is 100% healthy.",
@@ -972,7 +972,7 @@ const CORE: BadgeDef[] = [
     metric: "matchedAscap",
     goal: 1,
     every: 1,
-    src: `${H}/metadata_clean_transparent_512x512.webp`,
+    src: `${H}/ascap-matched.webp`,
     description:
       "ASCAP has the work on file. Each song you find there is another one collecting performance money instead of sitting unclaimed.",
     popup: "ASCAP matched! Your song is on the books.",
@@ -988,7 +988,7 @@ const CORE: BadgeDef[] = [
     metric: "matchedBmi",
     goal: 1,
     every: 1,
-    src: `${H}/bmi_matched_transparent_512x512.webp`,
+    src: `${H}/bmi-matched.webp`,
     description:
       "BMI has the work on file. Each song you find there is another one collecting performance money instead of sitting unclaimed.",
     popup: "BMI matched! Your song is on the books.",
@@ -1004,7 +1004,7 @@ const CORE: BadgeDef[] = [
     metric: "matchedSesac",
     goal: 1,
     every: 1,
-    src: `${H}/sesac_matched_transparent_512x512.webp`,
+    src: `${H}/sesac-matched.webp`,
     description:
       "SESAC has the work on file. Each song you find there is another one collecting performance money instead of sitting unclaimed.",
     popup: "SESAC matched! Your song is on the books.",
@@ -1020,7 +1020,7 @@ const CORE: BadgeDef[] = [
     metric: "matchedMlc",
     goal: 1,
     every: 1,
-    src: `${H}/soundexchange_matched_transparent_512x512.webp`,
+    src: `${H}/mlc-matched.webp`,
     description:
       "The MLC has the work on file for mechanical and streaming pay. Each song matched is another one collecting what it earned.",
     popup: "The MLC matched! Your song is on the books.",
@@ -1036,7 +1036,7 @@ const CORE: BadgeDef[] = [
     metric: "matchedSoundExchange",
     goal: 1,
     every: 1,
-    src: `${H}/splits_verified_transparent_512x512.webp`,
+    src: `${H}/soundexchange-matched.webp`,
     description:
       "SoundExchange has the recording on file for digital-radio pay. Each song matched is another one collecting what it earned.",
     popup: "SoundExchange matched! Your recording is on the books.",
@@ -1053,7 +1053,7 @@ const CORE: BadgeDef[] = [
     metric: "isrcMatched",
     goal: 1,
     every: 1,
-    src: `${H}/mlc_matched_transparent_512x512.webp`,
+    src: `${H}/isrc-matched.webp`,
     description:
       "A real recording code, matched by the agencies that register recordings. Each song you get there earns this again.",
     popup: "ISRC matched! Your recording code is on the books.",
@@ -1070,7 +1070,7 @@ const CORE: BadgeDef[] = [
     metric: "metadataClean",
     goal: 1,
     every: 1,
-    src: `${H}/ascap_matched_transparent_512x512.webp`,
+    src: `${H}/metadata-clean.webp`,
     description:
       "Every field the agencies match by is filled in, and nothing disagrees. Each clean song is one less reason for a payment to go missing.",
     popup: "Metadata clean! Nothing left for an agency to chase.",
@@ -1087,10 +1087,10 @@ const CORE: BadgeDef[] = [
     goal: 1,
     every: 1,
     alternate: true,
-    src: `${H}/100_Royalty_Health.webp`,
+    src: `${H}/royalty-health-100.webp`,
     rotation: [
-      `${H}/crowned_100_big_crown_512x512.webp`,
-      `${H}/crowned_100_royalty_health_512x512.webp`,
+      `${H}/royalty-health-100-crowned.webp`,
+      `${H}/royalty-health-100-crowned-small.webp`,
     ],
     description:
       "A 100% Royalty Health report: song, release or whole catalog. The crown changes with each perfect score, and every new report can earn it again.",

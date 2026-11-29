@@ -106,19 +106,22 @@ describe("badge catalog", () => {
     expect(badgeById("splits_verified")).toBeUndefined();
   });
   it("points each Royalty Health badge at the picture that carries its own wording", () => {
-    // The files arrived under each other's names on 2026-11-29; the art itself is the source of truth.
+    // The files arrived under each other's names on 2026-11-29; they were renamed to the words on the art, so each
+    // badge now points at the file named for it and the two can't drift apart again.
     const art = (id: string) => badgeById(id)!.src.split("/").pop();
-    expect(art("ascap_matched")).toBe("metadata_clean_transparent_512x512.webp");
-    expect(art("metadata_clean")).toBe("ascap_matched_transparent_512x512.webp");
-    expect(art("bmi_matched")).toBe("bmi_matched_transparent_512x512.webp");
-    expect(art("sesac_matched")).toBe("sesac_matched_transparent_512x512.webp");
-    expect(art("mlc_matched")).toBe("soundexchange_matched_transparent_512x512.webp");
-    expect(art("soundexchange_matched")).toBe("splits_verified_transparent_512x512.webp");
-    expect(art("isrc_matched")).toBe("mlc_matched_transparent_512x512.webp");
-    expect(art("health_perfect")).toBe("100_Royalty_Health.webp");
-    expect(badgeById("health_report_matched")?.src).toContain(
-      "100_Royalty_Health_Fully_Matched.webp",
-    );
+    expect(art("ascap_matched")).toBe("ascap-matched.webp");
+    expect(art("metadata_clean")).toBe("metadata-clean.webp");
+    expect(art("bmi_matched")).toBe("bmi-matched.webp");
+    expect(art("sesac_matched")).toBe("sesac-matched.webp");
+    expect(art("mlc_matched")).toBe("mlc-matched.webp");
+    expect(art("soundexchange_matched")).toBe("soundexchange-matched.webp");
+    expect(art("isrc_matched")).toBe("isrc-matched.webp");
+    expect(art("health_perfect")).toBe("royalty-health-100.webp");
+    expect(badgeById("health_report_matched")?.src).toContain("royalty-health-fully-matched.webp");
+    expect(badgeById("health_perfect")?.rotation).toEqual([
+      `${badgeById("health_perfect")!.src.split("/").slice(0, -1).join("/")}/royalty-health-100-crowned.webp`,
+      `${badgeById("health_perfect")!.src.split("/").slice(0, -1).join("/")}/royalty-health-100-crowned-small.webp`,
+    ]);
   });
   it("has nothing left waiting on art, so every badge can be earned", () => {
     expect(BADGES.filter((b) => b.collection === "lyrics")).toHaveLength(9);
