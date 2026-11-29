@@ -268,6 +268,17 @@ describe("the knowledge base", () => {
     expect(SYSTEM_PROMPT).toMatch(/those limits stay rules on the account/i);
     expect(SYSTEM_PROMPT).not.toMatch(/PAUSE: once every 12 months/);
   });
+
+  it("defines © and ℗ itself, so a (c) and (p) question is never answered with a question", () => {
+    // The marks are single letters, so no answer in the corpus can match them: this has to be in the instructions.
+    expect(SYSTEM_PROMPT).toMatch(/TWO COPYRIGHTS — © AND ℗/);
+    expect(SYSTEM_PROMPT).toMatch(/the composition, meaning the words and music as written/i);
+    expect(SYSTEM_PROMPT).toMatch(/the sound recording, meaning the specific audio — the master/i);
+    expect(SYSTEM_PROMPT).toMatch(/never ask what the visitor meant/i);
+    expect(SYSTEM_PROMPT).toMatch(/identified by an ISWC/i);
+    expect(SYSTEM_PROMPT).toMatch(/never written into the file/i);
+    expect(SYSTEM_PROMPT).toMatch(/two separate copyrights/i);
+  });
 });
 
 describe("buildMessages", () => {
