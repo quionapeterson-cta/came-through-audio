@@ -461,7 +461,12 @@ function wantsCopyright(question: string): boolean {
   return names.filter((n) => new RegExp(`\\b${n}`, "i").test(question)).length >= 2;
 }
 
-/** The best knowledge-base answer for a question, or the app's own help search when nothing here fits. */
+/**
+ * The best knowledge-base answer for a question, or the app's own help search when nothing here fits.
+ *
+ * This is the desk's second tier (founder, 2026-11-29): `askHelpDesk` reaches it only when Groq could not answer, and
+ * Workers AI only when this has nothing to say. Never answer from here ahead of a live Groq reply.
+ */
 export function localAnswer(question: string): HelpReply {
   const expert = KNOWLEDGE.find((e) => e.id === "expert");
   if (expert && DONE_FOR_YOU.test(question)) {

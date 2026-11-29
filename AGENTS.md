@@ -300,6 +300,22 @@ Script"`), `SIGNATURE_CSS` for the screen, `SIGNATURE_FILE` for the `.ttf` a PDF
   enforces the same split in the database. Never widen it to the department or the queue, and the member's reply stays
   Support's. The founder leads no department, so her own tag routes to no lead.
 
+## Help Desk Answer Order: Groq First, The Native System Second (always follow)
+
+- **Groq is the first tier** (founder, 2026-11-29): the Worker's `primary` stage asks `openai/gpt-oss-120b` with the Help
+  Desk's own instructions and the company answers that fit the question (`buildMessages` + `faqContext`). Nothing local
+  answers before it, and when Groq replies the widget asks no other layer.
+- **The native system is the second tier**: `localAnswer` in `src/lib/help-desk.ts` — first the `KNOWLEDGE` list, then
+  `searchHelp` from `src/lib/help-search.ts` (our FAQ, glossary, Help Center, guides, then the Help Desk's two hundred
+  attempted searches). It answers only when the worker could not, never ahead of Groq, and it is never described as the
+  desk's main brain: the widget says plainly that a local answer came from the help center.
+- **Workers AI is the third tier and the last**: asked only when the native system has nothing to offer, under its own
+  smaller hourly cap, so Cloudflare's neurons stay for contract generation.
+- The order is code, not preference: `askHelpDesk` in `src/lib/help-desk.ts` runs it and "the answer order" block in
+  `src/lib/help-desk.test.ts` pins it — Groq's reply ends the turn, a native answer is reached only after the worker
+  fails, and Workers AI is a second request. Never reorder those, and never let a native or Workers AI answer stand in
+  front of one Groq already gave.
+
 ## Company Mail: Who Sends, Who Reads (always follow)
 
 - **A company letter is a super admin's or a department lead's** (founder, 2026-11-19): `companyMailboxesFor` in

@@ -334,10 +334,10 @@ function rank(question: string, limit: number, corpus: Corpus): HelpAnswer[] {
 /**
  * Best answers for a question: the top one and up to 2 related, or none when nothing matches well enough.
  *
- * Our own FAQ, glossary, Help Center and guides are searched first and answer everything they can, exactly as before.
- * Only when they have nothing does the chat fall back to the Help Desk's hundred googled questions, so a member still
- * gets an answer while Groq is unavailable — and because the fallback is reached only on an empty result, no answer that
- * already wins can move.
+ * This is the desk's second tier (founder, 2026-11-29): Groq answers first, and this search is reached only when the
+ * worker could not answer. Inside it, our own FAQ, glossary, Help Center and guides are searched first and answer
+ * everything they can, exactly as before; only when they have nothing does it fall back to the Help Desk's two hundred
+ * attempted searches. Because that fallback is reached only on an empty result, no answer that already wins can move.
  */
 export function searchHelp(question: string, limit = 3): HelpAnswer[] {
   const own = rank(question, limit, index());
