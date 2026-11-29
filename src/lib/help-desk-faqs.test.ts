@@ -91,6 +91,16 @@ describe("the help desk's hundred questions", () => {
     for (const claimed of claims) expect(claimed).toBeLessThanOrEqual(BLUEPRINTS.length);
   });
 
+  it("claims no more contracts than the library holds in the Help Center copy", () => {
+    const claims = FAQS.flatMap((entry) =>
+      [...entry.a.matchAll(/(\d+)\+ (?:ready-to-fill |ready-to-sign )?contracts?/gi)].map((match) =>
+        Number(match[1]),
+      ),
+    );
+    expect(claims.length).toBeGreaterThan(0);
+    for (const claimed of claims) expect(claimed).toBeLessThanOrEqual(BLUEPRINTS.length);
+  });
+
   it("names the ten shipped categories in the library's order", () => {
     const faq = HELP_DESK_FAQS.find((entry) => entry.id === "desk-contract-templates");
     expect(faq).toBeDefined();

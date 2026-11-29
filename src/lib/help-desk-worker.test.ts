@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ARTIST_SEAT_PRICES, PLAN_TIERS } from "./plans";
 import { PACKAGES } from "./proof";
 import { BLUEPRINTS } from "./contract-blueprints";
+import { BLUEPRINT_GUIDES } from "./guides";
 import {
   allowedOrigin,
   buildMessages,
@@ -157,7 +158,7 @@ describe("the knowledge base", () => {
       expect(SYSTEM_PROMPT).toContain(addOn);
   });
 
-  it("claims no more contract templates than the library holds, with room to grow", () => {
+  it("claims no more contracts or blueprints than the libraries hold, with room to grow", () => {
     const claims = [...SYSTEM_PROMPT.matchAll(/(\d+)\+ contract templates/gi)].map((match) =>
       Number(match[1]),
     );
@@ -165,6 +166,11 @@ describe("the knowledge base", () => {
     // Headroom on purpose: "77+" stays true as templates are added, but never overstates the library.
     for (const claimed of claims) expect(claimed).toBeLessThanOrEqual(BLUEPRINTS.length);
     expect(SYSTEM_PROMPT).toContain(`All ${claims[0]}+ templates are included`);
+    const blueprints = [...SYSTEM_PROMPT.matchAll(/(\d+)\+ (?:business )?blueprints?/gi)].map(
+      (match) => Number(match[1]),
+    );
+    expect(blueprints.length).toBeGreaterThan(0);
+    for (const claimed of blueprints) expect(claimed).toBeLessThanOrEqual(BLUEPRINT_GUIDES.length);
   });
 
   it("answers as an independent-first label-services company, not a traditional label", () => {

@@ -339,7 +339,7 @@ export const PLAN_FEATURES: Feature[] = [
     group: "Business & education",
     from: "management",
     title: "Music Industry Blueprints",
-    tip: "75+ ready-to-sign contracts with plain-language guides, plus step-by-step business blueprints and home recording cheat sheets",
+    tip: "77+ ready-to-sign contracts with plain-language guides, plus step-by-step business blueprints and home recording cheat sheets",
     paperwork: true,
   },
   {
