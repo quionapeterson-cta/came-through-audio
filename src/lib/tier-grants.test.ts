@@ -105,10 +105,15 @@ describe("tier grants", () => {
   });
 
   it("treats an open-ended, unended pause as live", () => {
+    // The rule itself lives in the private helper: `is_paused` is the guarded public name (20261128120100), so a
+    // signed-in person cannot ask whether somebody else's account is paused.
+    const pausedRaw = latestFunction("_paused_raw");
+    expect(pausedRaw, "_paused_raw is missing").not.toBeNull();
+    expect(pausedRaw).toContain("p.kind = 'pause'");
+    expect(pausedRaw).toContain("p.ended_at IS NULL");
+    expect(pausedRaw).toContain("now() >= p.starts_at");
+    expect(pausedRaw).toContain("(p.ends_at IS NULL OR now() < p.ends_at)");
     expect(isPaused, "is_paused is missing").not.toBeNull();
-    expect(isPaused).toContain("p.kind = 'pause'");
-    expect(isPaused).toContain("p.ended_at IS NULL");
-    expect(isPaused).toContain("now() >= p.starts_at");
-    expect(isPaused).toContain("(p.ends_at IS NULL OR now() < p.ends_at)");
+    expect(isPaused).toContain("public._may_probe(_uid) AND public._paused_raw(_uid)");
   });
 });

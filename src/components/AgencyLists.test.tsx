@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from "vitest";
+import { beforeEach, describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { AgencyLists } from "@/components/AgencyLists";
 // jsdom's File has no text(); browsers do.
@@ -53,6 +53,15 @@ const track = (id: string, title: string, extra: Record<string, unknown> = {}) =
 });
 
 describe("AgencyLists", () => {
+  // The visit's comparison is kept in the browser (intake-session), so each test starts from a clean one; otherwise the
+  // first list uploaded is restored instead of the file the next test hands in.
+  beforeEach(() => {
+    // A test that stands in for a browser without storage leaves no `localStorage` behind, so clear it through the
+    // global object and skip it when it is absent.
+    (globalThis as { localStorage?: Storage }).localStorage?.clear();
+    vi.clearAllMocks();
+  });
+
   it("reads an uploaded list in the browser and hands back the comparison", async () => {
     const onApply = vi.fn().mockResolvedValue(undefined);
     render(
