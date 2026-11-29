@@ -855,7 +855,9 @@ export async function embedMetadata(
     }
     if (data.lyrics.trim())
       writer.setFrame("USLT", { description: "", lyrics: data.lyrics, language: "eng" });
-    if (wav) return wavWithTags(audio, writer.addTag(), data);
+    // A WAV with no id3 chunk still has its RIFF INFO title and artist: add the lyrics chunk beside them instead of
+    // rebuilding the file from this form's (deliberately sparse) lyrics-only data.
+    if (wav) return wavWithId3(audio, writer.addTag());
     return new Blob([writer.addTag()], { type: "audio/mpeg" });
   }
   writer
