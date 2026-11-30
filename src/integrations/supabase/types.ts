@@ -1920,6 +1920,24 @@ export type Database = {
         }
         Relationships: []
       }
+      launch_backup_20261130: {
+        Row: {
+          backed_up_at: string | null
+          rows: Json | null
+          tbl: string
+        }
+        Insert: {
+          backed_up_at?: string | null
+          rows?: Json | null
+          tbl: string
+        }
+        Update: {
+          backed_up_at?: string | null
+          rows?: Json | null
+          tbl?: string
+        }
+        Relationships: []
+      }
       legal_override_history: {
         Row: {
           body: string
