@@ -18,6 +18,7 @@ Source: founder, 2026-10-21, 2026-10-23 and 2026-11-03 (Lovable Pro ended Nov 11
 | `SUPABASE_PUBLISHABLE_KEY` | Supabase → Project Settings → API keys → **Publishable key** → the `sb_publishable_…` key (safe to share; the legacy `anon` JWT is being retired) |
 | `SUPABASE_SERVICE_ROLE_KEY` | Supabase → Project Settings → API keys → **Secret keys** → the `sb_secret_…` key (the binding keeps this name; the legacy `service_role` JWT is being retired). **Never share it.** |
 | `RESEND_API_KEY` | Resend → API Keys → Create (Sending access, camethroughaudio.com) |
+| `INBOUND_EMAIL_SECRET` | **Not from a provider — you invent it.** 32 random bytes (`openssl rand -hex 32`), added as a Secret with the **same value on both** Workers: `came-through-audio` and `came-through-audio-inbox`. Cloudflare never shows a secret again after saving, so keep the value in your own password manager if either side may need to be re-set. See "Inbound mail" below. |
 | `SESSION_SECRET` | The same value as in Lovable (Cloud → Secrets) if you can see it. If not, make a new long random one (see note 1). |
 | `SITE_PASSWORD` | Your pre-launch passcode for /unlock |
 | `CRON_SECRET` | The same value cron-job.org sends after "Bearer ". If unknown, make a new one and update the 3 cron jobs. |
@@ -51,6 +52,44 @@ Source: founder, 2026-10-21, 2026-10-23 and 2026-11-03 (Lovable Pro ended Nov 11
    - Supabase → Authentication → URL Configuration: Site URL `https://camethroughaudio.com`.
    - Tell Claude: email links still point to the Lovable address (`SITE_URL` in src/lib/email-layout.ts); switch it to `https://camethroughaudio.com` in the same push.
 6. **Disconnect the domain in Lovable** (Project → Settings → Domains) once Cloudflare serves it. Keep the Lovable project and GitHub connection: edits there still push to GitHub, and Cloudflare deploys every push.
+
+## Inbound mail: the Admin Inbox chain (state 2026-11-30)
+
+Mail to `admin@`, `contracts@`, `registrations@` and the other department boxes is received by Cloudflare's Email
+Routing and handed to the `came-through-audio-inbox` Email Worker, which posts each message (and each attachment) to the
+app Worker's `/api/public/email/inbound` and `/api/public/email/attachment` routes, authorised by one shared header.
+Those routes store the mail in Supabase (`admin_inbox_threads` / `admin_inbox_messages`, private `admin-inbox` bucket
+for files), and `info@` opens a Support ticket instead of a thread. The Gmail copies the departments read come from the
+Worker's `FORWARD_TO_*` vars and are separate from the app.
+
+**Where it stands (2026-11-30):**
+- `INBOX_URL` on `came-through-audio-inbox` is `https://came-through-audio.quionapeterson.workers.dev/api/public/email/inbound`,
+  changed from the Lovable app on 2026-11-30, so **no other app host is in the chain any more** — the two Workers handle
+  it and Supabase is the store the mail lands in — and Lovable needs no copy of the secret.
+- `INBOUND_EMAIL_SECRET` is set as a Secret on both Workers with one value, generated 2026-11-30. It is the only thing
+  that lets a post in: unsigned and wrongly-signed posts answer `401`, and a Worker with the secret unset answers `503`
+  rather than accepting mail unverified.
+- **Verified end to end** on 2026-11-30 with a real message from Gmail to `admin@camethroughaudio.com`: it became thread
+  `ff7923eb-919b-4fe6-a38b-30ec38e7fb5f`, stored in the admin mailbox at 23:35:46 UTC with its Gmail Message-ID. Signed
+  posts to the route also answered `200`.
+- The variables live in the dashboard, not the repo (`cloudflare/email-worker/wrangler.jsonc` documents them on purpose,
+  because each environment has its own receiver). **After any `npx wrangler deploy -c cloudflare/email-worker/wrangler.jsonc`,
+  re-check `INBOX_URL` and `INBOUND_EMAIL_SECRET` are still on the Worker.**
+
+**What the cutover still needs for it:**
+1. **A WAF skip rule, or the domain breaks the callers.** Measured 2026-11-30: every request to `camethroughaudio.com`
+   that is not a JavaScript-capable browser gets `403` with `cf-mitigated: challenge` — including
+   `/api/public/payments/webhook`, `/api/public/email/resend-webhook` and `/api/public/cron/*`, whatever the user agent.
+   Add Security → WAF → Custom rules → **Skip** with `starts_with(http.request.uri.path, "/api/public/")` (skip remaining
+   custom and managed rules), and turn off Bot Fight Mode / lower "I'm under attack" on Security → Settings. Without it
+   Stripe and Resend deliveries fail and the daily cron jobs stop. Inbound mail is insulated while `INBOX_URL` stays on
+   `workers.dev`; pointing it at the domain later means the inbound and attachment paths need the same skip.
+2. **Update the webhook endpoints** once the domain serves the Worker: Stripe → the two `https://camethroughaudio.com/api/public/payments/webhook?env=…`
+   URLs, Resend → Webhooks → the `…/api/public/email/resend-webhook` URL, and check Resend's **signing secret** still
+   matches `RESEND_WEBHOOK_SECRET` by sending Resend's test event and watching a `pdf_email_sends` row move past "Sent".
+3. **Re-test after the switch** by mailing `admin@camethroughaudio.com` from outside and confirming the thread opens. The
+   domain's Email Routing rules must still name the `came-through-audio-inbox` Worker — a nameserver move does not change
+   them, but the MX/DKIM/SPF records do have to survive it (step 5).
 
 ## Art on R2 (badges and clinic art) — do this alongside step 5
 
