@@ -9,7 +9,22 @@
 -- `get_artist_seat_invite` is re-created unchanged in shape: an invite is readable only while it is invited or active,
 -- or a cancelled one whose paid period has not ended yet.
 --
+-- `_may_probe` is created at the top of this file: it is the guard the public names call, and no earlier migration
+-- made it, so this file would have failed on an empty database. The 2026-11-30 migration repeats the same definition
+-- for `can_see_billing` and `is_room_member`.
+--
 -- Re-runnable: every statement replaces what is already there, and the rewrite loop is a no-op the second time.
+
+CREATE OR REPLACE FUNCTION public._may_probe(_uid uuid)
+ RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO 'public'
+AS $function$
+  SELECT (auth.uid() IS NULL AND coalesce(auth.role(),'') <> 'anon')
+      OR _uid = auth.uid()
+      OR EXISTS (SELECT 1 FROM public.user_roles WHERE user_id = auth.uid() AND role = 'super_admin')
+$function$;
+
+-- Only the SECURITY DEFINER checks below run it; a session never calls the guard itself.
+REVOKE EXECUTE ON FUNCTION public._may_probe(uuid) FROM PUBLIC, anon, authenticated;
 
 CREATE OR REPLACE FUNCTION public._paused_raw(_uid uuid)
  RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO 'public'
