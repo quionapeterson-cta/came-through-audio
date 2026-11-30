@@ -46,6 +46,11 @@ export const FAQS: Faq[] = [
   },
   {
     category: "Getting started",
+    q: "Do you sign artists?",
+    a: "We sign producers, not artists. Came Through Audio is a record label, and Karma Came is the only producer signed right now; slots for more producers will be announced on the homepage. Using the platform doesn't sign an artist to the label — for independent artists we offer label services, and any custom engagement is a separate conversation with our team.",
+  },
+  {
+    category: "Getting started",
     q: "What can I do for free?",
     a: "Run unlimited Royalty Health Checks, use the Royalty Inspector on songs that aren't in a catalog yet, and sign split sheets collaborators send you. If a paid plan ends, the account moves to Free automatically and the catalog you already built stays read-only: view and download, no adding or editing, until you start a paid plan again. Embedding, a new catalog and the other tools start with Catalog Plus.",
   },

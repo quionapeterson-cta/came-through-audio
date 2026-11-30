@@ -6,7 +6,7 @@
  */
 export const DISCLAIMERS = {
   /** Every page footer. */
-  site: "Came Through Audio is an independent record label that offers label services to independent artists. We aren't signing other artists at this time, and using our tools or services doesn't sign you to the label or create a recording, publishing or management deal. Came Through Audio is not a law firm, accountant, publisher, collection society or distributor, and nothing on this site is legal, financial or tax advice. We are not affiliated with or endorsed by ASCAP, BMI, SESAC, GMR, The MLC, SoundExchange, the Harry Fox Agency or any streaming service; their names belong to their owners.",
+  site: "Came Through Audio is a record label that signs producers, not artists: Karma Came is the only producer signed today, and more producer slots will be announced on the homepage. We offer label services to independent artists, and using our tools or services doesn't sign you to the label or create a recording, publishing or management deal. Came Through Audio is not a law firm, accountant, publisher, collection society or distributor, and nothing on this site is legal, financial or tax advice. We are not affiliated with or endorsed by ASCAP, BMI, SESAC, GMR, The MLC, SoundExchange, the Harry Fox Agency or any streaming service; their names belong to their owners.",
   /** Embed Metadata and My Catalog. */
   embed:
     "You're responsible for the accuracy of the details you embed and for having the rights to the audio, artwork and lyrics you upload. Stores, streaming services and other platforms may remove or change embedded metadata, and embedding doesn't register a song or guarantee royalties.",

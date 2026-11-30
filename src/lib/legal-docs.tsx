@@ -117,9 +117,10 @@ export const TERMS: LegalDoc = {
       heading: "7. No Legal, Financial or Tax Advice",
       body: (
         <p>
-          Came Through Audio is an independent record label offering label services; using the
-          Service doesn't sign you to the label or create a recording, publishing or management
-          agreement. Came Through Audio is not a law firm, accountant, financial adviser, publisher,
+          Came Through Audio is a record label that signs producers, not artists (Karma Came is
+          the only producer signed today, and more producer slots will be announced on the
+          homepage), and it offers label services to independent artists. Using the Service doesn't
+          sign you to the label or create a recording, publishing or management agreement. Came Through Audio is not a law firm, accountant, financial adviser, publisher,
           collection society or distributor. Contract blueprints, the Contract Generator, guides,
           cheat sheets, the FAQ, Royalty Health scores and reports, converters and calculators are
           general information and tools. Using them doesn't create an attorney-client or any other
