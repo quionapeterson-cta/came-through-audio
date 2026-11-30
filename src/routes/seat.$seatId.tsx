@@ -167,7 +167,9 @@ function SeatPage() {
                 )}
               </div>
             ) : (
-              <SignupCard returnPath={`/seat/${seatId}`} onAuthed={load} />
+              // `inviteMode`: the seat's private link is the invitation, so the pre-launch sign-up lock must not block
+              // the artist it was sent to (the same rule the signature, contract and IPI pages already use).
+              <SignupCard returnPath={`/seat/${seatId}`} onAuthed={load} inviteMode />
             )}
 
             <p className="flex items-start gap-2 text-xs text-ink-muted">
