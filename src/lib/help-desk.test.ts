@@ -119,9 +119,12 @@ describe("local knowledge base", () => {
     expect(localAnswer("how much is a plan").text).toContain("$44.99");
   });
 
-  it("answers the signing question honestly", () => {
+  it("answers the signing question honestly: producers, not artists", () => {
     const answer = localAnswer("do you sign artists?");
-    expect(answer.text).toMatch(/don't sign artists|do not sign artists/i);
+    expect(answer.text).toMatch(/sign producers, not artists/i);
+    expect(answer.text).toContain("Karma Came");
+    expect(answer.text).toMatch(/announced on the homepage/i);
+    expect(answer.text).toMatch(/label services/i);
     expect(answer.text).toMatch(/masters/i);
     expect(answer.text).toMatch(/custom agreement/i);
   });

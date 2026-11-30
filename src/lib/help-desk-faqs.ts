@@ -643,7 +643,7 @@ export const HELP_DESK_FAQS: HelpDeskFaq[] = [
     "desk-signing",
     "Branding & business",
     "Are you signing me as an artist?",
-    "Not through the platform. Came Through Audio is an independent label and label-services company, and using the tools creates no recording, publishing, management or distribution deal. Any representation is a separate conversation with the team, and nothing is promised in chat.",
+    "We sign producers, not artists. Came Through Audio is a record label, and Karma Came is the only producer signed right now; slots for more producers will be announced on the homepage. For independent artists we offer label services, and using the tools creates no recording, publishing, management or distribution deal — that is a separate conversation with the team, and nothing is promised in chat.",
   ),
   f(
     "desk-cut",

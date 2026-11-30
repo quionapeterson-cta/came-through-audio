@@ -177,8 +177,12 @@ describe("the knowledge base", () => {
     expect(SYSTEM_PROMPT).toContain("Never promise streams, playlisting");
   });
 
-  it("answers as an independent-first label-services company, not a traditional label", () => {
+  it("answers as an independent-first label: producers signed, artists served", () => {
     expect(SYSTEM_PROMPT).toMatch(/do NOT sign artists/i);
+    expect(SYSTEM_PROMPT).toMatch(/sign producers, not artists/i);
+    expect(SYSTEM_PROMPT).toContain("Karma Came");
+    expect(SYSTEM_PROMPT).toMatch(/announced on the homepage/i);
+    expect(SYSTEM_PROMPT).toMatch(/never promise a slot/i);
     expect(SYSTEM_PROMPT).toMatch(/keep their masters/i);
     expect(SYSTEM_PROMPT).toMatch(/independent-artist-first/i);
     expect(SYSTEM_PROMPT).toMatch(/not a distributor/i);
@@ -298,6 +302,16 @@ describe("the answer cache", () => {
         history: [{ role: "user", content: "I am on the Free plan" }],
       }),
     );
+  });
+
+  it("changes the key when the instructions change, so a corrected answer is never served from an old one", async () => {
+    const base = { message: "Do you sign artists?" };
+    const input = answerCacheInput(base);
+    expect(input).toContain(SYSTEM_PROMPT);
+    // The worker hashes this input, so editing the prompt gives the same question a new cache URL (a miss).
+    const current = await answerDigest(input);
+    const previousPrompt = await answerDigest(input.replace(SYSTEM_PROMPT, "an older set of instructions"));
+    expect(current).not.toBe(previousPrompt);
   });
 
   it("hashes to a stable key that is not the question itself", async () => {

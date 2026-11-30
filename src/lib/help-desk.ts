@@ -262,7 +262,7 @@ KNOWLEDGE.push(
   {
     id: "label",
     title: "Running your own label",
-    text: "We are an independent label-services company and we do not sign artists through the platform, but you can run your own label on it. The Start and Operate an Independent Record Label blueprint is the step-by-step checklist for the business; extra artist seats give each artist on the roster their own login and catalog ($16.99 Catalog Plus, $34.99 Catalog & Collaborate, $69.99 Catalog Management a year, up to 10 in one purchase); each artist's songs go through the same Royalty Health Check, agency exports or Expert Registration; and you can create and e-sign split sheets and contracts with everyone from the Split Sheets and Contracts & Blueprints tabs. Branding Power Sessions are booked with our team, and Group Power Sessions for a whole roster are in development.",
+    text: "We're a record label that signs producers, not artists — Karma Came is the only producer signed right now, and slots for more producers will be announced on the homepage. For independent artists we offer label services, and you can also run your own label on the platform. The Start and Operate an Independent Record Label blueprint is the step-by-step checklist for the business; extra artist seats give each artist on the roster their own login and catalog ($16.99 Catalog Plus, $34.99 Catalog & Collaborate, $69.99 Catalog Management a year, up to 10 in one purchase); each artist's songs go through the same Royalty Health Check, agency exports or Expert Registration; and you can create and e-sign split sheets and contracts with everyone from the Split Sheets and Contracts & Blueprints tabs. Branding Power Sessions are booked with our team, and Group Power Sessions for a whole roster are in development.",
     terms: ["label", "labels", "roster", "imprint"],
     link: { label: "Open Contracts & Blueprints", to: "/workspace?tab=learn" },
   },
@@ -330,8 +330,8 @@ KNOWLEDGE.push(
   },
   {
     id: "signing",
-    title: "Are we signing artists?",
-    text: "No — we don't sign artists through the platform. Came Through Audio is an independent label offering label services and music-administration tools, and using them creates no recording, publishing, management or distribution agreement. You keep your masters and publishing rights unless a separate custom agreement is signed with our team; for representation or a label-services inquiry, contact our team.",
+    title: "Producers are who we sign",
+    text: "We sign producers, not artists. Came Through Audio is a record label, and Karma Came is the only producer signed right now; slots for more producers will be announced on the homepage. For independent artists we offer label services, and using the platform doesn't sign you to the label or create a recording, publishing, management or distribution deal. You keep your masters and publishing rights unless a separate custom agreement is signed with our team.",
     terms: [
       "sign",
       "signing",

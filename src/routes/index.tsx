@@ -807,6 +807,37 @@ function Landing() {
         </div>
       </section>
 
+      {/* The label's own roster (founder, 2026-11-30): the Help Desk says we sign producers, not artists, and sends
+          people here for new slots, so the homepage says it too. Its own band below Who It's For; nothing above or
+          below it changes. */}
+      <section className="border-y border-border bg-muted">
+        <div className="mx-auto max-w-7xl px-6 py-14">
+          <div className="grid gap-8 md:grid-cols-[1.1fr_1fr] md:items-center">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-[2px] text-primary">Our roster</p>
+              <h2 className="mt-2 text-3xl font-extrabold md:text-4xl">
+                We sign producers, not artists.
+              </h2>
+              <p className="mt-3 max-w-xl text-lg leading-relaxed text-muted-foreground">
+                Came Through Audio is a record label. Independent artists stay independent here: we
+                serve them through label services, and nothing on this platform signs an artist to
+                the label.
+              </p>
+            </div>
+            <div className="rounded-xl border border-border bg-background p-6">
+              <p className="text-xs font-bold uppercase tracking-[2px] text-muted-foreground">
+                Signed today
+              </p>
+              <p className="mt-1 text-2xl font-extrabold">Karma Came</p>
+              <p className="mt-1 text-sm font-semibold text-primary">Producer</p>
+              <p className="mt-4 border-t border-border pt-4 text-sm leading-relaxed text-muted-foreground">
+                Slots for more producers will be announced here on the homepage.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <section className="bg-ink py-24 text-ink-foreground">
         <div className="mx-auto max-w-6xl px-6">
           <h2 className="text-center text-4xl font-bold md:text-5xl lg:text-6xl">How It Works</h2>
