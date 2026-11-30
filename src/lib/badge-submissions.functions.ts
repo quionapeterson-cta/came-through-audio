@@ -4,7 +4,6 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import {
   badgeKeys,
   badgeSlug,
-  mayApproveBadgeArt,
   setFolderProblem,
   slugProblem,
   type BadgeScope,
@@ -20,8 +19,6 @@ import {
 const ART_TYPES = ["image/png", "image/jpeg", "image/webp"] as const;
 /** ~9 MB decoded: a 4K PNG master fits, and nothing larger has any business being badge art. */
 const MAX_ART = 12_000_000;
-// Short-lived, so a link stops working soon after approval access is removed.
-const SIGNED_FOR = 10 * 60;
 
 type Ctx = {
   supabase: { rpc: (fn: never, args: never) => PromiseLike<{ data: unknown }> };
@@ -48,38 +45,8 @@ async function canManage(context: Ctx): Promise<boolean> {
 type Approver = { claimed: boolean; me: boolean; canApprove: boolean };
 
 async function approverState(context: Ctx): Promise<Approver> {
-  const db = await adminDb();
-  const [{ data: claimRows }, { data: mine }, { data: isSuper }] = await Promise.all([
-    db
-      .from("founder_access" as never)
-      .select("user_id")
-      .limit(1),
-    context.supabase.rpc("is_founder" as never, { _user_id: context.userId } as never),
-    context.supabase.rpc(
-      "has_role" as never,
-      { _user_id: context.userId, _role: "super_admin" } as never,
-    ),
-  ]);
-  const claimant = ((claimRows ?? []) as { user_id: string }[])[0]?.user_id ?? null;
-  const founder = !!mine || claimant === context.userId;
-  // One named lead of one department: the Branding lead, never the whole department and never another department's lead.
-  const { data: roles } = await db
-    .from("user_roles" as never)
-    .select("role, departments")
-    .eq("user_id", context.userId);
-  const brandingLead = ((roles ?? []) as { role: string; departments: string[] | null }[]).some(
-    (r) => r.role === "department_lead" && (r.departments ?? []).includes("branding"),
-  );
-  return {
-    claimed: !!claimant,
-    me: founder,
-    canApprove: mayApproveBadgeArt({
-      founder,
-      brandingLead,
-      superAdmin: !!isSuper,
-      seatClaimed: !!claimant,
-    }),
-  };
+  const { badgeApproverState } = await import("@/lib/badge-art-access.server");
+  return badgeApproverState(context);
 }
 
 async function requireApprover(context: Ctx): Promise<void> {
@@ -119,9 +86,6 @@ export type BadgeSubmission = {
   masterName: string | null;
   webKey: string;
   masterKey: string;
-  /** Short-lived links to the art; only a super admin asks for one and only for a file that exists. */
-  downloadUrl: string | null;
-  masterUrl: string | null;
 };
 
 type Row = {
@@ -253,12 +217,11 @@ export const submitBadgeIdea = createServerFn({ method: "POST" })
     },
   );
 
-/** The queue. Anyone who designs badges reads it; only a super admin gets the signed art links. */
+/** The queue. Anyone who designs badges reads it; art downloads are separately authorized for current approvers. */
 export const listBadgeSubmissions = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }): Promise<BadgeSubmission[]> => {
     if (!(await canManage(context))) return [];
-    const approver = await approverState(context);
     const db = await adminDb();
     const { data, error } = await db
       .from("badge_submissions" as never)
@@ -284,54 +247,34 @@ export const listBadgeSubmissions = createServerFn({ method: "GET" })
       }
     }
 
-    return Promise.all(
-      rows.map(async (r) => {
-        const keys = badgeKeys({ scope: r.scope, slug: r.slug, set: r.set_folder });
-        let downloadUrl: string | null = null;
-        let masterUrl: string | null = null;
-        if (approver.canApprove) {
-          if (r.art_path) {
-            const { data: signed } = await db.storage
-              .from("badge-submissions")
-              .createSignedUrl(r.art_path, SIGNED_FOR);
-            downloadUrl = signed?.signedUrl ?? null;
-          }
-          if (r.master_path) {
-            const { data: signed } = await db.storage
-              .from("badge-submissions")
-              .createSignedUrl(r.master_path, SIGNED_FOR);
-            masterUrl = signed?.signedUrl ?? null;
-          }
-        }
-        return {
-          id: r.id,
-          createdAt: r.created_at,
-          submitter: names.get(r.submitted_by) ?? "",
-          submittedBy: r.submitted_by,
-          title: r.title,
-          collection: r.collection,
-          tier: r.tier,
-          scope: r.scope,
-          set: r.set_folder,
-          slug: r.slug,
-          milestone: r.milestone,
-          action: r.action,
-          description: r.description,
-          popup: r.popup,
-          status: r.status,
-          note: r.decision_note ?? "",
-          decidedAt: r.decided_at,
-          uploadedAt: r.uploaded_at,
-          artName: r.art_name,
-          artMime: r.art_mime,
-          masterName: r.master_name,
-          webKey: keys.web,
-          masterKey: keys.master,
-          downloadUrl,
-          masterUrl,
-        };
-      }),
-    );
+    return rows.map((r) => {
+      const keys = badgeKeys({ scope: r.scope, slug: r.slug, set: r.set_folder });
+      return {
+        id: r.id,
+        createdAt: r.created_at,
+        submitter: names.get(r.submitted_by) ?? "",
+        submittedBy: r.submitted_by,
+        title: r.title,
+        collection: r.collection,
+        tier: r.tier,
+        scope: r.scope,
+        set: r.set_folder,
+        slug: r.slug,
+        milestone: r.milestone,
+        action: r.action,
+        description: r.description,
+        popup: r.popup,
+        status: r.status,
+        note: r.decision_note ?? "",
+        decidedAt: r.decided_at,
+        uploadedAt: r.uploaded_at,
+        artName: r.art_name,
+        artMime: r.art_mime,
+        masterName: r.master_name,
+        webKey: keys.web,
+        masterKey: keys.master,
+      };
+    });
   });
 
 /** Super admin: approve or reject. A rejection keeps the reason on the row for good. */

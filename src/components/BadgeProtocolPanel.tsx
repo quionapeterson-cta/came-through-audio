@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { Check, Copy, Download, X } from "lucide-react";
+import { fetchStaffFile, openStaffFile } from "@/lib/staff-file-download";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -335,7 +336,20 @@ function SubmissionRow({
   const qc = useQueryClient();
   const [note, setNote] = useState(s.note);
   const [busy, setBusy] = useState(false);
+  const [artBusy, setArtBusy] = useState<"web" | "master" | null>(null);
   const status = STATUS[s.status];
+
+  async function openArt(variant: "web" | "master") {
+    setArtBusy(variant);
+    try {
+      const result = await fetchStaffFile({ kind: "badge-art", id: s.id, variant });
+      openStaffFile(result, (variant === "web" ? s.artName : s.masterName) ?? "badge-art");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Couldn't open that artwork.");
+    } finally {
+      setArtBusy(null);
+    }
+  }
 
   async function run(fn: () => Promise<unknown>, message: string) {
     setBusy(true);
@@ -388,20 +402,26 @@ function SubmissionRow({
 
       {canDecide && (
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          {s.downloadUrl && (
-            <Button asChild variant="outline" size="sm">
-              <a href={s.downloadUrl} target="_blank" rel="noreferrer">
-                <Download className="h-4 w-4" />
-                Web copy
-              </a>
+          {s.artName && (
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={artBusy !== null}
+              onClick={() => void openArt("web")}
+            >
+              <Download className="h-4 w-4" />
+              {artBusy === "web" ? "Preparing…" : "Web copy"}
             </Button>
           )}
-          {s.masterUrl && (
-            <Button asChild variant="outline" size="sm">
-              <a href={s.masterUrl} target="_blank" rel="noreferrer">
-                <Download className="h-4 w-4" />
-                4K master
-              </a>
+          {s.masterName && (
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={artBusy !== null}
+              onClick={() => void openArt("master")}
+            >
+              <Download className="h-4 w-4" />
+              {artBusy === "master" ? "Preparing…" : "4K master"}
             </Button>
           )}
           <Button variant="outline" size="sm" onClick={() => void copyKeys()}>

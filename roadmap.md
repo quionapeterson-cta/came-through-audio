@@ -1,5 +1,5 @@
 # Tasks
-- [ ] Six selected security fixes: permission-checked private downloads plus room and billing lookup guards; leave all other findings untouched.
+- [ ] Selected billing lookup guard (blocked: database migration approval was declined); the other five selected findings are fixed and marked.
 - [x] Selected security fixes: verified live pause/founder guards and expired seat links.
 - [ ] Packet-mail findings: preserve HR sending; recipient restrictions require founder approval.
 - [x] Verify and clear 15 selected findings with regression tests; signed-in checks unavailable for the user-managed account service.

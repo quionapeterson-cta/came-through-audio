@@ -4,7 +4,7 @@ export const PDF_SHELF_MAX_BYTES = 25 * 1024 * 1024;
 /** A folder on the Admin → PDF Tools shelf. Counts let the panel show "Contracts · 3" without a second query. */
 export type PdfFolder = { id: string; name: string; count: number };
 
-/** One saved file, with a link that expires (the bucket is private). */
+/** One saved file. Its bytes are fetched through the current staff session, never a reusable storage URL. */
 export type PdfShelfFile = {
   id: string;
   folderId: string;
@@ -13,7 +13,6 @@ export type PdfShelfFile = {
   size: number;
   savedAt: string;
   savedBy: string;
-  url: string | null;
 };
 
 export type PdfShelf = { folders: PdfFolder[]; files: PdfShelfFile[] };

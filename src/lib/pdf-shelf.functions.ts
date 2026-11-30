@@ -7,8 +7,8 @@ import { PDF_SHELF_MAX_BYTES, shelfFileName, shelfStorageName, type PdfShelf } f
 
 /**
  * Saved PDFs (founder, 2026-11-15): the shelf under Admin → PDF Tools. Any staff member saves a filled or signed PDF
- * into a folder, and every staff member can open it again later. Files sit in a private bucket and are read only
- * through a short-lived signed link, so a forward of the page never exposes them.
+ * into a folder, and every staff member can open it again later. Files sit in a private bucket and every download
+ * re-checks the caller's current staff access, so removing a role takes effect before another byte is returned.
  *
  * Everything runs on the caller's own session: the staff-only row-level rules in migration 20261115120000 decide what
  * a save, a listing or a download may see, not a bypass key.
@@ -16,8 +16,6 @@ import { PDF_SHELF_MAX_BYTES, shelfFileName, shelfStorageName, type PdfShelf } f
 
 type Ctx = { supabase: SupabaseClient; userId: string };
 const BUCKET = "saved-pdfs";
-// Short-lived, so a link stops working soon after staff access is removed.
-const SIGNED_FOR = 5 * 60;
 
 /**
  * Any staff member, an HR Admin included (founder, 2026-11-23): the shelf sits right under the packet desk in PDF
@@ -44,7 +42,7 @@ type FileRow = {
   created_at: string;
 };
 
-/** Every folder and file, newest first, with a one-hour download link for each file. */
+/** Every folder and file, newest first. Downloading is a separate, freshly authorized request. */
 export const listPdfShelf = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }): Promise<PdfShelf> => {
@@ -84,23 +82,15 @@ export const listPdfShelf = createServerFn({ method: "GET" })
       }
     }
 
-    const files = await Promise.all(
-      fileRows.map(async (row) => {
-        const { data: signed } = await db.storage
-          .from(BUCKET)
-          .createSignedUrl(row.storage_path, SIGNED_FOR, { download: row.name });
-        return {
-          id: row.id,
-          folderId: row.folder_id,
-          folder: folderName.get(row.folder_id) ?? "Unfiled",
-          name: row.name,
-          size: row.size_bytes,
-          savedAt: row.created_at,
-          savedBy: names.get(row.saved_by) ?? "",
-          url: signed?.signedUrl ?? null,
-        };
-      }),
-    );
+    const files = fileRows.map((row) => ({
+      id: row.id,
+      folderId: row.folder_id,
+      folder: folderName.get(row.folder_id) ?? "Unfiled",
+      name: row.name,
+      size: row.size_bytes,
+      savedAt: row.created_at,
+      savedBy: names.get(row.saved_by) ?? "",
+    }));
 
     const counts = new Map<string, number>();
     for (const file of files) counts.set(file.folderId, (counts.get(file.folderId) ?? 0) + 1);

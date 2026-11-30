@@ -7,7 +7,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
-  inboxAttachmentUrl,
   listInboxThreads,
   openInboxThread,
   replyToInboxThread,
@@ -17,6 +16,7 @@ import {
 } from "@/lib/inbox.functions";
 import { INBOX_ADDRESS, INBOX_LABEL, mailboxesFor, type InboxMailbox } from "@/lib/inbox-mailboxes";
 import type { StaffAccess } from "@/lib/departments";
+import { fetchStaffFile, openStaffFile } from "@/lib/staff-file-download";
 
 /**
  * Admin → Inbox (founder, 2026-11-17): mail sent to admin@ and contracts@, as conversations we answer from here.
@@ -25,8 +25,9 @@ import type { StaffAccess } from "@/lib/departments";
  * its inbound messages read on the server. A reply leaves from admin@ and is stored on the thread like the mail it
  * answers, so the next person to open it sees both halves.
  *
- * The files stay with the message (founder, 2026-11-17): each one downloads through a link the server signs for a key the
- * message already holds, so the bucket is never made public and a short-lived address is the only way in.
+ * The files stay with the message (founder, 2026-11-17): each one downloads through a request that checks the current
+ * mailbox rights again for a key the message already holds, so the bucket is never made public and no reusable address
+ * is issued.
  */
 
 const when = (iso: string) =>
@@ -50,14 +51,14 @@ const MAILBOX_LABEL = INBOX_LABEL;
 
 /** One file on a message: the name, then the way to open it when we kept it. */
 function AttachmentRow({ messageId, file }: { messageId: string; file: InboxAttachment }) {
-  const sign = useServerFn(inboxAttachmentUrl);
-  const [link, setLink] = useState<string | null>(null);
   const grab = useMutation({
-    mutationFn: () => sign({ data: { messageId, storagePath: file.storagePath ?? "" } }),
-    onSuccess: (answer) => {
-      setLink(answer.url);
-      // Signed addresses are short-lived, so the file opens now; the link stays as a fallback if a pop-up is blocked.
-      window.open(answer.url, "_blank", "noopener,noreferrer");
+    mutationFn: async () => {
+      const result = await fetchStaffFile({
+        kind: "inbox-attachment",
+        id: messageId,
+        storagePath: file.storagePath ?? "",
+      });
+      openStaffFile(result, file.filename);
     },
   });
 
@@ -81,16 +82,6 @@ function AttachmentRow({ messageId, file }: { messageId: string; file: InboxAtta
             <Download className="h-3.5 w-3.5" />
             {grab.isPending ? "Preparing…" : "Download"}
           </Button>
-          {link ? (
-            <a
-              className="text-xs font-semibold text-primary underline"
-              href={link}
-              target="_blank"
-              rel="noreferrer"
-            >
-              Open
-            </a>
-          ) : null}
           {grab.isError ? (
             <span className="text-xs text-destructive">{(grab.error as Error).message}</span>
           ) : null}

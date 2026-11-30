@@ -3,7 +3,6 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { resolveAccess } from "./departments";
 import { emailLayout, escapeHtml } from "./email-layout";
-import { INBOX_BUCKET } from "./inbox-attachments";
 import { mailKey, sendMail } from "./mailer";
 import { INBOX_ADDRESS, mailboxesFor, type InboxMailbox } from "./inbox-mailboxes";
 
@@ -11,8 +10,8 @@ import { INBOX_ADDRESS, mailboxesFor, type InboxMailbox } from "./inbox-mailboxe
  * Admin Inbox, part 3 (founder, 2026-11-17): reading the stored mail and answering it from Admin.
  *
  * Files stay with the message (founder, 2026-11-17): each attachment the mail carried is kept in the private
- * admin-inbox bucket up to 10 MB, and a super admin opens it through a short-lived signed link that is only issued for a
- * key the message already holds.
+ * admin-inbox bucket up to 10 MB, and an authorized mailbox reader opens it through a fresh permission-checked request
+ * for a key the message already holds.
  *
  * Unread is never a stored number. It is counted from the messages themselves — inbound rows with no `read_at` — so two
  * deliveries landing together can never leave a badge reading low for good. Opening a thread is what marks it read.
@@ -268,51 +267,6 @@ export const openInboxThread = createServerFn({ method: "POST" })
         m.direction === "inbound" ? { ...m, readAt: m.readAt ?? readAt } : m,
       ),
     };
-  });
-
-/**
- * A short-lived link to one attachment's file (founder, 2026-11-17). The bytes never travel through a server function:
- * the bucket is private and stays private, and the browser streams from the signed address it is given.
- *
- * The key comes from the message's own row, not from the browser: the path asked for has to be one the message already
- * holds, so a super admin can't be handed a key to a file that isn't on the thread they're reading.
- */
-export const inboxAttachmentUrl = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) =>
-    z
-      .object({ messageId: z.string().uuid(), storagePath: z.string().trim().min(3).max(400) })
-      .parse(d),
-  )
-  .handler(async ({ data, context }): Promise<{ url: string; filename: string }> => {
-    const { db, mailboxes } = await inboxDb(context);
-    const { data: message } = await db
-      .from("admin_inbox_messages" as never)
-      .select("attachments, thread_id")
-      .eq("id", data.messageId)
-      .maybeSingle();
-    // A file is signed only for a thread whose mailbox this person may read, whoever they are.
-    const threadId = (message as { thread_id?: string } | null)?.thread_id ?? "";
-    const { data: thread } = await db
-      .from("admin_inbox_threads" as never)
-      .select("mailbox")
-      .eq("id", threadId)
-      .maybeSingle();
-    const owner = (thread as { mailbox?: InboxMailbox } | null)?.mailbox;
-    if (!owner || !mailboxes.includes(owner)) {
-      throw new Error("That file is on a conversation for another mailbox.");
-    }
-    const files = attachmentsOf((message as { attachments: unknown } | null)?.attachments);
-    const file = files.find((one) => one.storagePath === data.storagePath);
-    if (!file?.storagePath) throw new Error("That file isn't on this message.");
-    const { data: signed, error } = await db.storage
-      .from(INBOX_BUCKET)
-      .createSignedUrl(file.storagePath, 600);
-    if (error || !signed) {
-      console.error("Admin inbox: couldn't sign an attachment:", error?.message ?? "no url");
-      throw new Error("Couldn't prepare that file. Run migration 20261117140000 first.");
-    }
-    return { url: signed.signedUrl, filename: file.filename };
   });
 
 /**

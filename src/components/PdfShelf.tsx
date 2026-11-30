@@ -28,6 +28,8 @@ import {
 } from "@/lib/pdf-shelf.functions";
 import { fileSize, PDF_SHELF_MAX_BYTES, type PdfFolder, type PdfShelf } from "@/lib/pdf-shelf";
 import { toBase64 } from "@/lib/pdf-tools";
+import { saveBlob } from "@/lib/catalog";
+import { fetchStaffFile } from "@/lib/staff-file-download";
 
 const when = (iso: string) =>
   new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
@@ -232,6 +234,18 @@ export function PdfShelfPanel({
     }
   }
 
+  async function downloadFile(id: string, name: string) {
+    setBusyId(id);
+    try {
+      const file = await fetchStaffFile({ kind: "saved-pdf", id });
+      saveBlob(file.blob, name);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Couldn't open the file.");
+    } finally {
+      setBusyId("");
+    }
+  }
+
   async function remove(id: string, name: string) {
     if (
       !(await confirmAction({
@@ -320,14 +334,15 @@ export function PdfShelfPanel({
                 {f.savedBy ? ` · ${f.savedBy}` : ""}
               </p>
             </div>
-            {f.url ? (
-              <Button asChild variant="outline" size="sm">
-                <a href={f.url} download={f.name}>
-                  <Download className="h-4 w-4" />
-                  Download
-                </a>
-              </Button>
-            ) : null}
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={busyId === f.id}
+              onClick={() => void downloadFile(f.id, f.name)}
+            >
+              <Download className="h-4 w-4" />
+              {busyId === f.id ? "Preparing…" : "Download"}
+            </Button>
             <Button
               variant="ghost"
               size="icon"

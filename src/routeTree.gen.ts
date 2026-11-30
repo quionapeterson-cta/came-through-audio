@@ -45,6 +45,7 @@ import { Route as SignRowIdRouteImport } from './routes/sign.$rowId'
 import { Route as VerifyIdRouteImport } from './routes/verify.$id'
 import { Route as ApiCalendarFeedRouteImport } from './routes/api/calendar/feed'
 import { Route as ApiInboxFileRouteImport } from './routes/api/inbox/file'
+import { Route as ApiStaffFileRouteImport } from './routes/api/staff/file'
 import { Route as ShareOwnerCardRouteImport } from './routes/share.$owner.$card'
 import { Route as SignPacketPacketIdRouteImport } from './routes/sign.packet.$packetId'
 import { Route as ApiPublicCronCatalogLapsesRouteImport } from './routes/api/public/cron/catalog-lapses'
@@ -236,6 +237,11 @@ const ApiInboxFileRoute = ApiInboxFileRouteImport.update({
   path: '/api/inbox/file',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiStaffFileRoute = ApiStaffFileRouteImport.update({
+  id: '/api/staff/file',
+  path: '/api/staff/file',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ShareOwnerCardRoute = ShareOwnerCardRouteImport.update({
   id: '/share/$owner/$card',
   path: '/share/$owner/$card',
@@ -331,6 +337,7 @@ export interface FileRoutesByFullPath {
   '/verify/$id': typeof VerifyIdRoute
   '/api/calendar/feed': typeof ApiCalendarFeedRoute
   '/api/inbox/file': typeof ApiInboxFileRoute
+  '/api/staff/file': typeof ApiStaffFileRoute
   '/share/$owner/$card': typeof ShareOwnerCardRoute
   '/sign/packet/$packetId': typeof SignPacketPacketIdRoute
   '/api/public/cron/catalog-lapses': typeof ApiPublicCronCatalogLapsesRoute
@@ -379,6 +386,7 @@ export interface FileRoutesByTo {
   '/verify/$id': typeof VerifyIdRoute
   '/api/calendar/feed': typeof ApiCalendarFeedRoute
   '/api/inbox/file': typeof ApiInboxFileRoute
+  '/api/staff/file': typeof ApiStaffFileRoute
   '/share/$owner/$card': typeof ShareOwnerCardRoute
   '/sign/packet/$packetId': typeof SignPacketPacketIdRoute
   '/api/public/cron/catalog-lapses': typeof ApiPublicCronCatalogLapsesRoute
@@ -428,6 +436,7 @@ export interface FileRoutesById {
   '/verify/$id': typeof VerifyIdRoute
   '/api/calendar/feed': typeof ApiCalendarFeedRoute
   '/api/inbox/file': typeof ApiInboxFileRoute
+  '/api/staff/file': typeof ApiStaffFileRoute
   '/share/$owner/$card': typeof ShareOwnerCardRoute
   '/sign/packet/$packetId': typeof SignPacketPacketIdRoute
   '/api/public/cron/catalog-lapses': typeof ApiPublicCronCatalogLapsesRoute
@@ -478,6 +487,7 @@ export interface FileRouteTypes {
     | '/verify/$id'
     | '/api/calendar/feed'
     | '/api/inbox/file'
+    | '/api/staff/file'
     | '/share/$owner/$card'
     | '/sign/packet/$packetId'
     | '/api/public/cron/catalog-lapses'
@@ -526,6 +536,7 @@ export interface FileRouteTypes {
     | '/verify/$id'
     | '/api/calendar/feed'
     | '/api/inbox/file'
+    | '/api/staff/file'
     | '/share/$owner/$card'
     | '/sign/packet/$packetId'
     | '/api/public/cron/catalog-lapses'
@@ -574,6 +585,7 @@ export interface FileRouteTypes {
     | '/verify/$id'
     | '/api/calendar/feed'
     | '/api/inbox/file'
+    | '/api/staff/file'
     | '/share/$owner/$card'
     | '/sign/packet/$packetId'
     | '/api/public/cron/catalog-lapses'
@@ -623,6 +635,7 @@ export interface RootRouteChildren {
   VerifyIdRoute: typeof VerifyIdRoute
   ApiCalendarFeedRoute: typeof ApiCalendarFeedRoute
   ApiInboxFileRoute: typeof ApiInboxFileRoute
+  ApiStaffFileRoute: typeof ApiStaffFileRoute
   ShareOwnerCardRoute: typeof ShareOwnerCardRoute
   SignPacketPacketIdRoute: typeof SignPacketPacketIdRoute
   ApiPublicCronCatalogLapsesRoute: typeof ApiPublicCronCatalogLapsesRoute
@@ -889,6 +902,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiInboxFileRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/staff/file': {
+      id: '/api/staff/file'
+      path: '/api/staff/file'
+      fullPath: '/api/staff/file'
+      preLoaderRoute: typeof ApiStaffFileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/share/$owner/$card': {
       id: '/share/$owner/$card'
       path: '/share/$owner/$card'
@@ -999,6 +1019,7 @@ const rootRouteChildren: RootRouteChildren = {
   VerifyIdRoute: VerifyIdRoute,
   ApiCalendarFeedRoute: ApiCalendarFeedRoute,
   ApiInboxFileRoute: ApiInboxFileRoute,
+  ApiStaffFileRoute: ApiStaffFileRoute,
   ShareOwnerCardRoute: ShareOwnerCardRoute,
   SignPacketPacketIdRoute: SignPacketPacketIdRoute,
   ApiPublicCronCatalogLapsesRoute: ApiPublicCronCatalogLapsesRoute,
