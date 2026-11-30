@@ -164,6 +164,7 @@ export const Route = createFileRoute("/workspace")({
     trail?: string | undefined;
     song?: string | undefined;
     report?: string | undefined;
+    welcome?: string | undefined;
   } => {
     const str = (key: string) => (typeof s[key] === "string" ? (s[key] as string) : undefined);
     return {
@@ -187,6 +188,8 @@ export const Route = createFileRoute("/workspace")({
       trail: str("trail"),
       song: str("song"),
       report: str("report"),
+      // Set by the seat invite after it is accepted; opens the onboarding walkthrough once.
+      welcome: str("welcome"),
     };
   },
   component: Workspace,
@@ -494,6 +497,20 @@ function Workspace() {
   };
   const [onboardSynced, setOnboardSynced] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  // Arriving from a seat invite opens the walkthrough even for an artist who finished setup before: the seat is a new
+  // artist identity, and accepting the invite should introduce it (founder, 2026-11-30). The parameter is stripped on
+  // arrival so a reload never reopens it.
+  const [seatWelcome, setSeatWelcome] = useState(false);
+  const welcomePrompted = useRef(false);
+  useEffect(() => {
+    if (!user || !onboardSynced || welcomePrompted.current || search.welcome !== "seat") return;
+    welcomePrompted.current = true;
+    setSeatWelcome(true);
+    setProfileOpen(true);
+    const url = new URL(window.location.href);
+    url.searchParams.delete("welcome");
+    window.history.replaceState(null, "", url);
+  }, [user, onboardSynced, search.welcome]);
   const [embedKey, setEmbedKey] = useState(0);
   // The Health visit stays mounted once it is opened, so a check-in in progress survives a tab switch. Until it is
   // opened it stays unmounted, so its live agency lookups don't run for someone who never visits it.
@@ -856,11 +873,16 @@ function Workspace() {
         <ArtistOnboarding
           userId={user.id}
           open={profileOpen}
-          onOpenChange={setProfileOpen}
+          onOpenChange={(o) => {
+            setProfileOpen(o);
+            if (!o) setSeatWelcome(false);
+          }}
           firstRun={!onboard?.done}
+          welcome={seatWelcome}
           canAddArtist={realTier !== "free"}
           onSaved={(o) => {
             setOnboard(o);
+            setSeatWelcome(false);
             setEmbedKey((k) => k + 1);
             setTab(canCatalog ? "embed" : "health");
           }}

@@ -52,11 +52,15 @@ function SeatPage() {
 
   const accept = async () => {
     setBusy(true);
+    // First acceptance opens the walkthrough; reopening a claimed seat just goes to the catalog.
+    const firstClaim = !invite?.claimed;
     try {
       const r = await acceptSeat(seatId);
       toast.success(`You're in as ${r.artist_name} — ${TIER_LABEL[r.tier]} is open.`);
       // A full load, so the workspace reads the new tier from the database instead of a page that was already open.
-      window.location.assign("/workspace");
+      // `welcome=seat` is what opens the onboarding walkthrough (founder, 2026-11-30): an artist who accepted a seat
+      // was landing straight in the account with no introduction.
+      window.location.assign(firstClaim ? "/workspace?welcome=seat" : "/workspace");
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "That seat couldn't be accepted.");
     } finally {

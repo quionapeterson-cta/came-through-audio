@@ -155,6 +155,7 @@ export function ArtistOnboarding({
   onOpenChange,
   onSaved,
   firstRun,
+  welcome = false,
   seatArtist,
   canAddArtist = false,
 }: {
@@ -163,6 +164,11 @@ export function ArtistOnboarding({
   onOpenChange: (o: boolean) => void;
   onSaved: (o: Onboarding) => void;
   firstRun: boolean;
+  /**
+   * Open on the Welcome step even when setup is already done: accepting an artist seat is a new identity and should be
+   * introduced the same way a new account is (founder, 2026-11-30). Unlike `firstRun`, this does not lock the dialog.
+   */
+  welcome?: boolean;
   /** Set when an owner is editing an artist on their seats instead of their own profile. */
   seatArtist?: { name: string } | null;
   /** Add-on artist seats are a paid feature: a free account has no one to add, so the option is never shown to it. */
@@ -207,7 +213,7 @@ export function ArtistOnboarding({
 
   useEffect(() => {
     if (!open) return;
-    setStep(firstRun ? 0 : 1);
+    setStep(firstRun || welcome ? 0 : 1);
     const saved = loadOnboarding(userId);
     const prof = loadProfile(userId) ?? {};
     setP({ copyright: `© ${year} `, phonographic: `℗ ${year} `, language: "English", ...prof });
@@ -229,7 +235,7 @@ export function ArtistOnboarding({
     loadNameStatus()
       .then(setNameRule)
       .catch(() => setNameRule(undefined));
-  }, [open, userId, firstRun]);
+  }, [open, userId, firstRun, welcome]);
 
   const set = <K extends keyof ArtistProfile>(k: K, v: ArtistProfile[K]) =>
     setP((x) => ({ ...x, [k]: v }));
@@ -426,7 +432,7 @@ export function ArtistOnboarding({
       >
         <ol className="flex flex-wrap gap-2 text-xs" aria-label="Setup steps">
           {STEPS.map((s, i) => {
-            if (i === 0 && !firstRun) return null;
+            if (i === 0 && !firstRun && !welcome) return null;
             const look = `inline-block rounded-full px-3 py-1 font-semibold ${i === step ? "bg-primary text-primary-foreground" : i < step ? "bg-accent text-accent-foreground" : "bg-muted text-muted-foreground"}`;
             // When editing an existing profile, every section opens on its own.
             return (
