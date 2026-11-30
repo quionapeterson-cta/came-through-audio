@@ -1,9 +1,10 @@
 /**
  * The Came Through Audio Help Desk, front end (founder, 2026-11-20).
  *
- * The desk answers from the Cloudflare Worker when `VITE_CTA_HELP_WORKER_URL` is set and reachable. When it is not
- * deployed yet, is rate limited (429) or the network fails, the same question is answered here from the platform's own
- * knowledge base and help search — so the widget never shows an error and never goes silent.
+ * The desk answers from the Cloudflare Worker's Groq brain when `VITE_CTA_HELP_WORKER_URL` is set and reachable. When it
+ * is not deployed, is rate limited (429) or the network fails, the same question is answered here from the platform's own
+ * knowledge base and help search — so the widget never shows an error and never goes silent. That is the whole order
+ * (founder, 2026-11-29): Groq first, the help centre second, and no Workers AI after it.
  */
 import { searchHelp } from "@/lib/help-search";
 
@@ -19,16 +20,16 @@ export type HelpReply = {
   text: string;
   title?: string;
   link?: HelpLink;
-  /** Where the answer came from: the worker, or the local knowledge base when the worker could not answer. */
+  /** Where the answer came from: the worker's Groq brain, or the help centre here when it could not answer. */
   source: "help-desk" | "local";
   /**
-   * True on the help centre's "I couldn't find that" reply, which is what lets the desk reach Workers AI only when the
-   * help centre genuinely has nothing to say.
+   * True when nothing in the knowledge base or the help search fits, which is what makes the reply offer a ticket
+   * instead of pretending to know.
    */
   notFound?: boolean;
   /**
-   * Why a local answer was used, when the worker was configured but could not answer: the visitor's hourly cap, or the
-   * desk being unreachable (including Workers AI's daily free allocation running out). The widget says so plainly.
+   * Why a help-centre answer was used, when the worker was configured but could not answer: the visitor's hourly cap, or
+   * the desk being unreachable. The widget says so plainly.
    */
   degraded?: HelpDegraded | undefined;
 };
@@ -464,8 +465,8 @@ function wantsCopyright(question: string): boolean {
 /**
  * The best knowledge-base answer for a question, or the app's own help search when nothing here fits.
  *
- * This is the desk's second tier (founder, 2026-11-29): `askHelpDesk` reaches it only when Groq could not answer, and
- * Workers AI only when this has nothing to say. Never answer from here ahead of a live Groq reply.
+ * This is the desk's second tier (founder, 2026-11-29): `askHelpDesk` reaches it only when Groq could not answer. Never
+ * answer from here ahead of a live Groq reply, and never leave a question it should know at the ticket.
  */
 export function localAnswer(question: string): HelpReply {
   const expert = KNOWLEDGE.find((e) => e.id === "expert");
@@ -535,14 +536,10 @@ type AskOptions = {
   timeoutMs?: number | undefined;
 };
 
-/** Which brain the worker should use: Groq, or the Workers AI last resort. */
-type DeskStage = "primary" | "workers-ai";
-
 /**
- * Ask the Help Desk, in the order the founder set (2026-11-27):
- *   1. the worker's main brain (Groq), which answers almost everything;
- *   2. the help centre's own answers here, which cost nothing when Groq cannot answer;
- *   3. Workers AI, asked only when the help centre has no answer to give.
+ * Ask the Help Desk, in the order the founder set (2026-11-29):
+ *   1. the worker's Groq brain, which answers almost everything;
+ *   2. the help centre's own answers here, which cost nothing when Groq cannot answer.
  * Every failure (no URL, 429, a 4xx/5xx, a timeout or a dropped connection) still ends in a reply, never an error.
  */
 export async function askHelpDesk(
@@ -555,46 +552,31 @@ export async function askHelpDesk(
   if (!url) return localAnswer(message);
 
   const call = options.fetchImpl ?? fetch;
-  const timeoutMs = options.timeoutMs ?? 10_000;
-
-  /** One stage of the worker, and either its answer or why it could not give one. */
-  const ask = async (stage: DeskStage): Promise<{ text?: string; degraded?: HelpDegraded }> => {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-    try {
-      const res = await call(url, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          message,
-          currentRoute: input.currentRoute ?? "",
-          history: (input.history ?? []).slice(-6),
-          stage,
-        }),
-        signal: controller.signal,
-      });
-      if (!res.ok) {
-        return { degraded: res.status === 429 ? "rate-limited" : "offline" };
-      }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? 10_000);
+  let degraded: HelpDegraded = "offline";
+  try {
+    const res = await call(url, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        message,
+        currentRoute: input.currentRoute ?? "",
+        history: (input.history ?? []).slice(-6),
+      }),
+      signal: controller.signal,
+    });
+    if (res.ok) {
       const data = (await res.json()) as { reply?: unknown };
       const text = typeof data.reply === "string" ? data.reply.trim() : "";
-      return text ? { text } : { degraded: "offline" };
-    } catch {
-      return { degraded: "offline" };
-    } finally {
-      clearTimeout(timer);
+      if (text) return { text, source: "help-desk" };
+    } else if (res.status === 429) {
+      degraded = "rate-limited";
     }
-  };
-
-  const primary = await ask("primary");
-  if (primary.text) return { text: primary.text, source: "help-desk" };
-
-  const degraded = primary.degraded ?? "offline";
-  const local = localAnswer(message);
-  if (!local.notFound) return { ...local, degraded };
-
-  // The help centre has nothing for this question, so it is worth the last resort's neurons.
-  const fallback = await ask("workers-ai");
-  if (fallback.text) return { text: fallback.text, source: "help-desk" };
-  return { ...local, degraded: fallback.degraded ?? degraded };
+  } catch {
+    // A timeout or a dropped connection: the help centre answers instead.
+  } finally {
+    clearTimeout(timer);
+  }
+  return { ...localAnswer(message), degraded };
 }

@@ -28,9 +28,9 @@ function webpSize(bytes: Buffer): { width: number; height: number } | null {
 }
 
 describe("journal stickers", () => {
-  it("is 17 pictures, each named once", () => {
-    expect(JOURNAL_STICKERS).toHaveLength(17);
-    expect(new Set(JOURNAL_STICKERS.map((s) => s.slug)).size).toBe(17);
+  it("is 123 pictures, each named once", () => {
+    expect(JOURNAL_STICKERS).toHaveLength(123);
+    expect(new Set(JOURNAL_STICKERS.map((s) => s.slug)).size).toBe(123);
     expect(journalSticker("first-draft")?.title).toBe("Songwriter: First Draft");
     expect(journalSticker("no-such-sticker")).toBeUndefined();
   });
@@ -69,7 +69,7 @@ describe("journal stickers", () => {
 
   it("points at the bucket copy through artUrl, never at the bucket itself", () => {
     expect(resolveArt(JOURNAL_STICKERS[0]!.art, "https://art.example")).toBe(
-      "https://art.example/icons/playful/songwriter journal/first-draft.webp",
+      "https://art.example/journal stickers/first-draft.webp",
     );
   });
 });

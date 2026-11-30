@@ -144,7 +144,7 @@ export const LAUNCH_MILESTONES: Milestone[] = [
     title: "Help Desk: read its answers before it ships with the launch",
     importance: "normal",
     due: null,
-    body: "The corner Help Desk is built and its own Worker is live (cta-help-desk.quionapeterson.workers.dev); nothing about it touches the domain. Ask it a few real questions — an ISWC, splits, a refund — and read the replies before members do. Leaving it off is a decision too: say which.",
+    body: "The corner Help Desk is built and its own Worker is live (cta-help-desk.quionapeterson.workers.dev), answering through Groq and falling back to the platform's own answers when Groq cannot; nothing about it touches the domain. Ask it a few real questions — an ISWC, splits, a refund — and read the replies before members do. Leaving it off is a decision too: say which.",
   },
   {
     title: "Launch day: grant launch gifts",

@@ -1,6 +1,6 @@
-// Drops the local badge copies from the build output when the app reads art from R2.
+// Drops the local badge and journal-sticker copies from the build output when the app reads art from R2.
 //
-// public/icons is 179 MB and every deploy uploads it, though the built site asks the
+// public/icons and public/journal stickers are uploaded by every deploy, though the built site asks the
 // bucket for badges whenever VITE_ART_BASE is set (see src/lib/art-url.ts). Keeping it
 // out of the artifact is what keeps deployments small; the folder itself stays in the
 // repo, since a build without VITE_ART_BASE still serves it as the local fallback.
@@ -27,10 +27,12 @@ const publicDirs = [
 const dropped = [];
 
 for (const publicDir of publicDirs) {
-  const path = join(publicDir, "icons");
-  if (existsSync(path)) {
-    rmSync(path, { recursive: true, force: true });
-    dropped.push(path);
+  for (const folder of ["icons", "journal stickers"]) {
+    const path = join(publicDir, folder);
+    if (existsSync(path)) {
+      rmSync(path, { recursive: true, force: true });
+      dropped.push(path);
+    }
   }
 }
 

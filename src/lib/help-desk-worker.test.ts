@@ -6,7 +6,6 @@ import { BLUEPRINT_GUIDES, CHEAT_SHEETS } from "./guides";
 import {
   allowedOrigin,
   buildMessages,
-  CLOUDFLARE_FALLBACK_LIMIT_PER_HOUR,
   GROQ_CHAT_URL,
   GROQ_MODEL,
   MAX_MESSAGE_CHARS,
@@ -83,18 +82,6 @@ describe("per-IP window", () => {
     expect(rateLimitVerdict(RATE_LIMIT_PER_HOUR)).toEqual({ allowed: false, remaining: 0 });
     expect(rateLimitVerdict(999).allowed).toBe(false);
     expect(rateLimitVerdict(Number.NaN)).toEqual({ allowed: true, remaining: RATE_LIMIT_PER_HOUR });
-  });
-
-  it("caps each bucket on its own, so the fallback has its own budget", () => {
-    expect(rateLimitVerdict(4, CLOUDFLARE_FALLBACK_LIMIT_PER_HOUR)).toEqual({
-      allowed: true,
-      remaining: 1,
-    });
-    expect(rateLimitVerdict(5, CLOUDFLARE_FALLBACK_LIMIT_PER_HOUR).allowed).toBe(false);
-    expect(rateLimitKey("203.0.113.9", noon, "cloudflare")).not.toBe(
-      rateLimitKey("203.0.113.9", noon),
-    );
-    expect(CLOUDFLARE_FALLBACK_LIMIT_PER_HOUR).toBeLessThan(RATE_LIMIT_PER_HOUR);
   });
 
   it("tells a refused visitor when the window rolls over", () => {

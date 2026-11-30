@@ -1,36 +1,23 @@
 /**
  * The Came Through Audio Help Desk worker's rules, kept as plain functions so the app can test them (the Worker itself
  * lives in `workers/cta-help-desk.ts` and imports this file). Nothing here talks to Cloudflare: the origin lock, the
- * per-IP window and the prompt are decided in one place, and the Worker only wires them to a request.
+ * per-IP window, the prompt and the Groq model are decided in one place, and the Worker only wires them to a request.
+ * `allowedOrigin` is also the tax-tables Worker's origin lock.
  */
 
 import { faqContext } from "./help-desk-context";
 import { LIBRARY_COUNTS } from "./library-counts";
 
 /**
- * The model the desk answers with. Cloudflare retired `@cf/meta/llama-3.1-8b-instruct-fp8` on 2026-11-20 (error 5028),
- * so this is the fast FP8 build of the same Llama 3.1 8B family — same answers, smaller bill. The free Workers AI
- * allocation is 10,000 neurons a day; when it runs out the binding answers 4006/429 and the Worker returns 503, and the
- * widget falls back to its local answers until the daily reset.
- * Change it here only; the Worker reads this constant.
- */
-export const HELP_DESK_MODEL = "@cf/meta/llama-3.1-8b-instruct-fp8-fast";
-
-/**
- * The desk's main brain (founder, 2026-11-27): Groq's free plan, which answers on `openai/gpt-oss-120b` with 1,000
- * requests and 200,000 tokens a day, no card, and no training on what is sent. It is OpenAI-compatible, so the Worker
- * posts the same messages it gives Workers AI. When Groq cannot answer, the widget uses its own help-centre answers and
- * only then reaches Workers AI — which keeps Cloudflare's daily neurons for contract generation.
+ * The desk's brain (founder, 2026-11-27): Groq's free plan, which answers on `openai/gpt-oss-120b` with 1,000 requests
+ * and 200,000 tokens a day, no card, and no training on what is sent. It is OpenAI-compatible, so the Worker posts its
+ * messages as an ordinary chat request.
+ * When Groq cannot answer, the widget uses its own help-centre answers. There is no Workers AI stage any more (founder,
+ * 2026-11-29), so Cloudflare's daily neurons stay for contract generation.
  * Change the model here only; the Worker reads these constants.
  */
 export const GROQ_MODEL = "openai/gpt-oss-120b";
 export const GROQ_CHAT_URL = "https://api.groq.com/openai/v1/chat/completions";
-
-/**
- * How many Workers AI answers a single visitor IP may trigger in an hour. It is deliberately smaller than the desk's
- * own window: this stage is the last resort, and its neurons are shared with contract generation.
- */
-export const CLOUDFLARE_FALLBACK_LIMIT_PER_HOUR = 5;
 
 /** A prompt is one question, not an essay: longer text is refused before any AI work is spent. */
 export const MAX_MESSAGE_CHARS = 500;
@@ -99,12 +86,10 @@ export function rateLimitWindow(now: number): string {
 
 /**
  * The cache key a visitor's hourly count is stored under. The host is a placeholder: the Cache API only needs a URL.
- * Each bucket (the desk's messages, the Workers AI fallback) is counted on its own, so one cannot spend the other's cap.
  */
-export function rateLimitKey(ip: string, now: number, bucket = "messages"): string {
+export function rateLimitKey(ip: string, now: number): string {
   const who = encodeURIComponent((ip || "unknown").trim().toLowerCase());
-  const space = encodeURIComponent(bucket.trim().toLowerCase() || "messages");
-  return `https://cta-help-desk.internal/rate/${who}/${space}/${rateLimitWindow(now)}`;
+  return `https://cta-help-desk.internal/rate/${who}/${rateLimitWindow(now)}`;
 }
 
 /** A request is allowed while the count for this window is under the cap. */

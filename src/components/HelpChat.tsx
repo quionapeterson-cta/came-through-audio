@@ -32,7 +32,7 @@ const DEGRADED: Record<"rate-limited" | "offline", string> = {
     "The live desk isn't reachable right now, so this answer came from our help center. Open a ticket if you'd like a person to follow up.",
 };
 
-const HIDDEN = [/^\/admin/, /^\/verify\//, /^\/contract\//, /^\/sign\//, /^\/unlock/];
+const HIDDEN = [/^\/admin/, /^\/verify\//, /^\/contract\//, /^\/sign\//];
 const HELLO: Message = {
   from: "help",
   text: "Ask about plans and pricing, refunds, embedding, ISRC and ISWC, registrations, splits, contracts, branding or label services. A person can take over from the Help Center.",
@@ -40,9 +40,9 @@ const HELLO: Message = {
 
 /**
  * The Came Through Audio Help Desk (founder, 2026-11-20): a small chat bubble at the bottom right of every page that
- * opens a studio drawer. Answers come from our Cloudflare Worker when it is configured, and from the same knowledge
- * base here when it is not. Never described as an AI or a chatbot — it is the help desk, and a person is always one
- * click away.
+ * opens a studio drawer. Answers come from the worker's Groq brain when it is configured, and from the same knowledge
+ * base here when it is not, so the desk is open to the public and a signed-out visitor gets the same answers as a
+ * member. Never described as an AI or a chatbot — it is the help desk, and a person is always one click away.
  */
 export function HelpChat() {
   const route = useRouterState({ select: (s) => s.location.href });

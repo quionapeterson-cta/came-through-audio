@@ -63,19 +63,32 @@ Script"`), `SIGNATURE_CSS` for the screen, `SIGNATURE_FILE` for the `.ttf` a PDF
 
 ## Journal Stickers, Not Badges (always follow)
 
-- **The Songwriter Journal art is a sticker set, not a badge set** (founder, 2026-11-29): the 21 files that arrived in the
-  bucket's `songwriter journal/` folder hold 17 pictures, because five `IMG_*.webp` copies were the same art as five
-  `cta_*.png` masters. They are listed in `src/lib/journal-stickers.ts` and served at `icons/playful/songwriter journal/<slug>.webp`
-  from the bucket and from `public/icons/playful/songwriter journal/`; `scripts/rename-songwriter-journal-r2.mjs` (run by the founder, like the royalty
-  health rename) moved them there and deleted the old keys.
+- **The Songwriter Journal art is a sticker set, not a badge set** (founder, 2026-11-29): the bucket's drops held 129
+  files and 123 pictures. The first 21 held 17 (five `IMG_*.webp` copies were the same art as five `cta_*.png` masters),
+  the second drop added 107, and one of the 124 was the same microphone badge as `lyrics-embedded` filed under
+  `crowned-soundproof`, so it is gone. All 123 are listed in `src/lib/journal-stickers.ts` and served at
+  `/journal stickers/<slug>.webp` — one folder name in the bucket and in `public/journal stickers/`, which is what a
+  preview serves when `VITE_ART_BASE` is unset. `scripts/upload-journal-stickers-r2.mjs` (run by the founder, like the
+  royalty health rename) puts them there and deletes the older `songwriter journal/` and
+  `icons/playful/songwriter journal/` folders once the new one verifies, so the art lives in one place.
+- **A name describes the picture, not the file it arrived as** (founder, 2026-11-29): several dropped filenames named a
+  different object than the art — `03_iced_private_jet_airplane.webp` held headphones, `02_floating_gold_crown.webp` a
+  money bag, `03_platinum_vinyl_diamond_center` an hourglass. Twenty-one pictures were renamed after what they show
+  (`iced-private-jet`, `gold-watch`, `diamond-vinyl`, `crystal-butterfly`, `gold-microphone`, …), so a sticker is never
+  listed under a word its own picture does not show. Read the picture before naming one.
 - **Nothing awards a sticker**: no `BadgeDef`, no `metric`, no `goal`, no `every`, no pop-up, no shelf. A journal sticker
   is something a member places on a page in the journal build that is still to come. Never wire one into badges.ts,
   badge-rules.ts or the Badge Protocol queue to make it "live" — a picture being in the bucket is not a badge.
 - **Every sticker is transparent, 512 × 512 and under 120 KB**, the same file rule as badge art. The ten `image_*` files
   that arrived as square RGB JPEG-style renders with a white box behind them were un-matted from their edges (the white
   lettering inside the art is untouched) before they shipped.
-- **One path rule**: `journal-stickers.ts` holds the literal `/icons/playful/songwriter journal/<slug>.webp` and `artUrl()` is still the only
-  place that knows the bucket. Never hard-code the bucket address, and keep the repo copy so local dev and tests render.
+- **The pink/magenta fringe is recoloured, not cut away** (founder, 2026-11-29): 72 of the 107 second-drop pictures arrived
+  with a pink or magenta rim sitting _inside_ the white sticker outline, and a few carried pink sparkles too. Pink is part
+  of no palette here (gold, silver, cobalt, black, white), so those pixels became white — the sticker's own edge — and the
+  outline stays whole. Never delete the fringe instead: that punches a ragged hole in the border.
+- **One path rule**: `journal-stickers.ts` holds the literal `/journal stickers/<slug>.webp` and `artUrl()` is still the
+  only place that knows the bucket. Never hard-code the bucket address, and keep the repo copy so local dev and tests
+  render.
 
 ## Badge Art Protocol (always follow)
 
@@ -302,16 +315,24 @@ Script"`), `SIGNATURE_CSS` for the screen, `SIGNATURE_FILE` for the `.ttf` a PDF
 
 ## Help Desk Answer Order: Groq First, The Native System Second (always follow)
 
-- **Groq is the first tier** (founder, 2026-11-29): the Worker's `primary` stage asks `openai/gpt-oss-120b` with the Help
-  Desk's own instructions and the company answers that fit the question (`buildMessages` + `faqContext`). Nothing local
-  answers before it, and when Groq replies the widget asks no other layer.
+- **Groq is the first tier** (founder, 2026-11-29): the `cta-help-desk` Worker asks `openai/gpt-oss-120b` on Groq's free
+  plan with the Help Desk's own instructions and the company answers that fit the question (`buildMessages` +
+  `faqContext`). Nothing local answers before it, and when Groq replies the widget asks no other layer.
 - **The native system is the second tier**: `localAnswer` in `src/lib/help-desk.ts` — first the `KNOWLEDGE` list, then
   `searchHelp` from `src/lib/help-search.ts` (our FAQ, glossary, Help Center, guides, then the Help Desk's attempted
-  searches). It answers only when the worker could not, never ahead of Groq, and it is never described
-  as the desk's main brain: the widget says plainly that a local answer came from the help center.
-- **The answers are three sets, and each is read by both the Worker and the fallback** (founder, 2026-11-29): the
-  product questions (`help-desk-faqs.ts`, a hundred and one — the googled product set plus the © / ℗ pair, which has to
-  be on the page because the chat is asked it with no matchable words), the hundred distribution searches
+  searches). It answers only when the worker could not (no URL, 429, a timeout, a 4xx/5xx), never ahead of Groq, and the
+  widget says plainly that a help-centre answer came from the help center.
+- **Workers AI is retired, and nothing replaced it** (founder, 2026-11-29): the Worker has no `AI` binding, no
+  `workers-ai` stage and no `stage` field in its request body; `HELP_DESK_MODEL` and
+  `CLOUDFLARE_FALLBACK_LIMIT_PER_HOUR` are gone. Cloudflare's neurons stay for contract generation. Never put a third
+  brain behind the help centre: a question the two tiers cannot answer ends at the ticket.
+- **The desk is public**: it is mounted on every page except `/admin`, `/verify/`, `/contract/` and `/sign/`, for a
+  signed-out visitor as well as a member. The Worker's own limits stay — origin lock, POST only, 500 characters and 20
+  messages an hour per visitor IP, counted in the Cache API — because they protect Groq's free allowance, not
+  membership. A visitor over the cap reads the help centre, not an error.
+- **The answers are three sets, read by the Worker and by the fallback** (founder, 2026-11-29): the product questions
+  (`help-desk-faqs.ts`, a hundred and one — the googled product set plus the © / ℗ pair, which has to be on the page
+  because the chat is asked it with no matchable words), the hundred distribution searches
   (`help-desk-distribution-faqs.ts`) and the hundred streaming searches (`help-desk-streaming-faqs.ts`).
   `help-desk-context.ts` joins all three for the Worker, `deskIndex()` in `help-search.ts` indexes all three for the
   fallback, and `/faq` lists all three, because the fallback's "See all questions" link lands there. A streaming answer
@@ -319,12 +340,11 @@ Script"`), `SIGNATURE_CSS` for the screen, `SIGNATURE_FILE` for the `.ttf` a PDF
   are offered inside the answer instead of in a price list; every one of them has to stay a fact from `plans.ts`.
   `help-desk-fallback.test.ts` runs every desk question through `localAnswer` and fails if any of them is told
   "I couldn't find that".
-- **Workers AI is the third tier and the last**: asked only when the native system has nothing to offer, under its own
-  smaller hourly cap, so Cloudflare's neurons stay for contract generation.
-- The order is code, not preference: `askHelpDesk` in `src/lib/help-desk.ts` runs it and "the answer order" block in
-  `src/lib/help-desk.test.ts` pins it — Groq's reply ends the turn, a native answer is reached only after the worker
-  fails, and Workers AI is a second request. Never reorder those, and never let a native or Workers AI answer stand in
-  front of one Groq already gave.
+- `help-desk-worker.ts` holds the Worker's rules (origin lock, per-IP window, prompt, Groq model); `allowedOrigin` is
+  also the tax-tables Worker's origin lock, so that file outlives any one Worker.
+- **The order is code, not preference**: `askHelpDesk` in `src/lib/help-desk.ts` runs it and "the answer order" block in
+  `src/lib/help-desk.test.ts` pins it — Groq's reply ends the turn, and the help centre is reached only after the worker
+  fails. Never reorder those, and never let a native answer stand in front of one Groq already gave.
 
 ## Company Mail: Who Sends, Who Reads (always follow)
 
