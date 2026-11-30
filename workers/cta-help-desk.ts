@@ -173,7 +173,8 @@ export default {
     const currentRoute = typeof body.currentRoute === "string" ? body.currentRoute : "";
     const history = normaliseHistory(body.history);
     const messages = buildMessages({ message, currentRoute, history });
-    const remaining = { "X-RateLimit-Remaining": String(verdict.remaining) };
+    // The verdict was read before this message was counted, so the visitor has one fewer left than it says.
+    const remaining = { "X-RateLimit-Remaining": String(Math.max(verdict.remaining - 1, 0)) };
 
     // 4. A question already answered on this page is answered again for free: the free plan's 8,000 tokens a minute are
     //    for questions nobody has asked yet. The reply is byte-for-byte the shape a Groq answer has.
