@@ -2,8 +2,9 @@
  * The Songwriter Journal sticker set (founder, 2026-11-29).
  *
  * These are stickers, not badges: nothing here is awarded, counted or unlocked, and no metric reaches it. They are the
- * pictures the founder dropped in the bucket's `songwriter journal/` folder, cleaned up and renamed, waiting for the
- * journal sticker page that is still to be built. A sticker is something a member places on a page; it never appears on
+ * pictures the founder dropped in the bucket, cleaned up, renamed and gathered into `journal stickers/` — the one folder
+ * they are served from, the old `songwriter journal/` folder having been removed — waiting for the journal sticker page
+ * that is still to be built. A sticker is something a member places on a page; it never appears on
  * a badge shelf and never pops up.
  *
  * The first 21 files held 17 pictures: five `IMG_*.webp` copies were the same art as five `cta_*.png` masters, so the
