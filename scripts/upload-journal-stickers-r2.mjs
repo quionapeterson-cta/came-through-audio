@@ -28,10 +28,18 @@
  *      is left holding an older name or an older copy. The one file there that is not sticker art — `IMG_2273.png`, a
  *      1179 × 2556 phone screenshot with no transparency — is left alone and named in the output.
  *
- * `--dry-run` prints the plan and writes nothing. Object requests are signed for R2's S3-compatible endpoint, because
- * Cloudflare rejects the ordinary R2 API token on the REST API with HTTP 403; an R2 API token already carries S3
- * credentials (its token id is the Access Key ID, the SHA-256 of its value is the Secret Access Key). The token is read
- * from CLOUDFLARE_API_TOKEN and is never printed, logged or written to a file.
+ * `--dry-run` prints the plan and writes nothing. Every object request is signed for R2's S3-compatible endpoint
+ * (`<account>.r2.cloudflarestorage.com`), because Cloudflare refuses a bucket-scoped R2 token on the REST API with
+ * HTTP 403 "Authentication error" — that refusal only covers object requests, so it is expected and not a bad token.
+ *
+ * Credentials come from one of two places, and neither is ever printed, logged or written to a file:
+ *
+ *   1. `R2_ACCESS_KEY_ID` + `R2_SECRET_ACCESS_KEY` — the Access Key ID / Secret Access Key pair the R2 dashboard shows
+ *      once when the token is created (Storage & databases → R2 → Manage API tokens). This is the preferred route: it
+ *      is the exact S3 pair, so no REST call is needed and a bucket-scoped token cannot be misjudged.
+ *   2. `CLOUDFLARE_API_TOKEN` — an R2 API token is also an S3 credential pair: its token id is the Access Key ID and the
+ *      SHA-256 of its value is the Secret Access Key, so the script asks `/tokens/verify` for the id and derives the
+ *      rest. If that check is refused (a bucket-scoped token may be), the script says which variables to set instead.
  */
 
 import { createHash, createHmac } from "node:crypto";
@@ -46,15 +54,21 @@ const LOCAL_DIR = path.join("public", "journal stickers");
 const OLD_PREFIXES = ["songwriter journal", "icons/playful/songwriter journal"];
 const DRY_RUN = process.argv.includes("--dry-run");
 const TOKEN = (process.env.CLOUDFLARE_API_TOKEN || "").trim();
+const ACCESS_KEY_ID = (process.env.R2_ACCESS_KEY_ID || "").trim();
+const SECRET_ACCESS_KEY = (process.env.R2_SECRET_ACCESS_KEY || "").trim();
 const MAX_BYTES = 120 * 1024;
 const SIZE = 512;
 
 const S3_HOST = `${ACCOUNT_ID}.r2.cloudflarestorage.com`;
 const S3_REGION = "auto";
 const EMPTY = Buffer.alloc(0);
-const TOKEN_HINT =
-  `It needs an R2 API token with Object Read & Write (scoped to ${BUCKET}) or Admin Read & Write,\n` +
-  `saved as CLOUDFLARE_API_TOKEN (never in a file that git tracks).`;
+const CREDENTIAL_HINT =
+  `Give the script R2 rights one of two ways:\n` +
+  `  1. R2_ACCESS_KEY_ID + R2_SECRET_ACCESS_KEY — the Access Key ID and Secret Access Key shown when the R2 API\n` +
+  `     token is created (Storage & databases → R2 → Manage API tokens). Preferred: no REST check is involved.\n` +
+  `  2. CLOUDFLARE_API_TOKEN — the token must belong to account ${ACCOUNT_ID} and hold Object Read & Write scoped to\n` +
+  `     ${BUCKET}, or Admin Read & Write.\n` +
+  `Set them in the environment, never in a file that git tracks and never in chat.`;
 
 let credentials = null;
 
@@ -101,6 +115,20 @@ function canvasOf(bytes) {
 }
 
 async function resolveCredentials() {
+  // The exact S3 pair wins, because it needs no REST call and cannot be refused by /tokens/verify.
+  if (ACCESS_KEY_ID || SECRET_ACCESS_KEY) {
+    if (!ACCESS_KEY_ID || !SECRET_ACCESS_KEY) {
+      bail(
+        `Set both R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY, or neither of them.\n\n${CREDENTIAL_HINT}\n\nNothing was changed.`,
+      );
+    }
+    credentials = { accessKeyId: ACCESS_KEY_ID, secretAccessKey: SECRET_ACCESS_KEY };
+    return "R2_ACCESS_KEY_ID / R2_SECRET_ACCESS_KEY";
+  }
+  if (!TOKEN) {
+    bail(`No R2 credentials are set.\n\n${CREDENTIAL_HINT}\n\nNothing was changed.`);
+  }
+
   let payload = null;
   let response;
   try {
@@ -123,11 +151,16 @@ async function resolveCredentials() {
       text.slice(0, 200) ||
       response.statusText;
     bail(
-      `CLOUDFLARE_API_TOKEN is not a usable Cloudflare API token for account ${ACCOUNT_ID}.\n` +
-        `Cloudflare said: HTTP ${response.status} — ${why}\n\n${TOKEN_HINT}\n\nNothing was changed.`,
+      `Cloudflare's token check refused CLOUDFLARE_API_TOKEN for account ${ACCOUNT_ID}.\n` +
+        `It said: HTTP ${response.status} — ${why}\n\n` +
+        `This check is a REST call, and a token scoped to specific buckets can be refused here even though its S3\n` +
+        `credentials work — so this is not proof the token is bad. If it is an R2 key pair, set R2_ACCESS_KEY_ID and\n` +
+        `R2_SECRET_ACCESS_KEY to the Access Key ID and Secret Access Key and this check is skipped entirely.\n\n` +
+        `${CREDENTIAL_HINT}\n\nNothing was changed.`,
     );
   }
   credentials = { accessKeyId: String(id), secretAccessKey: sha256(TOKEN) };
+  return "CLOUDFLARE_API_TOKEN (its id is the Access Key ID)";
 }
 
 /** One signed S3 request against the bucket. Credentials live in memory only. */
@@ -185,11 +218,21 @@ async function s3(method, key, { query = {}, body, contentType } = {}) {
   });
   const text = await response.text();
   if (!response.ok) {
-    const why =
-      response.status === 401 || response.status === 403
-        ? `the token was refused for this bucket (${text.slice(0, 200) || "AccessDenied"}).\n${TOKEN_HINT}`
-        : text.slice(0, 300) || response.statusText;
-    throw new Error(`${method} ${key} — HTTP ${response.status} — ${why}`);
+    let why;
+    if (response.status === 401 || response.status === 403) {
+      why =
+        `R2 refused these credentials for the bucket ${BUCKET} (${text.slice(0, 200) || "AccessDenied"}).\n` +
+        `${CREDENTIAL_HINT}`;
+    } else if (/NoSuchBucket/i.test(text)) {
+      why =
+        `the bucket ${BUCKET} does not exist on account ${ACCOUNT_ID}.\n` +
+        `Check R2_BUCKET and CLOUDFLARE_ACCOUNT_ID.`;
+    } else {
+      why = text.slice(0, 300) || response.statusText;
+    }
+    throw new Error(
+      `${method} ${key === null ? `${BUCKET} (list)` : key} — HTTP ${response.status} — ${why}`,
+    );
   }
   return { text, headers: response.headers };
 }
@@ -245,15 +288,7 @@ async function readLocalFiles() {
 }
 
 async function main() {
-  if (!TOKEN) {
-    bail(
-      `CLOUDFLARE_API_TOKEN is not set.\n\n` +
-        `Save the token under Settings → Project settings → Secrets (never in a file or in chat),\n` +
-        `then run this from the repo root:\n\n  bun run r2:journal-stickers\n`,
-    );
-  }
-
-  await resolveCredentials();
+  const route = await resolveCredentials();
   const files = await readLocalFiles();
   const existing = await listObjects(`${PREFIX}/`);
   const remote = new Map(existing.map((object) => [object.key, object]));
@@ -270,7 +305,8 @@ async function main() {
   const counts = { new: 0, "in place": 0, replaced: 0 };
   for (const item of plan) counts[item.state] += 1;
 
-  console.log(`Bucket:   ${BUCKET}`);
+  console.log(`Bucket:   ${BUCKET}  (${S3_HOST})`);
+  console.log(`Signing:  ${route}`);
   console.log(
     `Folder:   ${PREFIX}/  (${existing.length} object${existing.length === 1 ? "" : "s"})`,
   );
