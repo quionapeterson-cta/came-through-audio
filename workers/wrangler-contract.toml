@@ -28,3 +28,8 @@ binding = "AI"
 
 [observability]
 enabled = true
+
+# Public sign-in service values (publishable), used to check the member is signed in.
+[vars]
+SUPABASE_URL = "https://wkdzqbkzcspkkkttwrpf.supabase.co"
+SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndrZHpxYmt6Y3Nwa2trdHR3cnBmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE1MTM3NzYsImV4cCI6MjEwNzA4OTc3Nn0.yExp2Y3vaIJr4htYGavixnWi45iBcknh7Rpb2nBq1p8"

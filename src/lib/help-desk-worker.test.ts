@@ -356,7 +356,9 @@ describe("buildMessages", () => {
         { role: "assistant", content: "The recording." },
       ],
     });
-    expect(messages.map((m) => m.role)).toEqual(["system", "user", "assistant", "user"]);
+    expect(messages.map((m) => m.role)).toEqual(["system", "user", "user"]);
+    expect(messages[1]?.content).toContain("Desk: The recording.");
+    expect(messages.some((m) => m.role === "assistant")).toBe(false);
   });
 
   it("knows the difference between a workspace tab, a page and an unknown route", () => {

@@ -148,12 +148,15 @@ async function ownReleaseParties(db: Db, email: string) {
           .select("id, legal_name, email, signed_at, contract_id")
           .eq("is_owner", false)
           .not("signed_at", "is", null)
-          .ilike("email", email)
+          // Escaped, so `%` or `_` in an address is a literal character, never a wildcard.
+          .ilike("email", email.replace(/[\\%_]/g, (c) => `\\${c}`))
       : Promise.resolve({ data: [] as unknown[] }),
     releaseContracts(db),
   ]);
   const titles = new Map(releases.map((c) => [c.id, c.title]));
+  const mine = email.toLowerCase();
   const parties = ((data ?? []) as unknown as ReleaseParty[])
+    .filter((p) => (p.email ?? "").trim().toLowerCase() === mine)
     .filter((p) => titles.has(p.contract_id))
     .sort((a, b) => (a.signed_at ?? "").localeCompare(b.signed_at ?? ""));
   return { parties, titles };

@@ -20,6 +20,14 @@ export function contractWorkerUrl(): string {
   return ((configured ?? "").trim() || CONTRACT_WORKER_URL).replace(/\/+$/, "");
 }
 
+/** The member's session token: the Worker drafts only for a signed-in member. */
+async function authHeader(): Promise<Record<string, string>> {
+  const { supabase } = await import("@/integrations/supabase/client");
+  const { data } = await supabase.auth.getSession();
+  const token = data.session?.access_token;
+  return token ? { authorization: `Bearer ${token}` } : {};
+}
+
 /** A failed call, with what the Worker answered so the screen can show it. */
 export class ContractWorkerError extends Error {
   constructor(
@@ -65,7 +73,7 @@ export async function generateContractDocument(
       res = await fetch(url, {
         method: "POST",
         mode: "cors",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", ...(await authHeader()) },
         body: JSON.stringify({
           scenario: input.scenario,
           company: input.company === true,

@@ -20,7 +20,8 @@ import {
 const ART_TYPES = ["image/png", "image/jpeg", "image/webp"] as const;
 /** ~9 MB decoded: a 4K PNG master fits, and nothing larger has any business being badge art. */
 const MAX_ART = 12_000_000;
-const SIGNED_FOR = 60 * 60 * 24;
+// Short-lived, so a link stops working soon after approval access is removed.
+const SIGNED_FOR = 10 * 60;
 
 type Ctx = {
   supabase: { rpc: (fn: never, args: never) => PromiseLike<{ data: unknown }> };

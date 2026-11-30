@@ -309,7 +309,7 @@ export function contractTitle(contract) {
 const corsHeaders = (origin) => ({
   "Access-Control-Allow-Origin": origin,
   "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Access-Control-Allow-Headers": "content-type",
+  "Access-Control-Allow-Headers": "content-type, authorization",
   "Access-Control-Max-Age": "86400",
   Vary: "Origin",
 });
@@ -330,6 +330,30 @@ function reply(body, status, origin, extra = {}) {
       ...extra,
     },
   });
+}
+
+/**
+ * True only when the request carries a session token our sign-in service accepts. The Origin header can be forged by
+ * any non-browser client, so this is the real gate before any AI work is spent.
+ * @param {Request} request
+ * @param {{ SUPABASE_URL?: string, SUPABASE_ANON_KEY?: string }} env
+ */
+async function signedIn(request, env) {
+  const auth = request.headers.get("Authorization") || "";
+  const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
+  const base = (env.SUPABASE_URL || "").replace(/\/+$/, "");
+  if (!token || !base || !env.SUPABASE_ANON_KEY) return false;
+  try {
+    const res = await fetch(`${base}/auth/v1/user`, {
+      headers: { authorization: `Bearer ${token}`, apikey: env.SUPABASE_ANON_KEY },
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!res.ok) return false;
+    const user = await res.json();
+    return !!(user && typeof user.id === "string");
+  } catch {
+    return false;
+  }
 }
 
 export default {
@@ -359,6 +383,10 @@ export default {
         allowed,
       );
     if (request.method !== "POST") return reply({ error: "Method not allowed" }, 405, allowed);
+
+    // 1b. Signed-in members only: the bearer token must be a live session on our sign-in service.
+    if (!(await signedIn(request, env)))
+      return reply({ error: "Sign in to use the contract generator." }, 401, allowed);
 
     // 2. One scenario, within the length cap.
     let body;

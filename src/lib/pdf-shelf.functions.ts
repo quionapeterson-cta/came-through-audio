@@ -16,7 +16,8 @@ import { PDF_SHELF_MAX_BYTES, shelfFileName, shelfStorageName, type PdfShelf } f
 
 type Ctx = { supabase: SupabaseClient; userId: string };
 const BUCKET = "saved-pdfs";
-const SIGNED_FOR = 60 * 60;
+// Short-lived, so a link stops working soon after staff access is removed.
+const SIGNED_FOR = 5 * 60;
 
 /**
  * Any staff member, an HR Admin included (founder, 2026-11-23): the shelf sits right under the packet desk in PDF

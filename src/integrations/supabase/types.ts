@@ -3649,10 +3649,16 @@ export type Database = {
       _invite_email_ok: { Args: { _email: string }; Returns: boolean }
       _may_probe: { Args: { _uid: string }; Returns: boolean }
       _paused_raw: { Args: { _uid: string }; Returns: boolean }
+      _seat_is_live_raw: {
+        Args: { _member: string; _owner: string }
+        Returns: boolean
+      }
+      _staff_plan_active_raw: { Args: { _uid: string }; Returns: boolean }
       _tier_at_least: {
         Args: { _needed: string; _uid: string }
         Returns: boolean
       }
+      _user_tier_raw: { Args: { _uid: string }; Returns: string }
       accept_artist_seat: { Args: { _seat_id: string }; Returns: Json }
       answer_ipi_request: {
         Args: {
