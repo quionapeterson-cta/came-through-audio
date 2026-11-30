@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { Check, Loader2, Mail, Pencil, Plus } from "lucide-react";
+import { Check, Copy, Loader2, Mail, Pencil, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -26,7 +26,7 @@ type SeatTier = Exclude<Tier, "free">;
 
 const STATUS_LABEL: Record<ArtistSeat["status"], string> = {
   unclaimed: "Paid · waiting for an artist name",
-  invited: "Invite sent · waiting for them to accept",
+  invited: "Invite ready · waiting for them to accept",
   active: "Active",
   canceled: "Ends when the paid year ends",
   ended: "Ended",
@@ -54,6 +54,8 @@ export function ArtistSeats({ onClose }: { onClose: () => void }) {
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
   const [offerBusy, setOfferBusy] = useState<string | null>(null);
+  /** A send that didn't reach the artist: the seat is saved, so staff get the link to hand over themselves. */
+  const [manual, setManual] = useState<{ link: string; email: string } | null>(null);
   // An artist who accepted: the owner fills in the defaults their songs and embeds start from.
   const [editingArtist, setEditingArtist] = useState<{ userId: string; name: string } | null>(null);
   // How many artists at each tier. Artists aren't all on the same tier, so the owner picks a count per tier and pays
@@ -134,11 +136,18 @@ export function ArtistSeats({ onClose }: { onClose: () => void }) {
           origin: window.location.origin,
         },
       });
-      toast.success(
-        sameEmail(seat)
-          ? `Invite resent to ${email.trim()}. ${r.link ? "The same link is in their email." : ""}`
-          : `Invite sent to ${email.trim()}. The previous address can no longer accept this seat.`,
-      );
+      if (!r.emailed) {
+        // The link is what the email would have carried, and the seat is saved against that address, so it works.
+        setManual({ link: r.link, email: r.email });
+        toast.info(r.notice);
+      } else {
+        setManual(null);
+        toast.success(
+          sameEmail(seat)
+            ? `Invite resent to ${email.trim()}. The same link is in their email.`
+            : `Invite sent to ${email.trim()}. The previous address can no longer accept this seat.`,
+        );
+      }
       // Straight on to the next artist who still needs their invite.
       setSendingFor(null);
       setArtistName("");
@@ -166,6 +175,16 @@ export function ArtistSeats({ onClose }: { onClose: () => void }) {
       toast.error(e instanceof Error ? e.message : "The offer didn't go through.");
     } finally {
       setOfferBusy(null);
+    }
+  };
+
+  const copyInvite = async (link: string) => {
+    try {
+      await navigator.clipboard.writeText(link);
+      toast.success("Invite link copied.");
+    } catch {
+      // A browser that blocks the clipboard still lets them select the field and copy it.
+      toast.info("Select the link and copy it.");
     }
   };
 
@@ -214,6 +233,31 @@ export function ArtistSeats({ onClose }: { onClose: () => void }) {
           for.
         </p>
       </div>
+
+      {manual && (
+        <div className="rounded-xl border border-[#F59E0B]/60 bg-[#F59E0B]/10 p-3">
+          <p className="text-sm font-semibold">
+            The email didn't go out — send this link to {manual.email}
+          </p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            The seat is saved for that address, so the link works. Send it however you like; only
+            that inbox can accept the seat.
+          </p>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <Input
+              readOnly
+              value={manual.link}
+              aria-label="Artist seat invite link"
+              className="h-9 min-w-0 flex-1"
+              onFocus={(e) => e.currentTarget.select()}
+            />
+            <Button size="sm" variant="outline" onClick={() => void copyInvite(manual.link)}>
+              <Copy className="h-4 w-4" />
+              Copy link
+            </Button>
+          </div>
+        </div>
+      )}
 
       {live.length > 0 && (
         <ul className="space-y-2">
@@ -286,10 +330,24 @@ export function ArtistSeats({ onClose }: { onClose: () => void }) {
                     </div>
                   </div>
                 ) : (
-                  <Button className="mt-3" variant="outline" onClick={() => startInvite(seat)}>
-                    <Mail className="h-4 w-4" />
-                    {seat.invite_email ? "Resend or change their email" : "Send to the artist"}
-                  </Button>
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <Button variant="outline" onClick={() => startInvite(seat)}>
+                      <Mail className="h-4 w-4" />
+                      {seat.invite_email ? "Resend or change their email" : "Send to the artist"}
+                    </Button>
+                    {seat.invite_email && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() =>
+                          void copyInvite(`${window.location.origin}/seat/${seat.id}`)
+                        }
+                      >
+                        <Copy className="h-4 w-4" />
+                        Copy invite link
+                      </Button>
+                    )}
+                  </div>
                 ))}
               {seat.member_user_id && seat.status !== "handed_off" && (
                 <div className="mt-2 flex flex-wrap items-center gap-2">

@@ -111,11 +111,31 @@ export const inviteSeatArtist = createServerFn({ method: "POST" })
       ),
     );
 
+    // Save the invite before sending anything. The link is valid the moment the seat knows the address, so a send that
+    // fails still leaves staff something to hand over — the old order threw first and the panel had no link to copy
+    // (founder, 2026-11-30).
+    const { error: saveErr } = await context.supabase
+      .from("artist_seats" as never)
+      .update({
+        artist_name: name,
+        invite_email: email,
+        status: "invited",
+        invited_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      } as never)
+      .eq("id" as never, s.id as never);
+    if (saveErr)
+      throw new Error(`The invite couldn't be saved (${saveErr.message}). Nothing was sent.`);
+
     const key = process.env["RESEND_API_KEY"] || process.env["CameThroughAudio"];
     if (!key)
-      throw new Error(
-        "Email sending is not configured yet. Copy the invite link and send it yourself.",
-      );
+      return {
+        ok: true as const,
+        emailed: false as const,
+        link,
+        email,
+        notice: "Email sending isn't set up yet, so send the artist this link yourself.",
+      };
 
     const html = emailLayout(
       `<p style="font-size:12px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:#004AAD;margin:0">Add-On Artist Invitation</p>
@@ -151,25 +171,17 @@ export const inviteSeatArtist = createServerFn({ method: "POST" })
     if (!res.ok) {
       const body = await res.text();
       console.error(`Resend failed [${res.status}]: ${body}`);
-      if (res.status === 403 && /domain/i.test(body))
-        throw new Error(
-          "Email delivery error: the camethroughaudio.com sending domain isn't verified for sending yet. Copy the invite link and send it yourself for now.",
-        );
-      throw new Error(
-        `Email could not be sent (${res.status}). Copy the invite link and send it yourself for now.`,
-      );
+      return {
+        ok: true as const,
+        emailed: false as const,
+        link,
+        email,
+        notice:
+          res.status === 403 && /domain/i.test(body)
+            ? "The camethroughaudio.com sending domain isn't verified yet, so send the artist this link yourself."
+            : `Email could not be sent (${res.status}), so send the artist this link yourself.`,
+      };
     }
 
-    const { error: saveErr } = await context.supabase
-      .from("artist_seats" as never)
-      .update({
-        artist_name: name,
-        invite_email: email,
-        status: "invited",
-        invited_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-      } as never)
-      .eq("id" as never, s.id as never);
-    if (saveErr) console.error("Seat saved but its invite details didn't stick:", saveErr.message);
-    return { ok: true, link };
+    return { ok: true as const, emailed: true as const, link, email, notice: "" };
   });
