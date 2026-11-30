@@ -15,8 +15,8 @@ Source: founder, 2026-10-21, 2026-10-23 and 2026-11-03 (Lovable Pro ended Nov 11
 | Name in Cloudflare | Where to get it |
 | --- | --- |
 | `SUPABASE_URL` | Supabase → Project Settings → API (Project URL) |
-| `SUPABASE_PUBLISHABLE_KEY` | Supabase → Project Settings → API keys (publishable / anon) |
-| `SUPABASE_SERVICE_ROLE_KEY` | Supabase → Project Settings → API keys (secret / service_role). **Never share it.** |
+| `SUPABASE_PUBLISHABLE_KEY` | Supabase → Project Settings → API keys → **Publishable key** → the `sb_publishable_…` key (safe to share; the legacy `anon` JWT is being retired) |
+| `SUPABASE_SERVICE_ROLE_KEY` | Supabase → Project Settings → API keys → **Secret keys** → the `sb_secret_…` key (the binding keeps this name; the legacy `service_role` JWT is being retired). **Never share it.** |
 | `RESEND_API_KEY` | Resend → API Keys → Create (Sending access, camethroughaudio.com) |
 | `SESSION_SECRET` | The same value as in Lovable (Cloud → Secrets) if you can see it. If not, make a new long random one (see note 1). |
 | `SITE_PASSWORD` | Your pre-launch passcode for /unlock |

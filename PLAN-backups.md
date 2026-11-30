@@ -26,7 +26,7 @@ R2's free tier includes 10 GB a month; past that it's about $0.015 per GB a mont
 | --- | --- |
 | `SUPABASE_DB_URL` | Step 2 |
 | `SUPABASE_URL` | Supabase → Project Settings → API → Project URL |
-| `SUPABASE_SERVICE_ROLE_KEY` | Supabase → Project Settings → API keys → service_role (never share it) |
+| `SUPABASE_SERVICE_ROLE_KEY` | Supabase → Project Settings → API keys → Secret keys → the `sb_secret_…` key (never share it) |
 | `R2_ACCOUNT_ID` | Step 1 |
 | `R2_ACCESS_KEY_ID` | Step 1 |
 | `R2_SECRET_ACCESS_KEY` | Step 1 |
