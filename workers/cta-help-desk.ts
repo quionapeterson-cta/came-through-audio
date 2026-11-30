@@ -12,7 +12,8 @@
  *   1. Groq — `openai/gpt-oss-120b` on Groq's free plan, asked with the Help Desk's own instructions. This answers
  *      almost everything.
  *   2. The help centre — when Groq cannot answer (no key, rate limited, down, a bad reply), the widget answers from its
- *      own knowledge base instead of spending anything. That happens in the app, not here.
+ *      own knowledge base instead of spending anything. That happens in the app, not here; the Worker only says why in
+ *      `reason` (`rate-limited` or `unavailable`) so the widget can name the right one.
  * There is no third stage: the Workers AI fallback was retired on 2026-11-29, so this Worker has no `AI` binding and
  * Cloudflare's neurons stay for contract generation. A question the help centre has nothing for ends at the support
  * ticket.
@@ -22,15 +23,25 @@
  *   2. Method + size — POST only, one question of at most 500 characters (see src/lib/help-desk-worker.ts).
  *   3. Rate limit    — 20 messages an hour per visitor IP, counted in the Cache API, so one bot cannot spend the day's
  *                      Groq allowance.
+ *   4. Answer cache  — a question already answered on that page is served from the Cache API for an hour, so a repeat
+ *                      spends nothing. Groq's free plan allows 8,000 tokens a minute and one prompt is about 5,500, so
+ *                      repeats are what used to cost the desk its second question in a minute.
  *
  * The rules themselves live in src/lib/help-desk-worker.ts so they are unit-tested alongside the app.
  */
 import {
   allowedOrigin,
+  ANSWER_CACHE_TTL_SECONDS,
+  answerCacheInput,
+  answerCacheUrl,
+  answerDigest,
   buildMessages,
   GROQ_CHAT_URL,
   GROQ_MODEL,
+  groqFailureReason,
+  type GroqFailure,
   MAX_MESSAGE_CHARS,
+  normaliseHistory,
   normaliseMessage,
   RATE_LIMIT_PER_HOUR,
   rateLimitKey,
@@ -68,14 +79,17 @@ function reply(
   });
 }
 
+type GroqAnswer = { text: string } | { failure: GroqFailure };
+
 /**
- * Ask Groq, and return its answer or `null`. A failure here is not an error for the member: the app moves on to the
- * help centre.
+ * Ask Groq, and return its answer or why it could not give one. A failure here is not an error for the member: the app
+ * moves on to the help centre. `failure` says whether the free plan's rate limit hit, so the app knows a busy desk from
+ * a missing one.
  */
 async function askGroq(
   key: string,
   messages: { role: "system" | "user" | "assistant"; content: string }[],
-): Promise<string | null> {
+): Promise<GroqAnswer> {
   try {
     const res = await fetch(GROQ_CHAT_URL, {
       method: "POST",
@@ -89,16 +103,18 @@ async function askGroq(
       signal: AbortSignal.timeout(GROQ_TIMEOUT_MS),
     });
     if (!res.ok) {
-      // Logged for `wrangler tail`. 429 means the free plan's daily/minute allowance is spent for now.
+      // Logged for `wrangler tail`. 429 means the free plan's tokens-per-minute allowance is spent for now.
       console.error("help-desk groq failed", res.status, (await res.text()).slice(0, 300));
-      return null;
+      return { failure: groqFailureReason(res.status) };
     }
     const data = (await res.json()) as { choices?: { message?: { content?: unknown } }[] };
     const text = data.choices?.[0]?.message?.content;
-    return typeof text === "string" && text.trim() ? text.trim() : null;
+    return typeof text === "string" && text.trim()
+      ? { text: text.trim() }
+      : { failure: "unavailable" };
   } catch (error) {
     console.error("help-desk groq failed", error instanceof Error ? error.message : String(error));
-    return null;
+    return { failure: "unavailable" };
   }
 }
 
@@ -154,15 +170,30 @@ export default {
       }),
     );
 
-    const messages = buildMessages({
-      message,
-      currentRoute: typeof body.currentRoute === "string" ? body.currentRoute : "",
-      history: body.history as never,
-    });
+    const currentRoute = typeof body.currentRoute === "string" ? body.currentRoute : "";
+    const history = normaliseHistory(body.history);
+    const messages = buildMessages({ message, currentRoute, history });
     const remaining = { "X-RateLimit-Remaining": String(verdict.remaining) };
 
-    // 4. The main brain: Groq. No key yet, or a busy day, is answered with an honest 503 — the app then uses the help
-    //    centre, so nothing the member sees ever breaks.
+    // 4. A question already answered on this page is answered again for free: the free plan's 8,000 tokens a minute are
+    //    for questions nobody has asked yet. The reply is byte-for-byte the shape a Groq answer has.
+    const cacheKey = new Request(
+      answerCacheUrl(await answerDigest(answerCacheInput({ message, currentRoute, history }))),
+      { method: "GET" },
+    );
+    const answered = await cache.match(cacheKey);
+    if (answered) {
+      const stored = (await answered.json()) as { reply?: unknown };
+      if (typeof stored.reply === "string" && stored.reply.trim())
+        return reply({ reply: stored.reply, source: "groq" }, 200, allowed, {
+          ...remaining,
+          "X-Help-Desk-Answer": "cached",
+        });
+    }
+
+    // 5. The main brain: Groq. No key yet, or a busy day, is answered with an honest 503 — the app then uses the help
+    //    centre, so nothing the member sees ever breaks. A rate limit carries its own reason, so the app can answer from
+    //    the help centre and say the desk is at its limit instead of telling the visitor it is gone.
     const groqKey = (env.GROQ_API_KEY ?? "").trim();
     if (!groqKey) {
       return reply(
@@ -171,14 +202,32 @@ export default {
         allowed,
       );
     }
-    const text = await askGroq(groqKey, messages);
-    if (!text) {
+    const groq = await askGroq(groqKey, messages);
+    if ("failure" in groq) {
       return reply(
-        { error: "The Help Desk is unavailable right now.", reason: "unavailable" },
+        {
+          error:
+            groq.failure === "rate-limited"
+              ? "The Help Desk has hit its limit for now."
+              : "The Help Desk is unavailable right now.",
+          reason: groq.failure,
+        },
         503,
         allowed,
       );
     }
-    return reply({ reply: text, source: "groq" }, 200, allowed, remaining);
+    await cache.put(
+      cacheKey,
+      new Response(JSON.stringify({ reply: groq.text }), {
+        headers: {
+          "content-type": "application/json; charset=utf-8",
+          "cache-control": `max-age=${ANSWER_CACHE_TTL_SECONDS}`,
+        },
+      }),
+    );
+    return reply({ reply: groq.text, source: "groq" }, 200, allowed, {
+      ...remaining,
+      "X-Help-Desk-Answer": "groq",
+    });
   },
 };

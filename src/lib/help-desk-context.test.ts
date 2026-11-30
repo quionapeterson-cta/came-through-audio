@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { ANSWER_CONTEXT_MAX_CHARS } from "./help-desk-faqs";
 import { faqContext, HELP_DESK_ANSWERS, matchingFaqs } from "./help-desk-context";
 import { DISTRIBUTION_FAQS } from "./help-desk-distribution-faqs";
 import { HELP_DESK_FAQS } from "./help-desk-faqs";
@@ -34,6 +35,24 @@ describe("help desk context", () => {
     expect(context).toContain("COMPANY ANSWERS THAT MAY HELP");
     expect(context).toContain("A unique code for one recording");
     expect(faqContext("what is the weather in lagos")).toBe("");
+  });
+
+  it("keeps the answer block inside its budget, best answer first", () => {
+    // Groq's free plan counts every prompt token against 8,000 a minute, so the block a question adds stays small.
+    for (const question of [
+      "what is an isrc",
+      "how do I distribute my song",
+      "Why is my song not showing on Spotify yet?",
+      "how do I cancel my plan",
+    ]) {
+      const context = faqContext(question);
+      expect(context.length).toBeLessThanOrEqual(ANSWER_CONTEXT_MAX_CHARS);
+      // The header plus at most two answers — never a long list of policies.
+      expect(context.split("\n\n").length).toBeLessThanOrEqual(3);
+      expect(context).toContain("COMPANY ANSWERS THAT MAY HELP");
+    }
+    // The closest answer is never the one dropped: an ISRC question still carries the ISRC answer.
+    expect(faqContext("what is an isrc")).toContain("A unique code for one recording");
   });
 
   it("publishes both sets wherever the fallback sends people", () => {

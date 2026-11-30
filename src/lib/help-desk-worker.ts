@@ -19,6 +19,17 @@ import { LIBRARY_COUNTS } from "./library-counts";
 export const GROQ_MODEL = "openai/gpt-oss-120b";
 export const GROQ_CHAT_URL = "https://api.groq.com/openai/v1/chat/completions";
 
+/**
+ * Why Groq did not answer, in the words the app uses (founder, 2026-11-30): a 429 is the free plan's own rate limit —
+ * this minute's tokens are spent — and anything else is the desk being unreachable. The app answers from the help centre
+ * either way; the reason only decides which line it says under the answer.
+ */
+export type GroqFailure = "rate-limited" | "unavailable";
+
+export function groqFailureReason(status: number): GroqFailure {
+  return status === 429 ? "rate-limited" : "unavailable";
+}
+
 /** A prompt is one question, not an essay: longer text is refused before any AI work is spent. */
 export const MAX_MESSAGE_CHARS = 500;
 
@@ -294,6 +305,35 @@ HOW TO ANSWER
 - Route money to money: billing@camethroughaudio.com is only for a charge, an invoice, a refund or a billing change. Everything else — splits, codes, contracts, branding, access, a lost password — goes to the Support ticket or the Contact page. Never send a non-billing question to the billing desk.
 - Invent nothing you were not told, and name no button you were not given. The only screen and control names you may use are the eight tabs (Embed Metadata, My Catalog, Royalties and Registrations, AI Protection Hub, Split Sheets, Contracts & Blueprints, PDF Fill & Sign, Support), plus Profile, Plans, Manage billing, Cancel plan, Pause and Resume. Every other button, menu item, dialog or toggle is invented: describe the action in plain words instead — "upload the file", "fill the credits", "send it for signature", "download the tagged master" — and let the screen supply the wording. The same goes for internal processing, plan gating and delivery times: if it is not written above, say a person can confirm it and hand it to Support. Never quote a turnaround for anything our team does.
 - Nothing here is legal, financial or tax advice; for a specific dispute or agreement, speak to a professional.`;
+
+/** How long one answer is reused before Groq is asked again. A help desk is asked the same thing all day. */
+export const ANSWER_CACHE_TTL_SECONDS = 60 * 60;
+
+/**
+ * The text an answer is cached under (founder, 2026-11-30): the page, the conversation that led to the question, then the
+ * question itself. Two visitors asking the same thing on the same page share one Groq call, and the free plan's 8,000
+ * tokens a minute are spent on questions nobody has asked yet.
+ */
+export function answerCacheInput(input: {
+  message: string;
+  currentRoute?: string | null;
+  history?: HelpTurn[];
+}): string {
+  const route = (input.currentRoute ?? "").trim().toLowerCase();
+  const turns = normaliseHistory(input.history ?? []).map((turn) => `${turn.role}: ${turn.content}`);
+  return [`route: ${route}`, ...turns, `user: ${input.message}`].join("\n");
+}
+
+/** The Cache API URL an answer is stored under. The host is a placeholder: only the digest in the path matters. */
+export function answerCacheUrl(digestHex: string): string {
+  return `https://cta-help-desk.internal/answer/${digestHex}`;
+}
+
+/** SHA-256 of a cache input, as hex. Asynchronous because Workers has no synchronous digest. */
+export async function answerDigest(input: string): Promise<string> {
+  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(input));
+  return [...new Uint8Array(bytes)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
 
 /**
  * The full message list sent to the model: the desk's instructions, where the member is, the company's own answers that

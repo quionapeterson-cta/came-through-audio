@@ -778,16 +778,36 @@ export function rankFaqs(faqs: HelpDeskFaq[], question: string, limit = 3): Help
 }
 
 /**
+ * The most the answers may add to a prompt. Groq's free plan counts every prompt token against 8,000 a minute, so the
+ * closest answer always travels and a second one only when it still fits (founder, 2026-11-30).
+ */
+export const ANSWER_CONTEXT_MAX_CHARS = 1200;
+
+const ANSWER_CONTEXT_HEADER =
+  "COMPANY ANSWERS THAT MAY HELP — use these facts and wording where they answer the question. If they do not cover it, follow your own instructions; never contradict them and never add a policy they do not contain.";
+
+/**
  * The block handed to the model before the question: our own answers, so it repeats a policy we have rather than
  * inventing one. Empty when nothing matches, which leaves the prompt exactly as it was.
  */
-export function answerContext(faqs: HelpDeskFaq[], question: string, limit = 3): string {
+export function answerContext(
+  faqs: HelpDeskFaq[],
+  question: string,
+  limit = 2,
+  maxChars = ANSWER_CONTEXT_MAX_CHARS,
+): string {
   const matches = rankFaqs(faqs, question, limit);
   if (!matches.length) return "";
-  return [
-    "COMPANY ANSWERS THAT MAY HELP — use these facts and wording where they answer the question. If they do not cover it, follow your own instructions; never contradict them and never add a policy they do not contain.",
-    ...matches.map((faq) => `Q: ${faq.q}\nA: ${faq.a}`),
-  ].join("\n\n");
+  const lines = [ANSWER_CONTEXT_HEADER];
+  let used = ANSWER_CONTEXT_HEADER.length;
+  for (const faq of matches) {
+    const block = `Q: ${faq.q}\nA: ${faq.a}`;
+    // The best answer is never dropped for budget; the ones after it only travel while they fit.
+    if (lines.length > 1 && used + block.length > maxChars) break;
+    lines.push(block);
+    used += block.length + 2;
+  }
+  return lines.join("\n\n");
 }
 
 /** The product's own answers, for anything that only knows this module (the site's help search). */
@@ -795,6 +815,6 @@ export function matchingFaqs(question: string, limit = 3): HelpDeskFaq[] {
   return rankFaqs(HELP_DESK_FAQS, question, limit);
 }
 
-export function faqContext(question: string, limit = 3): string {
+export function faqContext(question: string, limit = 2): string {
   return answerContext(HELP_DESK_FAQS, question, limit);
 }

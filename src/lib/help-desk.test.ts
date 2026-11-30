@@ -200,6 +200,20 @@ describe("the answer order", () => {
     expect(limited.text).toContain("ISRC");
     expect(limited.degraded).toBe("rate-limited");
 
+    // Groq's own free-plan limit arrives as a 503 with its reason, and still ends at the help centre's answer.
+    const deskLimited = await askHelpDesk(
+      { message: "what is an isrc" },
+      {
+        url: "https://w.example",
+        fetchImpl: vi.fn(async () =>
+          ok({ error: "The Help Desk has hit its limit for now.", reason: "rate-limited" }, 503),
+        ) as never,
+      },
+    );
+    expect(deskLimited.source).toBe("local");
+    expect(deskLimited.text).toContain("ISRC");
+    expect(deskLimited.degraded).toBe("rate-limited");
+
     const empty = await askHelpDesk(
       { message: "what is an isrc" },
       { url: "https://w.example", fetchImpl: vi.fn(async () => ok({})) as never },

@@ -5,9 +5,14 @@ import { BLUEPRINTS } from "./contract-blueprints";
 import { BLUEPRINT_GUIDES, CHEAT_SHEETS } from "./guides";
 import {
   allowedOrigin,
+  ANSWER_CACHE_TTL_SECONDS,
+  answerCacheInput,
+  answerCacheUrl,
+  answerDigest,
   buildMessages,
   GROQ_CHAT_URL,
   GROQ_MODEL,
+  groqFailureReason,
   MAX_MESSAGE_CHARS,
   normaliseHistory,
   normaliseMessage,
@@ -265,6 +270,47 @@ describe("the knowledge base", () => {
     expect(SYSTEM_PROMPT).toMatch(/identified by an ISWC/i);
     expect(SYSTEM_PROMPT).toMatch(/never written into the file/i);
     expect(SYSTEM_PROMPT).toMatch(/two separate copyrights/i);
+  });
+});
+
+describe("groqFailureReason", () => {
+  it("calls Groq's 429 a rate limit, and everything else unreachable", () => {
+    expect(groqFailureReason(429)).toBe("rate-limited");
+    expect(groqFailureReason(500)).toBe("unavailable");
+    expect(groqFailureReason(401)).toBe("unavailable");
+  });
+});
+
+describe("the answer cache", () => {
+  it("keys one answer to the page, the conversation and the question", () => {
+    const base = { message: "What is an ISRC?", currentRoute: "/workspace?tab=catalog" };
+    expect(answerCacheInput(base)).toBe(answerCacheInput({ ...base }));
+    expect(answerCacheInput(base)).not.toBe(
+      answerCacheInput({ ...base, currentRoute: "/workspace?tab=embed" }),
+    );
+    expect(answerCacheInput(base)).not.toBe(
+      answerCacheInput({ ...base, message: "What is an ISWC?" }),
+    );
+    // Same question, different conversation before it: a different answer, so a different key.
+    expect(answerCacheInput(base)).not.toBe(
+      answerCacheInput({
+        ...base,
+        history: [{ role: "user", content: "I am on the Free plan" }],
+      }),
+    );
+  });
+
+  it("hashes to a stable key that is not the question itself", async () => {
+    const digest = await answerDigest("route: /workspace\nuser: what is an isrc");
+    expect(digest).toHaveLength(64);
+    expect(digest).toMatch(/^[0-9a-f]{64}$/);
+    expect(digest).toBe(await answerDigest("route: /workspace\nuser: what is an isrc"));
+    expect(digest).not.toBe(await answerDigest("route: /workspace\nuser: what is an iswc"));
+    expect(answerCacheUrl(digest)).toBe(`https://cta-help-desk.internal/answer/${digest}`);
+  });
+
+  it("reuses an answer for an hour, so a repeat costs nothing", () => {
+    expect(ANSWER_CACHE_TTL_SECONDS).toBe(3600);
   });
 });
 

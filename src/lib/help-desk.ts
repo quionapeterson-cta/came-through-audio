@@ -2,9 +2,10 @@
  * The Came Through Audio Help Desk, front end (founder, 2026-11-20).
  *
  * The desk answers from the Cloudflare Worker's Groq brain when `VITE_CTA_HELP_WORKER_URL` is set and reachable. When it
- * is not deployed, is rate limited (429) or the network fails, the same question is answered here from the platform's own
- * knowledge base and help search — so the widget never shows an error and never goes silent. That is the whole order
- * (founder, 2026-11-29): Groq first, the help centre second, and no Workers AI after it.
+ * is not deployed, is rate limited (the visitor's cap, or Groq's own free-plan limit) or the network fails, the same
+ * question is answered here from the platform's own knowledge base and help search — so the widget never shows an error
+ * and never goes silent. That is the whole order (founder, 2026-11-29): Groq first, the help centre second, and no
+ * Workers AI after it.
  */
 import { searchHelp } from "@/lib/help-search";
 
@@ -28,8 +29,9 @@ export type HelpReply = {
    */
   notFound?: boolean;
   /**
-   * Why a help-centre answer was used, when the worker was configured but could not answer: the visitor's hourly cap, or
-   * the desk being unreachable. The widget says so plainly.
+   * Why a help-centre answer was used, when the worker was configured but could not answer: the visitor's hourly cap or
+   * the desk's own rate limit, or the desk being unreachable. The visitor is shown the answer alone (founder,
+   * 2026-11-30) — no backend status — so this is the caller's own record of why.
    */
   degraded?: HelpDegraded | undefined;
 };
@@ -566,12 +568,17 @@ export async function askHelpDesk(
       }),
       signal: controller.signal,
     });
+    const data = (await res.json().catch(() => null)) as {
+      reply?: unknown;
+      reason?: unknown;
+    } | null;
     if (res.ok) {
-      const data = (await res.json()) as { reply?: unknown };
-      const text = typeof data.reply === "string" ? data.reply.trim() : "";
+      const text = typeof data?.reply === "string" ? data.reply.trim() : "";
       if (text) return { text, source: "help-desk" };
-    } else if (res.status === 429) {
-      degraded = "rate-limited";
+    } else {
+      // A 429 is this visitor's hourly cap; a 503 carrying `reason: "rate-limited"` is Groq's own rate limit. Both end at
+      // the help centre's answer, and the notice says the desk is at its limit rather than gone, because it is.
+      degraded = res.status === 429 || data?.reason === "rate-limited" ? "rate-limited" : "offline";
     }
   } catch {
     // A timeout or a dropped connection: the help centre answers instead.

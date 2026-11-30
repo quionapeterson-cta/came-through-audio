@@ -22,6 +22,6 @@ export function matchingFaqs(question: string, limit = 3): HelpDeskFaq[] {
 }
 
 /** The block handed to the model before the question. Empty when nothing matches. */
-export function faqContext(question: string, limit = 3): string {
+export function faqContext(question: string, limit = 2): string {
   return answerContext(HELP_DESK_ANSWERS, question, limit);
 }
