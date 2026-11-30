@@ -23,6 +23,7 @@ import {
   secondsUntilNextWindow,
   SYSTEM_PROMPT,
 } from "./help-desk-worker";
+import { HELP_DESK_ANSWERS } from "./help-desk-context";
 
 describe("allowedOrigin", () => {
   it("accepts the live site, its subdomains and our preview hosts", () => {
@@ -304,14 +305,20 @@ describe("the answer cache", () => {
     );
   });
 
-  it("changes the key when the instructions change, so a corrected answer is never served from an old one", async () => {
+  it("changes the key when the instructions or a desk answer changes, so a correction is never served from old copy", async () => {
     const base = { message: "Do you sign artists?" };
     const input = answerCacheInput(base);
     expect(input).toContain(SYSTEM_PROMPT);
+    // The desk's own answers are in the key too: fixing one invalidates the replies the old wording produced.
+    expect(input).toContain(HELP_DESK_ANSWERS[0]!.a);
     // The worker hashes this input, so editing the prompt gives the same question a new cache URL (a miss).
     const current = await answerDigest(input);
     const previousPrompt = await answerDigest(input.replace(SYSTEM_PROMPT, "an older set of instructions"));
     expect(current).not.toBe(previousPrompt);
+    const correctedAnswer = await answerDigest(
+      input.replace(HELP_DESK_ANSWERS[0]!.a, "corrected desk copy"),
+    );
+    expect(current).not.toBe(correctedAnswer);
   });
 
   it("hashes to a stable key that is not the question itself", async () => {

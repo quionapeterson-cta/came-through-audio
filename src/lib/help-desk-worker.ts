@@ -5,7 +5,7 @@
  * `allowedOrigin` is also the tax-tables Worker's origin lock.
  */
 
-import { faqContext } from "./help-desk-context";
+import { faqContext, HELP_DESK_ANSWERS } from "./help-desk-context";
 import { LIBRARY_COUNTS } from "./library-counts";
 
 /**
@@ -314,13 +314,19 @@ HOW TO ANSWER
 export const ANSWER_CACHE_TTL_SECONDS = 60 * 60;
 
 /**
- * The text an answer is cached under (founder, 2026-11-30): the instructions, the page, the conversation that led to the
- * question, then the question itself. Two visitors asking the same thing on the same page share one Groq call, and the
- * free plan's 8,000 tokens a minute are spent on questions nobody has asked yet.
+ * Every desk answer the model can be handed, as one string. It is part of the answer-cache key below, so correcting a
+ * desk answer invalidates cached replies the same way a prompt edit does (founder, 2026-11-30).
+ */
+const DESK_ANSWER_COPY = HELP_DESK_ANSWERS.map((faq) => `${faq.id}\n${faq.q}\n${faq.a}`).join("\n");
+
+/**
+ * The text an answer is cached under (founder, 2026-11-30): the instructions, the desk's own answers, the page, the
+ * conversation that led to the question, then the question itself. Two visitors asking the same thing on the same page
+ * share one Groq call, and the free plan's 8,000 tokens a minute are spent on questions nobody has asked yet.
  *
- * The instructions are part of the key on purpose (founder, 2026-11-30): editing the prompt has to invalidate every
- * cached answer, or a corrected reply stays hidden behind an entry the previous prompt wrote for up to an hour. The whole
- * `SYSTEM_PROMPT` goes in and is hashed, so even one word changed gives every question a new cache URL.
+ * The instructions and the answers are part of the key on purpose (founder, 2026-11-30): correcting either has to
+ * invalidate every cached answer, or a corrected reply stays hidden behind an entry the previous copy wrote for up to an
+ * hour. Both go in whole and are hashed, so even one word changed gives every question a new cache URL.
  */
 export function answerCacheInput(input: {
   message: string;
@@ -329,9 +335,13 @@ export function answerCacheInput(input: {
 }): string {
   const route = (input.currentRoute ?? "").trim().toLowerCase();
   const turns = normaliseHistory(input.history ?? []).map((turn) => `${turn.role}: ${turn.content}`);
-  return [`instructions: ${SYSTEM_PROMPT}`, `route: ${route}`, ...turns, `user: ${input.message}`].join(
-    "\n",
-  );
+  return [
+    `instructions: ${SYSTEM_PROMPT}`,
+    `answers: ${DESK_ANSWER_COPY}`,
+    `route: ${route}`,
+    ...turns,
+    `user: ${input.message}`,
+  ].join("\n");
 }
 
 /** The Cache API URL an answer is stored under. The host is a placeholder: only the digest in the path matters. */
