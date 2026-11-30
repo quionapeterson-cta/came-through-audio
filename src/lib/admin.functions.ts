@@ -66,7 +66,7 @@ export const getAdminOverview = createServerFn({ method: "GET" })
     if (!access || access.role === "hr_admin") throw new Error("Forbidden");
     const has = (d: StaffAccess["departments"][number]) => access.departments.includes(d);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const [certs, regs, splits, purchases, plans] = await Promise.all([
+    const [certs, regs, splits, purchases, plans, pendingRegs] = await Promise.all([
       has("ai")
         ? supabaseAdmin
             .from("ai_protection_certificates")
@@ -107,10 +107,20 @@ export const getAdminOverview = createServerFn({ method: "GET" })
             .order("created_at", { ascending: false })
             .limit(100)
         : null,
+      // The registrations tile counts the Expert Assistance orders still open, which is `registration_orders` — the
+      // queue's own table. It used to count `agency_registrations`, a table the current flow no longer writes, so a
+      // desk with work waiting read 0 (2026-11-30). `undefined` on a failed read shows "—", never a false zero.
+      has("registration")
+        ? supabaseAdmin
+            .from("registration_orders")
+            .select("purchase_id", { count: "exact", head: true })
+            .is("batch_registered_at", null)
+        : null,
     ]);
     return {
       certificates: certs?.data ?? [],
       registrations: regs?.data ?? [],
+      pendingRegistrations: has("registration") ? (pendingRegs?.count ?? undefined) : undefined,
       splits: splits?.data ?? [],
       purchases: purchaseList(purchases?.data ?? [], plans?.data ?? []),
     };

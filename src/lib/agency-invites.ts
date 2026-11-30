@@ -101,11 +101,35 @@ export function plainText(input: { text?: string | undefined; html?: string | un
     .trim();
 }
 
+/** Every host a mail links to, from its hrefs and its bare URLs. */
+function linkedDomains(text: string): string[] {
+  const hosts = new Set<string>();
+  for (const pattern of [HREF_PATTERN, URL_PATTERN]) {
+    for (const match of text.matchAll(pattern)) {
+      const raw = (match[1] ?? match[0] ?? "").trim();
+      try {
+        hosts.add(new URL(raw.startsWith("//") ? `https:${raw}` : raw).hostname.toLowerCase());
+      } catch {
+        /* not a URL: a tracking fragment or a relative link */
+      }
+    }
+  }
+  return [...hosts];
+}
+
 /**
  * Which agency sent the mail, if any. The sender domain wins, because a signature can say "SoundExchange" in a mail from
- * somewhere else; the keywords are the fallback for the agencies' mailing platforms.
+ * somewhere else. A keyword is only the fallback for the agencies' mailing platforms, and it needs the agency's own
+ * site in the links as well: a newsletter that mentions SoundExchange once is not an invitation (2026-11-30 — a HubSpot
+ * newsletter about a Slack community was filed as a SoundExchange invite and sat in Admin → Registrations). Every real
+ * invitation and verification mail links back to the agency's own site.
  */
-export function agencyOf(from: string, subject = "", body = ""): InviteAgency | null {
+export function agencyOf(
+  from: string,
+  subject = "",
+  body = "",
+  html = "",
+): InviteAgency | null {
   const domain = domainOf(from);
   for (const agency of INVITE_AGENCIES) {
     if (
@@ -115,8 +139,13 @@ export function agencyOf(from: string, subject = "", body = ""): InviteAgency | 
     }
   }
   const haystack = `${subject} ${body}`.toLowerCase();
+  const links = linkedDomains(`${body} ${html}`);
   for (const agency of INVITE_AGENCIES) {
-    if (MATCHERS[agency].keywords.some((word) => haystack.includes(word))) return agency;
+    if (!MATCHERS[agency].keywords.some((word) => haystack.includes(word))) continue;
+    const linked = links.some((host) =>
+      MATCHERS[agency].domains.some((known) => host === known || host.endsWith(`.${known}`)),
+    );
+    if (linked) return agency;
   }
   return null;
 }
@@ -225,7 +254,7 @@ export function readAgencyEmail(input: {
 }): AgencyEmailRead | null {
   const body = plainText({ text: input.text, html: input.html });
   const subject = (input.subject ?? "").trim();
-  const agency = agencyOf(input.from, subject, body);
+  const agency = agencyOf(input.from, subject, body, input.html ?? "");
   if (!agency) return null;
   return {
     agency,

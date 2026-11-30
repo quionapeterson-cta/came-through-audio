@@ -392,7 +392,7 @@ function AdminPage() {
                       <Stat
                         icon={<Building2 />}
                         label="Registrations pending"
-                        value={d?.registrations.filter((r) => r.status === "pending_review").length}
+                        value={d?.pendingRegistrations}
                       />
                     )}
                     {show("splits") && (

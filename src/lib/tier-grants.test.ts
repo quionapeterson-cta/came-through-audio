@@ -37,12 +37,42 @@ function latestFunction(name: string): string | null {
   return current;
 }
 
+/**
+ * The newest full definition of a public name, skipping the guard wrapper installed on 2026-11-30: that migration
+ * rebuilds the function inside a DO block, so the branch it hands to the private `_raw` helper is unreadable here and
+ * the rules under test are the last body written out in a migration. The wrapper's own guard is pinned in its own test.
+ */
+function latestUnguarded(name: string, rawName: string): string | null {
+  let current: string | null = null;
+  const create = new RegExp(`CREATE (?:OR REPLACE )?FUNCTION public\\.${name}\\b`, "i");
+  for (const sql of migrations) {
+    const start = sql.search(create);
+    if (start !== -1) {
+      const tail = sql.slice(start);
+      const opener = /\bAS\s+(\$[A-Za-z_]*\$)/i.exec(tail);
+      const delimiter = opener?.[1];
+      const close =
+        opener && delimiter ? tail.indexOf(delimiter, opener.index + opener[0].length) : -1;
+      const definition =
+        close === -1 || !delimiter ? null : oneLine(tail.slice(0, close + delimiter.length + 1));
+      const guarded =
+        !!definition &&
+        definition.includes("public._may_probe") &&
+        definition.includes(`public.${rawName}`);
+      if (!guarded) current = definition;
+    }
+    if (new RegExp(`DROP FUNCTION (?:IF EXISTS )?public\\.${name}\\b`, "i").test(sql))
+      current = null;
+  }
+  return current;
+}
+
 /** Index order matters: a grant that is evaluated after the pause branch never gets its tier. */
 const order = (sql: string, ...needles: string[]) => needles.map((needle) => sql.indexOf(needle));
 
 describe("tier grants", () => {
-  const userTier = latestFunction("user_tier");
-  const staffPlanActive = latestFunction("staff_plan_active");
+  const userTier = latestUnguarded("user_tier", "_user_tier_raw");
+  const staffPlanActive = latestUnguarded("staff_plan_active", "_staff_plan_active_raw");
   const isPaused = latestFunction("is_paused");
 
   it("keeps the staff role and the staff-plan grant as management", () => {
@@ -102,6 +132,28 @@ describe("tier grants", () => {
     ]) {
       expect(staffPlanActive).toContain(rule);
     }
+  });
+
+  it("keeps the public names guarded and the raw helpers private", () => {
+    // 20261130131916 renamed the rules into `_raw` helpers and wrapped the public names in `_may_probe`, so a
+    // signed-in person can no longer ask about somebody else's account. Both halves matter: the guard is what the
+    // database calls, and the raw helpers must stay unreadable to a session.
+    expect(latestFunction("user_tier")).toContain(
+      "WHEN public._may_probe(_uid) THEN public._user_tier_raw(_uid)",
+    );
+    expect(latestFunction("staff_plan_active")).toContain(
+      "public._may_probe(_uid) AND public._staff_plan_active_raw(_uid)",
+    );
+    expect(latestFunction("seat_is_live")).toContain(
+      "public._may_probe(_owner) OR public._may_probe(_member)",
+    );
+    const guards = migrations.join("\n");
+    expect(guards).toContain(
+      "REVOKE EXECUTE ON FUNCTION public._user_tier_raw(uuid), public._staff_plan_active_raw(uuid), public._seat_is_live_raw(uuid,uuid) FROM PUBLIC, anon, authenticated",
+    );
+    expect(guards).toContain(
+      "GRANT EXECUTE ON FUNCTION public._user_tier_raw(uuid), public._staff_plan_active_raw(uuid), public._seat_is_live_raw(uuid,uuid) TO service_role",
+    );
   });
 
   it("treats an open-ended, unended pause as live", () => {
