@@ -37,6 +37,20 @@ export function daysUntilEndInEasternTime(periodEnd: string, now: Date = new Dat
   return Math.round((easternDayNumber(periodEnd) - easternDayNumber(now)) / 86400000);
 }
 
+/**
+ * Whether this trial's last day is today, or was yesterday and the morning run was missed, so one skipped cron morning
+ * costs the notice nothing. Anything older than a day is left alone: an email a week late is not a last-day notice.
+ */
+export function lastDayState(
+  periodEnd: string,
+  now: Date = new Date(),
+): "today" | "ended" | null {
+  const days = daysUntilEndInEasternTime(periodEnd, now);
+  if (days === 0) return "today";
+  if (days === -1) return "ended";
+  return null;
+}
+
 /** Trials are Catalog & Collaborate (split sheets, contracts) or Catalog Plus (co-writer IPI requests), by price. */
 export const trialPlan = (priceId?: string | null) =>
   priceId?.startsWith("catalog_plus") ? "Catalog Plus" : "Catalog & Collaborate";
@@ -63,16 +77,22 @@ function reminderHtml(daysLeft: number, when: string, plansUrl: string, plan: st
   );
 }
 
-function lastDayHtml(when: string, plansUrl: string, plan: string): string {
+function lastDayHtml(when: string, plansUrl: string, plan: string, ended: boolean): string {
   const html = plan.replace("&", "&amp;");
+  const offer = plan === "Catalog Plus" ? "Catalog Plus" : "Collaborate";
+  // The catch-up send says it has ended rather than claiming today, so a late notice is never a false statement.
+  const heading = ended ? "Your free trial has ended" : "Your free trial ends today";
+  const whenLine = ended
+    ? `Your 30-day ${html} access ended on <b>${when}</b>. Your account is on the Free plan now, and you weren't charged.`
+    : `Your 30-day ${html} access ends today, <b>${when}</b>. After that your account moves to the Free plan automatically. You won't be charged.`;
   return emailLayout(
     `<p style="font-size:12px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:#004AAD;margin:0">Your ${html} Trial</p>
-<h1 style="font-size:24px;margin:8px 0 16px">Your free trial ends today</h1>
-<p style="font-size:15px;line-height:1.6">Your 30-day ${html} access ends today, <b>${when}</b>. After that your account moves to the Free plan automatically. You won't be charged.</p>
+<h1 style="font-size:24px;margin:8px 0 16px">${heading}</h1>
+<p style="font-size:15px;line-height:1.6">${whenLine}</p>
 <p style="font-size:15px;line-height:1.6">${losesOnFree(plan)}</p>
-<a href="${plansUrl}" style="display:inline-block;background:#004AAD;color:#ffffff;text-decoration:none;font-weight:700;padding:14px 28px;border-radius:8px">Keep ${plan === "Catalog Plus" ? "Catalog Plus" : "Collaborate"} Access</a>`,
+<a href="${plansUrl}" style="display:inline-block;background:#004AAD;color:#ffffff;text-decoration:none;font-weight:700;padding:14px 28px;border-radius:8px">${ended ? "Get" : "Keep"} ${offer} Access</a>`,
     {
-      reason: `You're receiving this account notice because your free ${plan} Trial on Came Through Audio ends today.`,
+      reason: `You're receiving this account notice because your free ${plan} Trial on Came Through Audio ${ended ? "has ended" : "ends today"}.`,
     },
   );
 }
@@ -211,7 +231,10 @@ export async function sendAllDueTrialReminders(
   return { scanned: subs.length, sent };
 }
 
-/** Sends the "ends today" notice for one trial row owned by the given email. Returns true if sent and marked. */
+/**
+ * Sends the last-day notice for one trial row owned by the given email: "ends today", or "has ended" when yesterday's
+ * run was missed. Returns true if sent and marked.
+ */
 export async function sendLastDayReminderForTrial(
   supabaseAdmin: SupabaseClient,
   sub: { id: string; current_period_end: string | null; price_id?: string | null },
@@ -221,14 +244,15 @@ export async function sendLastDayReminderForTrial(
 ): Promise<boolean> {
   if (!sub.current_period_end) return false;
   const key = resendKey();
-  if (!key || daysUntilEndInEasternTime(sub.current_period_end, now) !== 0) return false;
+  const state = lastDayState(sub.current_period_end, now);
+  if (!key || !state) return false;
   const plan = trialPlan(sub.price_id);
   const ok = await deliver(
     key,
     `trial-last-day-${sub.id}`,
     email,
-    `Your ${plan} Trial ends today`,
-    lastDayHtml(formatEndDate(sub.current_period_end), plansUrl, plan),
+    state === "ended" ? `Your ${plan} Trial has ended` : `Your ${plan} Trial ends today`,
+    lastDayHtml(formatEndDate(sub.current_period_end), plansUrl, plan, state === "ended"),
   );
   if (!ok) return false;
   await supabaseAdmin
@@ -239,17 +263,18 @@ export async function sendLastDayReminderForTrial(
 }
 
 /**
- * Cron path for the day itself: every collaborator trial whose last day is today in Eastern time, emailed once and
- * marked `collab_trial_last_day_reminded`. A trial that already upgraded, paused or ended leaves `trialing` and is
- * skipped, and the five-day scan never touches today's rows, so nobody gets both notices on one morning.
+ * Cron path for the day itself: every collaborator trial whose last day is today in Eastern time, plus any whose last
+ * day was yesterday and was missed, emailed once and marked `collab_trial_last_day_reminded`. A trial that already
+ * upgraded, paused or ended leaves `trialing` and is skipped, and the five-day scan never touches today's rows, so
+ * nobody gets both notices on one morning.
  */
 export async function sendAllLastDayReminders(
   plansUrl: string,
 ): Promise<{ scanned: number; sent: number }> {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const now = new Date();
-  // A calendar day either side of now is enough to catch "today" in Eastern time whatever hour the run fires at.
-  const from = new Date(now.getTime() - 86400000).toISOString();
+  // Two days back catches today's trials whatever hour the run fires at, and yesterday's when a morning was missed.
+  const from = new Date(now.getTime() - 2 * 86400000).toISOString();
   const to = new Date(now.getTime() + 86400000).toISOString();
   const { data: subs, error } = await supabaseAdmin
     .from("subscriptions")
@@ -268,7 +293,7 @@ export async function sendAllLastDayReminders(
   let sent = 0;
   for (const sub of subs) {
     if (!sub.current_period_end) continue;
-    if (daysUntilEndInEasternTime(sub.current_period_end, now) !== 0) continue;
+    if (!lastDayState(sub.current_period_end, now)) continue;
     scanned += 1;
     const { data: userData, error: userErr } = await supabaseAdmin.auth.admin.getUserById(
       sub.user_id,

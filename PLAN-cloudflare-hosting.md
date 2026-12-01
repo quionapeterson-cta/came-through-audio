@@ -56,6 +56,9 @@ the same `Authorization: Bearer <CRON_SECRET>` header, and `CRON_SECRET` is set 
   - *on the last day* — `sendAllLastDayReminders` / `sendLastDayReminderForTrial` email the rows whose
     `current_period_end` falls on **today's** Eastern date (`daysUntilEndInEasternTime`, `eastern-time.ts`'s zone), then
     write `paddle_customer_id = 'collab_trial_last_day_reminded'`, keyed `trial-last-day-<subscription id>`.
+  - *a missed morning is recovered once* — `lastDayState` also accepts a last day of **yesterday** (Eastern), which
+    sends the same notice worded "Your … Trial has ended" / heading "Your free trial has ended" instead of "ends
+    today". Two days late is left alone: that is not a last-day notice.
   - The five-day scan skips today's rows and both scans exclude both markers, so one morning sends one email, never two,
     and a retry or a second job sends nothing. `trialAlreadyReminded` answers "has either gone out" for the
     member-triggered `sendTrialEndingReminder`.

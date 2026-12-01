@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   daysUntilEndInEasternTime,
   hashEmail,
+  lastDayState,
   normalizeEmail,
   trialAlreadyReminded,
 } from "@/lib/collab-trial.server";
@@ -33,6 +34,15 @@ describe("the last-day trial notice", () => {
   it("leaves tomorrow and the five-day mark to the other notice", () => {
     expect(daysUntilEndInEasternTime("2026-12-02T14:00:00Z", morning)).toBe(1);
     expect(daysUntilEndInEasternTime("2026-12-06T14:00:00Z", morning)).toBe(5);
+  });
+
+  it("catches up the morning after, and no further", () => {
+    // Ended 22:30 Eastern yesterday: one missed run is recovered with the "has ended" wording.
+    expect(lastDayState("2026-12-01T03:30:00Z", morning)).toBe("ended");
+    // Ended two days ago: an email this late is not a last-day notice.
+    expect(lastDayState("2026-11-30T03:30:00Z", morning)).toBeNull();
+    // Tomorrow still belongs to the five-day notice.
+    expect(lastDayState("2026-12-02T14:00:00Z", morning)).toBeNull();
   });
 
   it("does not repeat once either notice is marked", () => {
