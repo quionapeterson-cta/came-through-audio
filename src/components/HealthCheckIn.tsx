@@ -278,7 +278,11 @@ export function HealthCheckIn({
         {/* Where you get paid picks the societies the Music Royalty Doctor examines against, so check-in asks it first. */}
         <div className="mt-6 rounded-2xl border-2 border-primary/40 bg-primary/5 p-4">
           <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-            <div className="min-w-0 flex-1">
+            {/* A real basis, not a zero one (founder, 2026-12-01): with `flex-1` this column's flex-basis was 0 with no
+                minimum, so it never wrapped and was squeezed into the few characters left beside the picker's own
+                `min-w-56` — the heading stacked one letter per line and the paragraph broke every three letters on a
+                phone. An 18rem basis makes the row wrap instead, and it still grows to fill a wide card. */}
+            <div className="min-w-0 grow basis-[18rem]">
               <p className="text-xs font-bold uppercase tracking-[2px] text-primary">
                 Checking in from?
               </p>
