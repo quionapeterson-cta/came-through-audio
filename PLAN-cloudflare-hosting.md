@@ -9,7 +9,9 @@ Source: founder, 2026-10-21, 2026-10-23 and 2026-11-03 (Lovable Pro ended Nov 11
 - The app already builds as a Cloudflare Worker (`npm run build` makes `.output/`; `npx wrangler deploy` publishes it).
 - The public settings (Supabase URL and publishable key, Stripe publishable keys) are in the repo's `.env` files, so Cloudflare picks them up when it builds.
 - **Stripe:** set your own Stripe secret keys (below) and payments go straight to Stripe. Until you set them, they keep going through Lovable's connector, so nothing changes until you're ready.
-- Daily jobs stay on cron-job.org. Once the domain points to Cloudflare, the same URLs keep working.
+- Daily jobs stay on cron-job.org, and since 2026-12-01 all four point at the app Worker's own `…workers.dev` routes
+  (table under "Cron jobs" below) instead of the Lovable preview. They move to the domain only after the custom domain
+  and the WAF skip are in — the domain still challenges every caller today.
 
 ## Cutover status (measured 2026-11-30)
 
@@ -17,7 +19,8 @@ Read from the Cloudflare API and from the live Workers; no secret values are rec
 
 - `camethroughaudio.com` is an **active Cloudflare zone** (nameservers `jay.ns.cloudflare.com` / `angela.ns.cloudflare.com`), so the nameserver move already happened for Email Routing.
 - The app Worker `came-through-audio` is deployed and serves the site at `https://came-through-audio.quionapeterson.workers.dev` (200, staging-gate cookie set). A fake `/share/x/y` card answers `404` there, as it should, rather than a challenge.
-- **No custom domain is attached to `came-through-audio` yet.** That is what still keeps `camethroughaudio.com` from being served by this build.
+- **No custom domain is attached to `came-through-audio` yet.** That is what still keeps `camethroughaudio.com` from
+  being served by this build. (Re-checked 2026-12-01: the account's custom-domain list is still empty.)
 - Worker bindings present (13 secrets + `ASSETS`, measured 2026-12-01): `CLOUDFLARE_ACCOUNT_ID`, `INBOUND_EMAIL_SECRET`, `RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET`, `SESSION_SECRET`, `SITE_PASSWORD`, `SITE_URL`, `SPOTIFY_CLIENT_SECRET`, `STRIPE_LIVE_API_KEY`, `STRIPE_SECRET_KEY`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_URL`.
 - **`CRON_SECRET` is not among them.** It was added earlier on 2026-12-01 as a plain-text variable and is now gone from
   the Worker's bindings altogether: the settings response, every script version and the current deployment carry no
@@ -29,6 +32,30 @@ Read from the Cloudflare API and from the live Workers; no secret values are rec
   `{"environment":"sandbox"}`, last written 2026-11-19). `checkoutEnvironmentError` refuses that pair with
   `CHECKOUT_CLOSED` before Stripe is ever called, so checkout stays shut even once the Stripe secret keys are added. The
   switch is the founder's: either the build goes back to a `pk_test_` token or the setting is set to `live`.
+
+### Cron jobs (moved to the Worker, 2026-12-01)
+
+Every cron-job.org job now posts to the app Worker; the Lovable preview is called by nothing. All four take `POST` and
+the same `Authorization: Bearer <CRON_SECRET>` header, and `CRON_SECRET` is set on the Worker as type **Secret**
+(2026-12-01, 15 bindings total).
+
+| cron-job.org job | Schedule | Route on the Worker |
+| --- | --- | --- |
+| Trial Reminders — **deleted 2026-12-01** (duplicate) | — | — |
+| 5 Day Reminder: Catalog & Collaborate Trial | daily 09:00 | `https://came-through-audio.quionapeterson.workers.dev/api/public/cron/trial-reminders` |
+| Catalog Lapses Renewal Reminders (90,60,30,7,1) | daily 11:00 | `https://came-through-audio.quionapeterson.workers.dev/api/public/cron/catalog-lapses` |
+| Registration - Reminders | daily 11:00 | `https://came-through-audio.quionapeterson.workers.dev/api/public/cron/registration-reminders` |
+| task reminders (hourly) | every 15 minutes | `https://came-through-audio.quionapeterson.workers.dev/api/public/cron/task-reminders` |
+
+- **The 5-day trial reminder is one email per trial, not one on the day the trial ends.** `sendAllDueTrialReminders`
+  emails every trialing row inside the 0–5 day window that carries no `collab_trial_reminded` marker, then writes that
+  marker into `paddle_customer_id` and never emails that subscription again; Resend is also given
+  `Idempotency-Key: trial-reminder-<subscription id>`. So the single trial email goes out on the first daily run after the
+  trial enters the window — usually five days before the end — and there is no separate last-day email. Two jobs on this
+  route would therefore not have double-sent; the duplicate was deleted anyway because it only spent a request.
+- **Known rough edge, recorded not changed:** a trial that is inside the window and still unmarked on its own end date is
+  sent with `daysLeft = 0`, which prints "Your … Trial ends in 0 days". It needs a wording decision, so it is written
+  down here rather than fixed in the copy.
 
 ### Every env var the code reads vs. this Worker's bindings (audited 2026-12-01)
 
@@ -47,7 +74,7 @@ bindings (13 secrets, read from the API). Laptop-only scripts (`scripts/*.mjs`: 
 | `CLOUDFLARE_ACCOUNT_ID` | **yes** | contract generator | AI matcher off |
 | `SPOTIFY_CLIENT_SECRET` | **yes** | fast track | — (needs the ID too) |
 | `SPOTIFY_CLIENT_ID` | **missing** | `spotifyConfigured()` | fast-track falls back to Deezer name search |
-| `CRON_SECRET` | **no — gone 2026-12-01** (was a plain-text variable; absent now from the settings, every version and the deployment) | every `/api/public/cron/*` route | all four cron routes answer `401` to every caller, cron-job.org included. Re-add the same value as type **Secret**. (Verified 2026-12-01 before the removal: no token and a wrong token `401`, the stored value `200 {"checked":0,"sent":0}`.) |
+| `CRON_SECRET` | **yes — type `secret_text`, set 2026-12-01** (it had been lost earlier the same day; the value is write-only now, so nothing can read it back, including this audit) | every `/api/public/cron/*` route | no token `401`, wrong token `401` (measured 2026-12-01). The successful leg needs the value, which only cron-job.org holds — its own Test run is the check. |
 | `PAYMENTS_SANDBOX_WEBHOOK_SECRET` | **missing** | `verifyWebhook` (`stripe.server.ts`) | every sandbox event answers `400`, so no purchase/renewal/pause/refund is recorded |
 | `PAYMENTS_LIVE_WEBHOOK_SECRET` | **missing** | `verifyWebhook` | same, for live events |
 | `STRIPE_SANDBOX_SECRET_KEY` (`sk_test_…`) | **missing** | `directSecretKey` | sandbox Stripe calls route through Lovable's gateway |
@@ -77,6 +104,9 @@ from `public/icons` instead of R2 until it is added to the Worker's **Build** va
 ### Domain challenge (measured 2026-11-30)
 
 - **The challenge is live on the domain.** Measured at 23:56 UTC on 2026-11-30: `https://camethroughaudio.com/api/public/cron/task-reminders` with a `curl` user agent and `https://camethroughaudio.com/share/x/y` with `facebookexternalhit` both answer `403` with `cf-mitigated: challenge`. On `…workers.dev` the same routes are not challenged.
+- **Re-measured 2026-12-01:** both `camethroughaudio.com` and `www.camethroughaudio.com` answer `403` with
+  `cf-mitigated: challenge` for a browser user agent too, and both resolve to Cloudflare's proxy addresses
+  (`104.21.20.182`, `172.67.194.12`).
 - Zone read for DNS, Worker routes and rulesets is refused to the current API token (`10000 Authentication error`), so the WAF rule below has to be added in the dashboard.
 
 ## What you'll need (collect these first)
@@ -89,7 +119,7 @@ from `public/icons` instead of R2 until it is added to the Worker's **Build** va
 | `INBOUND_EMAIL_SECRET` | **Not from a provider — you invent it.** 32 random bytes (`openssl rand -hex 32`), added as a Secret with the **same value on both** Workers: `came-through-audio` and `came-through-audio-inbox`. Cloudflare never shows a secret again after saving, so keep the value in your own password manager if either side may need to be re-set. See "Inbound mail" below. |
 | `SESSION_SECRET` | The same value as in Lovable (Cloud → Secrets) if you can see it. If not, make a new long random one (see note 1). |
 | `SITE_PASSWORD` | Your pre-launch passcode for /unlock |
-| `CRON_SECRET` | The same value cron-job.org sends after "Bearer " (copy it from any one of the four jobs' `Authorization` header). **Currently absent from the Worker** — re-add it as type **Secret**, not a variable. If unknown, make a new one and update all four cron jobs. |
+| `CRON_SECRET` | **Set 2026-12-01 as type Secret.** The value is whatever cron-job.org sends after "Bearer " (copy it from any one of the four jobs' `Authorization` header). A wrong value `401`s all four jobs, so if one ever fails, compare the job's header with the saved Secret before changing anything. If it is lost, make a new one and update all four jobs. |
 | `STRIPE_SANDBOX_SECRET_KEY` | Stripe (sandbox selected) → Developers → API keys → Secret key `sk_test_…` |
 | `STRIPE_LIVE_SECRET_KEY` | Stripe (live account) → Developers → API keys → Secret key `sk_live_…` (when you go live) |
 | `PAYMENTS_SANDBOX_WEBHOOK_SECRET` | Made in step 4 (`whsec_…`) |
@@ -114,8 +144,18 @@ from `public/icons` instead of R2 until it is added to the Worker's **Build** va
    - Sandbox: `https://<your-worker>.workers.dev/api/public/payments/webhook?env=sandbox` · Live: `…?env=live`.
    - Events: `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid`, `invoice.payment_failed`, `charge.refunded`.
    - Copy each endpoint's **Signing secret** (`whsec_…`) into the matching `PAYMENTS_…_WEBHOOK_SECRET`, redeploy, then buy a plan with card 4242 4242 4242 4242 and check it unlocks.
-5. **Move the domain.** Cloudflare → Add a site → `camethroughaudio.com` (Free plan) → change the nameservers at your domain registrar to the two Cloudflare gives you. **Before switching, check your email records** (MX, Resend's DKIM/SPF) were copied over, so email keeps working.
-   - Then Worker → Settings → Domains & Routes → Add **Custom domain** `camethroughaudio.com` (and `www`).
+5. **Move the domain.** The nameservers are already moved: `camethroughaudio.com` is an active Cloudflare zone
+   (`jay.ns.cloudflare.com` / `angela.ns.cloudflare.com`) and both the apex and `www` already resolve to Cloudflare's proxy,
+   so no registrar step is left. The hostnames still serve the Lovable build only because no custom domain points at the
+   Worker. In the dashboard:
+   1. **Workers & Pages** → `came-through-audio` → **Settings** → **Domains & Routes**.
+   2. **Add** → **Custom domain** → `camethroughaudio.com` → **Add domain**. Cloudflare writes the DNS record into the same
+      zone itself; no CNAME is typed by hand.
+   3. Repeat for `www.camethroughaudio.com` — both hosts answer today, so both have to keep answering.
+   4. Wait for each row to read **Active** (a minute or two while the certificate is issued; `Initializing` is normal).
+   5. **The WAF skip rule has to exist first** (item 1 under "What the cutover still needs for it"): the moment a custom
+      domain goes Active, that hostname is served by this Worker and every non-browser caller hits the challenge.
+   6. Then the webhook URLs, `SITE_URL` and Supabase's Site URL below.
    - Stripe webhooks: change the URLs from `workers.dev` to `https://camethroughaudio.com/api/public/payments/webhook?env=…`.
    - Supabase → Authentication → URL Configuration: Site URL `https://camethroughaudio.com`.
    - Tell Claude: email links still point to the Lovable address (`SITE_URL` in src/lib/email-layout.ts); switch it to `https://camethroughaudio.com` in the same push.
@@ -145,11 +185,29 @@ Worker's `FORWARD_TO_*` vars and are separate from the app.
   re-check `INBOX_URL` and `INBOUND_EMAIL_SECRET` are still on the Worker.**
 
 **What the cutover still needs for it:**
-1. **A WAF skip rule, or the domain breaks the callers.** Measured 2026-11-30: every request to `camethroughaudio.com`
-   that is not a JavaScript-capable browser gets `403` with `cf-mitigated: challenge` — including
-   `/api/public/payments/webhook`, `/api/public/email/resend-webhook` and `/api/public/cron/*`, whatever the user agent.
-   Add Security → WAF → Custom rules → **Skip** with `starts_with(http.request.uri.path, "/api/public/")` (skip remaining custom and managed rules), and turn off Bot Fight Mode / lower "I'm under attack" on Security → Settings. Without it Stripe and Resend deliveries fail and the daily cron jobs stop. Inbound mail is insulated while `INBOX_URL` stays on `workers.dev`; pointing it at the domain later means the inbound and attachment paths need the same skip. **Two more non-browser callers need the same rule** (measured 2026-11-30): `starts_with(http.request.uri.path, "/api/calendar/feed")` — Google and Apple Calendar subscribe to a member's feed and a `403` page is not a calendar — and `starts_with(http.request.uri.path, "/share/")` — Twitterbot and `facebookexternalhit` fetch the card to build the preview, and a challenged card means a posted link shows no picture. Add all three expressions to the one Skip rule; each route keeps its own token and origin checks.
-   - Check it with `curl -sS -o /dev/null -w '%{http_code}\n' -A 'curl/8.5.0' https://camethroughaudio.com/api/public/cron/task-reminders`: `403` is the challenge, any other status means the skip took.
+1. **A WAF skip rule, or the domain breaks the callers.** Measured 2026-11-30 and again 2026-12-01: every request to
+   `camethroughaudio.com` that is not a JavaScript-capable browser gets `403` with `cf-mitigated: challenge` — including
+   `/api/public/payments/webhook`, `/api/public/email/resend-webhook`, `/api/public/cron/*`, `/api/calendar/feed` and
+   `/share/*`, whatever the user agent. Stripe and Resend deliveries fail and the cron jobs stop behind that page. Do this
+   **before** the custom domain goes Active:
+   1. Cloudflare → **Security** → **WAF** → **Custom rules** → **Create rule**.
+   2. Name: `skip-machine-callers`.
+   3. **Edit expression** and paste, as one line:
+      ```
+      (starts_with(http.request.uri.path, "/api/public/") or starts_with(http.request.uri.path, "/api/calendar/feed") or starts_with(http.request.uri.path, "/share/"))
+      ```
+   4. **Action: Skip**, then under "WAF components to skip" tick **All managed rules**, **All remaining custom rules**,
+      **Bot Fight Mode** and **Browser Integrity Check** (labels shift slightly between dashboard versions — tick every
+      skip component offered except rate limiting).
+   5. **Deploy** the rule.
+   6. While there, open **Security** → **Settings**: switch **Bot Fight Mode** off and make sure **I'm Under Attack Mode** is
+      off. Either one re-challenges the same callers from outside the WAF, where a Skip rule does not reach.
+   7. Check it with
+      `curl -sS -o /dev/null -w '%{http_code}\n' -A 'curl/8.5.0' https://camethroughaudio.com/api/public/cron/task-reminders`
+      — `403` still means the challenge; `401` (no token sent) or any other status means the skip took.
+   Each skipped route keeps its own token or origin check, so the rule widens reach, never access. Inbound mail is
+   insulated while `INBOX_URL` stays on `workers.dev`; pointing it at the domain later means the inbound and attachment
+   paths need the same skip.
 2. **Update the webhook endpoints** once the domain serves the Worker: Stripe → the two `https://camethroughaudio.com/api/public/payments/webhook?env=…`
    URLs, Resend → Webhooks → the `…/api/public/email/resend-webhook` URL, and check Resend's **signing secret** still
    matches `RESEND_WEBHOOK_SECRET` by sending Resend's test event and watching a `pdf_email_sends` row move past "Sent".
