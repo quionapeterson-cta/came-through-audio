@@ -164,6 +164,7 @@ from `public/icons` instead of R2 until it is added to the Worker's **Build** va
    - Open it: /unlock with the passcode, sign in, open My Catalog, open a contract.
 4. **Stripe webhooks** (Stripe → Developers → Webhooks → Add endpoint), one per account:
    - Sandbox: `https://<your-worker>.workers.dev/api/public/payments/webhook?env=sandbox` · Live: `…?env=live`.
+   - **The `?env=live` tail is the easy part to lose.** With no query string the route falls back to sandbox, verifies against `PAYMENTS_SANDBOX_WEBHOOK_SECRET` and answers **400 Invalid webhook signature** to every event, so a live endpoint whose URL was trimmed looks exactly like a wrong signing secret. Read the end of the URL on the destination page, not just the host.
    - Events: `checkout.session.completed`, `checkout.session.async_payment_succeeded` (the route handles it, so a delayed payment method is recorded too), `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid`, `invoice.payment_failed`, `charge.refunded`.
    - Copy each endpoint's **Signing secret** (`whsec_…`) into the matching `PAYMENTS_…_WEBHOOK_SECRET`, redeploy, then buy a plan with card 4242 4242 4242 4242 and check it unlocks.
 5. **Move the domain.** The nameservers are already moved: `camethroughaudio.com` is an active Cloudflare zone
