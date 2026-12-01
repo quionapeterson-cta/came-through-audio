@@ -21,8 +21,8 @@ describe("emailLayout footer", () => {
 
 describe("resolveSiteUrl", () => {
   it("falls back to the published site when nothing is set", () => {
-    expect(resolveSiteUrl(undefined)).toBe("https://pixel-perfect-studio-382.lovable.app");
-    expect(resolveSiteUrl("   ")).toBe("https://pixel-perfect-studio-382.lovable.app");
+    expect(resolveSiteUrl(undefined)).toBe("https://camethroughaudio.com");
+    expect(resolveSiteUrl("   ")).toBe("https://camethroughaudio.com");
   });
 
   it("uses the address the deployment was given, with no trailing slash", () => {

@@ -47,7 +47,7 @@ describe("inviteBlockReason", () => {
 });
 
 describe("trustedOrigin", () => {
-  const site = "https://pixel-perfect-studio-382.lovable.app";
+  const site = "https://camethroughaudio.com";
   it("keeps our own addresses", () => {
     expect(trustedOrigin("https://camethroughaudio.com/workspace", site)).toBe(
       "https://camethroughaudio.com",

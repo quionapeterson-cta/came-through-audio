@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { packetEmailHtml, packetEmailSubject } from "./packet-email";
 
-const link = "https://pixel-perfect-studio-382.lovable.app/sign/packet/abc-123";
+const link = "https://camethroughaudio.com/sign/packet/abc-123";
 
 describe("packetEmail", () => {
   it("names the packet in the subject", () => {
