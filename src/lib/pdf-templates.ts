@@ -158,6 +158,174 @@ export type TemplateBlock =
 export type TemplateBlockKind = TemplateBlock["kind"];
 
 /**
+ * One person who has signed a block-built agreement, and which side of it they are on (founder, 2026-12-01).
+ *
+ * A company agreement is stored with the Company party first and the person signing second, while a template's
+ * signature lines are written in whatever order its author typed. Pairing the two by array position therefore put the
+ * company's signature on the participant's line, and left the company with no line at all when the template only had
+ * one. A line now finds its signer by name, and a signer the template forgot is given a line of their own.
+ */
+export type SignatureLine = {
+  name: string;
+  /**
+   * The party's legal name (founder, 2026-12-01): the name printed under the line, because the legal name is what they
+   * sign in. The artist name is only a reference for who is who, so it never stands where the signed name goes.
+   */
+  legalName?: string;
+  signedAt: string;
+  /** The party's role on the contract, e.g. "Company", "artist", "Participant". */
+  role?: string;
+  /** The company's own representative. Never drawn on a line that names somebody else. */
+  company?: boolean;
+  /** What to print under a line added for this signer, when the template had none. */
+  label?: string;
+};
+
+/** A line of a signature block, and who (if anyone) signs on it. */
+export type SignatureRow = { label: string; signer: SignatureLine | null };
+
+/** Words a signature line uses for the company's side. */
+const COMPANY_LINE = /\bcompany\b|came through audio|representative|authori[sz]ed signat/i;
+
+/** A line that names nobody in particular, e.g. the converter's "Name · signature". */
+const GENERIC_LINE = /^(signature|signatures|name|print name|sign here|signature line|date)$/i;
+
+const isGenericLine = (label: string) => {
+  const parts = label.split("·");
+  const tail = (parts.length > 1 ? parts[parts.length - 1]! : label).trim();
+  return GENERIC_LINE.test(tail);
+};
+
+/**
+ * What a signed line prints under its rule (founder, 2026-12-01): the signer's legal name, with the line's own word for
+ * who they are kept from the template (an artist line still says "artist"), and the company line printed as the company.
+ * A template that names no role prints the signer's own label, or just their legal name.
+ */
+function printedLabel(templateLabel: string, signer: SignatureLine) {
+  const name = signer.legalName?.trim() || signer.name;
+  if (signer.company) return signer.label?.trim() || `${name} · ${signer.role ?? "Company"}`;
+  const parts = templateLabel.split("·");
+  const word = parts.length > 1 ? parts[parts.length - 1]!.trim() : "";
+  if (!word) return signer.label?.trim() || name;
+  return `${name} · ${word}`;
+}
+
+/** The company signs as the company, whatever its role is called on this particular contract. */
+const isCompanySigner = (s: SignatureLine) =>
+  s.company === true || /^\s*company\s*$/i.test(s.role ?? "");
+
+/**
+ * Who signs on which line (founder, 2026-12-01).
+ *
+ * The Company is the one signer the app always knows — it is the party that owns a company agreement — so it is the
+ * one that must never land on somebody else's line:
+ *
+ * 1. A line that says "Company" takes the company, and only the company.
+ * 2. Every other line takes the people who are not the company, in party order.
+ * 3. A line that names nobody at all takes whoever is left, the company included.
+ * 4. A signer the template gave no line still gets one, printed underneath with their own label, so a signature can
+ *    never be left without a place to go.
+ */
+export function signatureRows(
+  parties: { id: string; label: string }[],
+  signers: (SignatureLine | null | undefined)[],
+  data: Record<string, string> = SAMPLE_DATA,
+): SignatureRow[] {
+  const present = signers.filter((s): s is SignatureLine => !!s);
+  const used = new Set<number>();
+  const labels = parties.map((p) => fillTokens(p.label, data));
+  const rows: SignatureRow[] = labels.map((label) => ({ label, signer: null }));
+
+  const take = (line: number, match: (s: SignatureLine) => boolean) => {
+    const found = present.findIndex((s, index) => !used.has(index) && match(s));
+    if (found === -1) return;
+    used.add(found);
+    rows[line] = { label: printedLabel(labels[line]!, present[found]!), signer: present[found]! };
+  };
+
+  labels.forEach((label, index) => {
+    if (COMPANY_LINE.test(label)) take(index, isCompanySigner);
+  });
+
+  labels.forEach((label, index) => {
+    if (rows[index]!.signer || COMPANY_LINE.test(label)) return;
+    take(index, (s) => !isCompanySigner(s));
+  });
+
+  labels.forEach((label, index) => {
+    if (rows[index]!.signer || COMPANY_LINE.test(label) || !isGenericLine(label)) return;
+    take(index, () => true);
+  });
+
+  present.forEach((signer, index) => {
+    if (used.has(index)) return;
+    rows.push({
+      label: signer.label?.trim() || `${signer.name} · ${signer.role ?? "signature"}`,
+      signer,
+    });
+  });
+  return rows;
+}
+
+/**
+ * One signed party, as the line the PDF draws for them (founder, 2026-12-01). The company is recognised however the
+ * surface records it — `isOwner` on the admin's contract list, or the role "Company" on a signer's page, which is sent
+ * no owner flag — so the signer's copy and the vault's copy can never describe the same signer differently.
+ */
+export function signatureLine(
+  party: {
+    /** The party's printed name on a signer's page; the admin's contract list keeps it in `legalName` instead. */
+    name?: string;
+    legalName?: string | null;
+    role: string;
+    isOwner?: boolean;
+    /** Null on a party who has not signed; a caller only builds a line for one who has. */
+    signedAt: string | null;
+    signatureName: string;
+  },
+  companyLabel: string,
+): SignatureLine {
+  const company = party.isOwner === true || /^\s*company\s*$/i.test(party.role);
+  // The name they typed is the last resort: it is their own legal name, where the role is only a description.
+  const legalName = party.legalName?.trim() || party.name?.trim() || party.signatureName.trim();
+  return {
+    name: party.signatureName,
+    legalName,
+    signedAt: party.signedAt ?? "",
+    role: party.role,
+    company,
+    label: company ? companyLabel : `${legalName} · ${party.role}`,
+  };
+}
+
+/**
+ * A company agreement always carries a place for the company to sign (founder, 2026-12-01). The line is added to the
+ * template's own signature block, so the signer's page shows it as well as the PDF, and an existing company line is
+ * left exactly as it is.
+ */
+export function withCompanySignatureLine(blocks: TemplateBlock[], label: string): TemplateBlock[] {
+  const named = blocks.some(
+    (block) =>
+      block.kind === "signatures" &&
+      block.enabled !== false &&
+      block.parties.some((party) => COMPANY_LINE.test(party.label)),
+  );
+  if (named) return blocks;
+  const line = { id: newId(), label };
+  let added = false;
+  const out = blocks.map((block) => {
+    if (added || block.kind !== "signatures" || block.enabled === false) return block;
+    added = true;
+    return { ...block, parties: [...block.parties, line] };
+  });
+  if (added) return out;
+  return [
+    ...blocks,
+    { id: newId(), kind: "signatures" as const, heading: "Signatures", parties: [line] },
+  ];
+}
+
+/**
  * The date a Date block prints, in the document's own English. Blank or malformed values print an em dash rather than
  * today, so a missing date is visible instead of quietly invented.
  */

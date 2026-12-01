@@ -5,6 +5,8 @@ import {
   formatBlockDate,
   headerInk,
   SAMPLE_DATA,
+  signatureRows,
+  type SignatureLine,
   SEAL_ART,
   TAGLINE,
   type FillableField,
@@ -106,10 +108,11 @@ export type PacketRenderOptions = {
   values?: PacketValues;
   signatures?: { recipient?: SignatureRecord | null; admin?: SignatureRecord | null };
   /**
-   * Signatures for a plain "Signature lines" block, in the block's own party order. That block names its signers in the
-   * template (Company, then the recipient), so a contract built from blocks maps its parties onto these lines by order.
+   * Everyone who has signed the agreement. Each one finds the line that names them, and a signer the template gave no
+   * line gets one of their own (founder, 2026-12-01 — pairing by array position put the company's signature on the
+   * participant's line).
    */
-  lineSignatures?: ({ name: string; signedAt: string } | null)[] | undefined;
+  lineSignatures?: (SignatureLine | null | undefined)[] | undefined;
   audit?: PacketAudit;
   /**
    * Where the seal artwork is fetched from: the site's own origin, since the pictures are public assets beside the app.
@@ -273,7 +276,8 @@ export async function templateToPdfBytes(
     }
 
     if (block.kind === "signatures") {
-      ensure(30 + block.parties.length * 44);
+      const rows = signatureRows(block.parties, options.lineSignatures ?? [], data);
+      ensure(30 + rows.length * 44);
       page.drawText(text(block.heading).toUpperCase(), {
         x: MARGIN,
         y,
@@ -282,7 +286,7 @@ export async function templateToPdfBytes(
         color: ink(BRAND.cobalt),
       });
       y -= 22;
-      for (const [index, party] of block.parties.entries()) {
+      for (const row of rows) {
         ensure(44);
         page.drawLine({
           start: { x: MARGIN, y },
@@ -291,7 +295,7 @@ export async function templateToPdfBytes(
           color: ink(BRAND.black),
         });
         // A signed line carries the typed name over the rule and the day it was given, the way a paper signature sits.
-        const line = options.lineSignatures?.[index] ?? null;
+        const line = row.signer;
         if (line) {
           page.drawText(clean(line.name).slice(0, 60), {
             x: MARGIN + 4,
@@ -310,7 +314,7 @@ export async function templateToPdfBytes(
             color: ink(BRAND.black),
           });
         }
-        page.drawText(text(party.label), {
+        page.drawText(text(row.label), {
           x: MARGIN,
           y: y - 12,
           size: 8.5,

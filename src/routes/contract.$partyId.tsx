@@ -23,6 +23,7 @@ import { Button } from "@/components/ui/button";
 import { COMPANY_LEGAL_NAME } from "@/lib/contract-blueprints";
 import { downloadContractPdf } from "@/lib/contract-pdf";
 import {
+  signatureLine,
   templateToHtml,
   templateToSigningHtml,
   tokenValues,
@@ -113,9 +114,19 @@ const pdf = async (i: ContractInvite) => {
             "admin",
           ),
         },
+        // Each signature finds the line that names its signer, and a signer the template left without a line still
+        // gets one (founder, 2026-12-01 — by position, the company signed on the participant's line).
         lineSignatures: i.parties.map((p) =>
           p.signed_at && p.signature_name
-            ? { name: p.signature_name, signedAt: p.signed_at }
+            ? signatureLine(
+                {
+                  name: p.name,
+                  role: p.role,
+                  signedAt: p.signed_at,
+                  signatureName: p.signature_name,
+                },
+                `${COMPANY_LEGAL_NAME} · Company representative`,
+              )
             : null,
         ),
       },

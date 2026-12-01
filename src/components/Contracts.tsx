@@ -63,6 +63,8 @@ import {
   tokenLabel,
   tokenValues,
   withoutRepeatedLeadingTitle,
+  withCompanySignatureLine,
+  signatureLine,
 } from "@/lib/pdf-templates";
 import { listContractTemplates, type SavedTemplate } from "@/lib/pdf-templates.functions";
 import { templateToPdfBytes } from "@/lib/pdf-template-pdf";
@@ -348,7 +350,11 @@ export function Contracts({
         emptyParty("Recipient"),
       ],
       ...(company && { isCompany: true }),
-      blocks: t.blocks,
+      // A company agreement always has a line for the company to sign on, even when the template only drew one for
+      // the participant (founder, 2026-12-01).
+      blocks: company
+        ? withCompanySignatureLine(t.blocks, `${COMPANY_LEGAL_NAME} · Company representative`)
+        : t.blocks,
       templateId: t.id,
       blockValues: {},
     });
@@ -2691,9 +2697,12 @@ function ContractEditor({
               "admin",
             ),
           },
-          // The template's own signature lines, in party order: Company first, then the people who sign.
+          // Each signature finds the line that names its signer, and a signer the template left without a line still
+          // gets one (founder, 2026-12-01 — by position, the company signed on the participant's line).
           lineSignatures: c.parties.map((p) =>
-            p.signedAt && p.signatureName ? { name: p.signatureName, signedAt: p.signedAt } : null,
+            p.signedAt && p.signatureName
+              ? signatureLine(p, `${COMPANY_LEGAL_NAME} · Company representative`)
+              : null,
           ),
         },
       );

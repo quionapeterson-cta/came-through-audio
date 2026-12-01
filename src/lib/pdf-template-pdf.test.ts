@@ -14,6 +14,40 @@ describe("templateToPdfBytes", () => {
     }
   });
 
+  // The founder's own release, 2026-12-01: the template drew one line (the artist's) but the company signed too, so
+  // the company needed a line of its own instead of landing on the artist's.
+  it("prints a second line for a signer the template drew none for", async () => {
+    const bytes = await templateToPdfBytes(
+      {
+        name: "Photo, Video & Testimonial Release",
+        tier: "standard",
+        blocks: [
+          {
+            id: "sig",
+            kind: "signatures",
+            heading: "Signatures",
+            parties: [{ id: "a", label: "{{ARTIST_NAME}} · artist" }],
+          },
+        ],
+      },
+      { ARTIST_NAME: "Hu$tlemann The O.G." },
+      {
+        lineSignatures: [
+          {
+            name: "Qui-Ona Peterson",
+            signedAt: "2026-12-01T20:00:00Z",
+            role: "Company",
+            company: true,
+            label: "Came Through Audio, LLC · Company representative",
+          },
+          { name: "Hu$tlemann The O.G.", signedAt: "2026-12-01T18:00:00Z", role: "Recipient" },
+        ],
+      },
+    );
+    expect(new TextDecoder().decode(bytes.slice(0, 5))).toBe("%PDF-");
+    expect((await PDFDocument.load(bytes)).getPageCount()).toBeGreaterThanOrEqual(1);
+  });
+
   it("keeps a long document on one page or more without throwing", async () => {
     const preset = starterPresets()[0]!;
     const long = { ...preset, blocks: [...preset.blocks, ...preset.blocks, ...preset.blocks] };
