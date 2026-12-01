@@ -24,6 +24,12 @@ Read from the Cloudflare API and from the live Workers; no secret values are rec
   `CRON_SECRET`. Until it is added back as type **Secret**, all four `/api/public/cron/*` routes answer `401` to every
   caller — cron-job.org included.
 
+- **Payments mode disagrees, measured 2026-12-01.** The bundle the Worker serves carries a real `pk_live_` client token,
+  so the app checks out in **live** mode; `site_settings.payments` says **`sandbox`** (content
+  `{"environment":"sandbox"}`, last written 2026-11-19). `checkoutEnvironmentError` refuses that pair with
+  `CHECKOUT_CLOSED` before Stripe is ever called, so checkout stays shut even once the Stripe secret keys are added. The
+  switch is the founder's: either the build goes back to a `pk_test_` token or the setting is set to `live`.
+
 ### Every env var the code reads vs. this Worker's bindings (audited 2026-12-01)
 
 Produced by scanning every `process.env[...]` and `getEnv(...)` reference under `src/`, then diffing against the Worker's
