@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { hashEmail, normalizeEmail } from "@/lib/collab-trial.server";
+import {
+  daysUntilEndInEasternTime,
+  hashEmail,
+  normalizeEmail,
+  trialAlreadyReminded,
+} from "@/lib/collab-trial.server";
 
 describe("one trial per email", () => {
   it("treats Gmail dots, +tags and case as the same inbox", () => {
@@ -13,5 +18,27 @@ describe("one trial per email", () => {
   });
   it("never stores the address itself", () => {
     expect(hashEmail("ann@label.com")).toMatch(/^[0-9a-f]{64}$/);
+  });
+});
+
+describe("the last-day trial notice", () => {
+  // The daily cron fires at 9:00 Eastern, which is 14:00 UTC in December.
+  const morning = new Date("2026-12-01T14:00:00Z");
+
+  it("counts the Eastern day, so a trial ending tonight is today's", () => {
+    // 22:30 Eastern on December 1, already December 2 in UTC.
+    expect(daysUntilEndInEasternTime("2026-12-02T03:30:00Z", morning)).toBe(0);
+  });
+
+  it("leaves tomorrow and the five-day mark to the other notice", () => {
+    expect(daysUntilEndInEasternTime("2026-12-02T14:00:00Z", morning)).toBe(1);
+    expect(daysUntilEndInEasternTime("2026-12-06T14:00:00Z", morning)).toBe(5);
+  });
+
+  it("does not repeat once either notice is marked", () => {
+    expect(trialAlreadyReminded("collab_trial_reminded")).toBe(true);
+    expect(trialAlreadyReminded("collab_trial_last_day_reminded")).toBe(true);
+    expect(trialAlreadyReminded("collab_trial")).toBe(false);
+    expect(trialAlreadyReminded(null)).toBe(false);
   });
 });

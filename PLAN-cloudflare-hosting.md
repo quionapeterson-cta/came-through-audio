@@ -47,15 +47,21 @@ the same `Authorization: Bearer <CRON_SECRET>` header, and `CRON_SECRET` is set 
 | Registration - Reminders | daily 11:00 | `https://came-through-audio.quionapeterson.workers.dev/api/public/cron/registration-reminders` |
 | task reminders (hourly) | every 15 minutes | `https://came-through-audio.quionapeterson.workers.dev/api/public/cron/task-reminders` |
 
-- **The 5-day trial reminder is one email per trial, not one on the day the trial ends.** `sendAllDueTrialReminders`
-  emails every trialing row inside the 0–5 day window that carries no `collab_trial_reminded` marker, then writes that
-  marker into `paddle_customer_id` and never emails that subscription again; Resend is also given
-  `Idempotency-Key: trial-reminder-<subscription id>`. So the single trial email goes out on the first daily run after the
-  trial enters the window — usually five days before the end — and there is no separate last-day email. Two jobs on this
-  route would therefore not have double-sent; the duplicate was deleted anyway because it only spent a request.
-- **Known rough edge, recorded not changed:** a trial that is inside the window and still unmarked on its own end date is
-  sent with `daysLeft = 0`, which prints "Your … Trial ends in 0 days". It needs a wording decision, so it is written
-  down here rather than fixed in the copy.
+- **Two trial emails, one of each per trial (added 2026-12-01).** Both come from the same
+  `POST /api/public/cron/trial-reminders` route, which now answers
+  `{scanned, sent, lastDayScanned, lastDaySent}`:
+  - *five days out* — `sendAllDueTrialReminders` emails every trialing row 1–5 Eastern calendar days from its end that
+    carries no marker, then writes `paddle_customer_id = 'collab_trial_reminded'`; Resend gets
+    `Idempotency-Key: trial-reminder-<subscription id>`.
+  - *on the last day* — `sendAllLastDayReminders` / `sendLastDayReminderForTrial` email the rows whose
+    `current_period_end` falls on **today's** Eastern date (`daysUntilEndInEasternTime`, `eastern-time.ts`'s zone), then
+    write `paddle_customer_id = 'collab_trial_last_day_reminded'`, keyed `trial-last-day-<subscription id>`.
+  - The five-day scan skips today's rows and both scans exclude both markers, so one morning sends one email, never two,
+    and a retry or a second job sends nothing. `trialAlreadyReminded` answers "has either gone out" for the
+    member-triggered `sendTrialEndingReminder`.
+  - A trial that upgrades, pauses or ends before the last-day run leaves `trialing` and gets no last-day notice.
+  - Earlier note, corrected: the old "ends in 0 days" worry was unreachable on the cron path (it only takes period ends
+    still in the future), so the last-day email is a new send, not a fix to the five-day copy.
 
 ### Every env var the code reads vs. this Worker's bindings (audited 2026-12-01)
 

@@ -1,22 +1,56 @@
 import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { EASTERN_TIME_ZONE } from "@/lib/eastern-time";
 import { hasTier, isActiveSub, tierFromPrice } from "@/lib/plans";
 import { emailLayout } from "./email-layout";
 import { mailFrom } from "./mailer";
 
 const REMINDED = "collab_trial_reminded";
+/** The last-day notice keeps its own mark, so the five-day one and it can never count as each other. */
+const LAST_DAY_REMINDED = "collab_trial_last_day_reminded";
 const REMINDER_WINDOW_DAYS = 5;
+
+/** True once either trial notice has gone out, whoever asks. */
+export const trialAlreadyReminded = (marker: string | null | undefined): boolean =>
+  marker === REMINDED || marker === LAST_DAY_REMINDED;
+
+/**
+ * The Eastern calendar day an instant falls on, as a day number. The company's clock is Eastern (see eastern-time.ts),
+ * so "ends today" means today where the founder is, not the Worker's UTC day.
+ */
+function easternDayNumber(when: string | Date): number {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: EASTERN_TIME_ZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date(when));
+  const part = (type: string) => Number(parts.find((p) => p.type === type)?.value);
+  return Date.UTC(part("year"), part("month") - 1, part("day"));
+}
+
+/**
+ * Whole Eastern calendar days from `now` to the trial's last day: `0` means it ends today, `5` five days out, a
+ * negative number a trial already over.
+ */
+export function daysUntilEndInEasternTime(periodEnd: string, now: Date = new Date()): number {
+  return Math.round((easternDayNumber(periodEnd) - easternDayNumber(now)) / 86400000);
+}
 
 /** Trials are Catalog & Collaborate (split sheets, contracts) or Catalog Plus (co-writer IPI requests), by price. */
 export const trialPlan = (priceId?: string | null) =>
   priceId?.startsWith("catalog_plus") ? "Catalog Plus" : "Catalog & Collaborate";
 
+/** What a trial ending costs, said the same way in the five-day notice and the last-day one. */
+function losesOnFree(plan: string): string {
+  return plan === "Catalog Plus"
+    ? "On Free you can still run Royalty Health Checks and sign split sheets you're invited to, but you won't be able to embed metadata or add songs to your catalog. Your saved catalog stays safe."
+    : "On Free you can still sign split sheets you're invited to, but you won't be able to create split sheets or use Collaborate features. Your saved catalog stays safe.";
+}
+
 function reminderHtml(daysLeft: number, when: string, plansUrl: string, plan: string): string {
   const html = plan.replace("&", "&amp;");
-  const loses =
-    plan === "Catalog Plus"
-      ? "On Free you can still run Royalty Health Checks and sign split sheets you're invited to, but you won't be able to embed metadata or add songs to your catalog. Your saved catalog stays safe."
-      : "On Free you can still sign split sheets you're invited to, but you won't be able to create split sheets or use Collaborate features. Your saved catalog stays safe.";
+  const loses = losesOnFree(plan);
   return emailLayout(
     `<p style="font-size:12px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:#004AAD;margin:0">Your ${html} Trial</p>
 <h1 style="font-size:24px;margin:8px 0 16px">Your free trial ends in ${daysLeft} day${daysLeft === 1 ? "" : "s"}</h1>
@@ -29,14 +63,27 @@ function reminderHtml(daysLeft: number, when: string, plansUrl: string, plan: st
   );
 }
 
-async function sendReminderEmail(
+function lastDayHtml(when: string, plansUrl: string, plan: string): string {
+  const html = plan.replace("&", "&amp;");
+  return emailLayout(
+    `<p style="font-size:12px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:#004AAD;margin:0">Your ${html} Trial</p>
+<h1 style="font-size:24px;margin:8px 0 16px">Your free trial ends today</h1>
+<p style="font-size:15px;line-height:1.6">Your 30-day ${html} access ends today, <b>${when}</b>. After that your account moves to the Free plan automatically. You won't be charged.</p>
+<p style="font-size:15px;line-height:1.6">${losesOnFree(plan)}</p>
+<a href="${plansUrl}" style="display:inline-block;background:#004AAD;color:#ffffff;text-decoration:none;font-weight:700;padding:14px 28px;border-radius:8px">Keep ${plan === "Catalog Plus" ? "Catalog Plus" : "Collaborate"} Access</a>`,
+    {
+      reason: `You're receiving this account notice because your free ${plan} Trial on Came Through Audio ends today.`,
+    },
+  );
+}
+
+/** One Resend call for either trial notice: same sender, an idempotency key of its own, one place for the failure log. */
+async function deliver(
   key: string,
   idempotencyKey: string,
   email: string,
-  daysLeft: number,
-  when: string,
-  plansUrl: string,
-  plan: string,
+  subject: string,
+  html: string,
 ): Promise<boolean> {
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",
@@ -48,8 +95,8 @@ async function sendReminderEmail(
     body: JSON.stringify({
       from: mailFrom("collaborate"),
       to: [email],
-      subject: `Your ${plan} Trial ends in ${daysLeft} day${daysLeft === 1 ? "" : "s"}`,
-      html: reminderHtml(daysLeft, when, plansUrl, plan),
+      subject,
+      html,
     }),
   });
   if (!res.ok) {
@@ -57,6 +104,24 @@ async function sendReminderEmail(
     return false;
   }
   return true;
+}
+
+async function sendReminderEmail(
+  key: string,
+  idempotencyKey: string,
+  email: string,
+  daysLeft: number,
+  when: string,
+  plansUrl: string,
+  plan: string,
+): Promise<boolean> {
+  return deliver(
+    key,
+    idempotencyKey,
+    email,
+    `Your ${plan} Trial ends in ${daysLeft} day${daysLeft === 1 ? "" : "s"}`,
+    reminderHtml(daysLeft, when, plansUrl, plan),
+  );
 }
 
 export function resendKey(): string | undefined {
@@ -108,8 +173,9 @@ export async function sendReminderForTrial(
 }
 
 /**
- * Cron path: finds every un-reminded collaborator trial ending within the window
- * and emails its owner, regardless of whether they sign in. Returns counts only.
+ * Cron path: finds every un-reminded collaborator trial ending more than a day out, inside the five-day window, and
+ * emails its owner, regardless of whether they sign in. The day the trial ends belongs to the last-day notice below, so
+ * the two can never land on one morning. Returns counts only.
  */
 export async function sendAllDueTrialReminders(
   plansUrl: string,
@@ -122,6 +188,7 @@ export async function sendAllDueTrialReminders(
     .select("id, user_id, current_period_end, price_id")
     .like("paddle_subscription_id", "collab_trial_%")
     .neq("paddle_customer_id", REMINDED)
+    .neq("paddle_customer_id", LAST_DAY_REMINDED)
     .eq("status", "trialing")
     .gte("current_period_end", now.toISOString())
     .lte("current_period_end", windowEnd.toISOString());
@@ -132,6 +199,8 @@ export async function sendAllDueTrialReminders(
 
   let sent = 0;
   for (const sub of subs) {
+    if (!sub.current_period_end) continue;
+    if (daysUntilEndInEasternTime(sub.current_period_end, now) <= 0) continue;
     const { data: userData, error: userErr } = await supabaseAdmin.auth.admin.getUserById(
       sub.user_id,
     );
@@ -140,6 +209,75 @@ export async function sendAllDueTrialReminders(
     if (await sendReminderForTrial(supabaseAdmin, sub, email, plansUrl)) sent += 1;
   }
   return { scanned: subs.length, sent };
+}
+
+/** Sends the "ends today" notice for one trial row owned by the given email. Returns true if sent and marked. */
+export async function sendLastDayReminderForTrial(
+  supabaseAdmin: SupabaseClient,
+  sub: { id: string; current_period_end: string | null; price_id?: string | null },
+  email: string,
+  plansUrl: string,
+  now: Date = new Date(),
+): Promise<boolean> {
+  if (!sub.current_period_end) return false;
+  const key = resendKey();
+  if (!key || daysUntilEndInEasternTime(sub.current_period_end, now) !== 0) return false;
+  const plan = trialPlan(sub.price_id);
+  const ok = await deliver(
+    key,
+    `trial-last-day-${sub.id}`,
+    email,
+    `Your ${plan} Trial ends today`,
+    lastDayHtml(formatEndDate(sub.current_period_end), plansUrl, plan),
+  );
+  if (!ok) return false;
+  await supabaseAdmin
+    .from("subscriptions")
+    .update({ paddle_customer_id: LAST_DAY_REMINDED })
+    .eq("id", sub.id);
+  return true;
+}
+
+/**
+ * Cron path for the day itself: every collaborator trial whose last day is today in Eastern time, emailed once and
+ * marked `collab_trial_last_day_reminded`. A trial that already upgraded, paused or ended leaves `trialing` and is
+ * skipped, and the five-day scan never touches today's rows, so nobody gets both notices on one morning.
+ */
+export async function sendAllLastDayReminders(
+  plansUrl: string,
+): Promise<{ scanned: number; sent: number }> {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const now = new Date();
+  // A calendar day either side of now is enough to catch "today" in Eastern time whatever hour the run fires at.
+  const from = new Date(now.getTime() - 86400000).toISOString();
+  const to = new Date(now.getTime() + 86400000).toISOString();
+  const { data: subs, error } = await supabaseAdmin
+    .from("subscriptions")
+    .select("id, user_id, current_period_end, price_id")
+    .like("paddle_subscription_id", "collab_trial_%")
+    .neq("paddle_customer_id", LAST_DAY_REMINDED)
+    .eq("status", "trialing")
+    .gte("current_period_end", from)
+    .lte("current_period_end", to);
+  if (error || !subs) {
+    console.error("Last-day trial scan failed", error);
+    return { scanned: 0, sent: 0 };
+  }
+
+  let scanned = 0;
+  let sent = 0;
+  for (const sub of subs) {
+    if (!sub.current_period_end) continue;
+    if (daysUntilEndInEasternTime(sub.current_period_end, now) !== 0) continue;
+    scanned += 1;
+    const { data: userData, error: userErr } = await supabaseAdmin.auth.admin.getUserById(
+      sub.user_id,
+    );
+    const email = userData?.user?.email;
+    if (userErr || !email) continue;
+    if (await sendLastDayReminderForTrial(supabaseAdmin, sub, email, plansUrl, now)) sent += 1;
+  }
+  return { scanned, sent };
 }
 
 // ---------- Collaborator trial fraud guard ----------

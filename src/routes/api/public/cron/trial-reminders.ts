@@ -1,8 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 
 /**
- * Daily cron endpoint: emails collaborators whose free trial ends within 5 days,
- * whether or not they sign in. Protected by a bearer secret; returns counts only.
+ * Daily cron endpoint: emails collaborators inside the five-day trial window, and again on the day the trial ends,
+ * whether or not they sign in. Both notices share the bearer secret; returns counts only.
  */
 export const Route = createFileRoute("/api/public/cron/trial-reminders")({
   server: {
@@ -14,9 +14,17 @@ export const Route = createFileRoute("/api/public/cron/trial-reminders")({
           return new Response("Unauthorized", { status: 401 });
         }
         const origin = new URL(request.url).origin;
-        const { sendAllDueTrialReminders } = await import("@/lib/collab-trial.server");
-        const result = await sendAllDueTrialReminders(`${origin}/plans`);
-        return Response.json(result);
+        const { sendAllDueTrialReminders, sendAllLastDayReminders } = await import(
+          "@/lib/collab-trial.server"
+        );
+        const fiveDay = await sendAllDueTrialReminders(`${origin}/plans`);
+        const lastDay = await sendAllLastDayReminders(`${origin}/plans`);
+        return Response.json({
+          scanned: fiveDay.scanned,
+          sent: fiveDay.sent,
+          lastDayScanned: lastDay.scanned,
+          lastDaySent: lastDay.sent,
+        });
       },
     },
   },

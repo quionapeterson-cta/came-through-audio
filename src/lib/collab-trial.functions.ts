@@ -132,14 +132,16 @@ export const sendTrialEndingReminder = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { sendReminderForTrial, daysLeftInWindow } = await import("./collab-trial.server");
+    const { sendReminderForTrial, daysLeftInWindow, trialAlreadyReminded } = await import(
+      "./collab-trial.server"
+    );
     const { data: sub } = await supabaseAdmin
       .from("subscriptions")
       .select("id, paddle_customer_id, current_period_end, price_id")
       .eq("paddle_subscription_id", `collab_trial_${context.userId}`)
       .eq("environment", data.environment)
       .maybeSingle();
-    if (!sub || sub.paddle_customer_id === "collab_trial_reminded" || !sub.current_period_end)
+    if (!sub || trialAlreadyReminded(sub.paddle_customer_id) || !sub.current_period_end)
       return { sent: false };
     const email = (context.claims as { email?: string }).email;
     if (!email) return { sent: false };
