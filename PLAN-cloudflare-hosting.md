@@ -148,7 +148,7 @@ from `public/icons` instead of R2 until it is added to the Worker's **Build** va
    - Open it: /unlock with the passcode, sign in, open My Catalog, open a contract.
 4. **Stripe webhooks** (Stripe → Developers → Webhooks → Add endpoint), one per account:
    - Sandbox: `https://<your-worker>.workers.dev/api/public/payments/webhook?env=sandbox` · Live: `…?env=live`.
-   - Events: `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid`, `invoice.payment_failed`, `charge.refunded`.
+   - Events: `checkout.session.completed`, `checkout.session.async_payment_succeeded` (the route handles it, so a delayed payment method is recorded too), `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid`, `invoice.payment_failed`, `charge.refunded`.
    - Copy each endpoint's **Signing secret** (`whsec_…`) into the matching `PAYMENTS_…_WEBHOOK_SECRET`, redeploy, then buy a plan with card 4242 4242 4242 4242 and check it unlocks.
 5. **Move the domain.** The nameservers are already moved: `camethroughaudio.com` is an active Cloudflare zone
    (`jay.ns.cloudflare.com` / `angela.ns.cloudflare.com`) and both the apex and `www` already resolve to Cloudflare's proxy,
