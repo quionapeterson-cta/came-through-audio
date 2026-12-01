@@ -1,6 +1,6 @@
 # PLAN — Move hosting from Lovable to Cloudflare (free) · v1
 
-Status: **Code ready 2026-10-23; deploy config committed 2026-11-03 (`wrangler.jsonc` plus `deploy:cloudflare` and `build:vercel` scripts), so `npx wrangler deploy` now works from the repo root — see "Two hosts, one codebase" below for keeping Vercel as the backup. Founder follows the steps below in the week of Dec 7, after beta ends on Dec 3 (Lovable Pro extended one month to 2026-12-11 on 2026-11-03, so the move isn't rushed), while Lovable hosting still works as a backup.**
+Status: **Code ready 2026-10-23; deploy config committed 2026-11-03 (`wrangler.jsonc` plus `deploy:cloudflare` and `build:vercel` scripts), so `npx wrangler deploy` now works from the repo root — see "Two hosts, one codebase" below for keeping Vercel as the backup. Founder follows the steps below in the week of Dec 7, after beta ends on Dec 3 (Lovable Pro extended one month to 2026-12-11 on 2026-11-03, so the move isn't rushed), while Lovable hosting still works as a backup.** Hosting state measured 2026-11-30: the app Worker is live on `…workers.dev` and `camethroughaudio.com` is already a Cloudflare zone, but no custom domain is attached yet and several Worker secrets the code needs are missing — see "Cutover status" below.
 Source: founder, 2026-10-21, 2026-10-23 and 2026-11-03 (Lovable Pro ended Nov 11, extended one month to Dec 11 so beta isn't rushed; move scheduled the week of Dec 7; no budget after; Cloudflare is free for this size).
 
 ---
@@ -10,6 +10,26 @@ Source: founder, 2026-10-21, 2026-10-23 and 2026-11-03 (Lovable Pro ended Nov 11
 - The public settings (Supabase URL and publishable key, Stripe publishable keys) are in the repo's `.env` files, so Cloudflare picks them up when it builds.
 - **Stripe:** set your own Stripe secret keys (below) and payments go straight to Stripe. Until you set them, they keep going through Lovable's connector, so nothing changes until you're ready.
 - Daily jobs stay on cron-job.org. Once the domain points to Cloudflare, the same URLs keep working.
+
+## Cutover status (measured 2026-11-30)
+
+Read from the Cloudflare API and from the live Workers; no secret values are recorded here.
+
+- `camethroughaudio.com` is an **active Cloudflare zone** (nameservers `jay.ns.cloudflare.com` / `angela.ns.cloudflare.com`), so the nameserver move already happened for Email Routing.
+- The app Worker `came-through-audio` is deployed and serves the site at `https://came-through-audio.quionapeterson.workers.dev` (200, staging-gate cookie set). A fake `/share/x/y` card answers `404` there, as it should, rather than a challenge.
+- **No custom domain is attached to `came-through-audio` yet.** That is what still keeps `camethroughaudio.com` from being served by this build.
+- Worker secrets present: `CLOUDFLARE_ACCOUNT_ID`, `INBOUND_EMAIL_SECRET`, `RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET`, `SESSION_SECRET`, `SITE_PASSWORD`, `SITE_URL`, `SPOTIFY_CLIENT_SECRET`, `STRIPE_LIVE_API_KEY`, `STRIPE_SECRET_KEY`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_URL`.
+- **Secrets the code reads but the Worker does not have**, and what each one breaks:
+
+| Missing | Read by | Breaks without it |
+| --- | --- | --- |
+| `CRON_SECRET` | every `/api/public/cron/*` route | each daily/hourly job answers `401`, so reminders, lapses, offboarding and inactivity notices stop |
+| `PAYMENTS_SANDBOX_WEBHOOK_SECRET`, `PAYMENTS_LIVE_WEBHOOK_SECRET` | `verifyWebhook` in `src/lib/stripe.server.ts` | signature verification throws, so every Stripe event answers `400` and no purchase, renewal, pause or refund is recorded |
+| `STRIPE_SANDBOX_SECRET_KEY`, `STRIPE_LIVE_SECRET_KEY` | `directSecretKey` in `src/lib/stripe.server.ts` | Stripe calls fall back to Lovable's connector gateway, which then needs `LOVABLE_API_KEY` (also absent): checkout cannot create a session on the Worker. The Worker's `STRIPE_SECRET_KEY` is not read anywhere; the gateway name is `STRIPE_SANDBOX_API_KEY`, which is absent too |
+| `CLOUDFLARE_AI_TOKEN` | `src/lib/contract-generator.functions.ts` | blueprint matching degrades to keyword ranking: no draft and no $3.99 contract comes out of the matcher |
+
+- **The challenge is live on the domain.** Measured at 23:56 UTC on 2026-11-30: `https://camethroughaudio.com/api/public/cron/task-reminders` with a `curl` user agent and `https://camethroughaudio.com/share/x/y` with `facebookexternalhit` both answer `403` with `cf-mitigated: challenge`. On `…workers.dev` the same routes are not challenged.
+- Zone read for DNS, Worker routes and rulesets is refused to the current API token (`10000 Authentication error`), so the WAF rule below has to be added in the dashboard.
 
 ## What you'll need (collect these first)
 | Name in Cloudflare | Where to get it |
@@ -80,10 +100,8 @@ Worker's `FORWARD_TO_*` vars and are separate from the app.
 1. **A WAF skip rule, or the domain breaks the callers.** Measured 2026-11-30: every request to `camethroughaudio.com`
    that is not a JavaScript-capable browser gets `403` with `cf-mitigated: challenge` — including
    `/api/public/payments/webhook`, `/api/public/email/resend-webhook` and `/api/public/cron/*`, whatever the user agent.
-   Add Security → WAF → Custom rules → **Skip** with `starts_with(http.request.uri.path, "/api/public/")` (skip remaining
-   custom and managed rules), and turn off Bot Fight Mode / lower "I'm under attack" on Security → Settings. Without it
-   Stripe and Resend deliveries fail and the daily cron jobs stop. Inbound mail is insulated while `INBOX_URL` stays on
-   `workers.dev`; pointing it at the domain later means the inbound and attachment paths need the same skip.
+   Add Security → WAF → Custom rules → **Skip** with `starts_with(http.request.uri.path, "/api/public/")` (skip remaining custom and managed rules), and turn off Bot Fight Mode / lower "I'm under attack" on Security → Settings. Without it Stripe and Resend deliveries fail and the daily cron jobs stop. Inbound mail is insulated while `INBOX_URL` stays on `workers.dev`; pointing it at the domain later means the inbound and attachment paths need the same skip. **Two more non-browser callers need the same rule** (measured 2026-11-30): `starts_with(http.request.uri.path, "/api/calendar/feed")` — Google and Apple Calendar subscribe to a member's feed and a `403` page is not a calendar — and `starts_with(http.request.uri.path, "/share/")` — Twitterbot and `facebookexternalhit` fetch the card to build the preview, and a challenged card means a posted link shows no picture. Add all three expressions to the one Skip rule; each route keeps its own token and origin checks.
+   - Check it with `curl -sS -o /dev/null -w '%{http_code}\n' -A 'curl/8.5.0' https://camethroughaudio.com/api/public/cron/task-reminders`: `403` is the challenge, any other status means the skip took.
 2. **Update the webhook endpoints** once the domain serves the Worker: Stripe → the two `https://camethroughaudio.com/api/public/payments/webhook?env=…`
    URLs, Resend → Webhooks → the `…/api/public/email/resend-webhook` URL, and check Resend's **signing secret** still
    matches `RESEND_WEBHOOK_SECRET` by sending Resend's test event and watching a `pdf_email_sends` row move past "Sent".
