@@ -2728,6 +2728,7 @@ function ContractEditor({
         signedAt: p.signedAt,
         signatureName: p.signatureName,
         signatureHash: p.signatureHash,
+        isOwner: p.isOwner,
       })),
     });
   };

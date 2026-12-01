@@ -339,6 +339,11 @@ export type ContractInvite = {
     signed_at: string | null;
     signature_name: string | null;
     signature_hash: string | null;
+    /**
+     * The contract's own company party (founder, 2026-12-01). The role is free text, so this flag — not a role named
+     * "Company" — is what tells the company apart on a signing page. Absent until the migration lands.
+     */
+    is_owner?: boolean;
   }[];
   /** A block-built agreement: the page is rendered from these, not from `body`, which stays the hashed plain text. */
   blocks?: TemplateBlock[] | null;

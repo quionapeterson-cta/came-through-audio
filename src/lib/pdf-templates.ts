@@ -215,6 +215,14 @@ const isCompanySigner = (s: SignatureLine) =>
   s.company === true || /^\s*company\s*$/i.test(s.role ?? "");
 
 /**
+ * The company's own party on a contract, whatever its role is worded as (founder, 2026-12-01). The database's
+ * `is_owner` flag is the fact; the role is free text, so "Company" is only the fallback for a party that carries no
+ * flag — a company party renamed "Founder & CEO" is still the company.
+ */
+export const isCompanyParty = (p: { is_owner?: boolean; isOwner?: boolean; role: string }) =>
+  p.is_owner === true || p.isOwner === true || /^\s*company\s*$/i.test(p.role);
+
+/**
  * Who signs on which line (founder, 2026-12-01).
  *
  * The Company is the one signer the app always knows — it is the party that owns a company agreement — so it is the
@@ -285,7 +293,7 @@ export function signatureLine(
   },
   companyLabel: string,
 ): SignatureLine {
-  const company = party.isOwner === true || /^\s*company\s*$/i.test(party.role);
+  const company = isCompanyParty(party);
   // The name they typed is the last resort: it is their own legal name, where the role is only a description.
   const legalName = party.legalName?.trim() || party.name?.trim() || party.signatureName.trim();
   return {

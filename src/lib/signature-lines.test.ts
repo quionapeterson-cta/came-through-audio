@@ -139,6 +139,42 @@ describe("signatureLine", () => {
   });
 });
 
+describe("the company is found by its owner flag", () => {
+  const COMPANY = "Came Through Audio, LLC · Company representative";
+  // The founder's own company party on 2026-12-01 read "Founder & CEO", so a role-only check read it as a participant
+  // and put that signature on the artist's line — the page carries the flag from the database for exactly this.
+  const titled = signatureLine(
+    {
+      name: "Qui-Ona Peterson",
+      role: "Founder & CEO",
+      isOwner: true,
+      signedAt: "2026-12-01T15:33:08Z",
+      signatureName: "Qui-Ona Peterson",
+    },
+    COMPANY,
+  );
+
+  it("reads a company party whose role is a title", () => {
+    expect(titled.company).toBe(true);
+    expect(titled.label).toBe(COMPANY);
+  });
+
+  it("keeps a titled company off the participant's line", () => {
+    const rows = signatureRows(
+      [line("a", "{{ARTIST_NAME}} · artist"), line("b", "Came Through Audio, LLC · Company")],
+      [titled, BILLY],
+    );
+    expect(rows.map((row) => row.signer?.name)).toEqual([BILLY.name, titled.name]);
+  });
+
+  it("gives a titled company its own line when the template drew none", () => {
+    const rows = signatureRows([line("a", "{{ARTIST_NAME}} · artist")], [titled, BILLY]);
+    expect(rows[0]!.signer?.name).toBe(BILLY.name);
+    expect(rows[1]!.signer?.name).toBe(titled.name);
+    expect(rows[1]!.label).toBe(COMPANY);
+  });
+});
+
 describe("withCompanySignatureLine", () => {
   const signatures = (labels: string[]): TemplateBlock => ({
     id: "sig",

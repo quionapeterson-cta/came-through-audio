@@ -22,6 +22,11 @@ export type PdfSignature = {
   signedAt: string | null;
   signatureName?: string | null;
   signatureHash?: string | null;
+  /**
+   * The contract's own company party (founder, 2026-12-01). The role is free text — a company party can read
+   * "Founder & CEO" — so the LLC's block is found by this flag, with the old role check kept for a party that has none.
+   */
+  isOwner?: boolean;
 };
 
 /**
@@ -100,7 +105,7 @@ export async function downloadContractPdf(o: {
     o.brand ? (o.brand.headerColor ? hexRgb(o.brand.headerColor) : INK) : COBALT,
   );
   for (const p of o.parties) {
-    if (o.company && p.role === "Company") {
+    if (o.company && (p.isOwner === true || p.role === "Company")) {
       // Company Name: Came Through Audio, LLC · By: (signature) · Printed Name · Title.
       y = ensureSpace(pdf, y, 40);
       const row = (k: string, v: string) => {

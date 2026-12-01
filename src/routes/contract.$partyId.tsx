@@ -23,6 +23,7 @@ import { Button } from "@/components/ui/button";
 import { COMPANY_LEGAL_NAME } from "@/lib/contract-blueprints";
 import { downloadContractPdf } from "@/lib/contract-pdf";
 import {
+  isCompanyParty,
   signatureLine,
   templateToHtml,
   templateToSigningHtml,
@@ -106,11 +107,11 @@ const pdf = async (i: ContractInvite) => {
         values: i.block_values ?? {},
         signatures: {
           recipient: record(
-            i.parties.find((p) => p.signed_at && p.role !== "Company"),
+            i.parties.find((p) => p.signed_at && !isCompanyParty(p)),
             "recipient",
           ),
           admin: record(
-            i.parties.find((p) => p.role === "Company"),
+            i.parties.find((p) => isCompanyParty(p)),
             "admin",
           ),
         },
@@ -122,6 +123,7 @@ const pdf = async (i: ContractInvite) => {
                 {
                   name: p.name,
                   role: p.role,
+                  isOwner: p.is_owner === true,
                   signedAt: p.signed_at,
                   signatureName: p.signature_name,
                 },
@@ -150,6 +152,7 @@ const pdf = async (i: ContractInvite) => {
       signedAt: p.signed_at,
       signatureName: p.signature_name,
       signatureHash: p.signature_hash,
+      isOwner: p.is_owner === true,
     })),
   });
 };
