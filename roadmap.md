@@ -5,6 +5,7 @@
 - [x] Verify and clear 15 selected findings with regression tests; signed-in checks unavailable for the user-managed account service.
 - [ ] Deploy updated Help Desk and incoming-email workers (blocked: external deployment not verified).
 - [ ] Cloudflare cutover: attach `camethroughaudio.com` as a custom domain on the app Worker, then add the WAF skip for `/api/public/`, `/api/calendar/feed` and `/share/` (measured 2026-11-30: the domain challenges every non-browser caller).
+- [ ] Cloudflare cutover: re-add `CRON_SECRET` to the app Worker as type **Secret** (it is gone from the bindings, so all four `/api/public/cron/*` routes answer `401` — cron-job.org is failing until it is back).
 - [ ] Cloudflare cutover: put `PAYMENTS_SANDBOX_WEBHOOK_SECRET`, `PAYMENTS_LIVE_WEBHOOK_SECRET`, `STRIPE_SANDBOX_SECRET_KEY`, `STRIPE_LIVE_SECRET_KEY` and `CLOUDFLARE_AI_TOKEN` on the app Worker — checkout, webhooks, cron and contract matching fail without them. Optional in the same pass: `SPOTIFY_CLIENT_ID` (fast track), `MLC_API_KEY` or `MLC_CLIENT_ID`+`MLC_CLIENT_SECRET` (registration check). Note the Worker's `STRIPE_SECRET_KEY` is read by nothing; the names the code reads are the two `*_SECRET_KEY` ones.
 - [x] Verify login recovery from interrupted page-loading requests without bypassing the passcode gate.
 - [x] Check shared recovery across entry pages and verify passcode-page interruptions safely recover.

@@ -18,7 +18,11 @@ Read from the Cloudflare API and from the live Workers; no secret values are rec
 - `camethroughaudio.com` is an **active Cloudflare zone** (nameservers `jay.ns.cloudflare.com` / `angela.ns.cloudflare.com`), so the nameserver move already happened for Email Routing.
 - The app Worker `came-through-audio` is deployed and serves the site at `https://came-through-audio.quionapeterson.workers.dev` (200, staging-gate cookie set). A fake `/share/x/y` card answers `404` there, as it should, rather than a challenge.
 - **No custom domain is attached to `came-through-audio` yet.** That is what still keeps `camethroughaudio.com` from being served by this build.
-- Worker bindings present: `CLOUDFLARE_ACCOUNT_ID`, `CRON_SECRET` (added 2026-12-01, as a **plain-text variable** rather than a Secret — it works, but anyone who can read the Worker's settings can read it; moving it to type Secret with the same value is the tidy fix), `INBOUND_EMAIL_SECRET`, `RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET`, `SESSION_SECRET`, `SITE_PASSWORD`, `SITE_URL`, `SPOTIFY_CLIENT_SECRET`, `STRIPE_LIVE_API_KEY`, `STRIPE_SECRET_KEY`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_URL`.
+- Worker bindings present (13 secrets + `ASSETS`, measured 2026-12-01): `CLOUDFLARE_ACCOUNT_ID`, `INBOUND_EMAIL_SECRET`, `RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET`, `SESSION_SECRET`, `SITE_PASSWORD`, `SITE_URL`, `SPOTIFY_CLIENT_SECRET`, `STRIPE_LIVE_API_KEY`, `STRIPE_SECRET_KEY`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_URL`.
+- **`CRON_SECRET` is not among them.** It was added earlier on 2026-12-01 as a plain-text variable and is now gone from
+  the Worker's bindings altogether: the settings response, every script version and the current deployment carry no
+  `CRON_SECRET`. Until it is added back as type **Secret**, all four `/api/public/cron/*` routes answer `401` to every
+  caller — cron-job.org included.
 
 ### Every env var the code reads vs. this Worker's bindings (audited 2026-12-01)
 
@@ -37,7 +41,7 @@ bindings (13 secrets, read from the API). Laptop-only scripts (`scripts/*.mjs`: 
 | `CLOUDFLARE_ACCOUNT_ID` | **yes** | contract generator | AI matcher off |
 | `SPOTIFY_CLIENT_SECRET` | **yes** | fast track | — (needs the ID too) |
 | `SPOTIFY_CLIENT_ID` | **missing** | `spotifyConfigured()` | fast-track falls back to Deezer name search |
-| `CRON_SECRET` | **yes** (plain-text) | every `/api/public/cron/*` route | verified 2026-12-01: no token and a wrong token answer `401`, the stored value answers `200 {"checked":0,"sent":0}` |
+| `CRON_SECRET` | **no — gone 2026-12-01** (was a plain-text variable; absent now from the settings, every version and the deployment) | every `/api/public/cron/*` route | all four cron routes answer `401` to every caller, cron-job.org included. Re-add the same value as type **Secret**. (Verified 2026-12-01 before the removal: no token and a wrong token `401`, the stored value `200 {"checked":0,"sent":0}`.) |
 | `PAYMENTS_SANDBOX_WEBHOOK_SECRET` | **missing** | `verifyWebhook` (`stripe.server.ts`) | every sandbox event answers `400`, so no purchase/renewal/pause/refund is recorded |
 | `PAYMENTS_LIVE_WEBHOOK_SECRET` | **missing** | `verifyWebhook` | same, for live events |
 | `STRIPE_SANDBOX_SECRET_KEY` (`sk_test_…`) | **missing** | `directSecretKey` | sandbox Stripe calls route through Lovable's gateway |
@@ -79,7 +83,7 @@ from `public/icons` instead of R2 until it is added to the Worker's **Build** va
 | `INBOUND_EMAIL_SECRET` | **Not from a provider — you invent it.** 32 random bytes (`openssl rand -hex 32`), added as a Secret with the **same value on both** Workers: `came-through-audio` and `came-through-audio-inbox`. Cloudflare never shows a secret again after saving, so keep the value in your own password manager if either side may need to be re-set. See "Inbound mail" below. |
 | `SESSION_SECRET` | The same value as in Lovable (Cloud → Secrets) if you can see it. If not, make a new long random one (see note 1). |
 | `SITE_PASSWORD` | Your pre-launch passcode for /unlock |
-| `CRON_SECRET` | The same value cron-job.org sends after "Bearer ". If unknown, make a new one and update the 3 cron jobs. |
+| `CRON_SECRET` | The same value cron-job.org sends after "Bearer " (copy it from any one of the four jobs' `Authorization` header). **Currently absent from the Worker** — re-add it as type **Secret**, not a variable. If unknown, make a new one and update all four cron jobs. |
 | `STRIPE_SANDBOX_SECRET_KEY` | Stripe (sandbox selected) → Developers → API keys → Secret key `sk_test_…` |
 | `STRIPE_LIVE_SECRET_KEY` | Stripe (live account) → Developers → API keys → Secret key `sk_live_…` (when you go live) |
 | `PAYMENTS_SANDBOX_WEBHOOK_SECRET` | Made in step 4 (`whsec_…`) |
