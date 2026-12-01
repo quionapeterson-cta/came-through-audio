@@ -19,14 +19,52 @@ Read from the Cloudflare API and from the live Workers; no secret values are rec
 - The app Worker `came-through-audio` is deployed and serves the site at `https://came-through-audio.quionapeterson.workers.dev` (200, staging-gate cookie set). A fake `/share/x/y` card answers `404` there, as it should, rather than a challenge.
 - **No custom domain is attached to `came-through-audio` yet.** That is what still keeps `camethroughaudio.com` from being served by this build.
 - Worker secrets present: `CLOUDFLARE_ACCOUNT_ID`, `INBOUND_EMAIL_SECRET`, `RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET`, `SESSION_SECRET`, `SITE_PASSWORD`, `SITE_URL`, `SPOTIFY_CLIENT_SECRET`, `STRIPE_LIVE_API_KEY`, `STRIPE_SECRET_KEY`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_URL`.
-- **Secrets the code reads but the Worker does not have**, and what each one breaks:
 
-| Missing | Read by | Breaks without it |
-| --- | --- | --- |
-| `CRON_SECRET` | every `/api/public/cron/*` route | each daily/hourly job answers `401`, so reminders, lapses, offboarding and inactivity notices stop |
-| `PAYMENTS_SANDBOX_WEBHOOK_SECRET`, `PAYMENTS_LIVE_WEBHOOK_SECRET` | `verifyWebhook` in `src/lib/stripe.server.ts` | signature verification throws, so every Stripe event answers `400` and no purchase, renewal, pause or refund is recorded |
-| `STRIPE_SANDBOX_SECRET_KEY`, `STRIPE_LIVE_SECRET_KEY` | `directSecretKey` in `src/lib/stripe.server.ts` | Stripe calls fall back to Lovable's connector gateway, which then needs `LOVABLE_API_KEY` (also absent): checkout cannot create a session on the Worker. The Worker's `STRIPE_SECRET_KEY` is not read anywhere; the gateway name is `STRIPE_SANDBOX_API_KEY`, which is absent too |
-| `CLOUDFLARE_AI_TOKEN` | `src/lib/contract-generator.functions.ts` | blueprint matching degrades to keyword ranking: no draft and no $3.99 contract comes out of the matcher |
+### Every env var the code reads vs. this Worker's bindings (audited 2026-12-01)
+
+Produced by scanning every `process.env[...]` and `getEnv(...)` reference under `src/`, then diffing against the Worker's
+bindings (13 secrets, read from the API). Laptop-only scripts (`scripts/*.mjs`: `VERCEL_TOKEN`, `R2_ACCESS_KEY_ID`,
+`SUPABASE_ACCESS_TOKEN`, …) and test-only names are excluded: they never run inside the Worker.
+
+**Required runtime secrets**
+
+| Name | On Worker | Read by | Without it |
+| --- | --- | --- | --- |
+| `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | **yes** | auth, catalog, inbox, webhooks | nothing works |
+| `SESSION_SECRET`, `SITE_PASSWORD`, `SITE_URL` | **yes** | gate, signing links, email links | gate/links break |
+| `RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET` | **yes** | all outbound mail, Resend events | no email |
+| `INBOUND_EMAIL_SECRET` | **yes** | `/api/public/email/*` | inbound mail `401`s |
+| `CLOUDFLARE_ACCOUNT_ID` | **yes** | contract generator | AI matcher off |
+| `SPOTIFY_CLIENT_SECRET` | **yes** | fast track | — (needs the ID too) |
+| `SPOTIFY_CLIENT_ID` | **missing** | `spotifyConfigured()` | fast-track falls back to Deezer name search |
+| `CRON_SECRET` | **missing** | every `/api/public/cron/*` route | each job answers `401`: reminders, lapses, offboarding, inactivity stop |
+| `PAYMENTS_SANDBOX_WEBHOOK_SECRET` | **missing** | `verifyWebhook` (`stripe.server.ts`) | every sandbox event answers `400`, so no purchase/renewal/pause/refund is recorded |
+| `PAYMENTS_LIVE_WEBHOOK_SECRET` | **missing** | `verifyWebhook` | same, for live events |
+| `STRIPE_SANDBOX_SECRET_KEY` (`sk_test_…`) | **missing** | `directSecretKey` | sandbox Stripe calls route through Lovable's gateway |
+| `STRIPE_LIVE_SECRET_KEY` (`sk_live_…`) | **missing** | `directSecretKey` | live Stripe calls route through Lovable's gateway |
+| `STRIPE_LIVE_API_KEY` | **yes** | `getConnectionApiKey("live")` | only the gateway path uses it |
+| `STRIPE_SANDBOX_API_KEY` | **missing** | `getConnectionApiKey("sandbox")` | the gateway path for sandbox |
+| `LOVABLE_API_KEY` | **missing** | `createStripeClient` gateway fallback | **checkout cannot create a session today**: the Worker has `STRIPE_LIVE_API_KEY` but neither a direct secret key nor `LOVABLE_API_KEY`. Setting `STRIPE_SANDBOX_SECRET_KEY` + `STRIPE_LIVE_SECRET_KEY` removes the gateway from the path entirely |
+| `CLOUDFLARE_AI_TOKEN` | **missing** | `contract-generator.functions.ts` | matcher degrades to keyword ranking: no draft, no $3.99 contract |
+| `STRIPE_BILLING_SANDBOX_SECRET_KEY`, `STRIPE_BILLING_LIVE_SECRET_KEY` | **missing** | `createBillingStripeClient` | optional: the billing console falls back to the account key |
+| `MLC_API_KEY` (or `MLC_CLIENT_ID` + `MLC_CLIENT_SECRET`) | **missing** | `composition.server.ts` | optional: the registration check stays inert and says so in the UI |
+| `MLC_API_BASE` | **missing** | `composition.server.ts` | optional: defaults to `https://public-api.themlc.com` |
+
+**Misnamed or dead**
+
+- `STRIPE_SECRET_KEY` is set on the Worker but **no code reads it** — it is the Lovable-era name and is what makes "the Stripe keys are in" look true while the read names are absent. The names the code actually reads are `STRIPE_SANDBOX_SECRET_KEY` / `STRIPE_LIVE_SECRET_KEY` (and `STRIPE_LIVE_API_KEY` for the gateway).
+- `CameThroughAudio` is read as an email fallback in ten call sites (`mailer.ts`, `seat-handoff.server.ts`, `staff.functions.ts`, …) and is set nowhere. Harmless today: each site is `RESEND_API_KEY || CameThroughAudio`, so the first one wins; it only matters if `RESEND_API_KEY` is ever removed.
+- Public Stripe key: no `VITE_STRIPE_PUBLISHABLE_KEY` is read by the app; the browser uses `VITE_PAYMENTS_CLIENT_TOKEN`, which also decides sandbox vs. live via its `pk_test_`/`pk_live_` prefix.
+
+**Build-time (Vite) vars — Worker *build* settings, not runtime secrets**
+
+Vite bakes these into the JavaScript, so a runtime binding does nothing for them. `VITE_SUPABASE_URL`,
+`VITE_SUPABASE_PUBLISHABLE_KEY`, `VITE_PAYMENTS_CLIENT_TOKEN`, `VITE_CTA_HELP_WORKER_URL`,
+`VITE_CTA_TAX_TABLES_URL` and `VITE_CTA_CONTRACT_WORKER_URL` come from the repo's committed `.env`/`.env.production`.
+`VITE_ART_BASE` is **not** in either file — it exists only in Vercel's project env — so a Cloudflare build serves badges
+from `public/icons` instead of R2 until it is added to the Worker's **Build** variables (see "Art on R2").
+
+### Domain challenge (measured 2026-11-30)
 
 - **The challenge is live on the domain.** Measured at 23:56 UTC on 2026-11-30: `https://camethroughaudio.com/api/public/cron/task-reminders` with a `curl` user agent and `https://camethroughaudio.com/share/x/y` with `facebookexternalhit` both answer `403` with `cf-mitigated: challenge`. On `…workers.dev` the same routes are not challenged.
 - Zone read for DNS, Worker routes and rulesets is refused to the current API token (`10000 Authentication error`), so the WAF rule below has to be added in the dashboard.
