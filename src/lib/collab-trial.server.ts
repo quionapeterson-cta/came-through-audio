@@ -41,10 +41,7 @@ export function daysUntilEndInEasternTime(periodEnd: string, now: Date = new Dat
  * Whether this trial's last day is today, or was yesterday and the morning run was missed, so one skipped cron morning
  * costs the notice nothing. Anything older than a day is left alone: an email a week late is not a last-day notice.
  */
-export function lastDayState(
-  periodEnd: string,
-  now: Date = new Date(),
-): "today" | "ended" | null {
+export function lastDayState(periodEnd: string, now: Date = new Date()): "today" | "ended" | null {
   const days = daysUntilEndInEasternTime(periodEnd, now);
   if (days === 0) return "today";
   if (days === -1) return "ended";
@@ -148,12 +145,14 @@ export function resendKey(): string | undefined {
   return process.env["RESEND_API_KEY"] || process.env["CameThroughAudio"];
 }
 
-/** Days left on a trial end date, or null if outside the 0–5 day reminder window. */
-export function daysLeftInWindow(periodEnd: string): number | null {
-  const end = new Date(periodEnd);
-  const daysLeft = Math.ceil((end.getTime() - Date.now()) / 86400000);
-  if (daysLeft > REMINDER_WINDOW_DAYS || daysLeft < 0) return null;
-  return daysLeft;
+/**
+ * The five-day notice's day count, counted in Eastern calendar days like the last-day notice, and `null` on the last
+ * day itself. Both passes therefore agree on which morning is whose: the five-day one can never send an "ends in 0
+ * days" copy, and the last-day one always owns that morning.
+ */
+export function fiveDayReminderDays(periodEnd: string, now: Date = new Date()): number | null {
+  const days = daysUntilEndInEasternTime(periodEnd, now);
+  return days >= 1 && days <= REMINDER_WINDOW_DAYS ? days : null;
 }
 
 export function formatEndDate(periodEnd: string): string {
@@ -173,7 +172,7 @@ export async function sendReminderForTrial(
 ): Promise<boolean> {
   if (!sub.current_period_end) return false;
   const key = resendKey();
-  const daysLeft = daysLeftInWindow(sub.current_period_end);
+  const daysLeft = fiveDayReminderDays(sub.current_period_end);
   if (!key || daysLeft === null) return false;
   const ok = await sendReminderEmail(
     key,

@@ -132,9 +132,8 @@ export const sendTrialEndingReminder = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { sendReminderForTrial, daysLeftInWindow, trialAlreadyReminded } = await import(
-      "./collab-trial.server"
-    );
+    const { sendReminderForTrial, fiveDayReminderDays, trialAlreadyReminded } =
+      await import("./collab-trial.server");
     const { data: sub } = await supabaseAdmin
       .from("subscriptions")
       .select("id, paddle_customer_id, current_period_end, price_id")
@@ -147,5 +146,6 @@ export const sendTrialEndingReminder = createServerFn({ method: "POST" })
     if (!email) return { sent: false };
     const plans = `${trustedOrigin(data.origin, SITE_URL)}/plans`;
     const sent = await sendReminderForTrial(supabaseAdmin, sub, email, plans);
-    return { sent, daysLeft: daysLeftInWindow(sub.current_period_end) ?? undefined };
+    // The toast counts the same Eastern days as the email it just sent, so the two can never name different days.
+    return { sent, daysLeft: fiveDayReminderDays(sub.current_period_end) ?? undefined };
   });

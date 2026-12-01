@@ -1,6 +1,6 @@
 # PLAN — Move hosting from Lovable to Cloudflare (free) · v1
 
-Status: **Code ready 2026-10-23; deploy config committed 2026-11-03 (`wrangler.jsonc` plus `deploy:cloudflare` and `build:vercel` scripts), so `npx wrangler deploy` now works from the repo root — see "Two hosts, one codebase" below for keeping Vercel as the backup. Founder follows the steps below in the week of Dec 7, after beta ends on Dec 3 (Lovable Pro extended one month to 2026-12-11 on 2026-11-03, so the move isn't rushed), while Lovable hosting still works as a backup.** Hosting state measured 2026-11-30: the app Worker is live on `…workers.dev` and `camethroughaudio.com` is already a Cloudflare zone, but no custom domain is attached yet and several Worker secrets the code needs are missing — see "Cutover status" below.
+Status: **Code ready 2026-10-23; deploy config committed 2026-11-03 (`wrangler.jsonc` plus `deploy:cloudflare` and `build:vercel` scripts), so `npx wrangler deploy` now works from the repo root — see "Two hosts, one codebase" below for keeping Vercel as the backup. Founder follows the steps below in the week of Dec 7, after beta ends on Dec 3 (Lovable Pro extended one month to 2026-12-11 on 2026-11-03, so the move isn't rushed), while Lovable hosting still works as a backup.** Hosting state measured 2026-12-01: the app Worker is live on `…workers.dev` and `camethroughaudio.com` is already a Cloudflare zone, but no custom domain is attached yet (the account's custom-domain list is still empty) and several Worker secrets the code needs are missing — see "Cutover status" below.
 Source: founder, 2026-10-21, 2026-10-23 and 2026-11-03 (Lovable Pro ended Nov 11, extended one month to Dec 11 so beta isn't rushed; move scheduled the week of Dec 7; no budget after; Cloudflare is free for this size).
 
 ---
@@ -21,11 +21,22 @@ Read from the Cloudflare API and from the live Workers; no secret values are rec
 - The app Worker `came-through-audio` is deployed and serves the site at `https://came-through-audio.quionapeterson.workers.dev` (200, staging-gate cookie set). A fake `/share/x/y` card answers `404` there, as it should, rather than a challenge.
 - **No custom domain is attached to `came-through-audio` yet.** That is what still keeps `camethroughaudio.com` from
   being served by this build. (Re-checked 2026-12-01: the account's custom-domain list is still empty.)
-- Worker bindings present (13 secrets + `ASSETS`, measured 2026-12-01): `CLOUDFLARE_ACCOUNT_ID`, `INBOUND_EMAIL_SECRET`, `RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET`, `SESSION_SECRET`, `SITE_PASSWORD`, `SITE_URL`, `SPOTIFY_CLIENT_SECRET`, `STRIPE_LIVE_API_KEY`, `STRIPE_SECRET_KEY`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_URL`.
-- **`CRON_SECRET` is not among them.** It was added earlier on 2026-12-01 as a plain-text variable and is now gone from
-  the Worker's bindings altogether: the settings response, every script version and the current deployment carry no
-  `CRON_SECRET`. Until it is added back as type **Secret**, all four `/api/public/cron/*` routes answer `401` to every
-  caller — cron-job.org included.
+- Worker bindings present (16 secrets + `ASSETS`, measured 2026-12-01): `CLOUDFLARE_ACCOUNT_ID`, `CRON_SECRET`,
+  `INBOUND_EMAIL_SECRET`, `PAYMENTS_LIVE_WEBHOOK_SECRET`, `RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET`, `SESSION_SECRET`,
+  `SITE_PASSWORD`, `SITE_URL`, `SPOTIFY_CLIENT_SECRET`, `STRIPE_LIVE_API_KEY`, `STRIPE_LIVE_SECRET_KEY`,
+  `STRIPE_SECRET_KEY`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_URL`.
+- **`CRON_SECRET` is on the Worker as a Secret** (re-measured 2026-12-01: type `secret_text`, so the value cannot be read
+  back — only cron-job.org holds it). The guard itself was measured the same day: `POST
+  /api/public/cron/trial-reminders` with no token answers `401`, so a caller without the secret gets nothing.
+- **The live webhook can verify a signature now; the sandbox one cannot.** `PAYMENTS_LIVE_WEBHOOK_SECRET` and
+  `STRIPE_LIVE_SECRET_KEY` are both bindings, so `…/api/public/payments/webhook?env=live` accepts a correctly signed
+  event and calls Stripe with the account's own key. `?env=sandbox` still answers `400` to every event, because
+  `PAYMENTS_SANDBOX_WEBHOOK_SECRET` (and `STRIPE_SANDBOX_SECRET_KEY`) are absent — a sandbox endpoint added in Stripe
+  today records nothing until that pair is added. An unsigned or wrongly signed POST answers `400` on both.
+- **The sandbox secret was added in the dashboard but never reached the script** (re-checked 2026-12-01 11:52 UTC: the
+  Worker's binding list is unchanged at 16 secrets plus `ASSETS`, and the script was last modified 11:32 UTC). A dashboard
+  edit becomes a Worker version only when its Deploy button is pressed, so nothing about the earlier steps needs redoing —
+  saving it and deploying is the whole job, and Stripe's own "Send test event" is the check (a `200` on `?env=sandbox`).
 
 - **Payments mode disagrees, measured 2026-12-01.** The bundle the Worker serves carries a real `pk_live_` client token,
   so the app checks out in **live** mode; `site_settings.payments` says **`sandbox`** (content
@@ -37,7 +48,7 @@ Read from the Cloudflare API and from the live Workers; no secret values are rec
 
 Every cron-job.org job now posts to the app Worker; the Lovable preview is called by nothing. All four take `POST` and
 the same `Authorization: Bearer <CRON_SECRET>` header, and `CRON_SECRET` is set on the Worker as type **Secret**
-(2026-12-01, 15 bindings total).
+(2026-12-01, still bound today; 16 secrets plus `ASSETS` in all).
 
 | cron-job.org job | Schedule | Route on the Worker |
 | --- | --- | --- |
@@ -59,9 +70,11 @@ the same `Authorization: Bearer <CRON_SECRET>` header, and `CRON_SECRET` is set 
   - *a missed morning is recovered once* — `lastDayState` also accepts a last day of **yesterday** (Eastern), which
     sends the same notice worded "Your … Trial has ended" / heading "Your free trial has ended" instead of "ends
     today". Two days late is left alone: that is not a last-day notice.
-  - The five-day scan skips today's rows and both scans exclude both markers, so one morning sends one email, never two,
-    and a retry or a second job sends nothing. `trialAlreadyReminded` answers "has either gone out" for the
-    member-triggered `sendTrialEndingReminder`.
+  - Both notices count **Eastern** days (`fiveDayReminderDays` / `lastDayState`), so the five-day pass can never send an
+    "ends in 0 days" copy and the member-triggered `sendTrialEndingReminder` can't claim the last day either (the toast it
+    shows counts the same Eastern days as the email, 2026-12-01); the scans
+    exclude both markers, so one morning sends one email, never two, and a retry or a second job sends nothing.
+    `trialAlreadyReminded` answers "has either gone out" for that member-triggered path.
   - A trial that upgrades, pauses or ends before the last-day run leaves `trialing` and gets no last-day notice.
   - Earlier note, corrected: the old "ends in 0 days" worry was unreachable on the cron path (it only takes period ends
     still in the future), so the last-day email is a new send, not a fix to the five-day copy.
@@ -84,13 +97,13 @@ bindings (13 secrets, read from the API). Laptop-only scripts (`scripts/*.mjs`: 
 | `SPOTIFY_CLIENT_SECRET` | **yes** | fast track | — (needs the ID too) |
 | `SPOTIFY_CLIENT_ID` | **missing** | `spotifyConfigured()` | fast-track falls back to Deezer name search |
 | `CRON_SECRET` | **yes — type `secret_text`, set 2026-12-01** (it had been lost earlier the same day; the value is write-only now, so nothing can read it back, including this audit) | every `/api/public/cron/*` route | no token `401`, wrong token `401` (measured 2026-12-01). The successful leg needs the value, which only cron-job.org holds — its own Test run is the check. |
-| `PAYMENTS_SANDBOX_WEBHOOK_SECRET` | **missing** | `verifyWebhook` (`stripe.server.ts`) | every sandbox event answers `400`, so no purchase/renewal/pause/refund is recorded |
-| `PAYMENTS_LIVE_WEBHOOK_SECRET` | **missing** | `verifyWebhook` | same, for live events |
+| `PAYMENTS_SANDBOX_WEBHOOK_SECRET` | **missing — re-checked 2026-12-01 11:52 UTC after the founder added it in the dashboard: the script still lists 16 secrets and not this one** | `verifyWebhook` (`stripe.server.ts`) | every sandbox event answers `400`, so no sandbox purchase/renewal/pause/refund is recorded |
+| `PAYMENTS_LIVE_WEBHOOK_SECRET` | **yes — set 2026-12-01** | `verifyWebhook` | live events would answer `400` |
 | `STRIPE_SANDBOX_SECRET_KEY` (`sk_test_…`) | **missing** | `directSecretKey` | sandbox Stripe calls route through Lovable's gateway |
-| `STRIPE_LIVE_SECRET_KEY` (`sk_live_…`) | **missing** | `directSecretKey` | live Stripe calls route through Lovable's gateway |
+| `STRIPE_LIVE_SECRET_KEY` (`sk_live_…`) | **yes — set 2026-12-01** | `directSecretKey` | live Stripe calls route through Lovable's gateway |
 | `STRIPE_LIVE_API_KEY` | **yes** | `getConnectionApiKey("live")` | only the gateway path uses it |
 | `STRIPE_SANDBOX_API_KEY` | **missing** | `getConnectionApiKey("sandbox")` | the gateway path for sandbox |
-| `LOVABLE_API_KEY` | **missing** | `createStripeClient` gateway fallback | **checkout cannot create a session today**: the Worker has `STRIPE_LIVE_API_KEY` but neither a direct secret key nor `LOVABLE_API_KEY`. Setting `STRIPE_SANDBOX_SECRET_KEY` + `STRIPE_LIVE_SECRET_KEY` removes the gateway from the path entirely |
+| `LOVABLE_API_KEY` | **missing** | `createStripeClient` gateway fallback | nothing on the live path any more: `STRIPE_LIVE_SECRET_KEY` is set, so live Stripe calls go direct. Sandbox still needs `STRIPE_SANDBOX_SECRET_KEY` (or this key), or a sandbox checkout falls back to the gateway |
 | `CLOUDFLARE_AI_TOKEN` | **missing** | `contract-generator.functions.ts` | matcher degrades to keyword ranking: no draft, no $3.99 contract |
 | `STRIPE_BILLING_SANDBOX_SECRET_KEY`, `STRIPE_BILLING_LIVE_SECRET_KEY` | **missing** | `createBillingStripeClient` | optional: the billing console falls back to the account key |
 | `MLC_API_KEY` (or `MLC_CLIENT_ID` + `MLC_CLIENT_SECRET`) | **missing** | `composition.server.ts` | optional: the registration check stays inert and says so in the UI |

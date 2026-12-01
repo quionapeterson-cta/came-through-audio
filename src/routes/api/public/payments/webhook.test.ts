@@ -1,0 +1,124 @@
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { createHmac, webcrypto } from "node:crypto";
+import { Route } from "./webhook";
+
+/**
+ * The route is imported for real, so the signature gate below runs on real HMAC — no stub stands in for
+ * `verifyWebhook`. Nothing is mocked at all: the test environment has no Supabase URL, so a handler that tried to
+ * write a row would throw and answer `500`. A `200` is therefore proof the event was read and deliberately recorded
+ * nothing.
+ */
+const SANDBOX = "whsec_test_sandbox";
+const LIVE = "whsec_test_live";
+
+type Handler = (input: { request: Request }) => Promise<Response>;
+
+function postHandler(): Handler {
+  const route = Route as unknown as { options: { server: { handlers: Record<string, Handler> } } };
+  return route.options.server.handlers.POST!;
+}
+
+function sign(body: string, secret: string, at = Math.floor(Date.now() / 1000)): string {
+  const v1 = createHmac("sha256", secret).update(`${at}.${body}`).digest("hex");
+  return `t=${at},v1=${v1}`;
+}
+
+/** A POST to one endpoint. `?env=` decides which signing secret the route must use. */
+function post(body: string, signature?: string, env: "sandbox" | "live" = "sandbox") {
+  const headers: Record<string, string> = { "content-type": "application/json" };
+  if (signature) headers["stripe-signature"] = signature;
+  return postHandler()({
+    request: new Request(`https://cta.test/api/public/payments/webhook?env=${env}`, {
+      method: "POST",
+      body,
+      headers,
+    }),
+  });
+}
+
+/** A one-time checkout whose bank debit hasn't cleared yet, in the shape Stripe delivers it. */
+const delayedPayment = (type: string, paymentStatus = "unpaid") =>
+  JSON.stringify({
+    id: "evt_1",
+    type,
+    data: {
+      object: {
+        id: "cs_1",
+        mode: "payment",
+        payment_status: paymentStatus,
+        metadata: { userId: "u1", kind: "ai", priceIds: "ai_protection_single" },
+      },
+    },
+  });
+
+beforeAll(() => {
+  process.env["PAYMENTS_SANDBOX_WEBHOOK_SECRET"] = SANDBOX;
+  process.env["PAYMENTS_LIVE_WEBHOOK_SECRET"] = LIVE;
+  // jsdom's crypto has no subtle: the gate's HMAC needs the real one.
+  if (!globalThis.crypto?.subtle)
+    Object.defineProperty(globalThis, "crypto", { value: webcrypto, configurable: true });
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  vi.spyOn(console, "log").mockImplementation(() => {});
+});
+
+afterAll(() => {
+  delete process.env["PAYMENTS_SANDBOX_WEBHOOK_SECRET"];
+  delete process.env["PAYMENTS_LIVE_WEBHOOK_SECRET"];
+  vi.restoreAllMocks();
+});
+
+describe("the webhook's signature gate", () => {
+  it("refuses an event that carries no signature", async () => {
+    expect((await post(delayedPayment("checkout.session.completed"))).status).toBe(400);
+  });
+
+  it("refuses a body that changed after it was signed", async () => {
+    const body = delayedPayment("checkout.session.completed");
+    const signature = sign(body, SANDBOX);
+    expect((await post(body.replace('"ai"', '"ep"'), signature)).status).toBe(400);
+  });
+
+  it("refuses a signature older than the five-minute tolerance", async () => {
+    const body = delayedPayment("checkout.session.completed");
+    const stale = Math.floor(Date.now() / 1000) - 600;
+    expect((await post(body, sign(body, SANDBOX, stale))).status).toBe(400);
+  });
+
+  it("refuses a sandbox signature on the live endpoint", async () => {
+    const body = delayedPayment("checkout.session.completed");
+    // Each endpoint reads its own secret, so a signed event can't be replayed on the other environment.
+    expect((await post(body, sign(body, SANDBOX), "live")).status).toBe(400);
+    expect((await post(body, sign(body, LIVE), "live")).status).toBe(200);
+  });
+});
+
+describe("a delayed payment method", () => {
+  it("accepts both events the endpoint is subscribed to for it", async () => {
+    for (const type of ["checkout.session.completed", "checkout.session.async_payment_succeeded"]) {
+      const body = delayedPayment(type);
+      const res = await post(body, sign(body, SANDBOX));
+      expect(res.status, type).toBe(200);
+      expect(await res.json()).toEqual({ received: true });
+    }
+  });
+
+  it("records nothing while the money hasn't cleared", async () => {
+    // Both events arrive unpaid first. A row written here would unlock a purchase nobody has paid for, so a 200 with
+    // no database reachable is the assertion: any write would have thrown and answered 500.
+    for (const type of ["checkout.session.completed", "checkout.session.async_payment_succeeded"]) {
+      const body = delayedPayment(type, "unpaid");
+      expect((await post(body, sign(body, SANDBOX))).status, type).toBe(200);
+    }
+  });
+
+  it("ignores an event the endpoint isn't subscribed to", async () => {
+    const body = JSON.stringify({
+      id: "evt_2",
+      type: "payment_intent.created",
+      data: { object: {} },
+    });
+    const res = await post(body, sign(body, SANDBOX));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ received: true });
+  });
+});

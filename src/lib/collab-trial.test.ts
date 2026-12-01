@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   daysUntilEndInEasternTime,
+  fiveDayReminderDays,
   hashEmail,
   lastDayState,
   normalizeEmail,
@@ -43,6 +44,15 @@ describe("the last-day trial notice", () => {
     expect(lastDayState("2026-11-30T03:30:00Z", morning)).toBeNull();
     // Tomorrow still belongs to the five-day notice.
     expect(lastDayState("2026-12-02T14:00:00Z", morning)).toBeNull();
+  });
+
+  it("leaves the last day to its own notice, and stops at five days out", () => {
+    // One morning, one email: the five-day pass counts Eastern days too, so it never says "ends in 0 days".
+    expect(fiveDayReminderDays("2026-12-02T03:30:00Z", morning)).toBeNull();
+    expect(fiveDayReminderDays("2026-12-01T03:30:00Z", morning)).toBeNull();
+    expect(fiveDayReminderDays("2026-12-02T14:00:00Z", morning)).toBe(1);
+    expect(fiveDayReminderDays("2026-12-06T14:00:00Z", morning)).toBe(5);
+    expect(fiveDayReminderDays("2026-12-07T14:00:00Z", morning)).toBeNull();
   });
 
   it("does not repeat once either notice is marked", () => {
