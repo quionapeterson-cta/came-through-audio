@@ -180,7 +180,13 @@ from `public/icons` instead of R2 until it is added to the Worker's **Build** va
       domain goes Active, that hostname is served by this Worker and every non-browser caller hits the challenge.
    6. Then the webhook URLs, `SITE_URL` and Supabase's Site URL below.
    - Stripe webhooks: change the URLs from `workers.dev` to `https://camethroughaudio.com/api/public/payments/webhook?env=…`.
-   - Supabase → Authentication → URL Configuration: Site URL `https://camethroughaudio.com`.
+   - Supabase → Authentication → URL Configuration: Site URL `https://camethroughaudio.com`, and add
+     `https://camethroughaudio.com/auth/callback`, `https://www.camethroughaudio.com/auth/callback` and
+     `https://came-through-audio.quionapeterson.workers.dev/auth/callback` to **Redirect URLs**. The app already returns
+     a member to the origin they started from (`googleRedirectUrl`), so this allowlist is what decides which hosts can
+     finish a sign-in; without an entry Supabase falls back to the Site URL. Google itself needs no new client: its
+     authorized redirect URI is Supabase's `https://<project-ref>.supabase.co/auth/v1/callback`, which does not change
+     with the host.
    - Tell Claude: email links still point to the Lovable address (`SITE_URL` in src/lib/email-layout.ts); switch it to `https://camethroughaudio.com` in the same push.
 6. **Disconnect the domain in Lovable** (Project → Settings → Domains) once Cloudflare serves it. Keep the Lovable project and GitHub connection: edits there still push to GitHub, and Cloudflare deploys every push.
 
