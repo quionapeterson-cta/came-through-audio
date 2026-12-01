@@ -15,7 +15,7 @@ type Handler = (input: { request: Request }) => Promise<Response>;
 
 function postHandler(): Handler {
   const route = Route as unknown as { options: { server: { handlers: Record<string, Handler> } } };
-  return route.options.server.handlers.POST!;
+  return route.options.server.handlers["POST"]!;
 }
 
 function sign(body: string, secret: string, at = Math.floor(Date.now() / 1000)): string {
