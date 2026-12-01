@@ -237,6 +237,16 @@ Worker's `FORWARD_TO_*` vars and are separate from the app.
    Each skipped route keeps its own token or origin check, so the rule widens reach, never access. Inbound mail is
    insulated while `INBOX_URL` stays on `workers.dev`; pointing it at the domain later means the inbound and attachment
    paths need the same skip.
+   **Measured 2026-12-01, after `skip-machine-callers` was deployed:** all five routes below still answer `403` with
+   `cf-mitigated: challenge` — with a `curl` user agent, with no user agent at all, and with a complete Chrome header
+   set (`/api/public/cron/task-reminders`, `/api/public/payments/webhook`, `/api/public/email/resend-webhook`,
+   `/api/calendar/feed`, `/share/<token>`, plus `/` and `/unlock`). A perfect browser header set still being challenged
+   means the decision is made on the TLS/bot fingerprint, not on anything the rule's expression can reach. **Bot Fight
+   Mode cannot be skipped by a custom rule at all** — it runs outside the Ruleset Engine, where `Skip` has no effect,
+   so step 6 is a prerequisite, not a tidy-up: while Bot Fight Mode is on, no skip rule can free these callers. Order to
+   check when the curl above still reports `403`: (a) Security → Settings → **Bot Fight Mode off**, (b) **I'm Under
+   Attack Mode off**, (c) the rule's skip components actually ticked (Browser Integrity Check included), (d) the rule
+   really deployed. `401`/`307`/`301` on that curl means it took.
 2. **Update the webhook endpoints** once the domain serves the Worker: Stripe → the two `https://camethroughaudio.com/api/public/payments/webhook?env=…`
    URLs, Resend → Webhooks → the `…/api/public/email/resend-webhook` URL, and check Resend's **signing secret** still
    matches `RESEND_WEBHOOK_SECRET` by sending Resend's test event and watching a `pdf_email_sends` row move past "Sent".
