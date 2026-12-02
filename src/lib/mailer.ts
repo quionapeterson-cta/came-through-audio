@@ -125,7 +125,14 @@ export async function sendMail(mail: Mail): Promise<MailResult> {
   if (!key) return { ok: false, detail: "no-key" };
 
   try {
-    // The two headers a mailbox threads an answer by, so an answer reads in the conversation it belongs to.
+    // The two headers a mailbox threads an answer by, so an answer reads in the conversation it belongs to. Stored ids
+    // arrive without their angle brackets (the receiver strips them), and a mailbox only threads a bracketed value, so
+    // the brackets are put back here rather than trusted from every caller.
+    const threadId = mail.inReplyTo
+      ? /^<.*>$/.test(mail.inReplyTo.trim())
+        ? mail.inReplyTo.trim()
+        : `<${mail.inReplyTo.trim()}>`
+      : null;
     const payload = {
       from: mailFrom(mail.from, mail.display),
       to,
@@ -133,9 +140,7 @@ export async function sendMail(mail: Mail): Promise<MailResult> {
         ? { cc: mail.cc.map((address) => address.trim()).filter(Boolean) }
         : {}),
       ...(mail.replyTo ? { reply_to: mail.replyTo } : {}),
-      ...(mail.inReplyTo
-        ? { headers: { "In-Reply-To": mail.inReplyTo, References: mail.inReplyTo } }
-        : {}),
+      ...(threadId ? { headers: { "In-Reply-To": threadId, References: threadId } } : {}),
       ...(mail.attachments?.length ? { attachments: mail.attachments } : {}),
       subject: mail.subject,
       html: mail.html,
@@ -154,7 +159,7 @@ export async function sendMail(mail: Mail): Promise<MailResult> {
     // Resend's schema says it reserves In-Reply-To and References, its threading guide says to set them. A refusal must
     // not cost the reply: the same message goes again without them, so the answer arrives, unthreaded, instead of not at
     // all. Nothing was sent by the refused call, so the same idempotency key is still the right one.
-    if (!res.ok && res.status === 422 && mail.inReplyTo) {
+    if (!res.ok && res.status === 422 && threadId) {
       const { headers: _reserved, ...unthreaded } = payload;
       console.warn("Email provider refused the threading headers; sending the answer without them.");
       res = await post(unthreaded);

@@ -114,6 +114,26 @@ describe("sendMail", () => {
     });
   });
 
+  it("puts the angle brackets back on an id the receiver stripped", async () => {
+    vi.stubEnv("RESEND_API_KEY", "test_key");
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ id: "msg_5" }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    // The inbound receiver stores message ids without brackets, which is what the reply passes here.
+    await sendMail({ ...mail, inReplyTo: "abc@mail.example" });
+
+    const [, init] = fetchMock.mock.calls[0] as [string, { body: string }];
+    const body = JSON.parse(init.body) as { headers?: Record<string, string> };
+    expect(body.headers).toEqual({
+      "In-Reply-To": "<abc@mail.example>",
+      References: "<abc@mail.example>",
+    });
+  });
+
   it("leaves the headers out of a first email", async () => {
     vi.stubEnv("RESEND_API_KEY", "test_key");
     const fetchMock = vi.fn().mockResolvedValue({
