@@ -95,6 +95,63 @@ describe("sendMail", () => {
     expect(body.reply_to).toBe("support@camethroughaudio.com");
   });
 
+  it("threads an answer with the headers a mailbox reads", async () => {
+    vi.stubEnv("RESEND_API_KEY", "test_key");
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ id: "msg_2" }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await sendMail({ ...mail, inReplyTo: "<abc@mail.example>" });
+
+    const [, init] = fetchMock.mock.calls[0] as [string, { body: string }];
+    const body = JSON.parse(init.body) as { headers?: Record<string, string> };
+    expect(body.headers).toEqual({
+      "In-Reply-To": "<abc@mail.example>",
+      References: "<abc@mail.example>",
+    });
+  });
+
+  it("leaves the headers out of a first email", async () => {
+    vi.stubEnv("RESEND_API_KEY", "test_key");
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ id: "msg_3" }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await sendMail(mail);
+
+    const [, init] = fetchMock.mock.calls[0] as [string, { body: string }];
+    expect(JSON.parse(init.body) as { headers?: unknown }).not.toHaveProperty("headers");
+  });
+
+  it("sends the answer anyway when the provider refuses the threading headers", async () => {
+    vi.stubEnv("RESEND_API_KEY", "test_key");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: false, status: 422, text: async () => "reserved header" })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ id: "msg_4" }),
+      });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(
+      sendMail({ ...mail, inReplyTo: "<abc@mail.example>" }),
+    ).resolves.toEqual({ ok: true, status: 200, id: "msg_4" });
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const second = fetchMock.mock.calls[1] as [string, { body: string }];
+    expect(JSON.parse(second[1].body)).not.toHaveProperty("headers");
+    expect(warn).toHaveBeenCalled();
+  });
+
   it("reports a refused send with its status and reason", async () => {
     vi.stubEnv("RESEND_API_KEY", "test_key");
     vi.stubGlobal(

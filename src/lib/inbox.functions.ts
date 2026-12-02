@@ -270,6 +270,20 @@ export const openInboxThread = createServerFn({ method: "POST" })
   });
 
 /**
+ * A short, stable digest of a reply's words (founder, 2026-12-02): the same words in the same thread in the same minute
+ * are one send, so a double click or a retried request cannot send the reply twice, while different words are always
+ * their own send and never collapse into each other.
+ */
+function replyDigest(text: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < text.length; i += 1) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(16).padStart(8, "0");
+}
+
+/**
  * A reply written in Admin, sent from admin@ (founder, 2026-11-17) to the address that wrote to us, and stored on the
  * thread so the conversation is complete the next time someone opens it.
  */
@@ -311,7 +325,8 @@ export const replyToInboxThread = createServerFn({ method: "POST" })
       { reason: "You're receiving this because you wrote to us and this is our reply." },
     );
 
-    // The reply's own id is its idempotency key, so a double click sends one email: the row is only written once it sends.
+    // The row's id names the stored message; the send's key is the thread, the words and the minute, so a double
+    // click or a retried request sends one email while a different reply is always its own send.
     const messageId = crypto.randomUUID();
     const { data: lastInbound } = await db
       .from("admin_inbox_messages" as never)
@@ -322,13 +337,22 @@ export const replyToInboxThread = createServerFn({ method: "POST" })
       .limit(1)
       .maybeSingle();
 
+    // The last mail we received is what this answers, so the headers name it and the two conversations match.
+    const inReplyTo = (lastInbound as { message_id: string | null } | null)?.message_id ?? null;
+
     const sent = await sendMail({
       from: replyMailbox,
       to: [row.counterpart_email],
       replyTo: replyAddress,
       subject,
       html,
-      key: mailKey("inbox-reply", messageId),
+      ...(inReplyTo ? { inReplyTo } : {}),
+      key: mailKey(
+        "inbox-reply",
+        row.id,
+        replyDigest(body),
+        Math.floor(Date.now() / 60_000),
+      ),
     });
     if (!sent.ok) {
       console.error(
@@ -347,7 +371,7 @@ export const replyToInboxThread = createServerFn({ method: "POST" })
       thread_id: row.id,
       mailbox: row.mailbox,
       direction: "outbound",
-      in_reply_to: (lastInbound as { message_id: string | null } | null)?.message_id ?? null,
+      in_reply_to: inReplyTo,
       from_email: replyAddress,
       from_name: "Came Through Audio",
       to_emails: [row.counterpart_email],

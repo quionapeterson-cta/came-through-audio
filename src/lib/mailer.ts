@@ -70,6 +70,13 @@ export type Mail = {
    */
   key: string;
   replyTo?: string | undefined;
+  /**
+   * The message this one answers, so it joins that conversation in the recipient's mailbox instead of opening a new
+   * one beside it: the reply is stored as an answer (`in_reply_to`), so it has to travel as one too. Resend documents
+   * the two headers but its schema also says it reserves them, so a refusal sends the answer without them rather than
+   * losing it.
+   */
+  inReplyTo?: string | undefined;
   cc?: string[] | undefined;
   attachments?: MailAttachment[] | undefined;
   /** A different `from` display name, for the mailboxes that read "Support" or "Billing". */
@@ -118,25 +125,40 @@ export async function sendMail(mail: Mail): Promise<MailResult> {
   if (!key) return { ok: false, detail: "no-key" };
 
   try {
-    const res = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${key}`,
-        "Content-Type": "application/json",
-        "Idempotency-Key": mail.key,
-      },
-      body: JSON.stringify({
-        from: mailFrom(mail.from, mail.display),
-        to,
-        ...(mail.cc?.length
-          ? { cc: mail.cc.map((address) => address.trim()).filter(Boolean) }
-          : {}),
-        ...(mail.replyTo ? { reply_to: mail.replyTo } : {}),
-        ...(mail.attachments?.length ? { attachments: mail.attachments } : {}),
-        subject: mail.subject,
-        html: mail.html,
-      }),
-    });
+    // The two headers a mailbox threads an answer by, so an answer reads in the conversation it belongs to.
+    const payload = {
+      from: mailFrom(mail.from, mail.display),
+      to,
+      ...(mail.cc?.length
+        ? { cc: mail.cc.map((address) => address.trim()).filter(Boolean) }
+        : {}),
+      ...(mail.replyTo ? { reply_to: mail.replyTo } : {}),
+      ...(mail.inReplyTo
+        ? { headers: { "In-Reply-To": mail.inReplyTo, References: mail.inReplyTo } }
+        : {}),
+      ...(mail.attachments?.length ? { attachments: mail.attachments } : {}),
+      subject: mail.subject,
+      html: mail.html,
+    };
+    const post = (body: unknown) =>
+      fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${key}`,
+          "Content-Type": "application/json",
+          "Idempotency-Key": mail.key,
+        },
+        body: JSON.stringify(body),
+      });
+    let res = await post(payload);
+    // Resend's schema says it reserves In-Reply-To and References, its threading guide says to set them. A refusal must
+    // not cost the reply: the same message goes again without them, so the answer arrives, unthreaded, instead of not at
+    // all. Nothing was sent by the refused call, so the same idempotency key is still the right one.
+    if (!res.ok && res.status === 422 && mail.inReplyTo) {
+      const { headers: _reserved, ...unthreaded } = payload;
+      console.warn("Email provider refused the threading headers; sending the answer without them.");
+      res = await post(unthreaded);
+    }
     if (!res.ok) return { ok: false, status: res.status, detail: await res.text().catch(() => "") };
     const body = (await res.json().catch(() => null)) as { id?: unknown } | null;
     return {
