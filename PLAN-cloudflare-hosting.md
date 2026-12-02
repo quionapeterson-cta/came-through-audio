@@ -1,6 +1,6 @@
 # PLAN — Move hosting from Lovable to Cloudflare (free) · v1
 
-Status: **Code ready 2026-10-23; deploy config committed 2026-11-03 (`wrangler.jsonc` plus `deploy:cloudflare` and `build:vercel` scripts), so `npx wrangler deploy` now works from the repo root — see "Two hosts, one codebase" below for keeping Vercel as the backup. Founder follows the steps below in the week of Dec 7, after beta ends on Dec 3 (Lovable Pro extended one month to 2026-12-11 on 2026-11-03, so the move isn't rushed), while Lovable hosting still works as a backup.** Hosting state measured 2026-12-01: the app Worker is live on `…workers.dev` and `camethroughaudio.com` is already a Cloudflare zone, but no custom domain is attached yet (the account's custom-domain list is still empty) and several Worker secrets the code needs are missing — see "Cutover status" below.
+Status: **Code ready 2026-10-23; deploy config committed 2026-11-03 (`wrangler.jsonc` plus `deploy:cloudflare` and `build:vercel` scripts), so `npx wrangler deploy` now works from the repo root — see "Two hosts, one codebase" below for keeping Vercel as the backup. Founder follows the steps below in the week of Dec 7, after beta ends on Dec 3 (Lovable Pro extended one month to 2026-12-11 on 2026-11-03, so the move isn't rushed), while Lovable hosting still works as a backup.** **Hosting state 2026-12-01: the cutover is done.** `camethroughaudio.com` and `www.camethroughaudio.com` are custom domains of the app Worker and serve this build (the Wix records are gone, MX and TXT untouched), so Lovable is a backup only. Still open, listed under "Cutover status": the two Stripe webhook URLs, the Resend webhook URL, the four cron URLs, `PAYMENTS_SANDBOX_WEBHOOK_SECRET`, and disconnecting the domain in Lovable.
 Source: founder, 2026-10-21, 2026-10-23 and 2026-11-03 (Lovable Pro ended Nov 11, extended one month to Dec 11 so beta isn't rushed; move scheduled the week of Dec 7; no budget after; Cloudflare is free for this size).
 
 ---
@@ -9,9 +9,10 @@ Source: founder, 2026-10-21, 2026-10-23 and 2026-11-03 (Lovable Pro ended Nov 11
 - The app already builds as a Cloudflare Worker (`npm run build` makes `.output/`; `npx wrangler deploy` publishes it).
 - The public settings (Supabase URL and publishable key, Stripe publishable keys) are in the repo's `.env` files, so Cloudflare picks them up when it builds.
 - **Stripe:** set your own Stripe secret keys (below) and payments go straight to Stripe. Until you set them, they keep going through Lovable's connector, so nothing changes until you're ready.
-- Daily jobs stay on cron-job.org, and since 2026-12-01 all four point at the app Worker's own `…workers.dev` routes
-  (table under "Cron jobs" below) instead of the Lovable preview. They move to the domain only after the custom domain
-  and the WAF skip are in — the domain still challenges every caller today.
+- Daily jobs stay on cron-job.org, and all four point at the app Worker (table under "Cron jobs" below) instead of the
+  Lovable preview. They still use the `…workers.dev` address: the domain stopped challenging machine callers on
+  2026-12-01, so moving each one to `https://camethroughaudio.com/api/public/cron/…` is now a URL edit per job rather
+  than a blocked switch.
 
 ## Cutover status (measured 2026-11-30)
 
@@ -19,8 +20,10 @@ Read from the Cloudflare API and from the live Workers; no secret values are rec
 
 - `camethroughaudio.com` is an **active Cloudflare zone** (nameservers `jay.ns.cloudflare.com` / `angela.ns.cloudflare.com`), so the nameserver move already happened for Email Routing.
 - The app Worker `came-through-audio` is deployed and serves the site at `https://came-through-audio.quionapeterson.workers.dev` (200, staging-gate cookie set). A fake `/share/x/y` card answers `404` there, as it should, rather than a challenge.
-- **No custom domain is attached to `came-through-audio` yet.** That is what still keeps `camethroughaudio.com` from
-  being served by this build. (Re-checked 2026-12-01: the account's custom-domain list is still empty.)
+- **Both hostnames are custom domains of `came-through-audio`** (added 2026-12-01). The apex and `www` answer with this
+  build (`200`, the CTA title), `/pricing` redirects to `/unlock`, a fake `/share/x/y` card answers `404`, and the payment
+  and Resend webhooks and the cron route answer exactly as they do on `…workers.dev`. The three Wix `A` records and the
+  `www` CNAME were deleted; every MX and TXT record stayed, so Email Routing, SPF, DKIM and DMARC are untouched.
 - Worker bindings present (16 secrets + `ASSETS`, measured 2026-12-01): `CLOUDFLARE_ACCOUNT_ID`, `CRON_SECRET`,
   `INBOUND_EMAIL_SECRET`, `PAYMENTS_LIVE_WEBHOOK_SECRET`, `RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET`, `SESSION_SECRET`,
   `SITE_PASSWORD`, `SITE_URL`, `SPOTIFY_CLIENT_SECRET`, `STRIPE_LIVE_API_KEY`, `STRIPE_LIVE_SECRET_KEY`,
@@ -53,10 +56,13 @@ the same `Authorization: Bearer <CRON_SECRET>` header, and `CRON_SECRET` is set 
 | cron-job.org job | Schedule | Route on the Worker |
 | --- | --- | --- |
 | Trial Reminders — **deleted 2026-12-01** (duplicate) | — | — |
-| 5 Day Reminder: Catalog & Collaborate Trial | daily 09:00 | `https://came-through-audio.quionapeterson.workers.dev/api/public/cron/trial-reminders` |
-| Catalog Lapses Renewal Reminders (90,60,30,7,1) | daily 11:00 | `https://came-through-audio.quionapeterson.workers.dev/api/public/cron/catalog-lapses` |
-| Registration - Reminders | daily 11:00 | `https://came-through-audio.quionapeterson.workers.dev/api/public/cron/registration-reminders` |
-| task reminders (hourly) | every 15 minutes | `https://came-through-audio.quionapeterson.workers.dev/api/public/cron/task-reminders` |
+| 5 Day Reminder: Catalog & Collaborate Trial | daily 09:00 | `https://camethroughaudio.com/api/public/cron/trial-reminders` |
+| Catalog Lapses Renewal Reminders (90,60,30,7,1) | daily 11:00 | `https://camethroughaudio.com/api/public/cron/catalog-lapses` |
+| Registration - Reminders | daily 11:00 | `https://camethroughaudio.com/api/public/cron/registration-reminders` |
+| task reminders (hourly) | every 15 minutes | `https://camethroughaudio.com/api/public/cron/task-reminders` |
+
+Each job still posts to the `…workers.dev` copy of that route until its URL is edited in cron-job.org (both hosts answer
+the same route with the same `Authorization` header, so the switch can be done one job at a time).
 
 - **Two trial emails, one of each per trial (added 2026-12-01).** Both come from the same
   `POST /api/public/cron/trial-reminders` route, which now answers
@@ -125,7 +131,8 @@ from `public/icons` instead of R2 until it is added to the Worker's **Build** va
 
 ### Domain challenge (measured 2026-11-30)
 
-- **The challenge is live on the domain.** Measured at 23:56 UTC on 2026-11-30: `https://camethroughaudio.com/api/public/cron/task-reminders` with a `curl` user agent and `https://camethroughaudio.com/share/x/y` with `facebookexternalhit` both answer `403` with `cf-mitigated: challenge`. On `…workers.dev` the same routes are not challenged.
+- **Resolved 2026-12-01:** Bot Fight Mode is off and no path answers `cf-mitigated: challenge` any more (checked on `/`, `/pricing`, `/share/x/y`, the live webhook, the cron route and the Resend webhook). The measurement below is the history of why it had to be off.
+- **The challenge was live on the domain.** Measured at 23:56 UTC on 2026-11-30: `https://camethroughaudio.com/api/public/cron/task-reminders` with a `curl` user agent and `https://camethroughaudio.com/share/x/y` with `facebookexternalhit` both answer `403` with `cf-mitigated: challenge`. On `…workers.dev` the same routes are not challenged.
 - **Re-measured 2026-12-01:** both `camethroughaudio.com` and `www.camethroughaudio.com` answer `403` with
   `cf-mitigated: challenge` for a browser user agent too, and both resolve to Cloudflare's proxy addresses
   (`104.21.20.182`, `172.67.194.12`).
@@ -169,8 +176,8 @@ from `public/icons` instead of R2 until it is added to the Worker's **Build** va
    - Copy each endpoint's **Signing secret** (`whsec_…`) into the matching `PAYMENTS_…_WEBHOOK_SECRET`, redeploy, then buy a plan with card 4242 4242 4242 4242 and check it unlocks.
 5. **Move the domain.** The nameservers are already moved: `camethroughaudio.com` is an active Cloudflare zone
    (`jay.ns.cloudflare.com` / `angela.ns.cloudflare.com`) and both the apex and `www` already resolve to Cloudflare's proxy,
-   so no registrar step is left. The hostnames still serve the Lovable build only because no custom domain points at the
-   Worker. In the dashboard:
+   so no registrar step is left. **Done 2026-12-01** — both hostnames were added as custom domains after the Wix records
+   were deleted, and they now serve this build. For the record, in the dashboard:
    1. **Workers & Pages** → `came-through-audio` → **Settings** → **Domains & Routes**.
    2. **Add** → **Custom domain** → `camethroughaudio.com` → **Add domain**. Cloudflare writes the DNS record into the same
       zone itself; no CNAME is typed by hand.
@@ -187,7 +194,7 @@ from `public/icons` instead of R2 until it is added to the Worker's **Build** va
      finish a sign-in; without an entry Supabase falls back to the Site URL. Google itself needs no new client: its
      authorized redirect URI is Supabase's `https://<project-ref>.supabase.co/auth/v1/callback`, which does not change
      with the host.
-   - Tell Claude: email links still point to the Lovable address (`SITE_URL` in src/lib/email-layout.ts); switch it to `https://camethroughaudio.com` in the same push.
+   - **Done 2026-12-01:** email, certificate and share links point at the domain — `PUBLISHED_SITE_URL` in `src/lib/email-layout.ts` is `https://camethroughaudio.com`, and `SITE_URL` is set on the Worker, so a build with neither still links to the domain.
 6. **Disconnect the domain in Lovable** (Project → Settings → Domains) once Cloudflare serves it. Keep the Lovable project and GitHub connection: edits there still push to GitHub, and Cloudflare deploys every push.
 
 ## Inbound mail: the Admin Inbox chain (state 2026-11-30)

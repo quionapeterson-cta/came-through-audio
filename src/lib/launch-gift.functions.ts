@@ -190,7 +190,7 @@ function reportGiftEmailFailure(what: string, partyId: string, email: string, re
   console.error(
     `[launch-gift] ${what} FAILED for party ${partyId} (${email}) [${reason}]` +
       (res.detail === "no-key"
-        ? " — no sending key on this host: set RESEND_API_KEY (Lovable → Cloud → Secrets)."
+        ? " — no sending key on this host: set RESEND_API_KEY on the app Worker (Settings → Variables and Secrets)."
         : " — the gift stands; resend it from Admin → Company Contracts → Launch gifts."),
   );
 }

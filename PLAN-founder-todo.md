@@ -10,7 +10,8 @@ Status: **Open. Your checklist from the last few days; tick items off here or te
 | Nov 5 – 15 | Self-testing and debugging, testers invited, lawyer reads the Beta Tester Agreement |
 | Mon Nov 16 – Thu Dec 3 | **Beta**, 3 weeks, Mon–Thu 12–2 PM (Thanksgiving is Thu Nov 26) |
 | Week of Dec 7 | Move hosting to Cloudflare, point the domain, Stripe live (§9) |
-| Thu Dec 11 | Lovable Pro lapses (extended one month on Nov 3) — the move must be finished before this |
+| Thu Dec 11 | Lovable Pro lapses (extended one month on Nov 3) — **no longer load-bearing: the domain has served the Cloudflare Worker since Dec 1** |
+| **Done Dec 1** | `camethroughaudio.com` and `www` serve the app Worker, Wix is cut out; Lovable is a backup only |
 
 If Admin → Task Bank already has the pre-launch milestones, edit their dates by hand there: loading them again only adds titles that are missing, it never updates an existing one.
 
@@ -21,8 +22,8 @@ All GitHub links need you logged in to GitHub (the repo is private). On each fil
 1. Run the database updates (section 2).
 2. Create the two new Stripe prices and check the settings (section 3).
 3. Find your `CRON_SECRET`, then add the new hourly cron job (section 4).
-4. Add the two Cloudflare AI secrets in Lovable (section 4).
-5. Publish in Lovable, then test each feature (section 6).
+4. Add the two Cloudflare AI secrets to the app Worker (section 4).
+5. Push to `main` (Cloudflare deploys it), then test each feature (section 6).
 6. Send me test results with the exact error text, and answer the open decisions (section 8).
 
 ## 2. Database (Supabase)
@@ -76,29 +77,30 @@ create a new price at the right amount and type with the same lookup key and arc
 ## 4. Secrets and cron jobs
 **Find your CRON_SECRET**
 - [ ] There is now a spare copy in the database itself: Supabase → SQL Editor → `select decrypted_secret from vault.decrypted_secrets where name = 'cron_secret';` (created 2026-11-05 under the Vault name `cron_secret`, readable only by you). Save it in your password manager.
-- [ ] **The site does not read Vault.** The four routes compare the header against `CRON_SECRET` in Lovable → Cloud → Secrets, which is write-only, so the copy there is the one that counts.
+- [ ] **The site does not read Vault.** The four routes compare the header against `CRON_SECRET` on the app Worker (Cloudflare → Workers & Pages → `came-through-audio` → Settings → Variables and Secrets, type Secret), which is write-only, so the copy there is the one that counts.
 - [ ] If all four jobs already answer 200, there is nothing to do — leave both copies alone.
-- [ ] To switch to the Vault copy instead: paste it into Lovable's `CRON_SECRET` and change the `Authorization` header on **all four** jobs in the same sitting. Doing it piecemeal makes the ones you missed answer 401.
+- [ ] To switch to the Vault copy instead: paste it into the Worker's `CRON_SECRET` (then Deploy) and change the `Authorization` header on **all four** jobs in the same sitting. Doing it piecemeal makes the ones you missed answer 401.
 - [ ] After the Cloudflare move, Cron Triggers replace this entirely and the secret stops being needed.
 
 **The four jobs on cron-job.org** (all POST, all with the same `Authorization` = `Bearer ` + your CRON_SECRET; the untouched three keep the schedule they already have)
 
 | Job | URL | Schedule | What it does |
 | --- | --- | --- | --- |
-| Catalog lapses | https://pixel-perfect-studio-382.lovable.app/api/public/cron/catalog-lapses | Daily | Renewal reminders (90/60/30/7/1 days), the catalog grace period, and **staff offboarding — the only thing that deletes an account** |
-| Trial reminders | https://pixel-perfect-studio-382.lovable.app/api/public/cron/trial-reminders | Daily | Trial ending emails |
-| Registration reminders | https://pixel-perfect-studio-382.lovable.app/api/public/cron/registration-reminders | Daily | Paperwork still missing on a registration |
-| Task reminders | https://pixel-perfect-studio-382.lovable.app/api/public/cron/task-reminders | Every hour | Top priority task deadlines, 24 hours and 1 hour ahead |
+| Catalog lapses | https://camethroughaudio.com/api/public/cron/catalog-lapses | Daily | Renewal reminders (90/60/30/7/1 days), the catalog grace period, and **staff offboarding — the only thing that deletes an account** |
+| Trial reminders | https://camethroughaudio.com/api/public/cron/trial-reminders | Daily | Trial ending emails |
+| Registration reminders | https://camethroughaudio.com/api/public/cron/registration-reminders | Daily | Paperwork still missing on a registration |
+| Task reminders | https://camethroughaudio.com/api/public/cron/task-reminders | Every hour | Top priority task deadlines, 24 hours and 1 hour ahead |
 
 - [ ] Create the Task reminders job, then Test run: it should answer 200 with counts, not 401.
 - [ ] Check all four jobs show green. **Catalog lapses is the load-bearing one now:** if it stops running, staff departures are never deleted and the 30-day emails stop.
 - [ ] Turn on cron-job.org's own failure email, so a silent job tells you.
-- [ ] After the Cloudflare move (Dec 7), the same four URLs keep working; Cloudflare Cron Triggers replace them then, and the shared secret goes away.
+- [ ] **Point the four jobs at the domain.** The table above is the target; each job still posts to `…workers.dev`. Edit one job's URL, press Test run, then do the next — both hosts answer the same route with the same header, so a half-done switch keeps working.
+- [ ] Cloudflare Cron Triggers would replace cron-job.org outright; until they exist these jobs are the only scheduler, so the shared secret stays.
 
 **Contract Generator (Cloudflare, free)**
 - [ ] dash.cloudflare.com → AI → Workers AI → Use REST API → copy the Account ID.
 - [ ] Same page → Create a Workers AI API Token → copy it (shown once).
-- [ ] Lovable → Cloud → Secrets: add `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_AI_TOKEN`. Until then the generator only suggests the closest blueprints.
+- [ ] Cloudflare → the app Worker → Settings → **Variables and Secrets**: add `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_AI_TOKEN` (type Secret), then Deploy so the change reaches the Worker. Until then the generator only suggests the closest blueprints.
 
 **Backups (new)**
 - [ ] Set up the weekly backup: 4 steps in [PLAN-backups.md](https://github.com/quionapeterson-cta/came-through-audio/blob/main/PLAN-backups.md) (R2 bucket, database address, passphrase, GitHub secrets), then Run workflow once.
@@ -111,7 +113,7 @@ create a new price at the right amount and type with the same lookup key and arc
 - [ ] Check Admin → Homepage shows your new testimonial (it needs name, quote, service, photo, release signed date and Published ticked).
 
 ## 6. Publish and test
-Publish in Lovable first, then test on the published site in the sandbox (card 4242 4242 4242 4242). Send anything that breaks, with the exact error text or a screenshot.
+Every push to `main` deploys to camethroughaudio.com in about two minutes; wait for it, then test on the domain in the sandbox (card 4242 4242 4242 4242). Send anything that breaks, with the exact error text or a screenshot.
 
 **New this week**
 - [ ] Embed: press Ctrl+Enter with no file (a pop-up should say so), then embed a song and check the checklist (embedded, downloaded, not in My Catalog yet), then Save to My Catalog and check the saved checklist.
@@ -165,7 +167,7 @@ Publish in Lovable first, then test on the published site in the sandbox (card 4
 - [ ] What's next: pre-distribution health analysis, or a Phase 4 plan first (pre-launch milestone list, outreach kit, beta testing, admin calendar)?
 
 ## 9. Before launch
-The Cloudflare move is planned for the week of Dec 7, after beta ends on Dec 3, and must be done before Lovable Pro lapses on Dec 11. Step by step: [PLAN-cloudflare-hosting.md](https://github.com/quionapeterson-cta/came-through-audio/blob/main/PLAN-cloudflare-hosting.md).
+The Cloudflare move is **done (2026-12-01)**: `camethroughaudio.com` and `www` serve the app Worker and Wix is cut out. What is left is the four cron URLs (§4), Stripe's and Resend's webhook URLs, and disconnecting the domain in Lovable. Step by step: [PLAN-cloudflare-hosting.md](https://github.com/quionapeterson-cta/came-through-audio/blob/main/PLAN-cloudflare-hosting.md).
 
 **Payment switches — flip both in the same sitting**
 - [ ] `.env.production`: replace the `pk_test_…` key with the `pk_live_…` publishable key, commit it, and let the site rebuild.
@@ -176,7 +178,7 @@ The Cloudflare move is planned for the week of Dec 7, after beta ends on Dec 3, 
 - [ ] Move hosting to Cloudflare: secrets (now including the 2 Cloudflare AI ones), Stripe webhook URLs, the 4 cron job URLs.
 
 **Super admin task — the two Cloudflare AI values on the live host**
-- [ ] Add `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_AI_TOKEN` to the host that serves the live site (Lovable → Cloud → Secrets today, Cloudflare after the move) — the same pair the Contract Generator Worker already holds. **Why matching needs them:** "Match a blueprint" drafts with Workers AI, so without them it can only rank the closest blueprints by keyword — no draft, and no $3.99 contract, comes out of the matcher. "Draft my contract" is unaffected either way: it calls the Worker, which carries its own copy. Added 2026-11-27, when matching stopped needing the Supabase service-role key — these two are the only thing left before it drafts on any host.
+- [ ] Add `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_AI_TOKEN` to the app Worker's Variables and Secrets (it serves the live site now) — the same pair the Contract Generator Worker already holds. **Why matching needs them:** "Match a blueprint" drafts with Workers AI, so without them it can only rank the closest blueprints by keyword — no draft, and no $3.99 contract, comes out of the matcher. "Draft my contract" is unaffected either way: it calls the Worker, which carries its own copy. Added 2026-11-27, when matching stopped needing the Supabase service-role key — these two are the only thing left before it drafts on any host.
 - [ ] Point camethroughaudio.com at the site, then tell me so I switch every email and certificate link to it.
 - [ ] Stripe live: live lookup keys, live secret key and live webhook.
 - [ ] Lawyer review: contract blueprints, company agreements, AI certificate wording, the Registration Authorization, every disclaimer and the Terms.
