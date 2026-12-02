@@ -42,13 +42,15 @@ export const HISTORY_TURNS = 6;
 /**
  * The sites allowed to call the worker (founder, 2026-11-20): the live domain and its subdomains, the preview hosts our
  * builds run on, and a loopback dev server. Anything else is refused before Workers AI is invoked.
+ * Lovable's preview host was removed on 2026-12-02 (founder): camethroughaudio.com has served the build since 2026-12-01,
+ * so the retired host must not be able to spend the desk's Groq allowance. Do not add `.lovable.app` back.
  */
 const EXACT_ORIGINS = [
   "https://camethroughaudio.com",
   "https://www.camethroughaudio.com",
   "https://came-through-audio.vercel.app",
 ];
-const PREVIEW_SUFFIXES = [".style.dev", ".lovable.app", ".camethroughaudio.com"];
+const PREVIEW_SUFFIXES = [".style.dev", ".camethroughaudio.com"];
 /**
  * Vercel's own hostnames for this project only: the branch alias and every deployment URL end in our team's slug, which
  * only an account on this project can be given, so `someone-else.vercel.app` still falls through to the refusal.

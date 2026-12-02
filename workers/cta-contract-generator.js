@@ -44,19 +44,16 @@ export const RATE_LIMIT_PER_DAY = 25;
 /**
  * The sites allowed to call the Worker: the live domain and its subdomains, the preview hosts our builds run on, and a
  * loopback dev server. Anything else is refused before Workers AI is invoked.
+ * Lovable's preview hosts (`*.lovable.app`, `*.lovableproject.com`) were removed on 2026-12-02 (founder):
+ * camethroughaudio.com has served the build since 2026-12-01, so the retired host must not be able to spend Workers AI.
+ * Do not add them back.
  */
 const EXACT_ORIGINS = [
   "https://camethroughaudio.com",
   "https://www.camethroughaudio.com",
   "https://came-through-audio.vercel.app",
 ];
-const PREVIEW_SUFFIXES = [
-  ".style.dev",
-  ".lovable.app",
-  // Lovable's editor preview (the project editor's own domain), so the generator can be tested there before the domain moves.
-  ".lovableproject.com",
-  ".camethroughaudio.com",
-];
+const PREVIEW_SUFFIXES = [".style.dev", ".camethroughaudio.com"];
 /** Vercel's own hostnames for this project only; a stranger's `something.vercel.app` still falls through. */
 const VERCEL_PROJECT_HOST = /^came-through-audio(-[a-z0-9-]+)?-camethroughfam\.vercel\.app$/;
 

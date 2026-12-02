@@ -31,7 +31,6 @@ describe("allowedOrigin", () => {
     expect(allowedOrigin("https://www.camethroughaudio.com")).toBe(true);
     expect(allowedOrigin("https://admin.camethroughaudio.com")).toBe(true);
     expect(allowedOrigin("https://pv-1234.style.dev")).toBe(true);
-    expect(allowedOrigin("https://came-through-audio.lovable.app")).toBe(true);
   });
 
   it("accepts the Vercel hosts our build is served from, and only this project's", () => {
@@ -59,6 +58,9 @@ describe("allowedOrigin", () => {
     expect(allowedOrigin("https://evil.com")).toBe(false);
     expect(allowedOrigin("https://camethroughaudio.com.evil.com")).toBe(false);
     expect(allowedOrigin("https://notcamethroughaudio.com")).toBe(false);
+    // Lovable is retired (founder, 2026-12-02): its preview hosts must never reach the desk or the contract generator.
+    expect(allowedOrigin("https://came-through-audio.lovable.app")).toBe(false);
+    expect(allowedOrigin("https://abc.lovableproject.com")).toBe(false);
     expect(allowedOrigin("")).toBe(false);
     expect(allowedOrigin(null)).toBe(false);
     expect(allowedOrigin("not a url")).toBe(false);
