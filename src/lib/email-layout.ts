@@ -47,12 +47,14 @@ export const TAGLINE = "YOUR FIRST STOP BEFORE DISTRIBUTION";
  * name under it and the tagline under that, all on the same centre line, so the block reads as one centred lockup
  * rather than a left-aligned list.
  *
- * The signature is sized to the word "Through" in the name (founder, 2026-11-10): 73px is what that word draws at
- * 18px bold, so a centred signature covers that word alone and sits inside the width of the banner under it.
+ * The header matches the signup confirmation email (founder, 2026-12-02): the CTA script logo draws at 120px and the
+ * name is one line of plain type at 22px, "Came Through" in ink and "Audio" in brand blue, so every auth email opens
+ * with the same header as the confirmation email a member receives first. The C mark no longer stands in for the C in
+ * "Came": the name is written out as text, the way the confirmation email draws it. Earlier sizes were 73px and 18px
+ * (founder, 2026-11-05), with the mark at 14px.
  */
-export const EMAIL_LOGO_WIDTH = 73;
-export const WORDMARK_MARK_PX = 14;
-export const WORDMARK_FONT_PX = 18;
+export const EMAIL_LOGO_WIDTH = 120;
+export const WORDMARK_FONT_PX = 22;
 
 export const escapeHtml = (s: string) =>
   s.replace(
@@ -98,7 +100,7 @@ export function emailLayout(bodyHtml: string, opts: EmailLayoutOptions): string 
 <div style="padding-bottom:20px;border-bottom:2px solid #004AAD;margin-bottom:24px">
 <a href="${SITE_URL}/" style="text-decoration:none;color:#0b0b0b;display:block;text-align:center">
 <img src="${SITE_URL}/email-logo-dark.png" alt="Came Through Audio logo" width="${EMAIL_LOGO_WIDTH}" style="display:block;margin:0 auto 10px;height:auto;border:0" />
-<div style="font-size:${WORDMARK_FONT_PX}px;font-weight:700;color:#0b0b0b;text-align:center"><img src="${SITE_URL}/cta-mark-dark.png" alt="" width="${WORDMARK_MARK_PX}" height="${WORDMARK_MARK_PX}" style="display:inline-block;vertical-align:-1px;border:0;margin-right:-1px" />ame Through <span style="color:#004AAD">Audio</span></div>
+<div style="font-size:${WORDMARK_FONT_PX}px;font-weight:700;line-height:1.2;color:#0b0b0b;text-align:center"><span style="color:#0b0b0b">Came Through </span><span style="color:#004AAD">Audio</span></div>
 <div style="font-size:11px;font-weight:700;letter-spacing:2px;color:#004AAD;margin-top:8px;text-align:center">${TAGLINE}</div>
 </a>
 </div>
