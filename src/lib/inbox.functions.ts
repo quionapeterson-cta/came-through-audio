@@ -322,7 +322,11 @@ export const replyToInboxThread = createServerFn({ method: "POST" })
     const body = data.body.trim();
     const html = emailLayout(
       `<p style="font-size:15px;line-height:1.6;white-space:pre-wrap">${escapeHtml(body)}</p>`,
-      { reason: "You're receiving this because you wrote to us and this is our reply." },
+      {
+        // A reply carries no heading, so the subject it answers is what the preview says.
+        preheader: subject,
+        reason: "You're receiving this because you wrote to us and this is our reply.",
+      },
     );
 
     // The row's id names the stored message; the send's key is the thread, the words and the minute, so a double

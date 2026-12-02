@@ -102,6 +102,8 @@ export const sendOutreach = createServerFn({ method: "POST" })
       subject: data.subject,
       html: emailLayout(html, {
         kind: "marketing",
+        // An outreach note has no heading of its own, so its subject describes it in the preview.
+        preheader: data.subject,
         unsubscribeUrl: unsubscribe,
         reason: `You're receiving this because Came Through Audio reached out to ${data.company || "your company"} about a possible partnership.`,
       }),

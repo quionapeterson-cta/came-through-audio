@@ -416,6 +416,12 @@ announcement or anything a named recipient did not ask for.
   `sendPasswordResetEmail` in `src/lib/auth-emails.functions.ts` (our link, `emailLayout`, admin@ as the sender), never
   the provider's default template and never `supabase.auth.resetPasswordForEmail` from a component. The same applies to
   invites, which are already ours. Any new auth mail follows that pattern.
+- **An inbox preview says what the email is, never the logo** (founder, 2026-12-02): `emailLayout()` writes a hidden
+  preheader built from the email's own first heading, so the notification and the list preview read "Confirm your email
+  address" or "Choose a new password" instead of starting with the brand header. The header's images are decorative and
+  carry `alt=""` — never put "Came Through Audio" or "logo" in a mail image's alt text, and never remove the preheader.
+  An email with no heading of its own (a company letter, an outreach note, an inbox reply) passes `preheader:` with its
+  subject. Every new email gets a heading or a `preheader`, so no preview falls back to the header.
 - **The email header is smaller than it was** (founder, 2026-11-05): `EMAIL_LOGO_WIDTH`, `WORDMARK_FONT_PX` and
   `WORDMARK_MARK_PX` in `src/lib/email-layout.ts` are the only sizes; change them there, never inline in a template.
   The CTA script logo is width-matched to the word "Through" (founder, 2026-11-10), so the centred signature covers

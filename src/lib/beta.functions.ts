@@ -187,6 +187,7 @@ export const grantLifetimeAccess = createServerFn({ method: "POST" })
 <p style="font-size:15px;line-height:1.6">Hi ${escapeHtml(p.legal_name || "there")}, thank you for testing Came Through Audio before launch. Your lifetime ${TIER_LABEL[tier]} access is active now, at no charge.</p>
 <a href="${SITE_URL}/workspace" style="display:inline-block;background:#004AAD;color:#ffffff;text-decoration:none;font-weight:700;padding:14px 28px;border-radius:8px">Open your workspace</a>`,
       {
+        preheader: `Your lifetime ${TIER_LABEL[tier]} access is active.`,
         reason: `You're receiving this because you signed a Beta Tester Agreement with ${COMPANY_LEGAL_NAME}, which includes lifetime access.`,
       },
     );

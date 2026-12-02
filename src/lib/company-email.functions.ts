@@ -148,6 +148,8 @@ export const sendCompanyEmail = createServerFn({ method: "POST" })
       replyTo: companyReplyTo(data.mailbox),
       subject: data.subject,
       html: emailLayout(mailBodyHtml(data.body), {
+        // A letter has no heading of its own, so its subject is what the inbox preview says.
+        preheader: data.subject,
         reason: "You're receiving this because Came Through Audio wrote to you directly.",
       }),
       key: mailKey(

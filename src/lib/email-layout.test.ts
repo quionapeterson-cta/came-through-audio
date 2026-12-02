@@ -83,4 +83,52 @@ describe("the email header", () => {
     expect(html).toContain('<meta name="color-scheme" content="light only" />');
     expect(html).toContain('bgcolor="#ffffff"');
   });
+
+  it("carries no brand description in the header images", () => {
+    expect(html).not.toContain("Came Through Audio logo");
+    expect(html).toContain(`<img src="${SITE_URL}/email-logo-dark.png" alt=""`);
+  });
+});
+
+describe("the inbox preview", () => {
+  it("takes its line from the email's own heading", () => {
+    const withHeading = emailLayout(
+      '<h1 style="font-size:24px">Confirm your email address</h1><p>hi</p>',
+      { reason: "test" },
+    );
+    expect(withHeading).toContain("display:none");
+    expect(withHeading).toContain("Confirm your email address</div>");
+  });
+
+  it("comes before the brand header, so a notification reads it first", () => {
+    const withHeading = emailLayout("<h1>Choose a new password</h1>", { reason: "test" });
+    expect(withHeading.indexOf("Choose a new password")).toBeLessThan(
+      withHeading.indexOf("email-logo-dark.png"),
+    );
+  });
+
+  it("lets a caller describe an email that has no heading of its own", () => {
+    const letter = emailLayout("<p>Dear all,</p>", {
+      preheader: "A letter about your yearly statement",
+      reason: "test",
+    });
+    expect(letter).toContain("A letter about your yearly statement</div>");
+  });
+
+  it("keeps markup and entities out of the line", () => {
+    const messy = emailLayout("<h1>We&#39;ve got your <b>ticket</b></h1>", { reason: "test" });
+    expect(messy).toContain("We&#39;ve got your ticket</div>");
+    expect(messy).not.toContain("<b>ticket</b></div>");
+  });
+
+  it("reads named and numeric entities as the words they stand for", () => {
+    const named = emailLayout("<h1>Fish &amp; chips &mdash; today</h1>", { reason: "test" });
+    expect(named).toContain("Fish &amp; chips — today</div>");
+    const numeric = emailLayout("<h1>Ready &#8212; and waiting</h1>", { reason: "test" });
+    expect(numeric).toContain("Ready — and waiting</div>");
+  });
+
+  it("writes nothing when there is no heading and no line given", () => {
+    expect(html).not.toContain("display:none;max-height:0");
+  });
 });

@@ -235,6 +235,8 @@ export async function sendFiledEmail(db: Admin, purchaseId: string, agency: stri
       to: [email],
       subject: `Your songs are filed with ${agency}`,
       html: emailLayout(body, {
+        // The heading leads with the brand, so the preview says what happened instead.
+        preheader: `Your songs are filed with ${agency}.`,
         reason:
           "You're receiving this because you bought Expert Registration Assistance from Came Through Audio.",
       }),

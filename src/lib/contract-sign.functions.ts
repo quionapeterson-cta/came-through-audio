@@ -178,6 +178,9 @@ export const sendSignCode = createServerFn({ method: "POST" })
 <p style="font-size:13px;line-height:1.6;color:#555">Didn't ask for it? You can ignore this email; nothing is signed without the code.</p>
 `,
       {
+        // The heading is the code itself, so the preview names what the email is instead: a code on a lock screen is
+        // shown to whoever is holding the phone.
+        preheader: `Your signing code for "${k.title}" expires in ${CODE_MINUTES} minutes.`,
         reason: `You're receiving this because a code was requested to sign an agreement sent to this address.`,
       },
     );
