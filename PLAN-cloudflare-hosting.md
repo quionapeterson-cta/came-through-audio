@@ -94,13 +94,13 @@ it). Step 3 is dashboard work in Stripe, Resend, cron-job.org and Lovable, none 
 
 ### What the two webhooks answer (measured 2026-12-03)
 
-- **The live Stripe destination is still the `…workers.dev` address.** Destination `we_1UhonJLidQEF950jpR8UPpAd`, named
-  `Cloudflare-worker`, endpoint
-  `https://came-through-audio.quionapeterson.workers.dev/api/public/payments/webhook?env=live`, API version
-  `2026-07-29.dahlia`, listening to 8 events. The `?env=live` tail is right, and the host answers exactly like the domain:
-  an unsigned POST gets the same `400`, there is no redirect, and the staging passcode never fronts `/api/*`. Deliveries
-  therefore work — but they die if the workers.dev subdomain is ever switched off, which is why step 3 exists. Editing the
-  URL on that same destination keeps its signing secret; only a brand-new destination hands out a fresh `whsec_`.
+- **The live Stripe destination now points at the domain** (edited on the destination itself, 2026-12-03 ~16:50 UTC;
+  moved from `…workers.dev` off the founder's screenshot at 11:55 Eastern). Destination `we_1UhonJLidQEF950jpR8UPpAd`,
+  named `Cloudflare-worker`, endpoint `https://camethroughaudio.com/api/public/payments/webhook?env=live`, API version
+  `2026-07-29.dahlia`, listening to 8 events, and the destination id is unchanged — which is what keeps its signing
+  secret, since only a brand-new destination hands out a fresh `whsec_`. Measured before the edit: the `…workers.dev`
+  address, `camethroughaudio.com` and `www.camethroughaudio.com` each answer an unsigned POST with `400`, with no
+  redirect, so the staging passcode never fronts `/api/*` and the move changes nothing about how an event arrives.
 - **Both Stripe signing secrets are present on the Worker** (measured against version `94b443a3`, deployed 2026-12-03
   15:25 UTC). An unsigned POST answers `400` on `?env=live`, on `?env=sandbox` and on the default, and `verifyWebhook`
   answers `500` when a secret is missing, so a `400` is proof the variable is there. What that does not settle is whether
