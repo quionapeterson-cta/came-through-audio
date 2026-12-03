@@ -6,10 +6,14 @@
  * that isn't finished; real protection is the staging passcode on the site and the server-side checkout guard.
  *
  * Testers get in three ways: `?preview=true` in any link, the passkey on the sign-up card, or simply being signed in.
+ *
+ * Off since 2026-12-03: the public pages, sign-ups and sign-in are open. The constant stays so pre-launch mode can go
+ * back on with one line. Checkout does not follow it — the server refuses on the environment pair
+ * (`checkoutEnvironmentError`), so opening the site here takes no money.
  */
 import { supabase } from "@/integrations/supabase/client";
 
-export const IS_PRELAUNCH = true;
+export const IS_PRELAUNCH = false;
 /** Empty this string to disable passkey entry entirely (a tester link still works). */
 export const TESTER_PASSKEY = "CTALAB2027";
 
