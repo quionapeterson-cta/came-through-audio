@@ -139,6 +139,9 @@ export function PdfTools({
   const [file, setFile] = useState<{ name: string; bytes: Uint8Array } | null>(null);
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null);
   const [pages, setPages] = useState<PageView[]>([]);
+  /** The widths the placed lines were measured against, so a refit can move them with the page. */
+  const pagesRef = useRef<PageView[]>([]);
+  pagesRef.current = pages;
   const [placed, setPlaced] = useState<Placed[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [tool, setTool] = useState<Tool | null>(null);
@@ -179,7 +182,28 @@ export function PdfTools({
           viewport: page.getViewport({ scale: Math.min(MAX_SCALE, room / base.width) }),
         });
       }
-      if (!cancelled) setPages(next);
+      if (cancelled) return;
+      // Placed items are stored in screen pixels, so a page that changes width has to carry them with it or they
+      // drift off the line they were put on. Each item moves and resizes by its own page's width ratio.
+      const before = pagesRef.current;
+      const ratios = next.map(
+        (view, i) => view.viewport.width / (before[i]?.viewport.width || view.viewport.width),
+      );
+      setPages(next);
+      setPlaced((list) =>
+        list.map((item) => {
+          const ratio = ratios[item.page] ?? 1;
+          if (!Number.isFinite(ratio) || Math.abs(ratio - 1) < 0.0001) return item;
+          return item.kind === "text"
+            ? { ...item, left: item.left * ratio, top: item.top * ratio }
+            : {
+                ...item,
+                left: item.left * ratio,
+                top: item.top * ratio,
+                width: item.width * ratio,
+              };
+        }),
+      );
     };
     // The width at open time was measured before the pages made the tool scroll; fit once with the settled width.
     void refit(el.clientWidth);
