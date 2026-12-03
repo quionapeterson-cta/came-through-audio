@@ -38,6 +38,8 @@ import { confirmAction } from "@/components/ConfirmHost";
 import { sendPdfEmail } from "@/lib/pdf-email.functions";
 import {
   buildPdf,
+  carryPlaced,
+  pageRatios,
   PDF_EMAIL_MAX_BYTES,
   PDF_MAILBOXES,
   signedFileName,
@@ -184,26 +186,13 @@ export function PdfTools({
       }
       if (cancelled) return;
       // Placed items are stored in screen pixels, so a page that changes width has to carry them with it or they
-      // drift off the line they were put on. Each item moves and resizes by its own page's width ratio.
-      const before = pagesRef.current;
-      const ratios = next.map(
-        (view, i) => view.viewport.width / (before[i]?.viewport.width || view.viewport.width),
+      // drift off the line they were put on (pdf-tools: pageRatios, carryPlaced).
+      const ratios = pageRatios(
+        pagesRef.current.map((view) => view.viewport.width),
+        next.map((view) => view.viewport.width),
       );
       setPages(next);
-      setPlaced((list) =>
-        list.map((item) => {
-          const ratio = ratios[item.page] ?? 1;
-          if (!Number.isFinite(ratio) || Math.abs(ratio - 1) < 0.0001) return item;
-          return item.kind === "text"
-            ? { ...item, left: item.left * ratio, top: item.top * ratio }
-            : {
-                ...item,
-                left: item.left * ratio,
-                top: item.top * ratio,
-                width: item.width * ratio,
-              };
-        }),
-      );
+      setPlaced((list) => carryPlaced(list, ratios));
     };
     // The width at open time was measured before the pages made the tool scroll; fit once with the settled width.
     void refit(el.clientWidth);

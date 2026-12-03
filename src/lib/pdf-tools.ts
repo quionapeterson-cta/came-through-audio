@@ -156,3 +156,40 @@ export function toBase64(bytes: Uint8Array) {
     binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(binary);
 }
+
+/** A line, a date or a signature placed on a page, in screen pixels from the page's top-left corner. */
+export type PlacedBox = { page: number; left: number; top: number; width?: number };
+
+/**
+ * Each page's width now against the width its items were placed at (2026-12-03). A page is drawn at whatever width its
+ * container has — a phone, a scrollbar, a rotation — and the items on it are kept in screen pixels, so they have to move
+ * by the same ratio or they drift off the field they were placed on. A page with no earlier width counts as unchanged.
+ */
+export function pageRatios(previous: readonly number[], next: readonly number[]): number[] {
+  return next.map((width, i) => {
+    const before = previous[i];
+    return before && before > 0 && width > 0 ? width / before : 1;
+  });
+}
+
+/**
+ * Move placed lines and signatures with their page, by the ratio it was redrawn at; a signature's width goes with it,
+ * while text size stays in points. Nothing is copied when the page did not change width.
+ */
+export function carryPlaced<T extends PlacedBox>(
+  items: readonly T[],
+  ratios: readonly number[],
+): T[] {
+  let changed = false;
+  const out = items.map((item) => {
+    const ratio = ratios[item.page] ?? 1;
+    if (!Number.isFinite(ratio) || ratio <= 0 || Math.abs(ratio - 1) < 0.0001) return item;
+    changed = true;
+    return (
+      typeof item.width === "number"
+        ? { ...item, left: item.left * ratio, top: item.top * ratio, width: item.width * ratio }
+        : { ...item, left: item.left * ratio, top: item.top * ratio }
+    ) as T;
+  });
+  return changed ? out : (items as T[]);
+}

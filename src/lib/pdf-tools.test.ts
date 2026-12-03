@@ -1,5 +1,5 @@
 import { PDFArray, PDFBool, PDFDocument, PDFName, PDFString } from "pdf-lib";
-import { buildPdf, signedFileName, toBase64 } from "./pdf-tools";
+import { buildPdf, carryPlaced, pageRatios, signedFileName, toBase64 } from "./pdf-tools";
 
 async function formPdf() {
   const doc = await PDFDocument.create();
@@ -136,5 +136,72 @@ describe("toBase64", () => {
     const bytes = Uint8Array.from({ length: 70000 }, (_, i) => i % 256);
     expect(atob(toBase64(bytes)).length).toBe(70000);
     expect(toBase64(new Uint8Array([72, 105]))).toBe("SGk=");
+  });
+});
+
+describe("carryPlaced", () => {
+  const line = { id: "a", page: 0, left: 33, top: 43, kind: "text", text: "Karma", size: 11 };
+  const sig = { id: "b", page: 0, left: 32, top: 229, kind: "sign", width: 85 };
+
+  it("keeps a line on the same spot of a page that narrows", () => {
+    const [moved] = carryPlaced([line], pageRatios([341], [271]));
+    expect(moved!.left / 271).toBeCloseTo(33 / 341, 6);
+    expect(moved!.top / 271).toBeCloseTo(43 / 341, 6);
+  });
+
+  it("scales a signature with the page", () => {
+    const [moved] = carryPlaced([sig], [2]);
+    expect(moved!.width).toBe(170);
+  });
+
+  it("leaves text size in points alone", () => {
+    const [moved] = carryPlaced([line], [0.5]);
+    expect(moved!.size).toBe(11);
+  });
+
+  it("does nothing when the page did not change width", () => {
+    const items = [line];
+    expect(carryPlaced(items, pageRatios([341], [341]))).toBe(items);
+    expect(carryPlaced(items, [1.00002])[0]).toBe(line);
+  });
+
+  it("moves each page's items by that page's own ratio", () => {
+    const first = { ...line, page: 0 };
+    const second = { ...line, id: "c", page: 1, left: 100, top: 100 };
+    const [movedFirst, movedSecond] = carryPlaced(
+      [first, second],
+      pageRatios([400, 400], [200, 800]),
+    );
+    expect(movedFirst!.left).toBeCloseTo(16.5);
+    expect(movedSecond!.left).toBeCloseTo(200);
+  });
+
+  it("comes back to the placed spot after shrinking and growing again", () => {
+    const there = carryPlaced([line], pageRatios([341], [271]))[0]!;
+    const back = carryPlaced([there], pageRatios([271], [341]))[0]!;
+    expect(back.left).toBeCloseTo(line.left, 9);
+    expect(back.top).toBeCloseTo(line.top, 9);
+    const sigThere = carryPlaced([sig], pageRatios([341], [271]))[0]!;
+    const sigBack = carryPlaced([sigThere], pageRatios([271], [341]))[0]!;
+    expect(sigBack.width).toBeCloseTo(sig.width, 9);
+  });
+
+  it("treats a page with no earlier width, or a broken ratio, as unchanged", () => {
+    expect(pageRatios([], [300])).toEqual([1]);
+    expect(pageRatios([0, 300], [300, 400])).toEqual([1, 400 / 300]);
+    expect(carryPlaced([line], [Number.NaN])[0]).toBe(line);
+    expect(carryPlaced([line], [])[0]).toBe(line);
+  });
+
+  it("holds a line at the same fraction of the page across every refit", () => {
+    let items = [line];
+    let width = 341;
+    // A narrow phone, a landscape phone, back to the first, a smaller phone, a wide window.
+    for (const next of [271, 795, 341, 320, 1000]) {
+      items = carryPlaced(items, pageRatios([width], [next]));
+      width = next;
+      expect(items[0]!.left / width).toBeCloseTo(33 / 341, 6);
+      expect(items[0]!.top / width).toBeCloseTo(43 / 341, 6);
+    }
   });
 });
