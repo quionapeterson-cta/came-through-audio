@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import {
+  Fragment,
+  useEffect,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 import { CalendarDays, Download, FileUp, Mail, Move, PenLine, Save, Type, X } from "lucide-react";
 import { toast } from "sonner";
 import { useServerFn } from "@tanstack/react-start";
@@ -37,6 +43,15 @@ import {
 } from "@/lib/pdf-tools";
 import { burstConfetti } from "@/components/Confetti";
 import { claimFirstBurst } from "@/lib/celebrate";
+import {
+  fieldLimit,
+  nextBoxOnLine,
+  optionLabel,
+  optionLabels,
+  spreadAlongRow,
+  tapTarget,
+  withinLimit,
+} from "@/lib/pdf-fields";
 import { PdfShelfPanel, SavePdfDialog } from "@/components/PdfShelf";
 import { PdfEmailLog } from "@/components/PdfEmailLog";
 import { PdfTemplateStudio } from "@/components/PdfTemplateStudio";
@@ -52,6 +67,11 @@ type FieldBox = {
   width: number;
   height: number;
   multiline?: boolean;
+  /** The box's own length: the W-9's TIN is 3-2-4 and 2-7 comb boxes, one field each. */
+  maxLen?: number;
+  /** A list box takes several picks, and an editable combo also takes text that isn't on its list. */
+  multi?: boolean;
+  editable?: boolean;
   onValue?: string;
   options?: { value: string; label: string }[];
 };
@@ -192,12 +212,23 @@ export function PdfTools({
             height: Math.abs(y2 - y1),
           };
           if (a.fieldType === "Tx") {
-            fields.push({ ...box, type: "text", multiline: !!a.multiLine });
+            const maxLen = fieldLimit(a.maxLen);
+            fields.push({
+              ...box,
+              type: "text",
+              multiline: !!a.multiLine,
+              ...(maxLen ? { maxLen } : {}),
+            });
             start[box.name] ??= typeof a.fieldValue === "string" ? a.fieldValue : "";
           } else if (a.fieldType === "Btn" && a.checkBox) {
             fields.push({ ...box, type: "checkbox", onValue: a.exportValue });
+            // A box the form ships ticked has to read as ticked: the W-9 names its states "1"…"7", and pdf.js can
+            // hand the state back as a number or a string, so compare them as text.
             start[box.name] ??=
-              a.fieldValue != null && a.fieldValue !== "Off" && a.fieldValue === a.exportValue;
+              a.fieldValue != null &&
+              a.fieldValue !== false &&
+              a.fieldValue !== "Off" &&
+              String(a.fieldValue) === String(a.exportValue);
           } else if (a.fieldType === "Btn" && a.radioButton) {
             fields.push({ ...box, type: "radio", onValue: a.buttonValue });
             if (typeof a.fieldValue === "string" && a.fieldValue !== "Off")
@@ -206,10 +237,27 @@ export function PdfTools({
             const options = (
               (a.options ?? []) as { exportValue: string; displayValue: string }[]
             ).map((o) => ({ value: o.exportValue, label: o.displayValue }));
-            fields.push({ ...box, type: "choice", options });
-            start[box.name] ??= Array.isArray(a.fieldValue)
-              ? (a.fieldValue[0] ?? "")
-              : (a.fieldValue ?? "");
+            // pdf.js reports these as booleans on newer files and as flags on older ones, so read both.
+            const multi = a.multiSelect === true || ((a.fieldFlags ?? 0) & 0x200000) !== 0;
+            const editable = a.editable === true || ((a.fieldFlags ?? 0) & 0x40000) !== 0;
+            fields.push({
+              ...box,
+              type: "choice",
+              options,
+              ...(multi ? { multi } : {}),
+              ...(editable ? { editable } : {}),
+            });
+            if (start[box.name] === undefined) {
+              const held = Array.isArray(a.fieldValue)
+                ? (a.fieldValue[0] ?? "")
+                : (a.fieldValue ?? "");
+              // A combo that takes typed text shows the words on the list, not the code behind them.
+              start[box.name] = editable
+                ? optionLabel(options, String(held))
+                : Array.isArray(a.fieldValue)
+                  ? a.fieldValue
+                  : held;
+            }
           }
         }
         views.push({ viewport, fields });
@@ -316,10 +364,16 @@ export function PdfTools({
 
   async function finished() {
     if (!file) throw new Error("Open a PDF first.");
+    const chosen = Object.fromEntries([...edited].map((name) => [name, values[name]!]));
     return buildPdf(
       file.bytes,
-      Object.fromEntries([...edited].map((name) => [name, values[name]!])),
+      chosen,
       marks(),
+      // A list box's options can carry their own codes, and pdf-lib matches a pick by the text it shows.
+      optionLabels(
+        pages.flatMap((v) => v.fields),
+        chosen,
+      ),
     );
   }
 
@@ -544,7 +598,7 @@ function PdfPage({
   index: number;
   view: PageView;
   values: PdfFieldValues;
-  onValue: (name: string, v: string | boolean) => void;
+  onValue: (name: string, v: string | boolean | string[]) => void;
   placed: Placed[];
   placing: boolean;
   onPlace: (e: React.MouseEvent<HTMLDivElement>) => void;
@@ -552,6 +606,8 @@ function PdfPage({
   onRemove: (id: string) => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  /** The single-line boxes on this page, so the last digit typed into a comb box can step to the next one. */
+  const textInputs = useRef(new Map<string, HTMLInputElement>());
   const { viewport } = view;
 
   useEffect(() => {
@@ -578,7 +634,8 @@ function PdfPage({
     };
   }, [doc, index, viewport]);
 
-  const fontFor = (h: number) => Math.max(8, Math.min(14, h * 0.7));
+  const fontFor = (h: number) => Math.max(10, Math.min(14, h * 0.7));
+  const combRow = view.fields.filter((f) => f.type === "text" && !f.multiline);
 
   return (
     <div className="overflow-x-auto">
@@ -593,11 +650,13 @@ function PdfPage({
         />
         <div className={`absolute inset-0 ${placing ? "cursor-crosshair" : ""}`} onClick={onPlace}>
           {view.fields.map((f) => {
+            // Every box gets a target a finger can reach: the W-9 prints its checkboxes at 8 pt, a few pixels on a phone.
+            const target = tapTarget(f, view.fields);
             const style = {
-              left: f.left,
-              top: f.top,
-              width: f.width,
-              height: f.height,
+              left: target.left,
+              top: target.top,
+              width: target.width,
+              height: target.height,
               fontSize: fontFor(f.height),
             };
             const box =
@@ -620,16 +679,47 @@ function PdfPage({
               );
             }
             if (f.type === "choice") {
+              const current = values[f.name];
+              // A combo that takes typed text is an input with its list behind it, so a value the form doesn't print can
+              // still be entered.
+              if (f.editable) {
+                const listId = `${f.id}-choices`;
+                return (
+                  <Fragment key={f.id}>
+                    <input
+                      aria-label={f.name}
+                      list={listId}
+                      className={`${box} px-1`}
+                      style={style}
+                      value={String(current ?? "")}
+                      autoComplete="off"
+                      spellCheck={false}
+                      onChange={(e) => onValue(f.name, e.target.value)}
+                    />
+                    <datalist id={listId}>
+                      {f.options?.map((o) => (
+                        <option key={o.value} value={o.label} />
+                      ))}
+                    </datalist>
+                  </Fragment>
+                );
+              }
               return (
                 <select
                   key={f.id}
                   aria-label={f.name}
                   className={`${box} px-1`}
                   style={style}
-                  value={String(values[f.name] ?? "")}
-                  onChange={(e) => onValue(f.name, e.target.value)}
+                  multiple={f.multi}
+                  value={f.multi ? (Array.isArray(current) ? current : []) : String(current ?? "")}
+                  onChange={(e) =>
+                    onValue(
+                      f.name,
+                      f.multi ? [...e.target.selectedOptions].map((o) => o.value) : e.target.value,
+                    )
+                  }
                 >
-                  <option value="" />
+                  {!f.multi && <option value="" />}
                   {f.options?.map((o) => (
                     <option key={o.value} value={o.value}>
                       {o.label}
@@ -650,11 +740,39 @@ function PdfPage({
             ) : (
               <input
                 key={f.id}
+                ref={(el) => {
+                  if (el) textInputs.current.set(f.name, el);
+                  else textInputs.current.delete(f.name);
+                }}
                 aria-label={f.name}
                 className={`${box} px-1`}
                 style={style}
                 value={String(values[f.name] ?? "")}
-                onChange={(e) => onValue(f.name, e.target.value)}
+                autoComplete="off"
+                spellCheck={false}
+                onChange={(e) => {
+                  const before = String(values[f.name] ?? "");
+                  const raw = e.target.value;
+                  const limit = f.maxLen;
+                  // The input carries no maxLength: a paste longer than the box has to arrive whole so it can be
+                  // spread along its row instead of being clipped to what this one box holds.
+                  if (!limit) {
+                    onValue(f.name, raw);
+                    return;
+                  }
+                  if (raw.length > limit) {
+                    const filled = spreadAlongRow(combRow, f, raw);
+                    for (const part of filled) onValue(part.box.name, part.value);
+                    textInputs.current.get(filled[filled.length - 1]!.box.name)?.focus();
+                    return;
+                  }
+                  onValue(f.name, withinLimit(raw, limit));
+                  // A comb row fills box by box (3-2-4 for an SSN): the character that fills one steps on to the next.
+                  if (raw.length >= limit && raw.length > before.length) {
+                    const after = nextBoxOnLine(combRow, f);
+                    if (after) textInputs.current.get(after.name)?.focus();
+                  }
+                }}
               />
             );
           })}

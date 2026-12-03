@@ -1,7 +1,9 @@
 import {
+  PDFBool,
   PDFCheckBox,
   PDFDocument,
   PDFDropdown,
+  PDFName,
   PDFOptionList,
   PDFRadioGroup,
   PDFTextField,
@@ -37,8 +39,32 @@ export type PdfMark =
       png: Uint8Array;
     };
 
-/** Fill-in box values by full field name: text for text boxes and dropdowns, the chosen option for radio buttons, true/false for checkboxes. */
-export type PdfFieldValues = Record<string, string | boolean>;
+/**
+ * Fill-in box values by full field name: text for text boxes and dropdowns, the chosen option (or options, for a list
+ * box that takes several) for a choice field, and true/false for checkboxes.
+ */
+export type PdfFieldValues = Record<string, string | boolean | string[]>;
+
+/** The choices a value names, so a single pick and a multi-pick save the same way. */
+function chosenValues(value: string | boolean | string[]): string[] {
+  if (Array.isArray(value)) return value.map(String).filter((v) => v !== "");
+  return typeof value === "string" && value ? [value] : [];
+}
+
+/**
+ * Saves the filled document. A value the standard font can't encode (a name like "Nguyễn") stops pdf-lib drawing that
+ * box's appearance, which used to lose the whole download; the value itself is fine, so it is kept and NeedAppearances
+ * is set, which asks the reader to draw the boxes instead.
+ */
+async function savePdf(doc: PDFDocument): Promise<Uint8Array> {
+  try {
+    return await doc.save();
+  } catch (e) {
+    console.warn("Couldn't redraw every box, so the reader will:", e);
+    doc.getForm().acroForm.dict.set(PDFName.of("NeedAppearances"), PDFBool.True);
+    return doc.save({ updateFieldAppearances: false });
+  }
+}
 
 /** "Lease.pdf" → "Lease (signed).pdf". */
 export function signedFileName(name: string) {
@@ -55,6 +81,11 @@ export async function buildPdf(
   original: Uint8Array,
   values: PdfFieldValues,
   marks: PdfMark[],
+  /**
+   * The text each choice field shows for the value it holds. pdf-lib matches a list box's selection by that displayed
+   * text, so a form whose options carry their own codes (`US` shown as `United States`) needs both to keep the pick.
+   */
+  labels: Readonly<Record<string, string | string[]>> = {},
 ): Promise<Uint8Array> {
   if (!Object.keys(values).length && !marks.length) return original;
   const doc = await PDFDocument.load(original, { ignoreEncryption: true });
@@ -64,18 +95,34 @@ export async function buildPdf(
     if (value === undefined) continue;
     // One odd field shouldn't stop the rest of the form from saving.
     try {
-      if (field instanceof PDFTextField) field.setText(String(value));
-      else if (field instanceof PDFCheckBox) {
+      if (field instanceof PDFTextField) {
+        // A comb field declares its own length (the W-9's 3-2-4 TIN boxes), and pdf-lib refuses anything longer.
+        // Cut it instead, so a long value never loses the whole box on the way into the file.
+        const limit = field.getMaxLength();
+        const text = Array.isArray(value) ? value.join(", ") : String(value);
+        field.setText(limit ? text.slice(0, limit) : text);
+      } else if (field instanceof PDFCheckBox) {
         if (value) field.check();
         else field.uncheck();
-      } else if (field instanceof PDFRadioGroup && typeof value === "string" && value)
-        field.select(value);
-      else if (
-        (field instanceof PDFDropdown || field instanceof PDFOptionList) &&
-        typeof value === "string" &&
-        value
-      )
-        field.select(value);
+      } else if (field instanceof PDFRadioGroup) {
+        if (typeof value === "string" && value) field.select(value);
+      } else if (field instanceof PDFDropdown) {
+        const chosen = chosenValues(value);
+        if (chosen.length) field.select(chosen.length === 1 ? chosen[0]! : chosen);
+      } else if (field instanceof PDFOptionList) {
+        const chosen = chosenValues(value);
+        if (chosen.length) {
+          try {
+            field.select(chosen.length === 1 ? chosen[0]! : chosen);
+          } catch (e) {
+            // A list box only takes the text its options show, so the displayed names are the fallback.
+            const shown = labels[field.getName()];
+            const names = Array.isArray(shown) ? shown : shown ? [shown] : [];
+            if (!names.length) throw e;
+            field.select(names.length === 1 ? names[0]! : names);
+          }
+        }
+      }
     } catch (e) {
       console.warn(`Couldn't fill "${field.getName()}":`, e);
     }
@@ -99,7 +146,7 @@ export async function buildPdf(
       page.drawImage(image, { x: mark.x, y: mark.y, width: mark.width, height: mark.height });
     }
   }
-  return doc.save();
+  return savePdf(doc);
 }
 
 /** Base64 for email attachments, in chunks so large PDFs don't overflow the call stack. */
