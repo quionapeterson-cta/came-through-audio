@@ -36,6 +36,9 @@ export function HomeLock() {
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
   const [resetSent, setResetSent] = useState(false);
+  // The sign-in form sits behind the same pre-launch panel as sign-up, so the visitor meets the lock first and opens the
+  // door only when they say they already have an account (founder, 2026-12-03).
+  const [signInOpen, setSignInOpen] = useState(false);
   const [passkeyOpen, setPasskeyOpen] = useState(false);
   const [passkey, setPasskey] = useState("");
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -163,6 +166,27 @@ export function HomeLock() {
               >
                 Back to sign in
               </button>
+            </div>
+          ) : !signInOpen ? (
+            <div>
+              <p className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.09em] text-[#92400E] dark:text-[#F59E0B]">
+                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-current" aria-hidden />
+                Pre-launch - in production
+              </p>
+              <h2 className="mt-2 text-2xl font-bold leading-tight">Sign-ups open at launch</h2>
+              <p className="mt-2 text-sm text-muted-foreground">
+                Came Through Audio isn&apos;t finished yet, so we&apos;re not taking new accounts.
+                There&apos;s nothing you need to do today — check back for our official launch.
+              </p>
+              {!guard.signedIn && (
+                <Button
+                  type="button"
+                  className="mt-4 h-11 w-full"
+                  onClick={() => setSignInOpen(true)}
+                >
+                  I already have an account — log in
+                </Button>
+              )}
             </div>
           ) : (
             <form onSubmit={submit} className="space-y-4">
