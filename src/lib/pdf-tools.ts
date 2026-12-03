@@ -193,3 +193,20 @@ export function carryPlaced<T extends PlacedBox>(
   });
   return changed ? out : (items as T[]);
 }
+
+/** The text box's own frame: 1px border plus 4px padding, the same on every screen. */
+export const TEXT_INSET_PX = 5;
+/**
+ * Where the words inside a line box of `line-height: 1` sit, in ems: half the leading of Arial/Helvetica
+ * (ascent 0.905, descent 0.212) then the ascent. This is the number the browser uses to place the text, so the
+ * export has to use the same one or the words print a little high on every line.
+ */
+export const TEXT_BASELINE_EM = (1 - (0.905 + 0.2119)) / 2 + 0.905;
+
+/**
+ * Where a placed line's words begin, in the page's own pixels: the first glyph's left edge and its baseline.
+ * `sizePx` is the line's font size at the page's current scale.
+ */
+export function textAnchor(left: number, top: number, sizePx: number) {
+  return { x: left + TEXT_INSET_PX, y: top + TEXT_INSET_PX + sizePx * TEXT_BASELINE_EM };
+}

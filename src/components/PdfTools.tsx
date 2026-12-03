@@ -40,6 +40,7 @@ import {
   buildPdf,
   carryPlaced,
   pageRatios,
+  textAnchor,
   PDF_EMAIL_MAX_BYTES,
   PDF_MAILBOXES,
   signedFileName,
@@ -141,9 +142,13 @@ export function PdfTools({
   const [file, setFile] = useState<{ name: string; bytes: Uint8Array } | null>(null);
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null);
   const [pages, setPages] = useState<PageView[]>([]);
-  /** The widths the placed lines were measured against, so a refit can move them with the page. */
-  const pagesRef = useRef<PageView[]>([]);
-  pagesRef.current = pages;
+  /**
+   * The page widths the placed lines are currently expressed in, and a token for the newest refit. Both are written
+   * as soon as a refit is applied, so two refits racing (a scrollbar appearing while a phone turns) cannot scale a
+   * line twice — the second one measures against widths the lines have already been moved to.
+   */
+  const placedWidths = useRef<number[]>([]);
+  const refitToken = useRef(0);
   const [placed, setPlaced] = useState<Placed[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [tool, setTool] = useState<Tool | null>(null);
@@ -175,6 +180,7 @@ export function PdfTools({
     let last = el.clientWidth;
     let cancelled = false;
     const refit = async (width: number) => {
+      const token = ++refitToken.current;
       const room = width - 2;
       const next: PageView[] = [];
       for (let n = 1; n <= doc.numPages; n++) {
@@ -184,13 +190,12 @@ export function PdfTools({
           viewport: page.getViewport({ scale: Math.min(MAX_SCALE, room / base.width) }),
         });
       }
-      if (cancelled) return;
+      if (cancelled || token !== refitToken.current) return;
       // Placed items are stored in screen pixels, so a page that changes width has to carry them with it or they
       // drift off the line they were put on (pdf-tools: pageRatios, carryPlaced).
-      const ratios = pageRatios(
-        pagesRef.current.map((view) => view.viewport.width),
-        next.map((view) => view.viewport.width),
-      );
+      const widths = next.map((view) => view.viewport.width);
+      const ratios = pageRatios(placedWidths.current, widths);
+      placedWidths.current = widths;
       setPages(next);
       setPlaced((list) => carryPlaced(list, ratios));
     };
@@ -238,6 +243,7 @@ export function PdfTools({
       }
       void loading.current?.destroy();
       loading.current = task;
+      placedWidths.current = views.map((view) => view.viewport.width);
       setDoc(pdf);
       setPages(views);
       setPlaced([]);
@@ -316,9 +322,9 @@ export function PdfTools({
     return placed.flatMap((p): PdfMark[] => {
       const v = pages[p.page]!.viewport;
       if (p.kind === "text") {
-        const size = p.size * v.scale;
-        // The text box's baseline: box padding (4px) plus the font's ascent.
-        const [x, y] = v.convertToPdfPoint(p.left + 4, p.top + 4 + size * 0.9);
+        // The same anchor the browser draws from: the box's border and padding, then the glyph's baseline.
+        const anchor = textAnchor(p.left, p.top, p.size * v.scale);
+        const [x, y] = v.convertToPdfPoint(anchor.x, anchor.y);
         return p.text.trim()
           ? [{ kind: "text", page: p.page, x: x!, y: y!, size: p.size, text: p.text }]
           : [];

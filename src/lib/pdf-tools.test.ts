@@ -1,5 +1,14 @@
 import { PDFArray, PDFBool, PDFDocument, PDFName, PDFString } from "pdf-lib";
-import { buildPdf, carryPlaced, pageRatios, signedFileName, toBase64 } from "./pdf-tools";
+import {
+  buildPdf,
+  carryPlaced,
+  pageRatios,
+  signedFileName,
+  TEXT_BASELINE_EM,
+  TEXT_INSET_PX,
+  textAnchor,
+  toBase64,
+} from "./pdf-tools";
 
 async function formPdf() {
   const doc = await PDFDocument.create();
@@ -203,5 +212,27 @@ describe("carryPlaced", () => {
       expect(items[0]!.left / width).toBeCloseTo(33 / 341, 6);
       expect(items[0]!.top / width).toBeCloseTo(43 / 341, 6);
     }
+  });
+});
+
+describe("textAnchor", () => {
+  it("starts the words inside the box border and padding", () => {
+    expect(TEXT_INSET_PX).toBe(5);
+    expect(textAnchor(100, 200, 6).x).toBe(105);
+    expect(textAnchor(100, 200, 6).y).toBeCloseTo(205 + 6 * TEXT_BASELINE_EM, 9);
+  });
+
+  it("puts the baseline where a line-height:1 Helvetica box does", () => {
+    // Half the leading of ascent 0.905 + descent 0.212, then the ascent: 0.8466em, not the 0.9 it used to guess.
+    expect(TEXT_BASELINE_EM).toBeCloseTo(0.8466, 3);
+    expect(textAnchor(0, 0, 10).y).toBeCloseTo(13.466, 3);
+  });
+
+  it("keeps the 5px inset fixed while the baseline grows with the size", () => {
+    const small = textAnchor(10, 10, 6);
+    const large = textAnchor(10, 10, 30);
+    expect(small.x).toBe(15);
+    expect(large.x).toBe(15);
+    expect(large.y - 15).toBeCloseTo(5 * (small.y - 15), 9);
   });
 });
