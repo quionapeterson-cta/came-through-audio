@@ -12,9 +12,10 @@ unsigned `?env=sandbox` webhook POST answers `400 Invalid webhook signature`. **
 Worker carries **18 secrets**, with `PAYMENTS_SANDBOX_WEBHOOK_SECRET` and `STRIPE_SANDBOX_SECRET_KEY` among them, so the
 gap re-checked on 2026-12-01 is closed. Still absent are the optional ones — `SPOTIFY_CLIENT_ID`, `CLOUDFLARE_AI_TOKEN`,
 `MLC_*`, `STRIPE_SANDBOX_API_KEY`, `LOVABLE_API_KEY`, `STRIPE_BILLING_*` — each degrading exactly as its row below says.
-The `payments` row sat at `{"environment":"sandbox"}` from 2026-11-19 until **14:32 UTC on 2026-12-03**, when it was set to
-`{"environment":"live"}` so checkout and the live webhook can be tested behind the pre-launch gate; the site itself stays
-locked (pre-launch gate plus the staging passcode) until the founder opens it.
+The `payments` row sat at `{"environment":"sandbox"}` from 2026-11-19 until it was set to `{"environment":"live"}` at
+**14:32 UTC on 2026-12-03**, and was put back to `sandbox` at **15:00 UTC** before any real payment: the live webhook's
+signing secret and the live price lookup keys cannot be confirmed from this repo, and a payment must not be the first
+test of either. The site itself also stays locked (pre-launch gate plus the staging passcode) until the founder opens it.
 
 ---
 
@@ -64,9 +65,9 @@ Read from the Cloudflare API and from the live Workers; no secret values are rec
 
 Checkout was shut until 14:32 UTC on 2026-12-03, and the environment pair was what shut it, not the pre-launch gate:
 `.env.production` carries a `pk_live_` token while the database counted `sandbox`, so
-`checkoutEnvironmentError("live", "sandbox")` answered `CHECKOUT_CLOSED` on the server before Stripe was called. With both
-sides on `live` that refusal is gone. The pre-launch block (`prelaunchCheckoutBlocked`, called from `src/lib/checkout.ts`)
-is browser-side only — a shop sign, not the lock.
+`checkoutEnvironmentError("live", "sandbox")` answered `CHECKOUT_CLOSED` on the server before Stripe was called. Both sides
+were on `live` for 28 minutes, and the pair shuts checkout again now that the row is back on `sandbox`. The pre-launch
+block (`prelaunchCheckoutBlocked`, called from `src/lib/checkout.ts`) is browser-side only — a shop sign, not the lock.
 
 1. **Open the site: `IS_PRELAUNCH = false`** in `src/lib/prelaunch.ts` (one constant; `LaunchBanner`, the gate and the
    checkout notice all follow it), then build and deploy. Public pages and sign-ups open, and checkout stays closed with
@@ -79,8 +80,10 @@ is browser-side only — a shop sign, not the lock.
    is edited, so they can move one at a time.
 
 **Where this stands on 2026-12-03:** step 1 was deployed for about half an hour and then put back (`2ea9b63c`), because the
-founder is testing everything else behind the closed door first, so step 1 is what launch day starts with. Step 2 is done.
-Step 3 is dashboard work in Stripe, Resend, cron-job.org and Lovable, none of which the repo can reach.
+founder is testing everything else behind the closed door first, so step 1 is what launch day starts with. Step 2 was
+flipped at 14:32 and put back at 15:00: Stripe is not reachable from this repo, so the live endpoint's signing secret and
+the live lookup keys could not be confirmed, and both are now the gate on step 2. Step 3 is dashboard work in Stripe,
+Resend, cron-job.org and Lovable, none of which the repo can reach.
 
 ### Cron jobs (moved to the Worker, 2026-12-01)
 
