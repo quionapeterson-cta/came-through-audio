@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { cronRefusal } from "@/lib/cron-auth";
 
 /**
  * Daily cron endpoint: emails collaborators inside the five-day trial window, and again on the day the trial ends,
@@ -11,11 +12,11 @@ export const Route = createFileRoute("/api/public/cron/trial-reminders")({
   server: {
     handlers: {
       POST: async ({ request }) => {
-        const secret = process.env["CRON_SECRET"];
-        const auth = request.headers.get("authorization") ?? "";
-        if (!secret || auth !== `Bearer ${secret}`) {
-          return new Response("Unauthorized", { status: 401 });
-        }
+        const refusal = cronRefusal(
+          process.env["CRON_SECRET"],
+          request.headers.get("authorization"),
+        );
+        if (refusal) return new Response(refusal.body, { status: refusal.status });
         const origin = new URL(request.url).origin;
         const { sendAllDueTrialReminders, sendAllLastDayReminders } = await import(
           "@/lib/collab-trial.server"

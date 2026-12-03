@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { cronRefusal } from "@/lib/cron-auth";
 
 /**
  * Daily cron endpoint: reminds Expert Assistance customers whose songs still need details, 3 days after payment and
@@ -8,11 +9,11 @@ export const Route = createFileRoute("/api/public/cron/registration-reminders")(
   server: {
     handlers: {
       POST: async ({ request }) => {
-        const secret = process.env["CRON_SECRET"];
-        const auth = request.headers.get("authorization") ?? "";
-        if (!secret || auth !== `Bearer ${secret}`) {
-          return new Response("Unauthorized", { status: 401 });
-        }
+        const refusal = cronRefusal(
+          process.env["CRON_SECRET"],
+          request.headers.get("authorization"),
+        );
+        if (refusal) return new Response(refusal.body, { status: refusal.status });
         const [{ sendDueRegistrationReminders }, { sendReleaseDayEmails }] = await Promise.all([
           import("@/lib/registration.server"),
           import("@/lib/release-day.server"),

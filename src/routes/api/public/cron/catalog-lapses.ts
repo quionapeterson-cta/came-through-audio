@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { cronRefusal } from "@/lib/cron-auth";
 
 /**
  * Daily cron endpoint: renewal reminders (90, 60, 30, 7 and 1 day ahead), keeping ended plans read-only on Free, the
@@ -11,11 +12,11 @@ export const Route = createFileRoute("/api/public/cron/catalog-lapses")({
   server: {
     handlers: {
       POST: async ({ request }) => {
-        const secret = process.env["CRON_SECRET"];
-        const auth = request.headers.get("authorization") ?? "";
-        if (!secret || auth !== `Bearer ${secret}`) {
-          return new Response("Unauthorized", { status: 401 });
-        }
+        const refusal = cronRefusal(
+          process.env["CRON_SECRET"],
+          request.headers.get("authorization"),
+        );
+        if (refusal) return new Response(refusal.body, { status: refusal.status });
         const { runCatalogLapses, runVaultEndings, sendRenewalReminders } =
           await import("@/lib/retention.server");
         const { runStaffOffboarding } = await import("@/lib/staff-offboarding.server");
