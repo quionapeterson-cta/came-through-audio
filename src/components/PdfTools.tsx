@@ -5,7 +5,19 @@ import {
   useState,
   type PointerEvent as ReactPointerEvent,
 } from "react";
-import { CalendarDays, Download, FileUp, Mail, Move, PenLine, Save, Type, X } from "lucide-react";
+import {
+  CalendarDays,
+  Download,
+  FileUp,
+  Mail,
+  Move,
+  PenLine,
+  Save,
+  Type,
+  X,
+  ZoomIn,
+  ZoomOut,
+} from "lucide-react";
 import { toast } from "sonner";
 import { useServerFn } from "@tanstack/react-start";
 import type { PDFDocumentProxy, PageViewport } from "pdfjs-dist";
@@ -88,6 +100,8 @@ const TEXT_PT = 11;
 const SIGN_WIDTH = 180;
 const SIGN_FONT = SIGNATURE_CSS;
 const MAX_SCALE = 1.5;
+/** Fingers can take the page to 3×, which is about where an 8 pt box becomes easy to tap. */
+const MAX_ZOOM = 3;
 
 const today = () => new Date().toLocaleDateString("en-US");
 const newId = () => Math.random().toString(36).slice(2);
@@ -125,6 +139,23 @@ function trimmedSignature(canvas: HTMLCanvasElement): Signature | null {
     .drawImage(canvas, x0 - pad, y0 - pad, out.width, out.height, 0, 0, out.width, out.height);
   const src = out.toDataURL("image/png");
   return { src, png: dataUrlBytes(src), ratio: out.width / out.height };
+}
+
+/**
+ * The same page drawn larger or smaller. A page viewport scales linearly, so every box measured at fit-to-width
+ * grows by the same factor: zooming never has to re-read the form, and a value already typed stays where it is.
+ */
+function scaledView(view: PageView, zoom: number): PageView {
+  return {
+    viewport: view.viewport.clone({ scale: view.viewport.scale * zoom }),
+    fields: view.fields.map((f) => ({
+      ...f,
+      left: f.left * zoom,
+      top: f.top * zoom,
+      width: f.width * zoom,
+      height: f.height * zoom,
+    })),
+  };
 }
 
 /**
@@ -169,10 +200,82 @@ export function PdfTools({
   /** Bumped after an email is accepted, so the delivery panel picks it up. */
   const [emailVersion, setEmailVersion] = useState(0);
   const [busy, setBusy] = useState(false);
+  /** 1 is fit-to-width; the page is redrawn from its own viewport at every other zoom, so nothing is a CSS stretch. */
+  const [zoom, setZoom] = useState(1);
+  /** A pinch shows its scale on the page as it happens, then commits once the fingers lift. */
+  const [preview, setPreview] = useState(1);
   const wrapRef = useRef<HTMLDivElement>(null);
+  /** The pages at fit-to-width, which every zoom is measured from. */
+  const basePages = useRef<PageView[]>([]);
+  const appliedZoom = useRef(1);
   const inputRef = useRef<HTMLInputElement>(null);
   /** The open pdf.js document, closed when another one is opened. */
   const loading = useRef<{ destroy: () => Promise<void> } | null>(null);
+
+  // Zooming keeps every value and every placed mark: the page, its boxes and the marks all move together.
+  useEffect(() => {
+    const base = basePages.current;
+    if (!base.length || zoom === appliedZoom.current) return;
+    const k = zoom / appliedZoom.current;
+    appliedZoom.current = zoom;
+    setPlaced((list) =>
+      list.map(
+        (item) =>
+          ({
+            ...item,
+            left: item.left * k,
+            top: item.top * k,
+            ...(item.kind === "sign" ? { width: item.width * k } : {}),
+          }) as Placed,
+      ),
+    );
+    setPages(base.map((view) => scaledView(view, zoom)));
+    setPreview(1);
+  }, [zoom]);
+
+  // Two fingers on the page zoom the page (and its boxes), not the whole site; one finger still pans by scrolling.
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el || !doc) return;
+    let startDist = 0;
+    let from = 1;
+    let target = 1;
+    let pinching = false;
+    const spread = (touches: TouchList) =>
+      Math.hypot(
+        touches[0]!.clientX - touches[1]!.clientX,
+        touches[0]!.clientY - touches[1]!.clientY,
+      );
+    const down = (e: TouchEvent) => {
+      if (e.touches.length !== 2) return;
+      pinching = true;
+      startDist = spread(e.touches);
+      from = appliedZoom.current;
+      target = from;
+    };
+    const move = (e: TouchEvent) => {
+      if (!pinching || e.touches.length !== 2 || !startDist) return;
+      e.preventDefault();
+      target = Math.min(MAX_ZOOM, Math.max(1, (from * spread(e.touches)) / startDist));
+      setPreview(target / from);
+    };
+    const up = (e: TouchEvent) => {
+      if (!pinching || e.touches.length >= 2) return;
+      pinching = false;
+      if (Math.abs(target - appliedZoom.current) > 0.01) setZoom(target);
+      else setPreview(1);
+    };
+    el.addEventListener("touchstart", down, { passive: true });
+    el.addEventListener("touchmove", move, { passive: false });
+    el.addEventListener("touchend", up);
+    el.addEventListener("touchcancel", up);
+    return () => {
+      el.removeEventListener("touchstart", down);
+      el.removeEventListener("touchmove", move);
+      el.removeEventListener("touchend", up);
+      el.removeEventListener("touchcancel", up);
+    };
+  }, [doc]);
 
   async function open(f: File) {
     if (f.type !== "application/pdf" && !/\.pdf$/i.test(f.name)) {
@@ -264,6 +367,10 @@ export function PdfTools({
       }
       void loading.current?.destroy();
       loading.current = task;
+      basePages.current = views;
+      appliedZoom.current = 1;
+      setZoom(1);
+      setPreview(1);
       setDoc(pdf);
       setPages(views);
       setValues(start);
@@ -291,6 +398,10 @@ export function PdfTools({
       return;
     void loading.current?.destroy();
     loading.current = null;
+    basePages.current = [];
+    appliedZoom.current = 1;
+    setZoom(1);
+    setPreview(1);
     setDoc(null);
     setPages([]);
     setValues({});
@@ -468,6 +579,37 @@ export function PdfTools({
                   Change signature
                 </Button>
               )}
+              <div className="flex items-center rounded-lg border border-border">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Zoom out"
+                  disabled={zoom <= 1}
+                  onClick={() => setZoom((z) => Math.max(1, Math.round((z - 0.25) * 100) / 100))}
+                >
+                  <ZoomOut className="h-4 w-4" />
+                </Button>
+                <button
+                  type="button"
+                  aria-label="Zoom to fit the page"
+                  className="min-w-12 text-xs font-semibold"
+                  onClick={() => setZoom(1)}
+                  disabled={zoom === 1}
+                >
+                  {Math.round(zoom * 100)}%
+                </button>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Zoom in"
+                  disabled={zoom >= MAX_ZOOM}
+                  onClick={() =>
+                    setZoom((z) => Math.min(MAX_ZOOM, Math.round((z + 0.25) * 100) / 100))
+                  }
+                >
+                  <ZoomIn className="h-4 w-4" />
+                </Button>
+              </div>
               <span className="flex-1" />
               <Button variant="outline" onClick={download} disabled={busy}>
                 <Download className="h-4 w-4" />
@@ -497,6 +639,10 @@ export function PdfTools({
                       ? "Type in the blue boxes to fill in the form. Use Add text, Add date or Sign for anything else."
                       : "Use Add text, Add date or Sign, then click on the page."}
             </p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Pinch the page to zoom in, or use − and +, then drag sideways to pan. The boxes grow
+              with the page.
+            </p>
           </>
         )}
         <input
@@ -512,26 +658,35 @@ export function PdfTools({
         />
       </div>
 
-      <div ref={wrapRef} className="space-y-4">
-        {doc &&
-          pages.map((view, i) => (
-            <PdfPage
-              key={`${file?.name}-${i}`}
-              doc={doc}
-              index={i}
-              view={view}
-              values={values}
-              onValue={(name, v) => {
-                setValues((s) => ({ ...s, [name]: v }));
-                setEdited((s) => new Set(s).add(name));
-              }}
-              placed={placed.filter((p) => p.page === i)}
-              placing={!!tool}
-              onPlace={(e) => place(i, e)}
-              onUpdate={update}
-              onRemove={(id) => setPlaced((p) => p.filter((x) => x.id !== id))}
-            />
-          ))}
+      <div ref={wrapRef}>
+        <div
+          className="space-y-4"
+          style={
+            preview === 1
+              ? undefined
+              : { transform: `scale(${preview})`, transformOrigin: "top left" }
+          }
+        >
+          {doc &&
+            pages.map((view, i) => (
+              <PdfPage
+                key={`${file?.name}-${i}`}
+                doc={doc}
+                index={i}
+                view={view}
+                values={values}
+                onValue={(name, v) => {
+                  setValues((s) => ({ ...s, [name]: v }));
+                  setEdited((s) => new Set(s).add(name));
+                }}
+                placed={placed.filter((p) => p.page === i)}
+                placing={!!tool}
+                onPlace={(e) => place(i, e)}
+                onUpdate={update}
+                onRemove={(id) => setPlaced((p) => p.filter((x) => x.id !== id))}
+              />
+            ))}
+        </div>
       </div>
 
       <SignatureDialog
@@ -616,8 +771,12 @@ function PdfPage({
     void doc.getPage(index + 1).then((page) => {
       const canvas = canvasRef.current;
       if (!live || !canvas) return;
-      // Drawn at the screen's pixel density so text stays sharp.
-      const dpr = window.devicePixelRatio || 1;
+      // Drawn at the screen's pixel density so text stays sharp, but never past ~2400 px: a zoomed-in page on a
+      // dense phone would otherwise ask for a canvas far bigger than the phone's memory allows.
+      const dpr = Math.min(
+        window.devicePixelRatio || 1,
+        Math.max(1, 2400 / Math.max(viewport.width, viewport.height)),
+      );
       canvas.width = Math.floor(viewport.width * dpr);
       canvas.height = Math.floor(viewport.height * dpr);
       task = page.render({
