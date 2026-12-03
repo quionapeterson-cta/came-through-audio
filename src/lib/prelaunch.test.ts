@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   LOCKED_BY_TESTER,
+  TESTER_PASSKEY,
   UNLOCKED_BY_TESTER,
   passkeyAccepted,
   previewInLink,
@@ -9,8 +10,9 @@ import {
 
 describe("pre-launch unlock", () => {
   it("accepts only the passkey, trimmed", () => {
-    expect(passkeyAccepted(" CTALAB2026 ")).toBe(true);
-    expect(passkeyAccepted("ctalab2026")).toBe(false);
+    // The code itself, not a copy of it: changing the passkey must not leave this test asserting the old one.
+    expect(passkeyAccepted(` ${TESTER_PASSKEY} `)).toBe(true);
+    expect(passkeyAccepted(TESTER_PASSKEY.toLowerCase())).toBe(false);
     expect(passkeyAccepted("")).toBe(false);
   });
 

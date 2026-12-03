@@ -11,7 +11,7 @@ import { supabase } from "@/integrations/supabase/client";
 
 export const IS_PRELAUNCH = true;
 /** Empty this string to disable passkey entry entirely (a tester link still works). */
-export const TESTER_PASSKEY = "CTALAB2026";
+export const TESTER_PASSKEY = "CTALAB2027";
 
 const STORE_KEY = "cta.prelaunch.unlocked";
 /** Chosen from the banner to see the public view while still signed in. */
