@@ -591,6 +591,7 @@ function PdfPage({
               scale={viewport.scale}
               bounds={{ width: viewport.width, height: viewport.height }}
               open={editingId === p.id}
+              placing={placing}
               onOpen={() => onEdit(p.id)}
               onClose={() => onEdit(null)}
               onUpdate={onUpdate}
@@ -609,6 +610,7 @@ function PlacedItem({
   scale,
   bounds,
   open,
+  placing,
   onOpen,
   onClose,
   onUpdate,
@@ -619,6 +621,8 @@ function PlacedItem({
   scale: number;
   bounds: { width: number; height: number };
   open: boolean;
+  /** Placing a new line: checked lines must let the tap through to the page instead of catching it. */
+  placing: boolean;
   onOpen: () => void;
   onClose: () => void;
   onUpdate: (id: string, patch: Partial<Placed>) => void;
@@ -628,12 +632,28 @@ function PlacedItem({
   const drag = useRef<{ x: number; y: number; left: number; top: number } | null>(null);
   const size = (item.kind === "text" ? item.size : TEXT_PT) * scale;
   const inputEl = useRef<HTMLInputElement>(null);
+  const barRef = useRef<HTMLDivElement>(null);
+  const barKey = item.kind === "text" ? item.size : item.width;
+  const [barBox, setBarBox] = useState({ width: 0, height: 0 });
+
+  // The bar's own size decides whether it fits beside the line, so measure it after every render that can change it.
+  useEffect(() => {
+    const el = barRef.current;
+    if (!open || !el) return;
+    const rect = el.getBoundingClientRect();
+    setBarBox((prev) =>
+      Math.abs(prev.width - rect.width) < 1 && Math.abs(prev.height - rect.height) < 1
+        ? prev
+        : { width: rect.width, height: rect.height },
+    );
+  }, [open, item.kind, barKey, bounds.width]);
 
   useEffect(() => {
     if (!open || item.kind !== "text") return;
     const el = inputEl.current;
     if (!el) return;
-    el.focus();
+    // Focusing a line near the right edge must not shift the page sideways inside its scroll box.
+    el.focus({ preventScroll: true });
     el.setSelectionRange(el.value.length, el.value.length);
   }, [open, item.kind]);
 
@@ -664,8 +684,8 @@ function PlacedItem({
           aria-label={item.kind === "text" ? "Edit this text" : "Edit the signature"}
           className={
             item.kind === "text"
-              ? "pointer-events-auto block cursor-text rounded border border-transparent p-1 text-left text-[#0b0b0b] hover:border-dashed hover:border-foreground/30"
-              : "pointer-events-auto block cursor-pointer rounded border border-transparent hover:border-dashed hover:border-foreground/30"
+              ? `block cursor-text rounded border border-transparent p-1 text-left text-[#0b0b0b] hover:border-dashed hover:border-foreground/30 ${placing ? "pointer-events-none" : "pointer-events-auto"}`
+              : `block cursor-pointer rounded border border-transparent hover:border-dashed hover:border-foreground/30 ${placing ? "pointer-events-none" : "pointer-events-auto"}`
           }
           style={
             item.kind === "text"
@@ -690,16 +710,26 @@ function PlacedItem({
     );
   }
 
+  // Beside the line when there is room, under it when there is not, always clamped to the page, so the bar can never
+  // run off the right edge of a phone.
+  const textWidth = item.kind === "text" ? (inputEl.current?.offsetWidth ?? 0) : item.width;
+  const textHeight =
+    item.kind === "text" ? (inputEl.current?.offsetHeight ?? 0) : item.width / item.sig.ratio;
+  const roomBeside = barBox.width > 0 && item.left + textWidth + 4 + barBox.width <= bounds.width;
+  const barLeft = roomBeside
+    ? textWidth + 4
+    : Math.max(0, Math.min(item.left, bounds.width - barBox.width)) - item.left;
+  const barTop = roomBeside
+    ? Math.max(0, (textHeight - barBox.height) / 2)
+    : Math.min(textHeight + 2, Math.max(0, bounds.height - barBox.height));
+
   return (
-    <div
-      className="pointer-events-none absolute flex items-center gap-1"
-      style={{ left: item.left, top: item.top }}
-    >
+    <div className="pointer-events-none absolute" style={{ left: item.left, top: item.top }}>
       {item.kind === "text" ? (
         <input
           ref={inputEl}
           aria-label="Text on page"
-          className="pointer-events-auto rounded border border-dashed border-foreground/40 bg-transparent p-1 text-[#0b0b0b] focus:outline-none focus:ring-2 focus:ring-ring"
+          className="pointer-events-auto block rounded border border-dashed border-foreground/40 bg-transparent p-1 text-[#0b0b0b] focus:outline-none focus:ring-2 focus:ring-ring"
           style={{
             fontSize: size,
             lineHeight: 1,
@@ -719,7 +749,11 @@ function PlacedItem({
           style={{ width: item.width, height: item.width / item.sig.ratio }}
         />
       )}
-      <div className="pointer-events-auto flex items-center gap-0.5 rounded bg-foreground px-1 py-1 text-[10px] font-semibold text-background shadow-sm">
+      <div
+        ref={barRef}
+        className="pointer-events-auto absolute z-10 flex items-center gap-0.5 rounded bg-foreground px-1 py-1 text-[10px] font-semibold text-background shadow-sm"
+        style={{ left: barLeft, top: barTop, maxWidth: bounds.width }}
+      >
         <button
           type="button"
           aria-label="Move"
@@ -735,17 +769,17 @@ function PlacedItem({
             <button
               type="button"
               aria-label="Smaller text"
-              className="px-1 disabled:opacity-40"
+              className="flex min-w-11 items-center justify-center rounded px-1 disabled:opacity-40"
               disabled={item.size <= MIN_TEXT_PT}
               onClick={() => onSize(item.id, item.size - TEXT_STEP_PT)}
             >
               A−
             </button>
-            <span>{item.size}pt</span>
+            <span className="min-w-9 text-center">{item.size}pt</span>
             <button
               type="button"
               aria-label="Larger text"
-              className="px-1 disabled:opacity-40"
+              className="flex min-w-11 items-center justify-center rounded px-1 disabled:opacity-40"
               disabled={item.size >= MAX_TEXT_PT}
               onClick={() => onSize(item.id, item.size + TEXT_STEP_PT)}
             >
@@ -757,7 +791,7 @@ function PlacedItem({
             <button
               type="button"
               aria-label="Smaller signature"
-              className="px-1 disabled:opacity-40"
+              className="flex min-w-11 items-center justify-center rounded px-1 disabled:opacity-40"
               disabled={Math.round(item.width / scale) <= MIN_SIGN_PT}
               onClick={() =>
                 onUpdate(item.id, {
@@ -768,11 +802,11 @@ function PlacedItem({
             >
               −
             </button>
-            <span>{Math.round(item.width / scale)}pt</span>
+            <span className="min-w-9 text-center">{Math.round(item.width / scale)}pt</span>
             <button
               type="button"
               aria-label="Larger signature"
-              className="px-1 disabled:opacity-40"
+              className="flex min-w-11 items-center justify-center rounded px-1 disabled:opacity-40"
               disabled={Math.round(item.width / scale) >= MAX_SIGN_PT}
               onClick={() =>
                 onUpdate(item.id, {
