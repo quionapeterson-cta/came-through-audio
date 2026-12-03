@@ -96,7 +96,7 @@ export function LaunchBanner() {
         ) : (
           <span className="inline-flex items-center gap-2 rounded-full border border-[#D97706] bg-[#FEF3C7] px-3 py-1 text-[10px] font-bold uppercase tracking-[0.09em] text-[#92400E] dark:border-[#F59E0B]/70 dark:bg-[#F59E0B]/15 dark:text-[#F59E0B]">
             <span className="cta-pulse h-1.5 w-1.5 rounded-full bg-current" aria-hidden />
-            Pre-launch build <span className="opacity-50">•</span> Do not register or pay yet
+            Pre-launch - in production <span className="opacity-50">•</span> Do not register or pay yet
           </span>
         )}
 

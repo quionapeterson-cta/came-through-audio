@@ -186,7 +186,7 @@ export function SignupCard({
       <div className="rounded-2xl bg-background p-8 text-foreground shadow-2xl">
         <p className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.09em] text-[#92400E] dark:text-[#F59E0B]">
           <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-current" aria-hidden />
-          Pre-launch build
+          Pre-launch - in production
         </p>
         <h2 className="mt-2 text-2xl font-bold leading-tight">Sign-ups open at launch</h2>
         <p className="mt-2 text-muted-foreground">
