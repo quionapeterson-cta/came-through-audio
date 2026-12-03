@@ -1,5 +1,16 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { CalendarDays, Download, FileUp, Mail, Move, PenLine, Save, Type, X } from "lucide-react";
+import {
+  CalendarDays,
+  Check,
+  Download,
+  FileUp,
+  Mail,
+  Move,
+  PenLine,
+  Save,
+  Type,
+  X,
+} from "lucide-react";
 import { toast } from "sonner";
 import { useServerFn } from "@tanstack/react-start";
 import type { PDFDocumentProxy, PageViewport } from "pdfjs-dist";
@@ -129,6 +140,7 @@ export function PdfTools({
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null);
   const [pages, setPages] = useState<PageView[]>([]);
   const [placed, setPlaced] = useState<Placed[]>([]);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [tool, setTool] = useState<Tool | null>(null);
   /** The size the next text box lands at: a box that was grown leaves its size behind for the next one. */
   const [textSize, setTextSize] = useState(TEXT_PT);
@@ -178,6 +190,7 @@ export function PdfTools({
       setDoc(pdf);
       setPages(views);
       setPlaced([]);
+      setEditingId(null);
       setTool(null);
       setFile({ name: f.name, bytes });
     } catch (e) {
@@ -203,6 +216,7 @@ export function PdfTools({
     setDoc(null);
     setPages([]);
     setPlaced([]);
+    setEditingId(null);
     setTool(null);
     setFile(null);
   }
@@ -241,6 +255,7 @@ export function PdfTools({
             size: textSize,
           };
     setPlaced((p) => [...p, item]);
+    setEditingId(item.id);
     // Text is typed right where it lands; signatures and dates are one-click, so the tool switches off after them.
     if (tool !== "text") setTool(null);
   }
@@ -376,7 +391,13 @@ export function PdfTools({
                 </Button>
               )}
               {tool && (
-                <Button variant="secondary" onClick={() => setTool(null)}>
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    setTool(null);
+                    setEditingId(null);
+                  }}
+                >
                   Done adding
                 </Button>
               )}
@@ -400,7 +421,7 @@ export function PdfTools({
             </div>
             <p className="mt-2 text-sm text-muted-foreground">
               {tool === "text"
-                ? "Click on the page where the words go, then type. Click again for another line, and press Done adding when you're finished. Drag the arrows to move a line, and use A- and A+ to size it."
+                ? "Click on the page where the words go, then type. Drag the arrows to move it and use A- and A+ to size it, then press the check mark to leave it on the page as plain text. Tap it again to change or delete it. Press Done adding for the next line."
                 : tool === "date"
                   ? "Click the line the date goes on."
                   : tool === "sign"
@@ -434,9 +455,14 @@ export function PdfTools({
                 placed={placed.filter((p) => p.page === i)}
                 placing={!!tool}
                 onPlace={(e) => place(i, e)}
+                editingId={editingId}
+                onEdit={setEditingId}
                 onUpdate={update}
                 onSize={resizeText}
-                onRemove={(id) => setPlaced((p) => p.filter((x) => x.id !== id))}
+                onRemove={(id) => {
+                  setPlaced((p) => p.filter((x) => x.id !== id));
+                  setEditingId((cur) => (cur === id ? null : cur));
+                }}
               />
             ))}
         </div>
@@ -496,6 +522,8 @@ function PdfPage({
   view,
   placed,
   placing,
+  editingId,
+  onEdit,
   onPlace,
   onUpdate,
   onSize,
@@ -506,6 +534,8 @@ function PdfPage({
   view: PageView;
   placed: Placed[];
   placing: boolean;
+  editingId: string | null;
+  onEdit: (id: string | null) => void;
   onPlace: (e: React.MouseEvent<HTMLDivElement>) => void;
   onUpdate: (id: string, patch: Partial<Placed>) => void;
   onSize: (id: string, size: number) => void;
@@ -560,6 +590,9 @@ function PdfPage({
               item={p}
               scale={viewport.scale}
               bounds={{ width: viewport.width, height: viewport.height }}
+              open={editingId === p.id}
+              onOpen={() => onEdit(p.id)}
+              onClose={() => onEdit(null)}
               onUpdate={onUpdate}
               onSize={onSize}
               onRemove={onRemove}
@@ -575,6 +608,9 @@ function PlacedItem({
   item,
   scale,
   bounds,
+  open,
+  onOpen,
+  onClose,
   onUpdate,
   onSize,
   onRemove,
@@ -582,12 +618,24 @@ function PlacedItem({
   item: Placed;
   scale: number;
   bounds: { width: number; height: number };
+  open: boolean;
+  onOpen: () => void;
+  onClose: () => void;
   onUpdate: (id: string, patch: Partial<Placed>) => void;
   onSize: (id: string, size: number) => void;
   onRemove: (id: string) => void;
 }) {
   const drag = useRef<{ x: number; y: number; left: number; top: number } | null>(null);
   const size = (item.kind === "text" ? item.size : TEXT_PT) * scale;
+  const inputEl = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!open || item.kind !== "text") return;
+    const el = inputEl.current;
+    if (!el) return;
+    el.focus();
+    el.setSelectionRange(el.value.length, el.value.length);
+  }, [open, item.kind]);
 
   const down = (e: ReactPointerEvent) => {
     e.preventDefault();
@@ -606,6 +654,42 @@ function PlacedItem({
     drag.current = null;
   };
 
+  // Checking a line off leaves it as plain text on the page: no border, no black bar, nothing in the way of the
+  // next line. Tapping the words brings the bar back, which is how a line is edited, moved or deleted.
+  if (!open) {
+    return (
+      <div className="pointer-events-none absolute" style={{ left: item.left, top: item.top }}>
+        <button
+          type="button"
+          aria-label={item.kind === "text" ? "Edit this text" : "Edit the signature"}
+          className={
+            item.kind === "text"
+              ? "pointer-events-auto block cursor-text rounded border border-transparent p-1 text-left text-[#0b0b0b] hover:border-dashed hover:border-foreground/30"
+              : "pointer-events-auto block cursor-pointer rounded border border-transparent hover:border-dashed hover:border-foreground/30"
+          }
+          style={
+            item.kind === "text"
+              ? { fontSize: size, lineHeight: 1, fontFamily: "Helvetica, Arial, sans-serif" }
+              : undefined
+          }
+          onClick={onOpen}
+        >
+          {item.kind === "text" ? (
+            item.text
+          ) : (
+            <img
+              src={item.sig.src}
+              alt="Signature"
+              draggable={false}
+              className="block"
+              style={{ width: item.width, height: item.width / item.sig.ratio }}
+            />
+          )}
+        </button>
+      </div>
+    );
+  }
+
   return (
     <div
       className="pointer-events-none absolute flex items-center gap-1"
@@ -613,7 +697,7 @@ function PlacedItem({
     >
       {item.kind === "text" ? (
         <input
-          autoFocus={!item.text}
+          ref={inputEl}
           aria-label="Text on page"
           className="pointer-events-auto rounded border border-dashed border-foreground/40 bg-transparent p-1 text-[#0b0b0b] focus:outline-none focus:ring-2 focus:ring-ring"
           style={{
@@ -701,6 +785,22 @@ function PlacedItem({
             </button>
           </>
         )}
+        <button
+          type="button"
+          aria-label="Done with this line"
+          title="Done with this line"
+          className="flex h-6 w-6 items-center justify-center rounded bg-background text-foreground"
+          onClick={() => {
+            // An empty line has nothing to keep, so checking it off throws it away.
+            if (item.kind === "text" && !item.text.trim()) {
+              onRemove(item.id);
+              return;
+            }
+            onClose();
+          }}
+        >
+          <Check className="h-4 w-4" />
+        </button>
         <button
           type="button"
           aria-label="Remove"
