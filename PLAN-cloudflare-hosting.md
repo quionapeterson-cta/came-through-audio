@@ -45,7 +45,8 @@ Read from the Cloudflare API and from the live Workers; no secret values are rec
 - **`CRON_SECRET` is on the Worker as a Secret** (re-measured 2026-12-01: type `secret_text`, so the value cannot be read
   back — only cron-job.org holds it). The guard itself was measured the same day: `POST
   /api/public/cron/trial-reminders` with no token answers `401`, so a caller without the secret gets nothing.
-- **The live webhook can verify a signature now; the sandbox one cannot.** `PAYMENTS_LIVE_WEBHOOK_SECRET` and
+- **The live webhook can verify a signature now; the sandbox one cannot** (superseded on 2026-12-03: both secrets were
+  present on the Worker by then, so both sign — see "What the two webhooks answer" below). `PAYMENTS_LIVE_WEBHOOK_SECRET` and
   `STRIPE_LIVE_SECRET_KEY` are both bindings, so `…/api/public/payments/webhook?env=live` accepts a correctly signed
   event and calls Stripe with the account's own key. `?env=sandbox` still answers `400` to every event, because
   `PAYMENTS_SANDBOX_WEBHOOK_SECRET` (and `STRIPE_SANDBOX_SECRET_KEY`) are absent — a sandbox endpoint added in Stripe
@@ -84,6 +85,25 @@ founder is testing everything else behind the closed door first, so step 1 is wh
 flipped at 14:32 and put back at 15:00: Stripe is not reachable from this repo, so the live endpoint's signing secret and
 the live lookup keys could not be confirmed, and both are now the gate on step 2. Step 3 is dashboard work in Stripe,
 Resend, cron-job.org and Lovable, none of which the repo can reach.
+
+### What the two webhooks answer (measured 2026-12-03)
+
+- **The live Stripe destination is still the `…workers.dev` address.** Destination `we_1UhonJLidQEF950jpR8UPpAd`, named
+  `Cloudflare-worker`, endpoint
+  `https://came-through-audio.quionapeterson.workers.dev/api/public/payments/webhook?env=live`, API version
+  `2026-07-29.dahlia`, listening to 8 events. The `?env=live` tail is right, and the host answers exactly like the domain:
+  an unsigned POST gets the same `400`, there is no redirect, and the staging passcode never fronts `/api/*`. Deliveries
+  therefore work — but they die if the workers.dev subdomain is ever switched off, which is why step 3 exists. Editing the
+  URL on that same destination keeps its signing secret; only a brand-new destination hands out a fresh `whsec_`.
+- **Both Stripe signing secrets are present on the Worker** (measured against version `94b443a3`, deployed 2026-12-03
+  15:25 UTC). An unsigned POST answers `400` on `?env=live`, on `?env=sandbox` and on the default, and `verifyWebhook`
+  answers `500` when a secret is missing, so a `400` is proof the variable is there. What that does not settle is whether
+  either value matches its destination's `whsec_`: only a signed delivery, or setting the revealed secret on the Worker,
+  can tell.
+- **A missing signing secret no longer hides as a bad signature** (`0cf2d7af`). The payments webhook answers
+  `500 Webhook signing secret is not configured`, naming the variable in the log only, and keeps `400` for a forged event.
+  The Resend webhook already worked this way — `503 Webhook not configured` against its `401` — so it is unchanged, and
+  `resend-webhook.test.ts` now pins both of its answers.
 
 ### Cron jobs (moved to the Worker, 2026-12-01)
 
