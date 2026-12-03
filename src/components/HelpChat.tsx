@@ -3,6 +3,7 @@ import { useRouterState } from "@tanstack/react-router";
 import { LifeBuoy, MessageCircle, Minus, Send, ThumbsDown, ThumbsUp, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { usePrelaunchGuard } from "@/hooks/usePrelaunchGuard";
 import {
   askHelpDesk,
   HELP_DESK_NAME,
@@ -37,6 +38,7 @@ const HELLO: Message = {
  */
 export function HelpChat() {
   const route = useRouterState({ select: (s) => s.location.href });
+  const guard = usePrelaunchGuard();
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const [messages, setMessages] = useState<Message[]>([HELLO]);
@@ -60,6 +62,9 @@ export function HelpChat() {
 
   const path = (route || "").split("?")[0] ?? "";
   if (HIDDEN.some((r) => r.test(path))) return null;
+  // The locked homepage is the sign and one door; the desk would be a second way in on the only page without one
+  // (founder, 2026-12-03). A tester link or a signed-in session brings the desk back with the homepage.
+  if (path === "/" && guard.locked) return null;
 
   async function ask(e?: FormEvent, question = text) {
     e?.preventDefault();
