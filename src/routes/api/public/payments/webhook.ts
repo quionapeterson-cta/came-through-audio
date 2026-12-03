@@ -1,7 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { createClient } from "@supabase/supabase-js";
 import type Stripe from "stripe";
-import { createStripeClient, verifyWebhook, type StripeEnv } from "@/lib/stripe.server";
+import {
+  createStripeClient,
+  MissingWebhookSecretError,
+  verifyWebhook,
+  type StripeEnv,
+} from "@/lib/stripe.server";
 import { purchaseRow, subscriptionRow, type StripeSubscriptionLike } from "@/lib/stripe-mapping";
 import { PRICE_TIER, SEAT_MAX, SEAT_TIER } from "@/lib/plans";
 import { BRANDING_LOOKUP_KEY } from "@/lib/brand-kit";
@@ -831,6 +836,13 @@ export const Route = createFileRoute("/api/public/payments/webhook")({
         try {
           event = await verifyWebhook(request, env);
         } catch (e) {
+          // A missing signing secret is our fault, not the event's (founder, 2026-12-03): 500 with its own message, so an
+          // endpoint that can never verify is never mistaken for one that received a bad signature. The response stays
+          // free of variable names; the log says which one the deployment has to set.
+          if (e instanceof MissingWebhookSecretError) {
+            console.error(`Webhook for ${e.env} can verify nothing: ${e.message}`);
+            return new Response("Webhook signing secret is not configured", { status: 500 });
+          }
           console.error("Webhook signature check failed:", e);
           return new Response("Invalid webhook signature", { status: 400 });
         }

@@ -114,16 +114,34 @@ export function getStripeErrorMessage(error: unknown): string {
   return "Stripe request failed";
 }
 
+/** The variable each endpoint signs with. Named in one place so the fault log and the test agree on it. */
+export function webhookSecretName(env: StripeEnv): string {
+  return env === "sandbox" ? "PAYMENTS_SANDBOX_WEBHOOK_SECRET" : "PAYMENTS_LIVE_WEBHOOK_SECRET";
+}
+
+/**
+ * A webhook arrived for an environment whose signing secret was never set (founder, 2026-12-03): a deployment fault, not
+ * a caller's mistake. It is its own error so the route can answer 500 and say what is wrong, instead of the 400 a bad
+ * signature gets — a 400 reads as a rejected event and hides a webhook that can never accept anything.
+ */
+export class MissingWebhookSecretError extends Error {
+  constructor(readonly env: StripeEnv) {
+    super(`${webhookSecretName(env)} is not set, so no ${env} webhook can be verified`);
+    this.name = "MissingWebhookSecretError";
+  }
+}
+
 export async function verifyWebhook(
   req: Request,
   env: StripeEnv,
 ): Promise<{ type: string; data: { object: unknown } }> {
+  // Before the signature is judged: without a secret nothing can verify, and answering "invalid signature" would blame
+  // the sender for our own missing configuration. The body is not read first, so an unsigned probe reports the fault too.
+  const secret = process.env[webhookSecretName(env)] || undefined;
+  if (!secret) throw new MissingWebhookSecretError(env);
+
   const signature = req.headers.get("stripe-signature");
   const body = await req.text();
-  const secret =
-    env === "sandbox"
-      ? getEnv("PAYMENTS_SANDBOX_WEBHOOK_SECRET")
-      : getEnv("PAYMENTS_LIVE_WEBHOOK_SECRET");
 
   if (!signature || !body) {
     throw new Error("Missing signature or body");

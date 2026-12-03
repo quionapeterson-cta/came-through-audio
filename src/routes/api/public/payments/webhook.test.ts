@@ -92,6 +92,33 @@ describe("the webhook's signature gate", () => {
   });
 });
 
+describe("an endpoint with no signing secret", () => {
+  it("answers 500, not the 400 a bad signature gets", async () => {
+    const body = delayedPayment("checkout.session.completed");
+    const saved = process.env["PAYMENTS_LIVE_WEBHOOK_SECRET"]!;
+    delete process.env["PAYMENTS_LIVE_WEBHOOK_SECRET"];
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      // With or without a signature: the fault is ours, so the answer can't depend on what the caller sent. This is the
+      // difference the 2026-12-03 change buys — previously both of these were the same 400 as a forged event.
+      const unsigned = await post(body, undefined, "live");
+      expect(unsigned.status).toBe(500);
+      expect(await unsigned.text()).toBe("Webhook signing secret is not configured");
+      expect((await post(body, sign(body, saved), "live")).status).toBe(500);
+
+      // The log names the variable a deployment has to set; the response deliberately does not.
+      expect(logged.mock.calls.flat().join(" ")).toContain("PAYMENTS_LIVE_WEBHOOK_SECRET");
+
+      // The other endpoint is untouched: its own secret still judges signatures exactly as before.
+      expect((await post(body, sign(body, SANDBOX))).status).toBe(200);
+      expect((await post(body, undefined)).status).toBe(400);
+    } finally {
+      process.env["PAYMENTS_LIVE_WEBHOOK_SECRET"] = saved;
+      logged.mockRestore();
+    }
+  });
+});
+
 describe("a delayed payment method", () => {
   it("accepts both events the endpoint is subscribed to for it", async () => {
     for (const type of ["checkout.session.completed", "checkout.session.async_payment_succeeded"]) {
