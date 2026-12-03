@@ -320,10 +320,12 @@ export function SignupCard({
             )}
           </h2>
           <form onSubmit={submit} className="mt-6 space-y-4">
-            {mode !== "forgot" && (
+            {mode !== "forgot" && (!guard.locked || inviteMode) && (
               <>
-                {/* The same second door as /login (founder, 2026-11-20). The pre-launch panel above already stands in
-                    front of this form while sign-ups are shut, so Google waits there with it. */}
+                {/* The same second door as /login (founder, 2026-11-20). Google opens an account on the first visit, so
+                    while sign-ups are shut it waits with the pre-launch panel: switching this card to log in must not
+                    hand a visitor a way round it (founder, 2026-12-03). An invited signer's private link is its own
+                    key, so Google stays for them. */}
                 <GoogleButton
                   label={mode === "signup" ? "Sign up with Google" : "Continue with Google"}
                   onBeforeRedirect={() => {
