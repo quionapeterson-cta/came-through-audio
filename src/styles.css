@@ -552,6 +552,20 @@ label:has(> [data-infotip]) { line-height: 1.25rem; padding-bottom: 2px; overflo
   a:has(> svg:only-child) {
     min-width: 44px;
   }
+  /* A line or signature checked off in PDF Fill & Sign is drawn geometry: its frame is the box the PDF is measured
+     from, so the 44px button above centres the words and the picture below where they print (9-14px for a line, 25pt
+     for a signature). The drawn box keeps its exact size and an invisible, centred overlay carries the thumb target
+     instead — 44px in both directions, and as wide as a long line — so nothing moves and a thumb still lands on it.
+     While a new line is being placed these are pointer-events-none, so the overlay never swallows that tap. */
+  .pdf-tap::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    transform: translate(-50%, -50%);
+  }
   /* The Help Desk's quick-question chips sit inside a 440px drawer (founder, 2026-11-20): three of them stacked at the
      44px thumb height would push the conversation out of the panel, so they keep one compact line. */
   button.cta-help-desk-chip {

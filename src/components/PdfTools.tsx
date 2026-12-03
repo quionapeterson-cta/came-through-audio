@@ -9,6 +9,7 @@ import {
   PenLine,
   Save,
   Type,
+  Undo2,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -148,6 +149,13 @@ export function PdfTools({
   const [placed, setPlaced] = useState<Placed[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [tool, setTool] = useState<Tool | null>(null);
+  /**
+   * What the page looked like before each change, so adding, moving, resizing, checking off or deleting a line is one
+   * tap away from being reversed. Typing is left alone: an undo that ate the words you just typed would be worse.
+   */
+  const past = useRef<{ label: string; placed: Placed[]; editingId: string | null }[]>([]);
+  /** The history lives in a ref; this only tells the bar whether Undo is offered and what it would reverse. */
+  const [undoable, setUndoable] = useState(0);
   /** The size the next text box lands at: a box that was grown leaves its size behind for the next one. */
   const [textSize, setTextSize] = useState(TEXT_PT);
   const [signature, setSignature] = useState<Signature | null>(null);
@@ -241,6 +249,8 @@ export function PdfTools({
       void loading.current?.destroy();
       loading.current = task;
       refits.current = refitGuard(views.map((view) => view.viewport.width));
+      past.current = [];
+      setUndoable(0);
       setDoc(pdf);
       setPages(views);
       setPlaced([]);
@@ -267,6 +277,8 @@ export function PdfTools({
       return;
     void loading.current?.destroy();
     loading.current = null;
+    past.current = [];
+    setUndoable(0);
     setDoc(null);
     setPages([]);
     setPlaced([]);
@@ -281,8 +293,24 @@ export function PdfTools({
     setTool(t);
   }
 
+  function remember(label: string) {
+    past.current = [...past.current.slice(-49), { label, placed, editingId }];
+    setUndoable(past.current.length);
+  }
+
+  function undo() {
+    const last = past.current.pop();
+    if (!last) return;
+    setPlaced(last.placed);
+    setEditingId(last.editingId);
+    setUndoable(past.current.length);
+  }
+
   function place(page: number, e: React.MouseEvent<HTMLDivElement>) {
     if (!tool || e.target !== e.currentTarget) return;
+    remember(
+      tool === "text" ? "adding a line" : tool === "date" ? "adding a date" : "adding a signature",
+    );
     const r = e.currentTarget.getBoundingClientRect();
     const left = e.clientX - r.left,
       top = e.clientY - r.top;
@@ -375,6 +403,7 @@ export function PdfTools({
   /** Growing or shrinking a box keeps the size for the next one, so a second line of text matches the first. */
   const resizeText = (id: string, size: number) => {
     const next = Math.min(MAX_TEXT_PT, Math.max(MIN_TEXT_PT, size));
+    remember("resizing a line");
     setPlaced((list) =>
       list.map((x) => (x.id === id && x.kind === "text" ? { ...x, size: next } : x)),
     );
@@ -455,6 +484,22 @@ export function PdfTools({
                   Done adding
                 </Button>
               )}
+              <Button
+                variant="outline"
+                onClick={undo}
+                disabled={!undoable}
+                title={
+                  undoable
+                    ? `Undo ${past.current[past.current.length - 1]!.label}`
+                    : "Nothing to undo yet"
+                }
+                aria-label={
+                  undoable ? `Undo ${past.current[past.current.length - 1]!.label}` : "Undo"
+                }
+              >
+                <Undo2 className="h-4 w-4" />
+                Undo
+              </Button>
               <span className="flex-1" />
               <Button variant="outline" onClick={download} disabled={busy}>
                 <Download className="h-4 w-4" />
@@ -513,6 +558,7 @@ export function PdfTools({
                 onEdit={setEditingId}
                 onUpdate={update}
                 onSize={resizeText}
+                onBeforeChange={remember}
                 onRemove={(id) => {
                   setPlaced((p) => p.filter((x) => x.id !== id));
                   setEditingId((cur) => (cur === id ? null : cur));
@@ -581,6 +627,7 @@ function PdfPage({
   onPlace,
   onUpdate,
   onSize,
+  onBeforeChange,
   onRemove,
 }: {
   doc: PDFDocumentProxy;
@@ -593,6 +640,7 @@ function PdfPage({
   onPlace: (e: React.MouseEvent<HTMLDivElement>) => void;
   onUpdate: (id: string, patch: Partial<Placed>) => void;
   onSize: (id: string, size: number) => void;
+  onBeforeChange: (label: string) => void;
   onRemove: (id: string) => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -650,6 +698,7 @@ function PdfPage({
               onClose={() => onEdit(null)}
               onUpdate={onUpdate}
               onSize={onSize}
+              onBeforeChange={onBeforeChange}
               onRemove={onRemove}
             />
           ))}
@@ -669,6 +718,7 @@ function PlacedItem({
   onClose,
   onUpdate,
   onSize,
+  onBeforeChange,
   onRemove,
 }: {
   item: Placed;
@@ -681,9 +731,18 @@ function PlacedItem({
   onClose: () => void;
   onUpdate: (id: string, patch: Partial<Placed>) => void;
   onSize: (id: string, size: number) => void;
+  /** Records the line as it was before the change about to happen, for Undo. */
+  onBeforeChange: (label: string) => void;
   onRemove: (id: string) => void;
 }) {
-  const drag = useRef<{ x: number; y: number; left: number; top: number } | null>(null);
+  const drag = useRef<{
+    x: number;
+    y: number;
+    left: number;
+    top: number;
+    /** The history entry is taken on the first real movement, not on a tap of the handle. */
+    moved: boolean;
+  } | null>(null);
   const size = (item.kind === "text" ? item.size : TEXT_PT) * scale;
   const inputEl = useRef<HTMLInputElement>(null);
   const barRef = useRef<HTMLDivElement>(null);
@@ -714,15 +773,19 @@ function PlacedItem({
   const down = (e: ReactPointerEvent) => {
     e.preventDefault();
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    drag.current = { x: e.clientX, y: e.clientY, left: item.left, top: item.top };
+    drag.current = { x: e.clientX, y: e.clientY, left: item.left, top: item.top, moved: false };
   };
   const move = (e: ReactPointerEvent) => {
     const d = drag.current;
     if (!d) return;
-    onUpdate(item.id, {
-      left: Math.max(0, Math.min(bounds.width - 20, d.left + e.clientX - d.x)),
-      top: Math.max(0, Math.min(bounds.height - 10, d.top + e.clientY - d.y)),
-    });
+    const left = Math.max(0, Math.min(bounds.width - 20, d.left + e.clientX - d.x));
+    const top = Math.max(0, Math.min(bounds.height - 10, d.top + e.clientY - d.y));
+    if (!d.moved) {
+      if (left === item.left && top === item.top) return;
+      d.moved = true;
+      onBeforeChange(item.kind === "text" ? "moving a line" : "moving the signature");
+    }
+    onUpdate(item.id, { left, top });
   };
   const up = () => {
     drag.current = null;
@@ -738,11 +801,12 @@ function PlacedItem({
           aria-label={item.kind === "text" ? "Edit this text" : "Edit the signature"}
           className={
             item.kind === "text"
-              ? `block min-h-0 cursor-text rounded border border-transparent p-1 text-left text-[#0b0b0b] hover:border-dashed hover:border-foreground/30 ${placing ? "pointer-events-none" : "pointer-events-auto"}`
-              : `block min-h-0 cursor-pointer border-0 p-0 hover:outline-1 hover:outline-dashed hover:outline-foreground/40 ${placing ? "pointer-events-none" : "pointer-events-auto"}`
+              ? `pdf-tap relative block min-h-0 cursor-text rounded border border-transparent p-1 text-left text-[#0b0b0b] hover:border-dashed hover:border-foreground/30 ${placing ? "pointer-events-none" : "pointer-events-auto"}`
+              : `pdf-tap relative block min-h-0 cursor-pointer border-0 p-0 hover:outline-1 hover:outline-dashed hover:outline-foreground/40 ${placing ? "pointer-events-none" : "pointer-events-auto"}`
           }
           // The phone stylesheet gives every button a 44px thumb target, which centres these words and the picture
-          // 9-14px below the box the PDF is drawn from. A checked line is drawn geometry, so it opts out inline.
+          // below the box the PDF is drawn from. A checked line is drawn geometry, so its frame opts out inline and
+          // `.pdf-tap` gives it a centred 44px overlay instead, which moves nothing and still catches a thumb.
           style={
             item.kind === "text"
               ? {
@@ -854,12 +918,13 @@ function PlacedItem({
               aria-label="Smaller signature"
               className="flex min-w-11 items-center justify-center rounded px-1 disabled:opacity-40"
               disabled={Math.round(item.width / scale) <= MIN_SIGN_PT}
-              onClick={() =>
+              onClick={() => {
+                onBeforeChange("resizing the signature");
                 onUpdate(item.id, {
                   width:
                     Math.max(MIN_SIGN_PT, Math.round(item.width / scale) - SIGN_STEP_PT) * scale,
-                })
-              }
+                });
+              }}
             >
               −
             </button>
@@ -869,12 +934,13 @@ function PlacedItem({
               aria-label="Larger signature"
               className="flex min-w-11 items-center justify-center rounded px-1 disabled:opacity-40"
               disabled={Math.round(item.width / scale) >= MAX_SIGN_PT}
-              onClick={() =>
+              onClick={() => {
+                onBeforeChange("resizing the signature");
                 onUpdate(item.id, {
                   width:
                     Math.min(MAX_SIGN_PT, Math.round(item.width / scale) + SIGN_STEP_PT) * scale,
-                })
-              }
+                });
+              }}
             >
               +
             </button>
@@ -888,9 +954,13 @@ function PlacedItem({
           onClick={() => {
             // An empty line has nothing to keep, so checking it off throws it away.
             if (item.kind === "text" && !item.text.trim()) {
+              onBeforeChange("deleting an empty line");
               onRemove(item.id);
               return;
             }
+            onBeforeChange(
+              item.kind === "text" ? "checking off a line" : "checking off the signature",
+            );
             onClose();
           }}
         >
@@ -900,7 +970,10 @@ function PlacedItem({
           type="button"
           aria-label="Remove"
           className="flex h-6 w-6 items-center justify-center rounded bg-background/20"
-          onClick={() => onRemove(item.id)}
+          onClick={() => {
+            onBeforeChange(item.kind === "text" ? "deleting a line" : "deleting the signature");
+            onRemove(item.id);
+          }}
         >
           <X className="h-3.5 w-3.5" />
         </button>
