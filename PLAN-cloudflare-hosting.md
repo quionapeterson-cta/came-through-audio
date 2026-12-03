@@ -165,8 +165,8 @@ bindings (13 secrets, read from the API). Laptop-only scripts (`scripts/*.mjs`: 
 | `SPOTIFY_CLIENT_SECRET` | **yes** | fast track | — (needs the ID too) |
 | `SPOTIFY_CLIENT_ID` | **missing** | `spotifyConfigured()` | fast-track falls back to Deezer name search |
 | `CRON_SECRET` | **yes — type `secret_text`, set 2026-12-01** (it had been lost earlier the same day; the value is write-only now, so nothing can read it back, including this audit) | every `/api/public/cron/*` route | no token `401`, wrong token `401` (measured 2026-12-01). The successful leg needs the value, which only cron-job.org holds — its own Test run is the check. |
-| `PAYMENTS_SANDBOX_WEBHOOK_SECRET` | **missing — re-checked 2026-12-01 11:52 UTC after the founder added it in the dashboard: the script still lists 16 secrets and not this one** | `verifyWebhook` (`stripe.server.ts`) | every sandbox event answers `400`, so no sandbox purchase/renewal/pause/refund is recorded |
-| `PAYMENTS_LIVE_WEBHOOK_SECRET` | **yes — set 2026-12-01** | `verifyWebhook` | live events would answer `400` |
+| `PAYMENTS_SANDBOX_WEBHOOK_SECRET` | **yes — measured 2026-12-03** through the Worker's own secrets list (`secret_text`); it read missing on 2026-12-01 | `verifyWebhook` (`stripe.server.ts`) | every sandbox event answers `400`, so no sandbox purchase/renewal/pause/refund is recorded |
+| `PAYMENTS_LIVE_WEBHOOK_SECRET` | **yes — `secret_text`, re-set 2026-12-03** from the value Stripe shows for the `Cloudflare-worker` destination | `verifyWebhook` | live events would answer `400` |
 | `STRIPE_SANDBOX_SECRET_KEY` (`sk_test_…`) | **missing** | `directSecretKey` | sandbox Stripe calls route through Lovable's gateway |
 | `STRIPE_LIVE_SECRET_KEY` (`sk_live_…`) | **yes — set 2026-12-01** | `directSecretKey` | live Stripe calls route through Lovable's gateway |
 | `STRIPE_LIVE_API_KEY` | **yes** | `getConnectionApiKey("live")` | only the gateway path uses it |
