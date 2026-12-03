@@ -82,9 +82,15 @@ block (`prelaunchCheckoutBlocked`, called from `src/lib/checkout.ts`) is browser
 
 **Where this stands on 2026-12-03:** step 1 was deployed for about half an hour and then put back (`2ea9b63c`), because the
 founder is testing everything else behind the closed door first, so step 1 is what launch day starts with. Step 2 was
-flipped at 14:32 and put back at 15:00: Stripe is not reachable from this repo, so the live endpoint's signing secret and
-the live lookup keys could not be confirmed, and both are now the gate on step 2. Step 3 is dashboard work in Stripe,
-Resend, cron-job.org and Lovable, none of which the repo can reach.
+flipped at 14:32 and put back at 15:00, because Stripe is not reachable from this repo, so the live endpoint's signing
+secret and the live lookup keys could not be confirmed. Both are settled now and step 2 is on: the founder's Admin →
+Price List check read "All 16 sold prices are right in live Stripe" at 10:56 AM Eastern, and the live destination's
+signing secret was re-pasted onto the Worker at 16:33 UTC (the new secret took effect as a fresh Worker version).
+`site_settings` `payments` was set to `{"environment":"live"}` at 16:38 UTC, which matches the build's `pk_live_` key, so
+the checkout gate is open. What the prices and the paste cannot prove is that the Worker's copy of the secret is
+byte-for-byte the one Stripe signs with: the mobile Workbench has no "Send test event", so the first live delivery is the
+proof, and a `400` there means the secret has to be pasted again (Stripe retries a failed delivery rather than losing
+it). Step 3 is dashboard work in Stripe, Resend, cron-job.org and Lovable, none of which the repo can reach.
 
 ### What the two webhooks answer (measured 2026-12-03)
 
