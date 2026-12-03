@@ -7,13 +7,13 @@
  *
  * Testers get in three ways: `?preview=true` in any link, the passkey on the sign-up card, or simply being signed in.
  *
- * Off since 2026-12-03: the public pages, sign-ups and sign-in are open. The constant stays so pre-launch mode can go
- * back on with one line. Checkout does not follow it — the server refuses on the environment pair
- * (`checkoutEnvironmentError`), so opening the site here takes no money.
+ * Still on after a brief switch-off on 2026-12-03 (founder): the site opens at the real launch, because everything else —
+ * payments, webhooks, the cron URLs — is tested behind this door first. Checkout does not follow it: the server refuses
+ * on the environment pair (`checkoutEnvironmentError`), so opening or closing this takes no money.
  */
 import { supabase } from "@/integrations/supabase/client";
 
-export const IS_PRELAUNCH = false;
+export const IS_PRELAUNCH = true;
 /** Empty this string to disable passkey entry entirely (a tester link still works). */
 export const TESTER_PASSKEY = "CTALAB2027";
 
