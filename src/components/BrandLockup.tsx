@@ -24,15 +24,18 @@ export function BrandLockup({
   className,
   nameClassName,
   sloganClassName,
+  alignClassName,
 }: {
   className?: string;
   nameClassName?: string;
   sloganClassName?: string;
+  /** How the mark-and-name row sits inside the lockup; defaults to centred. */
+  alignClassName?: string;
 }) {
   return (
     <div className={className ?? "text-center"}>
       <p
-        className={`flex items-center justify-center gap-[0.02em] font-bold uppercase tracking-[2px] ${nameClassName ?? "text-lg"}`}
+        className={`flex items-center ${alignClassName ?? "justify-center"} gap-[0.02em] font-bold uppercase tracking-[2px] ${nameClassName ?? "text-lg"}`}
       >
         <img
           src="/cta-mark-light.png"

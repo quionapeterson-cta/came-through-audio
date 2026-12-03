@@ -20,9 +20,15 @@ export function usePrelaunchGuard() {
   // Read in an effect, not during render: the server has no sessionStorage, so a lazy read would break the first paint.
   const [stored, setStored] = useState<string | null>(null);
   const [signedIn, setSignedIn] = useState(false);
+  // False until this browser's session has been read, so a page can wait instead of painting the wrong side of the gate
+  // (the server has no storage, so its first paint cannot know and a signed-in visitor met the lock for a frame).
+  const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    if (!IS_PRELAUNCH) return;
+    if (!IS_PRELAUNCH) {
+      setReady(true);
+      return;
+    }
     // A tester link unlocks the moment it lands, and stays unlocked for the session across redirects.
     if (previewInLink(window.location.search)) {
       writeTesterState(UNLOCKED_BY_TESTER);
@@ -34,11 +40,15 @@ export function usePrelaunchGuard() {
     void supabase.auth
       .getSession()
       .then(({ data }) => {
-        if (alive) setSignedIn(!!data.session);
+        if (!alive) return;
+        setSignedIn(!!data.session);
+        setReady(true);
       })
       // A failed read leaves this browser on the public view (and the listener still unlocks it on a session), rather
       // than throwing out of the effect.
-      .catch(() => {});
+      .catch(() => {
+        if (alive) setReady(true);
+      });
     const { data: sub } = supabase.auth.onAuthStateChange((_event, session) =>
       setSignedIn(!!session),
     );
@@ -75,6 +85,7 @@ export function usePrelaunchGuard() {
   const unlocked = !IS_PRELAUNCH || testerUnlocked(stored, signedIn);
   return {
     isPrelaunch: IS_PRELAUNCH,
+    ready,
     unlocked,
     locked: !unlocked,
     signedIn,

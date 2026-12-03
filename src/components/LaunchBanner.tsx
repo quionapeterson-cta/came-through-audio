@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useRouterState } from "@tanstack/react-router";
 import { usePrelaunchGuard } from "@/hooks/usePrelaunchGuard";
 import { IS_PRELAUNCH, TESTER_PASSKEY } from "@/lib/prelaunch";
 
@@ -25,7 +26,8 @@ const WAVE_CSS = `
  * shows a tester which mode they are looking at. It disappears completely when `IS_PRELAUNCH` is false.
  */
 export function LaunchBanner() {
-  const { unlocked, lock, unlock } = usePrelaunchGuard();
+  const { locked, unlocked, lock, unlock } = usePrelaunchGuard();
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
   const [copied, setCopied] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -36,6 +38,8 @@ export function LaunchBanner() {
     [],
   );
   if (!IS_PRELAUNCH) return null;
+  // The locked homepage already carries this sign in full, so the strip would only repeat it (founder, 2026-12-03).
+  if (locked && pathname === "/") return null;
 
   async function copyLink() {
     const link = window.location.origin;

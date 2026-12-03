@@ -1,0 +1,238 @@
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { toast } from "sonner";
+import { supabase } from "@/integrations/supabase/client";
+import { BrandLogo } from "@/components/BrandLogo";
+import { BrandLockup } from "@/components/BrandLockup";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { usePrelaunchGuard } from "@/hooks/usePrelaunchGuard";
+import { rememberLoginEmail } from "@/lib/login-memory";
+import { sendPasswordResetEmail } from "@/lib/auth-emails.functions";
+
+/**
+ * The locked homepage (founder, 2026-12-03): before launch a visitor meets the shop sign and a way in, never the
+ * product. The sign is the same pre-launch notice the banner carries; the card beside it is the one door — a sign-in
+ * for the founder, staff and testers. A tester link (`?preview=true`) or the passkey still opens the real homepage,
+ * and anyone signed in sees it as before.
+ */
+/** The lock screen's header: the brand and the pre-launch badge, shared with the neutral first paint. */
+export function HomeLockHeader() {
+  return (
+    <header className="mx-auto flex max-w-7xl items-center justify-between px-6 py-5 max-md:px-4">
+      <BrandLogo />
+      <span className="inline-flex items-center gap-2 rounded-full border border-[#D97706] bg-[#FEF3C7] px-3 py-1 text-[10px] font-bold uppercase tracking-[0.09em] text-[#92400E] dark:border-[#F59E0B]/70 dark:bg-[#F59E0B]/15 dark:text-[#F59E0B]">
+        <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-current" aria-hidden />
+        Pre-launch build
+      </span>
+    </header>
+  );
+}
+
+export function HomeLock() {
+  const guard = usePrelaunchGuard();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [resetSent, setResetSent] = useState(false);
+  const [passkeyOpen, setPasskeyOpen] = useState(false);
+  const [passkey, setPasskey] = useState("");
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current);
+    },
+    [],
+  );
+
+  /** The link is the whole point today: a visitor keeps it and comes back when we open. */
+  async function copyLink() {
+    const link = window.location.origin;
+    try {
+      await navigator.clipboard.writeText(link);
+    } catch {
+      // Older browsers and blocked clipboard permissions: the selection route still copies it.
+      const box = document.createElement("textarea");
+      box.value = link;
+      box.setAttribute("readonly", "");
+      box.style.position = "fixed";
+      box.style.opacity = "0";
+      document.body.appendChild(box);
+      box.select();
+      document.execCommand("copy");
+      document.body.removeChild(box);
+    }
+    setCopied(true);
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => setCopied(false), 1800);
+  }
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const { error } = await supabase.auth.signInWithPassword({
+        email: email.trim(),
+        password,
+      });
+      if (error) throw error;
+      // The guard hears the new session and the real homepage takes over here, so nobody is bounced to another page.
+      rememberLoginEmail(email);
+      toast.success("Signed in. Welcome back.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Couldn't log in. Check your email and password.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function sendReset() {
+    if (!email.trim()) {
+      toast.error("Type the email on your account first.");
+      return;
+    }
+    setBusy(true);
+    try {
+      await sendPasswordResetEmail({ data: { email: email.trim() } });
+      setResetSent(true);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Couldn't send the reset email.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function usePasskey(e: FormEvent) {
+    e.preventDefault();
+    if (guard.tryPasskey(passkey)) {
+      setPasskey("");
+      setPasskeyOpen(false);
+      toast.success("Tester mode unlocked.");
+    } else toast.error("That passkey doesn't match.");
+  }
+
+  return (
+    <div className="min-h-screen bg-ink text-ink-foreground">
+      <HomeLockHeader />
+
+      <main className="mx-auto grid max-w-5xl gap-10 px-6 pb-20 pt-6 sm:px-6 lg:min-h-[calc(100vh-4.5rem)] lg:grid-cols-[1fr_420px] lg:items-center lg:gap-16">
+        {/* The shop sign: the same words the pre-launch banner has always carried, given the room to be read. */}
+        <section className="text-center lg:text-left">
+          <BrandLockup
+            className="mb-8 text-center lg:text-left"
+            nameClassName="text-lg"
+            sloganClassName="text-sm"
+            alignClassName="justify-center lg:justify-start"
+          />
+          <h1 className="text-4xl font-extrabold leading-tight tracking-tight sm:text-5xl">
+            We&apos;re still under construction.
+          </h1>
+          <p className="mx-auto mt-4 max-w-xl text-lg text-ink-muted lg:mx-0">
+            Came Through Audio isn&apos;t finished yet. Save this link and check back periodically
+            for the official launch — we&apos;re putting on the finishing touches.
+          </p>
+          <div className="mt-6 flex flex-wrap justify-center gap-3 lg:justify-start">
+            <Button type="button" onClick={() => void copyLink()} className="h-11 px-5">
+              {copied ? "Link copied!" : "Copy site link"}
+            </Button>
+            <a
+              href="mailto:admin@camethroughaudio.com"
+              className="inline-flex h-11 items-center rounded-md border border-ink-border px-5 text-sm font-semibold text-ink-foreground transition-colors hover:bg-white/5"
+            >
+              Questions? Email us
+            </a>
+          </div>
+        </section>
+
+        {/* The one door: staff and testers sign in, and the homepage opens under them. */}
+        <section className="rounded-2xl bg-background p-7 text-foreground shadow-2xl sm:p-8">
+          {resetSent ? (
+            <div className="space-y-3 text-center">
+              <h2 className="text-xl font-bold">Check your email</h2>
+              <p className="text-sm text-muted-foreground">
+                If an account uses{" "}
+                <span className="font-semibold text-foreground">{email}</span>, a reset link is on
+                its way. It works once and expires in an hour.
+              </p>
+              <button
+                type="button"
+                className="text-sm font-semibold text-primary"
+                onClick={() => setResetSent(false)}
+              >
+                Back to sign in
+              </button>
+            </div>
+          ) : (
+            <form onSubmit={submit} className="space-y-4">
+              <div>
+                <h2 className="text-xl font-bold">Sign in</h2>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  For the founder, staff and testers. The site opens once you&apos;re in.
+                </p>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="home-lock-email">Email</Label>
+                <Input
+                  id="home-lock-email"
+                  type="email"
+                  autoComplete="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="space-y-1.5">
+                <div className="flex items-baseline justify-between">
+                  <Label htmlFor="home-lock-password">Password</Label>
+                  <button
+                    type="button"
+                    className="text-xs font-semibold text-primary"
+                    onClick={() => void sendReset()}
+                  >
+                    Forgot password?
+                  </button>
+                </div>
+                <Input
+                  id="home-lock-password"
+                  type="password"
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
+                />
+              </div>
+              <Button type="submit" className="h-12 w-full text-base font-semibold" disabled={busy}>
+                {busy ? "Please wait…" : "Sign in"}
+              </Button>
+            </form>
+          )}
+
+          {passkeyOpen ? (
+            <form className="mt-5 space-y-2" onSubmit={usePasskey}>
+              <Label htmlFor="home-lock-passkey">Tester passkey</Label>
+              <Input
+                id="home-lock-passkey"
+                value={passkey}
+                onChange={(e) => setPasskey(e.target.value)}
+                autoComplete="off"
+              />
+              <Button type="submit" className="w-full">
+                Open the site
+              </Button>
+            </form>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setPasskeyOpen(true)}
+              className="mx-auto mt-5 block text-xs text-muted-foreground underline hover:text-foreground"
+            >
+              Tester access
+            </button>
+          )}
+        </section>
+      </main>
+    </div>
+  );
+}

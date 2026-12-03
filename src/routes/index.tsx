@@ -21,6 +21,8 @@ import {
   Upload,
 } from "lucide-react";
 import { SignupCard } from "@/components/SignupCard";
+import { HomeLock, HomeLockHeader } from "@/components/HomeLock";
+import { usePrelaunchGuard } from "@/hooks/usePrelaunchGuard";
 import { BrandLogo } from "@/components/BrandLogo";
 import { AppOrBrowserGate, DownloadApp } from "@/components/InstallApp";
 import { FitHeadline } from "@/components/FitHeadline";
@@ -525,6 +527,17 @@ function StartFree({
 function Landing() {
   const { filter, testimonials, socials } = Route.useLoaderData();
   const { siteLocked } = Route.useRouteContext();
+  const guard = usePrelaunchGuard();
+  // The session is only readable in the browser, so the server's first paint stays neutral: rendering the lock here
+  // showed a signed-in visitor the shop sign for a frame on every load (founder, 2026-12-03).
+  if (!guard.ready)
+    return (
+      <div className="min-h-screen bg-ink text-ink-foreground">
+        <HomeLockHeader />
+      </div>
+    );
+  // Before launch a signed-out visitor meets the locked sign and the way in, never the product (founder, 2026-12-03).
+  if (guard.locked) return <HomeLock />;
   return (
     <div className="min-h-screen bg-background text-foreground">
       {/* App or browser comes first, before the header, so it is the first screen anyone meets. */}
