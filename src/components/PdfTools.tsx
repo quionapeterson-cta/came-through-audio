@@ -1,23 +1,5 @@
-import {
-  Fragment,
-  useEffect,
-  useRef,
-  useState,
-  type PointerEvent as ReactPointerEvent,
-} from "react";
-import {
-  CalendarDays,
-  Download,
-  FileUp,
-  Mail,
-  Move,
-  PenLine,
-  Save,
-  Type,
-  X,
-  ZoomIn,
-  ZoomOut,
-} from "lucide-react";
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { CalendarDays, Download, FileUp, Mail, Move, PenLine, Save, Type, X } from "lucide-react";
 import { toast } from "sonner";
 import { useServerFn } from "@tanstack/react-start";
 import type { PDFDocumentProxy, PageViewport } from "pdfjs-dist";
@@ -49,45 +31,17 @@ import {
   PDF_MAILBOXES,
   signedFileName,
   toBase64,
-  type PdfFieldValues,
   type PdfMailbox,
   type PdfMark,
 } from "@/lib/pdf-tools";
 import { burstConfetti } from "@/components/Confetti";
 import { claimFirstBurst } from "@/lib/celebrate";
-import {
-  fieldLimit,
-  nextBoxOnLine,
-  optionLabel,
-  optionLabels,
-  spreadAlongRow,
-  tapTarget,
-  withinLimit,
-} from "@/lib/pdf-fields";
 import { PdfShelfPanel, SavePdfDialog } from "@/components/PdfShelf";
 import { PdfEmailLog } from "@/components/PdfEmailLog";
 import { PdfTemplateStudio } from "@/components/PdfTemplateStudio";
 import { PdfPacketCenter } from "@/components/PdfPacketCenter";
 
-/** A fill-in box from the PDF's own form, in on-screen pixels. */
-type FieldBox = {
-  id: string;
-  name: string;
-  type: "text" | "checkbox" | "radio" | "choice";
-  left: number;
-  top: number;
-  width: number;
-  height: number;
-  multiline?: boolean;
-  /** The box's own length: the W-9's TIN is 3-2-4 and 2-7 comb boxes, one field each. */
-  maxLen?: number;
-  /** A list box takes several picks, and an editable combo also takes text that isn't on its list. */
-  multi?: boolean;
-  editable?: boolean;
-  onValue?: string;
-  options?: { value: string; label: string }[];
-};
-type PageView = { viewport: PageViewport; fields: FieldBox[] };
+type PageView = { viewport: PageViewport };
 type Signature = { src: string; png: Uint8Array; ratio: number };
 /** Text, a date or a signature placed on a page, in on-screen pixels from the page's top-left corner. */
 type Placed = { id: string; page: number; left: number; top: number } & (
@@ -108,8 +62,6 @@ const MAX_SIGN_PT = 300;
 const SIGN_STEP_PT = 20;
 const SIGN_FONT = SIGNATURE_CSS;
 const MAX_SCALE = 1.5;
-/** Fingers can take the page to 3×, which is about where an 8 pt box becomes easy to tap. */
-const MAX_ZOOM = 3;
 
 const today = () => new Date().toLocaleDateString("en-US");
 const newId = () => Math.random().toString(36).slice(2);
@@ -150,24 +102,7 @@ function trimmedSignature(canvas: HTMLCanvasElement): Signature | null {
 }
 
 /**
- * The same page drawn larger or smaller. A page viewport scales linearly, so every box measured at fit-to-width
- * grows by the same factor: zooming never has to re-read the form, and a value already typed stays where it is.
- */
-function scaledView(view: PageView, zoom: number): PageView {
-  return {
-    viewport: view.viewport.clone({ scale: view.viewport.scale * zoom }),
-    fields: view.fields.map((f) => ({
-      ...f,
-      left: f.left * zoom,
-      top: f.top * zoom,
-      width: f.width * zoom,
-      height: f.height * zoom,
-    })),
-  };
-}
-
-/**
- * Open any PDF, fill it in, sign it, then download it (Catalog Management, founder, 2026-11-04). Staff also get the
+ * Open any PDF, type on it, sign it, then download it (Catalog Management, founder, 2026-11-04). Staff also get the
  * email path in Admin → PDF Tools; members only download, so `canEmail` is off there. The file stays in the browser.
  */
 export function PdfTools({
@@ -193,9 +128,6 @@ export function PdfTools({
   const [file, setFile] = useState<{ name: string; bytes: Uint8Array } | null>(null);
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null);
   const [pages, setPages] = useState<PageView[]>([]);
-  const [values, setValues] = useState<PdfFieldValues>({});
-  /** Boxes the person changed: only these are written, so the rest of the document stays exactly as uploaded. */
-  const [edited, setEdited] = useState<Set<string>>(new Set());
   const [placed, setPlaced] = useState<Placed[]>([]);
   const [tool, setTool] = useState<Tool | null>(null);
   /** The size the next text box lands at: a box that was grown leaves its size behind for the next one. */
@@ -210,82 +142,10 @@ export function PdfTools({
   /** Bumped after an email is accepted, so the delivery panel picks it up. */
   const [emailVersion, setEmailVersion] = useState(0);
   const [busy, setBusy] = useState(false);
-  /** 1 is fit-to-width; the page is redrawn from its own viewport at every other zoom, so nothing is a CSS stretch. */
-  const [zoom, setZoom] = useState(1);
-  /** A pinch shows its scale on the page as it happens, then commits once the fingers lift. */
-  const [preview, setPreview] = useState(1);
   const wrapRef = useRef<HTMLDivElement>(null);
-  /** The pages at fit-to-width, which every zoom is measured from. */
-  const basePages = useRef<PageView[]>([]);
-  const appliedZoom = useRef(1);
   const inputRef = useRef<HTMLInputElement>(null);
   /** The open pdf.js document, closed when another one is opened. */
   const loading = useRef<{ destroy: () => Promise<void> } | null>(null);
-
-  // Zooming keeps every value and every placed mark: the page, its boxes and the marks all move together.
-  useEffect(() => {
-    const base = basePages.current;
-    if (!base.length || zoom === appliedZoom.current) return;
-    const k = zoom / appliedZoom.current;
-    appliedZoom.current = zoom;
-    setPlaced((list) =>
-      list.map(
-        (item) =>
-          ({
-            ...item,
-            left: item.left * k,
-            top: item.top * k,
-            ...(item.kind === "sign" ? { width: item.width * k } : {}),
-          }) as Placed,
-      ),
-    );
-    setPages(base.map((view) => scaledView(view, zoom)));
-    setPreview(1);
-  }, [zoom]);
-
-  // Two fingers on the page zoom the page (and its boxes), not the whole site; one finger still pans by scrolling.
-  useEffect(() => {
-    const el = wrapRef.current;
-    if (!el || !doc) return;
-    let startDist = 0;
-    let from = 1;
-    let target = 1;
-    let pinching = false;
-    const spread = (touches: TouchList) =>
-      Math.hypot(
-        touches[0]!.clientX - touches[1]!.clientX,
-        touches[0]!.clientY - touches[1]!.clientY,
-      );
-    const down = (e: TouchEvent) => {
-      if (e.touches.length !== 2) return;
-      pinching = true;
-      startDist = spread(e.touches);
-      from = appliedZoom.current;
-      target = from;
-    };
-    const move = (e: TouchEvent) => {
-      if (!pinching || e.touches.length !== 2 || !startDist) return;
-      e.preventDefault();
-      target = Math.min(MAX_ZOOM, Math.max(1, (from * spread(e.touches)) / startDist));
-      setPreview(target / from);
-    };
-    const up = (e: TouchEvent) => {
-      if (!pinching || e.touches.length >= 2) return;
-      pinching = false;
-      if (Math.abs(target - appliedZoom.current) > 0.01) setZoom(target);
-      else setPreview(1);
-    };
-    el.addEventListener("touchstart", down, { passive: true });
-    el.addEventListener("touchmove", move, { passive: false });
-    el.addEventListener("touchend", up);
-    el.addEventListener("touchcancel", up);
-    return () => {
-      el.removeEventListener("touchstart", down);
-      el.removeEventListener("touchmove", move);
-      el.removeEventListener("touchend", up);
-      el.removeEventListener("touchcancel", up);
-    };
-  }, [doc]);
 
   async function open(f: File) {
     if (f.type !== "application/pdf" && !/\.pdf$/i.test(f.name)) {
@@ -305,86 +165,18 @@ export function PdfTools({
       const pdf = await task.promise;
       const room = (wrapRef.current?.clientWidth ?? 800) - 2;
       const views: PageView[] = [];
-      const start: PdfFieldValues = {};
       for (let n = 1; n <= pdf.numPages; n++) {
         const page = await pdf.getPage(n);
-        const viewport = page.getViewport({
-          scale: Math.min(MAX_SCALE, room / page.getViewport({ scale: 1 }).width),
+        views.push({
+          viewport: page.getViewport({
+            scale: Math.min(MAX_SCALE, room / page.getViewport({ scale: 1 }).width),
+          }),
         });
-        const fields: FieldBox[] = [];
-        for (const a of await page.getAnnotations()) {
-          if (a.subtype !== "Widget" || !a.fieldName || a.readOnly || a.hidden) continue;
-          const [x1, y1] = viewport.convertToViewportPoint(a.rect[0], a.rect[1]);
-          const [x2, y2] = viewport.convertToViewportPoint(a.rect[2], a.rect[3]);
-          const box = {
-            id: a.id as string,
-            name: a.fieldName as string,
-            left: Math.min(x1, x2),
-            top: Math.min(y1, y2),
-            width: Math.abs(x2 - x1),
-            height: Math.abs(y2 - y1),
-          };
-          if (a.fieldType === "Tx") {
-            const maxLen = fieldLimit(a.maxLen);
-            fields.push({
-              ...box,
-              type: "text",
-              multiline: !!a.multiLine,
-              ...(maxLen ? { maxLen } : {}),
-            });
-            start[box.name] ??= typeof a.fieldValue === "string" ? a.fieldValue : "";
-          } else if (a.fieldType === "Btn" && a.checkBox) {
-            fields.push({ ...box, type: "checkbox", onValue: a.exportValue });
-            // A box the form ships ticked has to read as ticked: the W-9 names its states "1"…"7", and pdf.js can
-            // hand the state back as a number or a string, so compare them as text.
-            start[box.name] ??=
-              a.fieldValue != null &&
-              a.fieldValue !== false &&
-              a.fieldValue !== "Off" &&
-              String(a.fieldValue) === String(a.exportValue);
-          } else if (a.fieldType === "Btn" && a.radioButton) {
-            fields.push({ ...box, type: "radio", onValue: a.buttonValue });
-            if (typeof a.fieldValue === "string" && a.fieldValue !== "Off")
-              start[box.name] = a.fieldValue;
-          } else if (a.fieldType === "Ch") {
-            const options = (
-              (a.options ?? []) as { exportValue: string; displayValue: string }[]
-            ).map((o) => ({ value: o.exportValue, label: o.displayValue }));
-            // pdf.js reports these as booleans on newer files and as flags on older ones, so read both.
-            const multi = a.multiSelect === true || ((a.fieldFlags ?? 0) & 0x200000) !== 0;
-            const editable = a.editable === true || ((a.fieldFlags ?? 0) & 0x40000) !== 0;
-            fields.push({
-              ...box,
-              type: "choice",
-              options,
-              ...(multi ? { multi } : {}),
-              ...(editable ? { editable } : {}),
-            });
-            if (start[box.name] === undefined) {
-              const held = Array.isArray(a.fieldValue)
-                ? (a.fieldValue[0] ?? "")
-                : (a.fieldValue ?? "");
-              // A combo that takes typed text shows the words on the list, not the code behind them.
-              start[box.name] = editable
-                ? optionLabel(options, String(held))
-                : Array.isArray(a.fieldValue)
-                  ? a.fieldValue
-                  : held;
-            }
-          }
-        }
-        views.push({ viewport, fields });
       }
       void loading.current?.destroy();
       loading.current = task;
-      basePages.current = views;
-      appliedZoom.current = 1;
-      setZoom(1);
-      setPreview(1);
       setDoc(pdf);
       setPages(views);
-      setValues(start);
-      setEdited(new Set());
       setPlaced([]);
       setTool(null);
       setFile({ name: f.name, bytes });
@@ -398,7 +190,7 @@ export function PdfTools({
 
   async function startOver() {
     if (
-      (placed.length || edited.size) &&
+      placed.length &&
       !(await confirmAction({
         title: "Close this PDF?",
         text: "Anything you added that you haven't downloaded or emailed will be lost.",
@@ -408,14 +200,8 @@ export function PdfTools({
       return;
     void loading.current?.destroy();
     loading.current = null;
-    basePages.current = [];
-    appliedZoom.current = 1;
-    setZoom(1);
-    setPreview(1);
     setDoc(null);
     setPages([]);
-    setValues({});
-    setEdited(new Set());
     setPlaced([]);
     setTool(null);
     setFile(null);
@@ -489,17 +275,7 @@ export function PdfTools({
 
   async function finished() {
     if (!file) throw new Error("Open a PDF first.");
-    const chosen = Object.fromEntries([...edited].map((name) => [name, values[name]!]));
-    return buildPdf(
-      file.bytes,
-      chosen,
-      marks(),
-      // A list box's options can carry their own codes, and pdf-lib matches a pick by the text it shows.
-      optionLabels(
-        pages.flatMap((v) => v.fields),
-        chosen,
-      ),
-    );
+    return buildPdf(file.bytes, {}, marks());
   }
 
   async function download() {
@@ -535,7 +311,6 @@ export function PdfTools({
     );
     setTextSize(next);
   };
-  const fieldCount = pages.reduce((n, p) => n + p.fields.length, 0);
 
   return (
     <div className="space-y-4">
@@ -543,8 +318,8 @@ export function PdfTools({
         <h2 className="text-xl font-bold">{title}</h2>
         <p className="text-sm text-muted-foreground">
           {canEmail
-            ? "Open a PDF, fill it in, sign it, then download it or email it. The file stays on your computer unless you email it."
-            : "Open a PDF, fill in its boxes, add text, dates and your signature, then download it. Nothing is uploaded: the file stays on your computer."}
+            ? "Open a PDF, add text, dates and your signature where the form asks for them, then download it or email it. The file stays on your computer unless you email it."
+            : "Open a PDF, then click the page to add text, dates and your signature. Drag each one where it belongs and size it to fit. Nothing is uploaded: the file stays on your computer."}
         </p>
 
         {!file ? (
@@ -568,7 +343,6 @@ export function PdfTools({
             <div className="mt-4 flex flex-wrap items-center gap-2">
               <span className="mr-auto min-w-0 truncate text-sm font-semibold">
                 {file.name} · {pages.length} page{pages.length === 1 ? "" : "s"}
-                {fieldCount ? ` · ${fieldCount} fill-in box${fieldCount === 1 ? "" : "es"}` : ""}
               </span>
               <Button variant="ghost" size="sm" onClick={startOver}>
                 Open a different PDF
@@ -606,37 +380,6 @@ export function PdfTools({
                   Done adding
                 </Button>
               )}
-              <div className="flex items-center rounded-lg border border-border">
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label="Zoom out"
-                  disabled={zoom <= 1}
-                  onClick={() => setZoom((z) => Math.max(1, Math.round((z - 0.25) * 100) / 100))}
-                >
-                  <ZoomOut className="h-4 w-4" />
-                </Button>
-                <button
-                  type="button"
-                  aria-label="Zoom to fit the page"
-                  className="min-w-12 text-xs font-semibold"
-                  onClick={() => setZoom(1)}
-                  disabled={zoom === 1}
-                >
-                  {Math.round(zoom * 100)}%
-                </button>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label="Zoom in"
-                  disabled={zoom >= MAX_ZOOM}
-                  onClick={() =>
-                    setZoom((z) => Math.min(MAX_ZOOM, Math.round((z + 0.25) * 100) / 100))
-                  }
-                >
-                  <ZoomIn className="h-4 w-4" />
-                </Button>
-              </div>
               <span className="flex-1" />
               <Button variant="outline" onClick={download} disabled={busy}>
                 <Download className="h-4 w-4" />
@@ -657,18 +400,12 @@ export function PdfTools({
             </div>
             <p className="mt-2 text-sm text-muted-foreground">
               {tool === "text"
-                ? "Click on the page where the text goes, then type. Click again for another box, and press Done adding when you're finished."
+                ? "Click on the page where the words go, then type. Click again for another line, and press Done adding when you're finished. Drag the arrows to move a line, and use A- and A+ to size it."
                 : tool === "date"
-                  ? "Click on the page where today's date goes."
+                  ? "Click the line the date goes on."
                   : tool === "sign"
-                    ? "Click on the page where your signature goes."
-                    : fieldCount
-                      ? "Type in the blue boxes to fill in the form. Use Add text, Add date or Sign for anything else."
-                      : "Use Add text, Add date or Sign, then click on the page."}
-            </p>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Pinch the page to zoom in, or use − and +, then drag sideways to pan. The boxes grow
-              with the page.
+                    ? "Click the signature line. Drag it into place afterwards if it needs nudging."
+                    : "Use Add text, Add date or Sign, then click the page. Everything you add can be dragged and resized."}
             </p>
           </>
         )}
@@ -686,14 +423,7 @@ export function PdfTools({
       </div>
 
       <div ref={wrapRef}>
-        <div
-          className="space-y-4"
-          style={
-            preview === 1
-              ? undefined
-              : { transform: `scale(${preview})`, transformOrigin: "top left" }
-          }
-        >
+        <div className="space-y-4">
           {doc &&
             pages.map((view, i) => (
               <PdfPage
@@ -701,11 +431,6 @@ export function PdfTools({
                 doc={doc}
                 index={i}
                 view={view}
-                values={values}
-                onValue={(name, v) => {
-                  setValues((s) => ({ ...s, [name]: v }));
-                  setEdited((s) => new Set(s).add(name));
-                }}
                 placed={placed.filter((p) => p.page === i)}
                 placing={!!tool}
                 onPlace={(e) => place(i, e)}
@@ -769,8 +494,6 @@ function PdfPage({
   doc,
   index,
   view,
-  values,
-  onValue,
   placed,
   placing,
   onPlace,
@@ -781,8 +504,6 @@ function PdfPage({
   doc: PDFDocumentProxy;
   index: number;
   view: PageView;
-  values: PdfFieldValues;
-  onValue: (name: string, v: string | boolean | string[]) => void;
   placed: Placed[];
   placing: boolean;
   onPlace: (e: React.MouseEvent<HTMLDivElement>) => void;
@@ -791,8 +512,6 @@ function PdfPage({
   onRemove: (id: string) => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  /** The single-line boxes on this page, so the last digit typed into a comb box can step to the next one. */
-  const textInputs = useRef(new Map<string, HTMLInputElement>());
   const { viewport } = view;
 
   useEffect(() => {
@@ -801,8 +520,8 @@ function PdfPage({
     void doc.getPage(index + 1).then((page) => {
       const canvas = canvasRef.current;
       if (!live || !canvas) return;
-      // Drawn at the screen's pixel density so text stays sharp, but never past ~2400 px: a zoomed-in page on a
-      // dense phone would otherwise ask for a canvas far bigger than the phone's memory allows.
+      // Drawn at the screen's pixel density so text stays sharp, but never past ~2400 px, which keeps a very
+      // large page from asking for a canvas bigger than a phone's memory allows.
       const dpr = Math.min(
         window.devicePixelRatio || 1,
         Math.max(1, 2400 / Math.max(viewport.width, viewport.height)),
@@ -823,9 +542,6 @@ function PdfPage({
     };
   }, [doc, index, viewport]);
 
-  const fontFor = (h: number) => Math.max(10, Math.min(14, h * 0.7));
-  const combRow = view.fields.filter((f) => f.type === "text" && !f.multiline);
-
   return (
     <div className="overflow-x-auto">
       <div
@@ -838,134 +554,6 @@ function PdfPage({
           style={{ width: viewport.width, height: viewport.height }}
         />
         <div className={`absolute inset-0 ${placing ? "cursor-crosshair" : ""}`} onClick={onPlace}>
-          {view.fields.map((f) => {
-            // Every box gets a target a finger can reach: the W-9 prints its checkboxes at 8 pt, a few pixels on a phone.
-            const target = tapTarget(f, view.fields);
-            const style = {
-              left: target.left,
-              top: target.top,
-              width: target.width,
-              height: target.height,
-              fontSize: fontFor(f.height),
-            };
-            const box =
-              "absolute border border-primary/40 bg-primary/10 text-[#0b0b0b] focus:outline-none focus:ring-2 focus:ring-ring";
-            if (f.type === "checkbox" || f.type === "radio") {
-              const checked =
-                f.type === "checkbox" ? values[f.name] === true : values[f.name] === f.onValue;
-              return (
-                <input
-                  key={f.id}
-                  type={f.type}
-                  aria-label={f.name}
-                  className={`${box} m-0 cursor-pointer accent-primary`}
-                  style={style}
-                  checked={checked}
-                  onChange={(e) =>
-                    onValue(f.name, f.type === "checkbox" ? e.target.checked : (f.onValue ?? ""))
-                  }
-                />
-              );
-            }
-            if (f.type === "choice") {
-              const current = values[f.name];
-              // A combo that takes typed text is an input with its list behind it, so a value the form doesn't print can
-              // still be entered.
-              if (f.editable) {
-                const listId = `${f.id}-choices`;
-                return (
-                  <Fragment key={f.id}>
-                    <input
-                      aria-label={f.name}
-                      list={listId}
-                      className={`${box} px-1`}
-                      style={style}
-                      value={String(current ?? "")}
-                      autoComplete="off"
-                      spellCheck={false}
-                      onChange={(e) => onValue(f.name, e.target.value)}
-                    />
-                    <datalist id={listId}>
-                      {f.options?.map((o) => (
-                        <option key={o.value} value={o.label} />
-                      ))}
-                    </datalist>
-                  </Fragment>
-                );
-              }
-              return (
-                <select
-                  key={f.id}
-                  aria-label={f.name}
-                  className={`${box} px-1`}
-                  style={style}
-                  multiple={f.multi}
-                  value={f.multi ? (Array.isArray(current) ? current : []) : String(current ?? "")}
-                  onChange={(e) =>
-                    onValue(
-                      f.name,
-                      f.multi ? [...e.target.selectedOptions].map((o) => o.value) : e.target.value,
-                    )
-                  }
-                >
-                  {!f.multi && <option value="" />}
-                  {f.options?.map((o) => (
-                    <option key={o.value} value={o.value}>
-                      {o.label}
-                    </option>
-                  ))}
-                </select>
-              );
-            }
-            return f.multiline ? (
-              <textarea
-                key={f.id}
-                aria-label={f.name}
-                className={`${box} resize-none px-1 leading-tight`}
-                style={style}
-                value={String(values[f.name] ?? "")}
-                onChange={(e) => onValue(f.name, e.target.value)}
-              />
-            ) : (
-              <input
-                key={f.id}
-                ref={(el) => {
-                  if (el) textInputs.current.set(f.name, el);
-                  else textInputs.current.delete(f.name);
-                }}
-                aria-label={f.name}
-                className={`${box} px-1`}
-                style={style}
-                value={String(values[f.name] ?? "")}
-                autoComplete="off"
-                spellCheck={false}
-                onChange={(e) => {
-                  const before = String(values[f.name] ?? "");
-                  const raw = e.target.value;
-                  const limit = f.maxLen;
-                  // The input carries no maxLength: a paste longer than the box has to arrive whole so it can be
-                  // spread along its row instead of being clipped to what this one box holds.
-                  if (!limit) {
-                    onValue(f.name, raw);
-                    return;
-                  }
-                  if (raw.length > limit) {
-                    const filled = spreadAlongRow(combRow, f, raw);
-                    for (const part of filled) onValue(part.box.name, part.value);
-                    textInputs.current.get(filled[filled.length - 1]!.box.name)?.focus();
-                    return;
-                  }
-                  onValue(f.name, withinLimit(raw, limit));
-                  // A comb row fills box by box (3-2-4 for an SSN): the character that fills one steps on to the next.
-                  if (raw.length >= limit && raw.length > before.length) {
-                    const after = nextBoxOnLine(combRow, f);
-                    if (after) textInputs.current.get(after.name)?.focus();
-                  }
-                }}
-              />
-            );
-          })}
-
           {placed.map((p) => (
             <PlacedItem
               key={p.id}
@@ -1019,107 +607,109 @@ function PlacedItem({
   };
 
   return (
-    <div className="group absolute" style={{ left: item.left, top: item.top }}>
-      <div className="flex items-start">
+    <div
+      className="pointer-events-none absolute flex items-center gap-1"
+      style={{ left: item.left, top: item.top }}
+    >
+      {item.kind === "text" ? (
+        <input
+          autoFocus={!item.text}
+          aria-label="Text on page"
+          className="pointer-events-auto rounded border border-dashed border-foreground/40 bg-transparent p-1 text-[#0b0b0b] focus:outline-none focus:ring-2 focus:ring-ring"
+          style={{
+            fontSize: size,
+            lineHeight: 1,
+            fontFamily: "Helvetica, Arial, sans-serif",
+            width: Math.max(4, item.text.length + 2) + "ch",
+          }}
+          value={item.text}
+          placeholder="Type here"
+          onChange={(e) => onUpdate(item.id, { text: e.target.value })}
+        />
+      ) : (
+        <img
+          src={item.sig.src}
+          alt="Signature"
+          draggable={false}
+          className="pointer-events-auto rounded border border-dashed border-foreground/40"
+          style={{ width: item.width, height: item.width / item.sig.ratio }}
+        />
+      )}
+      <div className="pointer-events-auto flex items-center gap-0.5 rounded bg-foreground px-1 py-1 text-[10px] font-semibold text-background shadow-sm">
+        <button
+          type="button"
+          aria-label="Move"
+          className="flex h-6 w-6 cursor-move touch-none items-center justify-center rounded bg-background/20"
+          onPointerDown={down}
+          onPointerMove={move}
+          onPointerUp={up}
+        >
+          <Move className="h-3.5 w-3.5" />
+        </button>
         {item.kind === "text" ? (
-          <input
-            autoFocus={!item.text}
-            aria-label="Text on page"
-            className="rounded border border-dashed border-primary bg-transparent p-1 text-[#0b0b0b] focus:outline-none focus:ring-2 focus:ring-ring"
-            style={{
-              fontSize: size,
-              lineHeight: 1,
-              fontFamily: "Helvetica, Arial, sans-serif",
-              width: Math.max(4, item.text.length + 2) + "ch",
-            }}
-            value={item.text}
-            placeholder="Type here"
-            onChange={(e) => onUpdate(item.id, { text: e.target.value })}
-          />
+          <>
+            <button
+              type="button"
+              aria-label="Smaller text"
+              className="px-1 disabled:opacity-40"
+              disabled={item.size <= MIN_TEXT_PT}
+              onClick={() => onSize(item.id, item.size - TEXT_STEP_PT)}
+            >
+              A−
+            </button>
+            <span>{item.size}pt</span>
+            <button
+              type="button"
+              aria-label="Larger text"
+              className="px-1 disabled:opacity-40"
+              disabled={item.size >= MAX_TEXT_PT}
+              onClick={() => onSize(item.id, item.size + TEXT_STEP_PT)}
+            >
+              A+
+            </button>
+          </>
         ) : (
-          <img
-            src={item.sig.src}
-            alt="Signature"
-            draggable={false}
-            className="rounded border border-dashed border-primary"
-            style={{ width: item.width, height: item.width / item.sig.ratio }}
-          />
+          <>
+            <button
+              type="button"
+              aria-label="Smaller signature"
+              className="px-1 disabled:opacity-40"
+              disabled={Math.round(item.width / scale) <= MIN_SIGN_PT}
+              onClick={() =>
+                onUpdate(item.id, {
+                  width:
+                    Math.max(MIN_SIGN_PT, Math.round(item.width / scale) - SIGN_STEP_PT) * scale,
+                })
+              }
+            >
+              −
+            </button>
+            <span>{Math.round(item.width / scale)}pt</span>
+            <button
+              type="button"
+              aria-label="Larger signature"
+              className="px-1 disabled:opacity-40"
+              disabled={Math.round(item.width / scale) >= MAX_SIGN_PT}
+              onClick={() =>
+                onUpdate(item.id, {
+                  width:
+                    Math.min(MAX_SIGN_PT, Math.round(item.width / scale) + SIGN_STEP_PT) * scale,
+                })
+              }
+            >
+              +
+            </button>
+          </>
         )}
-        <div className="ml-1 flex flex-col gap-1 opacity-70 group-hover:opacity-100">
-          <button
-            type="button"
-            aria-label="Move"
-            className="flex h-6 w-6 cursor-move touch-none items-center justify-center rounded bg-primary text-primary-foreground"
-            onPointerDown={down}
-            onPointerMove={move}
-            onPointerUp={up}
-          >
-            <Move className="h-3.5 w-3.5" />
-          </button>
-          <button
-            type="button"
-            aria-label="Remove"
-            className="flex h-6 w-6 items-center justify-center rounded bg-foreground text-background"
-            onClick={() => onRemove(item.id)}
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
-        </div>
+        <button
+          type="button"
+          aria-label="Remove"
+          className="flex h-6 w-6 items-center justify-center rounded bg-background/20"
+          onClick={() => onRemove(item.id)}
+        >
+          <X className="h-3.5 w-3.5" />
+        </button>
       </div>
-      {item.kind === "sign" && (
-        <div className="mt-0.5 flex w-max items-center gap-0.5 rounded bg-primary/90 px-1 py-0.5 text-[10px] font-semibold text-primary-foreground">
-          <button
-            type="button"
-            aria-label="Smaller signature"
-            className="px-1 disabled:opacity-40"
-            disabled={Math.round(item.width / scale) <= MIN_SIGN_PT}
-            onClick={() =>
-              onUpdate(item.id, {
-                width: Math.max(MIN_SIGN_PT, Math.round(item.width / scale) - SIGN_STEP_PT) * scale,
-              })
-            }
-          >
-            −
-          </button>
-          <span>{Math.round(item.width / scale)}pt</span>
-          <button
-            type="button"
-            aria-label="Larger signature"
-            className="px-1 disabled:opacity-40"
-            disabled={Math.round(item.width / scale) >= MAX_SIGN_PT}
-            onClick={() =>
-              onUpdate(item.id, {
-                width: Math.min(MAX_SIGN_PT, Math.round(item.width / scale) + SIGN_STEP_PT) * scale,
-              })
-            }
-          >
-            +
-          </button>
-        </div>
-      )}
-      {item.kind === "text" && (
-        <div className="mt-0.5 flex w-max items-center gap-0.5 rounded bg-primary/90 px-1 py-0.5 text-[10px] font-semibold text-primary-foreground">
-          <button
-            type="button"
-            aria-label="Smaller text"
-            className="px-1 disabled:opacity-40"
-            disabled={item.size <= MIN_TEXT_PT}
-            onClick={() => onSize(item.id, item.size - TEXT_STEP_PT)}
-          >
-            A−
-          </button>
-          <span>{item.size}pt</span>
-          <button
-            type="button"
-            aria-label="Larger text"
-            className="px-1 disabled:opacity-40"
-            disabled={item.size >= MAX_TEXT_PT}
-            onClick={() => onSize(item.id, item.size + TEXT_STEP_PT)}
-          >
-            A+
-          </button>
-        </div>
-      )}
     </div>
   );
 }
