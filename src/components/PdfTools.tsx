@@ -101,7 +101,11 @@ const TEXT_PT = 11;
 const MIN_TEXT_PT = 6;
 const MAX_TEXT_PT = 40;
 const TEXT_STEP_PT = 2;
-const SIGN_WIDTH = 180;
+/** A signature lands about the width of a form's signature line, in PDF points, and is sized from there. */
+const SIGN_WIDTH_PT = 150;
+const MIN_SIGN_PT = 60;
+const MAX_SIGN_PT = 300;
+const SIGN_STEP_PT = 20;
 const SIGN_FONT = SIGNATURE_CSS;
 const MAX_SCALE = 1.5;
 /** Fingers can take the page to 3×, which is about where an 8 pt box becomes easy to tap. */
@@ -428,15 +432,17 @@ export function PdfTools({
     const r = e.currentTarget.getBoundingClientRect();
     const left = e.clientX - r.left,
       top = e.clientY - r.top;
+    // Measured in points, then drawn at the page's scale, so a signature is the same size on a phone as on a desktop.
+    const signWidth = SIGN_WIDTH_PT * pages[page]!.viewport.scale;
     const item: Placed =
       tool === "sign" && signature
         ? {
             id: newId(),
             page,
             left,
-            top: top - SIGN_WIDTH / signature.ratio / 2,
+            top: top - signWidth / signature.ratio / 2,
             kind: "sign",
-            width: SIGN_WIDTH,
+            width: signWidth,
             sig: signature,
           }
         : {
@@ -1060,6 +1066,37 @@ function PlacedItem({
           </button>
         </div>
       </div>
+      {item.kind === "sign" && (
+        <div className="mt-0.5 flex w-max items-center gap-0.5 rounded bg-primary/90 px-1 py-0.5 text-[10px] font-semibold text-primary-foreground">
+          <button
+            type="button"
+            aria-label="Smaller signature"
+            className="px-1 disabled:opacity-40"
+            disabled={Math.round(item.width / scale) <= MIN_SIGN_PT}
+            onClick={() =>
+              onUpdate(item.id, {
+                width: Math.max(MIN_SIGN_PT, Math.round(item.width / scale) - SIGN_STEP_PT) * scale,
+              })
+            }
+          >
+            −
+          </button>
+          <span>{Math.round(item.width / scale)}pt</span>
+          <button
+            type="button"
+            aria-label="Larger signature"
+            className="px-1 disabled:opacity-40"
+            disabled={Math.round(item.width / scale) >= MAX_SIGN_PT}
+            onClick={() =>
+              onUpdate(item.id, {
+                width: Math.min(MAX_SIGN_PT, Math.round(item.width / scale) + SIGN_STEP_PT) * scale,
+              })
+            }
+          >
+            +
+          </button>
+        </div>
+      )}
       {item.kind === "text" && (
         <div className="mt-0.5 flex w-max items-center gap-0.5 rounded bg-primary/90 px-1 py-0.5 text-[10px] font-semibold text-primary-foreground">
           <button
