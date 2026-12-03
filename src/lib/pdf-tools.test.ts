@@ -3,6 +3,7 @@ import {
   buildPdf,
   carryPlaced,
   pageRatios,
+  refitGuard,
   signedFileName,
   TEXT_BASELINE_EM,
   TEXT_INSET_PX,
@@ -234,5 +235,63 @@ describe("textAnchor", () => {
     expect(small.x).toBe(15);
     expect(large.x).toBe(15);
     expect(large.y - 15).toBeCloseTo(5 * (small.y - 15), 9);
+  });
+});
+
+describe("refitGuard", () => {
+  const line = { id: "a", page: 0, left: 149, top: 66 };
+
+  it("drops an older refit when a newer one has started", () => {
+    const guard = refitGuard([341]);
+    const first = guard.start();
+    const second = guard.start();
+    expect(guard.settle(first, [320])).toBeNull();
+    expect(guard.settle(second, [390])).toEqual([390 / 341]);
+  });
+
+  it("moves a line once when three refits overlap and resolve out of order", () => {
+    const guard = refitGuard([341]);
+    let items = [line];
+    let page = 341;
+    const racers = [320, 844, 390].map((width) => ({ token: guard.start(), width }));
+    // The oldest promise resolves first, the newest last: exactly the phone-turn-while-a-scrollbar-lands case.
+    for (const racer of racers) {
+      const ratios = guard.settle(racer.token, [racer.width]);
+      if (!ratios) continue;
+      items = carryPlaced(items, ratios);
+      page = racer.width;
+    }
+    expect(page).toBe(390);
+    expect(items[0]!.left / page).toBeCloseTo(line.left / 341, 6);
+    expect(items[0]!.top / page).toBeCloseTo(line.top / 341, 6);
+  });
+
+  it("still follows refits that arrive one after another", () => {
+    const guard = refitGuard([341]);
+    let items = [line];
+    let page = 341;
+    for (const width of [320, 844, 390, 320, 1000]) {
+      const ratios = guard.settle(guard.start(), [width]);
+      items = carryPlaced(items, ratios!);
+      page = width;
+    }
+    expect(items[0]!.left / page).toBeCloseTo(line.left / 341, 6);
+  });
+
+  it("only records the widths of the refit that landed", () => {
+    const guard = refitGuard([341]);
+    const first = guard.start();
+    const second = guard.start();
+    guard.settle(first, [700]);
+    guard.settle(second, [390]);
+    expect(guard.widths()).toEqual([390]);
+  });
+
+  it("refuses a token that has already been overtaken", () => {
+    const guard = refitGuard([341]);
+    const first = guard.start();
+    guard.start();
+    expect(guard.settle(first, [300])).toBeNull();
+    expect(guard.widths()).toEqual([341]);
   });
 });

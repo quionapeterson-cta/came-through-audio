@@ -40,6 +40,7 @@ import {
   buildPdf,
   carryPlaced,
   pageRatios,
+  refitGuard,
   textAnchor,
   PDF_EMAIL_MAX_BYTES,
   PDF_MAILBOXES,
@@ -142,13 +143,8 @@ export function PdfTools({
   const [file, setFile] = useState<{ name: string; bytes: Uint8Array } | null>(null);
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null);
   const [pages, setPages] = useState<PageView[]>([]);
-  /**
-   * The page widths the placed lines are currently expressed in, and a token for the newest refit. Both are written
-   * as soon as a refit is applied, so two refits racing (a scrollbar appearing while a phone turns) cannot scale a
-   * line twice — the second one measures against widths the lines have already been moved to.
-   */
-  const placedWidths = useRef<number[]>([]);
-  const refitToken = useRef(0);
+  /** Remembers the widths the placed lines reflect and lets only the newest refit land (pdf-tools: refitGuard). */
+  const refits = useRef(refitGuard([]));
   const [placed, setPlaced] = useState<Placed[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [tool, setTool] = useState<Tool | null>(null);
@@ -180,7 +176,7 @@ export function PdfTools({
     let last = el.clientWidth;
     let cancelled = false;
     const refit = async (width: number) => {
-      const token = ++refitToken.current;
+      const token = refits.current.start();
       const room = width - 2;
       const next: PageView[] = [];
       for (let n = 1; n <= doc.numPages; n++) {
@@ -190,12 +186,13 @@ export function PdfTools({
           viewport: page.getViewport({ scale: Math.min(MAX_SCALE, room / base.width) }),
         });
       }
-      if (cancelled || token !== refitToken.current) return;
-      // Placed items are stored in screen pixels, so a page that changes width has to carry them with it or they
-      // drift off the line they were put on (pdf-tools: pageRatios, carryPlaced).
-      const widths = next.map((view) => view.viewport.width);
-      const ratios = pageRatios(placedWidths.current, widths);
-      placedWidths.current = widths;
+      if (cancelled) return;
+      const ratios = refits.current.settle(
+        token,
+        next.map((view) => view.viewport.width),
+      );
+      // A newer refit owns the page now; it will move the lines from where this one left them.
+      if (!ratios) return;
       setPages(next);
       setPlaced((list) => carryPlaced(list, ratios));
     };
@@ -243,7 +240,7 @@ export function PdfTools({
       }
       void loading.current?.destroy();
       loading.current = task;
-      placedWidths.current = views.map((view) => view.viewport.width);
+      refits.current = refitGuard(views.map((view) => view.viewport.width));
       setDoc(pdf);
       setPages(views);
       setPlaced([]);
@@ -741,13 +738,20 @@ function PlacedItem({
           aria-label={item.kind === "text" ? "Edit this text" : "Edit the signature"}
           className={
             item.kind === "text"
-              ? `block cursor-text rounded border border-transparent p-1 text-left text-[#0b0b0b] hover:border-dashed hover:border-foreground/30 ${placing ? "pointer-events-none" : "pointer-events-auto"}`
-              : `block cursor-pointer rounded border border-transparent hover:border-dashed hover:border-foreground/30 ${placing ? "pointer-events-none" : "pointer-events-auto"}`
+              ? `block min-h-0 cursor-text rounded border border-transparent p-1 text-left text-[#0b0b0b] hover:border-dashed hover:border-foreground/30 ${placing ? "pointer-events-none" : "pointer-events-auto"}`
+              : `block min-h-0 cursor-pointer border-0 p-0 hover:outline-1 hover:outline-dashed hover:outline-foreground/40 ${placing ? "pointer-events-none" : "pointer-events-auto"}`
           }
+          // The phone stylesheet gives every button a 44px thumb target, which centres these words and the picture
+          // 9-14px below the box the PDF is drawn from. A checked line is drawn geometry, so it opts out inline.
           style={
             item.kind === "text"
-              ? { fontSize: size, lineHeight: 1, fontFamily: "Helvetica, Arial, sans-serif" }
-              : undefined
+              ? {
+                  fontSize: size,
+                  lineHeight: 1,
+                  fontFamily: "Helvetica, Arial, sans-serif",
+                  minHeight: 0,
+                }
+              : { minHeight: 0 }
           }
           onClick={onOpen}
         >
@@ -802,7 +806,7 @@ function PlacedItem({
           src={item.sig.src}
           alt="Signature"
           draggable={false}
-          className="pointer-events-auto rounded border border-dashed border-foreground/40"
+          className="pointer-events-auto rounded outline outline-1 outline-dashed outline-foreground/40"
           style={{ width: item.width, height: item.width / item.sig.ratio }}
         />
       )}

@@ -210,3 +210,31 @@ export const TEXT_BASELINE_EM = (1 - (0.905 + 0.2119)) / 2 + 0.905;
 export function textAnchor(left: number, top: number, sizePx: number) {
   return { x: left + TEXT_INSET_PX, y: top + TEXT_INSET_PX + sizePx * TEXT_BASELINE_EM };
 }
+
+/**
+ * Ceremony for refits (2026-12-03): remembers the page widths the placed items are expressed in and lets only the
+ * newest refit land. Two refits overlap whenever the width changes while one is still measuring its pages — a phone
+ * turning as a scrollbar appears, the keyboard closing mid-turn — and the older one must not apply its ratios, or a
+ * line gets scaled twice and ends up far off its field. Every settle writes the widths synchronously, so the next
+ * ratio is always measured against what the lines already reflect.
+ */
+export function refitGuard(initialWidths: readonly number[]) {
+  let widths = [...initialWidths];
+  let newest = 0;
+  return {
+    /** Claim a refit; the token must be offered back when its pages are ready. */
+    start() {
+      newest += 1;
+      return newest;
+    },
+    /** The ratios to move the lines by, or null when a newer refit has taken over. */
+    settle(token: number, nextWidths: readonly number[]): number[] | null {
+      if (token !== newest) return null;
+      const ratios = pageRatios(widths, nextWidths);
+      widths = [...nextWidths];
+      return ratios;
+    },
+    /** The widths the placed lines currently reflect. */
+    widths: () => [...widths],
+  };
+}
