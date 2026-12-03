@@ -209,7 +209,17 @@ export function HomeLock() {
             </form>
           )}
 
-          {passkeyOpen ? (
+          {guard.signedIn ? (
+            // A tester who locked the view is still signed in; this is their way back, since the banner that carries the
+            // Lock button is hidden here.
+            <button
+              type="button"
+              onClick={guard.unlock}
+              className="mx-auto mt-5 block text-xs text-muted-foreground underline hover:text-foreground"
+            >
+              You&apos;re signed in — continue to the site
+            </button>
+          ) : passkeyOpen ? (
             <form className="mt-5 space-y-2" onSubmit={usePasskey}>
               <Label htmlFor="home-lock-passkey">Tester passkey</Label>
               <Input

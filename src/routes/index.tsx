@@ -530,7 +530,7 @@ function Landing() {
   const guard = usePrelaunchGuard();
   // The session is only readable in the browser, so the server's first paint stays neutral: rendering the lock here
   // showed a signed-in visitor the shop sign for a frame on every load (founder, 2026-12-03).
-  if (!guard.ready)
+  if (guard.isPrelaunch && !guard.ready)
     return (
       <div className="min-h-screen bg-ink text-ink-foreground">
         <HomeLockHeader />
