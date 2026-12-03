@@ -91,12 +91,16 @@ type PageView = { viewport: PageViewport; fields: FieldBox[] };
 type Signature = { src: string; png: Uint8Array; ratio: number };
 /** Text, a date or a signature placed on a page, in on-screen pixels from the page's top-left corner. */
 type Placed = { id: string; page: number; left: number; top: number } & (
-  { kind: "text"; text: string } | { kind: "sign"; width: number; sig: Signature }
+  { kind: "text"; text: string; size: number } | { kind: "sign"; width: number; sig: Signature }
 );
 type Tool = "text" | "date" | "sign";
 
 /** Text placed on a page is written at 11 pt, the usual size for forms. */
 const TEXT_PT = 11;
+/** A placed line of text can be grown or shrunk between these sizes, in points, one step at a time. */
+const MIN_TEXT_PT = 6;
+const MAX_TEXT_PT = 40;
+const TEXT_STEP_PT = 2;
 const SIGN_WIDTH = 180;
 const SIGN_FONT = SIGNATURE_CSS;
 const MAX_SCALE = 1.5;
@@ -190,6 +194,8 @@ export function PdfTools({
   const [edited, setEdited] = useState<Set<string>>(new Set());
   const [placed, setPlaced] = useState<Placed[]>([]);
   const [tool, setTool] = useState<Tool | null>(null);
+  /** The size the next text box lands at: a box that was grown leaves its size behind for the next one. */
+  const [textSize, setTextSize] = useState(TEXT_PT);
   const [signature, setSignature] = useState<Signature | null>(null);
   const [signOpen, setSignOpen] = useState(false);
   const [emailOpen, setEmailOpen] = useState(false);
@@ -413,7 +419,8 @@ export function PdfTools({
 
   function chooseTool(t: Tool) {
     if (t === "sign" && !signature) return setSignOpen(true);
-    setTool(tool === t ? null : t);
+    // Pressing the button again keeps the tool on: switching it off was how a second box stopped being possible.
+    setTool(t);
   }
 
   function place(page: number, e: React.MouseEvent<HTMLDivElement>) {
@@ -439,6 +446,7 @@ export function PdfTools({
             top: top - 10,
             kind: "text",
             text: tool === "date" ? today() : "",
+            size: textSize,
           };
     setPlaced((p) => [...p, item]);
     // Text is typed right where it lands; signatures and dates are one-click, so the tool switches off after them.
@@ -450,11 +458,11 @@ export function PdfTools({
     return placed.flatMap((p): PdfMark[] => {
       const v = pages[p.page]!.viewport;
       if (p.kind === "text") {
-        const size = TEXT_PT * v.scale;
+        const size = p.size * v.scale;
         // The text box's baseline: box padding (4px) plus the font's ascent.
         const [x, y] = v.convertToPdfPoint(p.left + 4, p.top + 4 + size * 0.9);
         return p.text.trim()
-          ? [{ kind: "text", page: p.page, x: x!, y: y!, size: TEXT_PT, text: p.text }]
+          ? [{ kind: "text", page: p.page, x: x!, y: y!, size: p.size, text: p.text }]
           : [];
       }
       const height = p.width / p.sig.ratio;
@@ -513,6 +521,14 @@ export function PdfTools({
 
   const update = (id: string, patch: Partial<Placed>) =>
     setPlaced((p) => p.map((x) => (x.id === id ? ({ ...x, ...patch } as Placed) : x)));
+  /** Growing or shrinking a box keeps the size for the next one, so a second line of text matches the first. */
+  const resizeText = (id: string, size: number) => {
+    const next = Math.min(MAX_TEXT_PT, Math.max(MIN_TEXT_PT, size));
+    setPlaced((list) =>
+      list.map((x) => (x.id === id && x.kind === "text" ? { ...x, size: next } : x)),
+    );
+    setTextSize(next);
+  };
   const fieldCount = pages.reduce((n, p) => n + p.fields.length, 0);
 
   return (
@@ -579,6 +595,11 @@ export function PdfTools({
                   Change signature
                 </Button>
               )}
+              {tool && (
+                <Button variant="secondary" onClick={() => setTool(null)}>
+                  Done adding
+                </Button>
+              )}
               <div className="flex items-center rounded-lg border border-border">
                 <Button
                   variant="ghost"
@@ -630,7 +651,7 @@ export function PdfTools({
             </div>
             <p className="mt-2 text-sm text-muted-foreground">
               {tool === "text"
-                ? "Click on the page where the text goes, then type."
+                ? "Click on the page where the text goes, then type. Click again for another box, and press Done adding when you're finished."
                 : tool === "date"
                   ? "Click on the page where today's date goes."
                   : tool === "sign"
@@ -683,6 +704,7 @@ export function PdfTools({
                 placing={!!tool}
                 onPlace={(e) => place(i, e)}
                 onUpdate={update}
+                onSize={resizeText}
                 onRemove={(id) => setPlaced((p) => p.filter((x) => x.id !== id))}
               />
             ))}
@@ -747,6 +769,7 @@ function PdfPage({
   placing,
   onPlace,
   onUpdate,
+  onSize,
   onRemove,
 }: {
   doc: PDFDocumentProxy;
@@ -758,6 +781,7 @@ function PdfPage({
   placing: boolean;
   onPlace: (e: React.MouseEvent<HTMLDivElement>) => void;
   onUpdate: (id: string, patch: Partial<Placed>) => void;
+  onSize: (id: string, size: number) => void;
   onRemove: (id: string) => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -943,6 +967,7 @@ function PdfPage({
               scale={viewport.scale}
               bounds={{ width: viewport.width, height: viewport.height }}
               onUpdate={onUpdate}
+              onSize={onSize}
               onRemove={onRemove}
             />
           ))}
@@ -957,16 +982,18 @@ function PlacedItem({
   scale,
   bounds,
   onUpdate,
+  onSize,
   onRemove,
 }: {
   item: Placed;
   scale: number;
   bounds: { width: number; height: number };
   onUpdate: (id: string, patch: Partial<Placed>) => void;
+  onSize: (id: string, size: number) => void;
   onRemove: (id: string) => void;
 }) {
   const drag = useRef<{ x: number; y: number; left: number; top: number } | null>(null);
-  const size = TEXT_PT * scale;
+  const size = (item.kind === "text" ? item.size : TEXT_PT) * scale;
 
   const down = (e: ReactPointerEvent) => {
     e.preventDefault();
@@ -986,51 +1013,76 @@ function PlacedItem({
   };
 
   return (
-    <div className="group absolute flex items-start" style={{ left: item.left, top: item.top }}>
-      {item.kind === "text" ? (
-        <input
-          autoFocus={!item.text}
-          aria-label="Text on page"
-          className="rounded border border-dashed border-primary bg-transparent p-1 text-[#0b0b0b] focus:outline-none focus:ring-2 focus:ring-ring"
-          style={{
-            fontSize: size,
-            lineHeight: 1,
-            fontFamily: "Helvetica, Arial, sans-serif",
-            width: Math.max(4, item.text.length + 2) + "ch",
-          }}
-          value={item.text}
-          placeholder="Type here"
-          onChange={(e) => onUpdate(item.id, { text: e.target.value })}
-        />
-      ) : (
-        <img
-          src={item.sig.src}
-          alt="Signature"
-          draggable={false}
-          className="rounded border border-dashed border-primary"
-          style={{ width: item.width, height: item.width / item.sig.ratio }}
-        />
-      )}
-      <div className="ml-1 flex flex-col gap-1 opacity-70 group-hover:opacity-100">
-        <button
-          type="button"
-          aria-label="Move"
-          className="flex h-6 w-6 cursor-move touch-none items-center justify-center rounded bg-primary text-primary-foreground"
-          onPointerDown={down}
-          onPointerMove={move}
-          onPointerUp={up}
-        >
-          <Move className="h-3.5 w-3.5" />
-        </button>
-        <button
-          type="button"
-          aria-label="Remove"
-          className="flex h-6 w-6 items-center justify-center rounded bg-foreground text-background"
-          onClick={() => onRemove(item.id)}
-        >
-          <X className="h-3.5 w-3.5" />
-        </button>
+    <div className="group absolute" style={{ left: item.left, top: item.top }}>
+      <div className="flex items-start">
+        {item.kind === "text" ? (
+          <input
+            autoFocus={!item.text}
+            aria-label="Text on page"
+            className="rounded border border-dashed border-primary bg-transparent p-1 text-[#0b0b0b] focus:outline-none focus:ring-2 focus:ring-ring"
+            style={{
+              fontSize: size,
+              lineHeight: 1,
+              fontFamily: "Helvetica, Arial, sans-serif",
+              width: Math.max(4, item.text.length + 2) + "ch",
+            }}
+            value={item.text}
+            placeholder="Type here"
+            onChange={(e) => onUpdate(item.id, { text: e.target.value })}
+          />
+        ) : (
+          <img
+            src={item.sig.src}
+            alt="Signature"
+            draggable={false}
+            className="rounded border border-dashed border-primary"
+            style={{ width: item.width, height: item.width / item.sig.ratio }}
+          />
+        )}
+        <div className="ml-1 flex flex-col gap-1 opacity-70 group-hover:opacity-100">
+          <button
+            type="button"
+            aria-label="Move"
+            className="flex h-6 w-6 cursor-move touch-none items-center justify-center rounded bg-primary text-primary-foreground"
+            onPointerDown={down}
+            onPointerMove={move}
+            onPointerUp={up}
+          >
+            <Move className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            aria-label="Remove"
+            className="flex h-6 w-6 items-center justify-center rounded bg-foreground text-background"
+            onClick={() => onRemove(item.id)}
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
       </div>
+      {item.kind === "text" && (
+        <div className="mt-0.5 flex w-max items-center gap-0.5 rounded bg-primary/90 px-1 py-0.5 text-[10px] font-semibold text-primary-foreground">
+          <button
+            type="button"
+            aria-label="Smaller text"
+            className="px-1 disabled:opacity-40"
+            disabled={item.size <= MIN_TEXT_PT}
+            onClick={() => onSize(item.id, item.size - TEXT_STEP_PT)}
+          >
+            A−
+          </button>
+          <span>{item.size}pt</span>
+          <button
+            type="button"
+            aria-label="Larger text"
+            className="px-1 disabled:opacity-40"
+            disabled={item.size >= MAX_TEXT_PT}
+            onClick={() => onSize(item.id, item.size + TEXT_STEP_PT)}
+          >
+            A+
+          </button>
+        </div>
+      )}
     </div>
   );
 }
