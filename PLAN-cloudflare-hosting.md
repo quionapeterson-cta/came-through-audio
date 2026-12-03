@@ -100,6 +100,10 @@ Resend, cron-job.org and Lovable, none of which the repo can reach.
   answers `500` when a secret is missing, so a `400` is proof the variable is there. What that does not settle is whether
   either value matches its destination's `whsec_`: only a signed delivery, or setting the revealed secret on the Worker,
   can tell.
+- **Every sold price resolves in live Stripe** (measured by the founder in Admin → Price List, 2026-12-03 10:56 AM
+  Eastern): "All 16 sold prices are right in live Stripe. Every key exists, is active, and charges the published
+  amount." That clears the price half of step 2's gate. The signing-secret match is still open, so `site_settings`
+  `payments` stays `sandbox` until it is settled.
 - **A missing signing secret no longer hides as a bad signature** (`0cf2d7af`). The payments webhook answers
   `500 Webhook signing secret is not configured`, naming the variable in the log only, and keeps `400` for a forged event.
   The Resend webhook already worked this way — `503 Webhook not configured` against its `401` — so it is unchanged, and
