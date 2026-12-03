@@ -796,32 +796,47 @@ function PlacedItem({
   if (!open) {
     return (
       <div className="pointer-events-none absolute" style={{ left: item.left, top: item.top }}>
-        <button
-          type="button"
-          aria-label={item.kind === "text" ? "Edit this text" : "Edit the signature"}
-          className={
-            item.kind === "text"
-              ? `pdf-tap relative block min-h-0 cursor-text rounded border border-transparent p-1 text-left text-[#0b0b0b] hover:border-dashed hover:border-foreground/30 ${placing ? "pointer-events-none" : "pointer-events-auto"}`
-              : `pdf-tap relative block min-h-0 cursor-pointer border-0 p-0 hover:outline-1 hover:outline-dashed hover:outline-foreground/40 ${placing ? "pointer-events-none" : "pointer-events-auto"}`
-          }
-          // The phone stylesheet gives every button a 44px thumb target, which centres these words and the picture
-          // below the box the PDF is drawn from. A checked line is drawn geometry, so its frame opts out inline and
-          // `.pdf-tap` gives it a centred 44px overlay instead, which moves nothing and still catches a thumb.
-          style={
-            item.kind === "text"
-              ? {
-                  fontSize: size,
-                  lineHeight: 1,
-                  fontFamily: "Helvetica, Arial, sans-serif",
-                  minHeight: 0,
-                }
-              : { minHeight: 0 }
-          }
-          onClick={onOpen}
-        >
-          {item.kind === "text" ? (
-            item.text
-          ) : (
+        {item.kind === "text" ? (
+          // The checked line is the very same input, locked and drawn without its border, so pressing the check mark
+          // cannot move the words: an input centres its text slightly differently from a button, and drawing the text
+          // with a different element was what nudged it upwards on the way out of editing.
+          <div
+            className={`pointer-events-auto relative cursor-text rounded hover:outline-1 hover:outline-dashed hover:outline-foreground/30 ${
+              placing ? "" : "pdf-tap"
+            }`}
+            onClick={onOpen}
+          >
+            <input
+              aria-label="Edit this text"
+              className="pointer-events-none block cursor-text rounded border border-transparent bg-transparent p-1 text-[#0b0b0b]"
+              style={{
+                fontSize: size,
+                lineHeight: 1,
+                fontFamily: "Helvetica, Arial, sans-serif",
+                width: Math.max(4, item.text.length + 2) + "ch",
+                minHeight: 0,
+              }}
+              value={item.text}
+              readOnly
+              tabIndex={-1}
+              onFocus={(e) => e.currentTarget.blur()}
+            />
+          </div>
+        ) : (
+          // The phone stylesheet gives every button a 44px thumb target, which centres this picture below the box the
+          // PDF is drawn from. The checked signature is drawn geometry, so its frame opts out inline and `.pdf-tap`
+          // gives it a centred 44px overlay instead, which moves nothing and still catches a thumb. While a new line is
+          // being placed the overlay is off, so a tap just beside it still lands on the page, but the picture itself
+          // always reopens its line.
+          <button
+            type="button"
+            aria-label="Edit the signature"
+            className={`relative block min-h-0 cursor-pointer border-0 p-0 hover:outline-1 hover:outline-dashed hover:outline-foreground/40 ${
+              placing ? "" : "pdf-tap"
+            } pointer-events-auto`}
+            style={{ minHeight: 0 }}
+            onClick={onOpen}
+          >
             <img
               src={item.sig.src}
               alt="Signature"
@@ -829,8 +844,8 @@ function PlacedItem({
               className="block"
               style={{ width: item.width, height: item.width / item.sig.ratio }}
             />
-          )}
-        </button>
+          </button>
+        )}
       </div>
     );
   }
@@ -855,11 +870,15 @@ function PlacedItem({
           ref={inputEl}
           aria-label="Text on page"
           className="pointer-events-auto block rounded border border-dashed border-foreground/40 bg-transparent p-1 text-[#0b0b0b] focus:outline-none focus:ring-2 focus:ring-ring"
+          // The same drawn frame as the checked line, which the export is measured from. The phone stylesheet
+          // stretches every input to 44px, which centred the words about 14px below that frame and made a name jump
+          // the moment it was checked off; the height is left to the text instead, so it stays where it was typed.
           style={{
             fontSize: size,
             lineHeight: 1,
             fontFamily: "Helvetica, Arial, sans-serif",
             width: Math.max(4, item.text.length + 2) + "ch",
+            minHeight: 0,
           }}
           value={item.text}
           placeholder="Type here"
