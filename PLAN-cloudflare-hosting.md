@@ -1,7 +1,18 @@
 # PLAN — Move hosting from Lovable to Cloudflare (free) · v1
 
 Status: **Code ready 2026-10-23; deploy config committed 2026-11-03 (`wrangler.jsonc` plus `deploy:cloudflare` and `build:vercel` scripts), so `npx wrangler deploy` now works from the repo root — see "Two hosts, one codebase" below for keeping Vercel as the backup. Founder follows the steps below in the week of Dec 7, after beta ends on Dec 3 (Lovable Pro extended one month to 2026-12-11 on 2026-11-03, so the move isn't rushed), while Lovable hosting still works as a backup.** **Hosting state 2026-12-01: the cutover is done.** `camethroughaudio.com` and `www.camethroughaudio.com` are custom domains of the app Worker and serve this build (the Wix records are gone, MX and TXT untouched), so Lovable is a backup only. Still open, listed under "Cutover status": the two Stripe webhook URLs, the Resend webhook URL, the four cron URLs, `PAYMENTS_SANDBOX_WEBHOOK_SECRET`, and disconnecting the domain in Lovable.
+
 Source: founder, 2026-10-21, 2026-10-23 and 2026-11-03 (Lovable Pro ended Nov 11, extended one month to Dec 11 so beta isn't rushed; move scheduled the week of Dec 7; no budget after; Cloudflare is free for this size).
+
+**Measured again 2026-12-03, which is the state the launch steps below start from** (Cloudflare API, the live Worker's own responses, and the Supabase project; no secret value was read). The Worker was redeployed at 10:19 UTC and serves the
+pre-launch build. `camethroughaudio.com` and `www.camethroughaudio.com` are both active custom domains of
+`came-through-audio` and answer `200`; `/share/x/y` answers `404`; `POST /api/public/cron/task-reminders` with no token
+answers **`401`, not `403`**, so the machine-caller challenge is gone and each route's own guard is what answers; an
+unsigned `?env=sandbox` webhook POST answers `400 Invalid webhook signature`. **The sandbox pair is bound now:** the
+Worker carries **18 secrets**, with `PAYMENTS_SANDBOX_WEBHOOK_SECRET` and `STRIPE_SANDBOX_SECRET_KEY` among them, so the
+gap re-checked on 2026-12-01 is closed. Still absent are the optional ones — `SPOTIFY_CLIENT_ID`, `CLOUDFLARE_AI_TOKEN`,
+`MLC_*`, `STRIPE_SANDBOX_API_KEY`, `LOVABLE_API_KEY`, `STRIPE_BILLING_*` — each degrading exactly as its row below says.
+The `payments` row has not moved since 2026-11-19: `{"environment":"sandbox"}`.
 
 ---
 
@@ -46,6 +57,23 @@ Read from the Cloudflare API and from the live Workers; no secret values are rec
   `{"environment":"sandbox"}`, last written 2026-11-19). `checkoutEnvironmentError` refuses that pair with
   `CHECKOUT_CLOSED` before Stripe is ever called, so checkout stays shut even once the Stripe secret keys are added. The
   switch is the founder's: either the build goes back to a `pk_test_` token or the setting is set to `live`.
+
+### Pre-launch → launch: three switches, in this order (measured 2026-12-03)
+
+Checkout is shut today, and the environment pair is what shuts it, not the pre-launch gate: `.env.production` carries a
+`pk_live_` token, the database counts `sandbox`, so `checkoutEnvironmentError("live", "sandbox")` answers
+`CHECKOUT_CLOSED` on the server before Stripe is called. The pre-launch block (`prelaunchCheckoutBlocked`, called from
+`src/lib/checkout.ts`) is browser-side only — a shop sign, not the lock.
+
+1. **Open the site: `IS_PRELAUNCH = false`** in `src/lib/prelaunch.ts` (one constant; `LaunchBanner`, the gate and the
+   checkout notice all follow it), then build and deploy. Public pages and sign-ups open, and checkout stays closed with
+   the honest "nothing was charged" line because step 2 has not happened. Reversible by putting the constant back.
+2. **Open sales: set `site_settings.payments` to `{"environment":"live"}`** (super admin — the row is RLS-gated to
+   `has_role(auth.uid(), 'super_admin')`). After this, a completed checkout is a real charge, which is why it comes after
+   step 1 is verified and not with it.
+3. **Point the outside callers at the domain**: Stripe's two webhook URLs, Resend's webhook URL, then the four
+   cron-job.org URLs, then disconnect the domain in Lovable. Each one keeps answering on its `…workers.dev` copy until it
+   is edited, so they can move one at a time.
 
 ### Cron jobs (moved to the Worker, 2026-12-01)
 
