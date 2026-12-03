@@ -159,6 +159,44 @@ export function PdfTools({
   /** The open pdf.js document, closed when another one is opened. */
   const loading = useRef<{ destroy: () => Promise<void> } | null>(null);
 
+  /**
+   * A page is drawn at the width of its container, so it never scrolls sideways. That width is not final when the
+   * file opens: the pages make the tool taller than a phone's screen, the scrollbar they bring narrows the
+   * container, and turning the phone changes it again. Remeasure whenever the width changes and fit the pages again.
+   */
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el || !doc || typeof ResizeObserver === "undefined") return;
+    let last = el.clientWidth;
+    let cancelled = false;
+    const refit = async (width: number) => {
+      const room = width - 2;
+      const next: PageView[] = [];
+      for (let n = 1; n <= doc.numPages; n++) {
+        const page = await doc.getPage(n);
+        const base = page.getViewport({ scale: 1 });
+        next.push({
+          viewport: page.getViewport({ scale: Math.min(MAX_SCALE, room / base.width) }),
+        });
+      }
+      if (!cancelled) setPages(next);
+    };
+    // The width at open time was measured before the pages made the tool scroll; fit once with the settled width.
+    void refit(el.clientWidth);
+    const observer = new ResizeObserver(() => {
+      const width = el.clientWidth;
+      // Only a real change matters: narrowing the pages never changes the width they were given.
+      if (Math.abs(width - last) < 1) return;
+      last = width;
+      void refit(width);
+    });
+    observer.observe(el);
+    return () => {
+      cancelled = true;
+      observer.disconnect();
+    };
+  }, [doc]);
+
   async function open(f: File) {
     if (f.type !== "application/pdf" && !/\.pdf$/i.test(f.name)) {
       toast.error("Choose a PDF file.");
@@ -175,7 +213,7 @@ export function PdfTools({
       // pdf.js takes ownership of the bytes it reads, so it gets a copy and the original stays for saving.
       const task = pdfjs.getDocument({ data: bytes.slice() });
       const pdf = await task.promise;
-      const room = (wrapRef.current?.clientWidth ?? 800) - 2;
+      const room = (wrapRef.current?.clientWidth ?? document.documentElement.clientWidth) - 2;
       const views: PageView[] = [];
       for (let n = 1; n <= pdf.numPages; n++) {
         const page = await pdf.getPage(n);
