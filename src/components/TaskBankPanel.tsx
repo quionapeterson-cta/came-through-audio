@@ -182,7 +182,13 @@ export function TaskBankPanel({
       });
       await qc.invalidateQueries({ queryKey: ["department-tasks"] });
     } catch (e) {
-      qc.setQueryData(["department-tasks"], before);
+      // Put back only this row: another task's change may have landed while this save was in flight, and restoring the
+      // whole captured list would undo it on screen until the next refetch.
+      const was = before?.find((r) => r.id === t.id);
+      if (was)
+        qc.setQueryData<DepartmentTask[]>(["department-tasks"], (rows) =>
+          (rows ?? []).map((r) => (r.id === t.id ? { ...r, status: was.status } : r)),
+        );
       toast.error(e instanceof Error ? e.message : "Couldn't update the status.");
     }
   };
