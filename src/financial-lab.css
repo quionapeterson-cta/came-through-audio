@@ -455,9 +455,17 @@
  * zooms the page for any focused field under 16px (founder, 2026-12-04) and a class rule beat the app's own floor. The
  * width is divided by the same scale and the box grows from its bottom-right corner, so the underline still lands on
  * the cell's own edge and the digits are exactly the size they were.
+ *
+ * The box is made taller by the same factor and pulled back up by the difference, because a scaled box would otherwise
+ * centre its text lower: the drawn height divided by the scale, minus that height, is the negative margin, so the
+ * glyph line and the underline sit exactly where the unscaled 0.8rem field put them (verified against the old render).
+ * The media block below repeats it for a phone, where the app's 44px field floor is the height being scaled.
  */
 .fl-input.fl-count {
   width: calc(100% / 0.8);
+  height: calc(2.15rem / 0.8);
+  margin-top: calc(-2.15rem * 0.25);
+  border-bottom-width: calc(1px / 0.8);
   font-size: 16px;
   transform: scale(0.8);
   transform-origin: right bottom;
@@ -465,9 +473,24 @@
 /* Past a billion the grouped count needs one more step down, or the narrowest count box would hide its leading digits. */
 .fl-input.fl-count-long {
   width: calc(100% / 0.7);
+  height: calc(2.15rem / 0.7);
+  margin-top: calc(-2.15rem * 0.4286);
+  border-bottom-width: calc(1px / 0.7);
   font-size: 16px;
   transform: scale(0.7);
   transform-origin: right bottom;
+}
+@media (max-width: 767px) {
+  .fl-input.fl-count {
+    height: calc(44px / 0.8);
+    margin-top: calc(-44px * 0.25);
+    border-bottom-width: calc(1px / 0.8);
+  }
+  .fl-input.fl-count-long {
+    height: calc(44px / 0.7);
+    margin-top: calc(-44px * 0.4286);
+    border-bottom-width: calc(1px / 0.7);
+  }
 }
 .fl-input:focus-visible {
   outline: none;
