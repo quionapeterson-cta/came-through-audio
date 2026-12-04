@@ -1765,9 +1765,11 @@ function LaunchGifts() {
           signer starts their own from the link in that email, so the clock begins the day they
           redeem it, whenever that is. The gift goes on the free account that uses the email they
           signed with, and the email names that address so an account created later still matches.
-          Opening this page only reads the list. Send email re-sends one person's message (the
-          launch email if they haven't started, the active one if they have) without restarting or
-          extending anything; Start for them is only for a signer who asks you to start it.
+          Opening this page only reads the list. Each row says whether that signer's launch email
+          has actually gone out, so a press that never reached them is never mistaken for a gift
+          that was delivered. Send email re-sends one person's message (the launch email if they
+          haven't started, the active one if they have) without restarting or extending anything;
+          Start for them is only for a signer who asks you to start it.
         </p>
         <Button size="sm" variant="outline" disabled={catching} onClick={() => void sendAllNow()}>
           {catching ? <Loader2 className="h-4 w-4 animate-spin" /> : <Gift className="h-4 w-4" />}
@@ -1813,6 +1815,19 @@ function LaunchGifts() {
                 </div>
               ) : (
                 <div className="flex flex-wrap items-center gap-2">
+                  {/* Whether the launch-day email has actually gone out, so a press that never reached someone is
+                   * visible here instead of living only in Resend's log. */}
+                  <Badge
+                    variant="outline"
+                    className={r.launchEmailSentAt ? "border-primary text-primary" : undefined}
+                    title="The last launch-gift email that went out to this signer — it never starts their three months"
+                  >
+                    {!r.emailLogReady
+                      ? "Launch email record unavailable"
+                      : r.launchEmailSentAt
+                        ? `Launch email sent ${date(r.launchEmailSentAt)}`
+                        : "Launch email not sent"}
+                  </Badge>
                   <span className="text-sm text-muted-foreground">
                     {r.hasAccount
                       ? "Not started · their three months begin when they start it"

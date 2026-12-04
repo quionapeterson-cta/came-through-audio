@@ -46,6 +46,13 @@ export type LaunchGiftRow = {
   signedAt: string;
   hasAccount: boolean;
   giftEndsAt: string | null;
+  /**
+   * When a launch gift email last went out to this signer (founder, 2026-12-04), or null when nobody has sent one. It
+   * records the message, never the gift: the three months still start only when the signer presses Start.
+   */
+  launchEmailSentAt: string | null;
+  /** False when the email log could not be read at all, so "not sent" is never claimed from a missing record. */
+  emailLogReady: boolean;
 };
 
 /** The signed-in person's own gift: the release they signed, and whether it is running or still theirs to start. */
@@ -139,6 +146,56 @@ async function giftRow(db: Db, partyId: string) {
     current_period_end: string | null;
     status: string;
   } | null;
+}
+
+/**
+ * Which signers have already been emailed their launch gift: party id to the last time it went out. Tolerant by design
+ * — a deployment without the `launch_gift_emails` migration still lists every signer, just with the send unrecorded —
+ * because the panel's job is to show the gifts, and the log is the extra.
+ */
+async function launchEmailsSent(
+  db: Db,
+  partyIds: string[],
+): Promise<{ emails: Map<string, string>; ready: boolean }> {
+  if (!partyIds.length) return { emails: new Map(), ready: true };
+  const { data, error } = await db
+    .from("launch_gift_emails" as never)
+    .select("party_id, sent_at")
+    .in("party_id", partyIds);
+  if (error) {
+    // The panel then says the record is unavailable rather than "not sent", which would send a founder back to press
+    // Send email on everybody after a transient read.
+    console.warn("Launch-gift email log unreadable:", error.message);
+    return { emails: new Map(), ready: false };
+  }
+  return {
+    emails: new Map(
+      ((data ?? []) as { party_id: string; sent_at: string }[]).map((r) => [r.party_id, r.sent_at]),
+    ),
+    ready: true,
+  };
+}
+
+/**
+ * Records that a signer's launch email went out, after Resend accepted it. Best effort on purpose: the message is what
+ * matters, so a bookkeeping failure is logged loudly and never turned into a failed send — the panel would then still
+ * offer Send email, which is the safer way to be wrong.
+ */
+async function markLaunchEmailSent(
+  db: Db,
+  partyId: string,
+  actor: { userId: string; email: string },
+) {
+  const { error } = await db.from("launch_gift_emails" as never).upsert({
+    party_id: partyId,
+    sent_at: new Date().toISOString(),
+    sent_by: actor.userId || null,
+    sent_by_email: actor.email || null,
+  } as never);
+  if (error)
+    console.warn(
+      `[launch-gift] launch email went out but was not recorded for party ${partyId}: ${error.message}`,
+    );
 }
 
 /** The account's own email, which is the proof that the release was signed by them: the link was sent there. */
@@ -320,6 +377,10 @@ async function giftRows(db: Db): Promise<LaunchGiftRow[]> {
   // running. Say the list couldn't be read instead.
   if (giftsError) throw new Error("Couldn't load the launch gifts. Try again.");
   const ends = new Map((gifts ?? []).map((g) => [g.paddle_subscription_id, g.current_period_end]));
+  const emailed = await launchEmailsSent(
+    db,
+    parties.map((p) => p.id),
+  );
   return Promise.all(
     parties.map(async (p) => {
       const { data: uid } = await db.rpc(
@@ -334,6 +395,8 @@ async function giftRows(db: Db): Promise<LaunchGiftRow[]> {
         signedAt: p.signed_at ?? "",
         hasAccount: !!uid,
         giftEndsAt: ends.get(launchGiftId(p.id)) ?? null,
+        launchEmailSentAt: emailed.emails.get(p.id) ?? null,
+        emailLogReady: emailed.ready,
       };
     }),
   );
@@ -350,13 +413,15 @@ export const listLaunchGifts = createServerFn({ method: "GET" })
  * Super admin: the launch-day send (founder, 2026-12-04). Emails every signer who has not started their gift that it is
  * ready and starts nothing — each one starts their own three months from /launch-gift. Nothing goes out until a super
  * admin presses the button, so this is what turns on the gifts on launch day, and it is safe to press again: the email
- * carries one idempotency key per signer, so Resend drops a repeat.
+ * carries one idempotency key per signer per day. Every accepted send is recorded in `launch_gift_emails`, which is what
+ * lets the panel show who has actually been reached.
  */
 export const sendLaunchGifts = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(
     async ({ context }): Promise<{ rows: LaunchGiftRow[]; sent: number; failed: number }> => {
       const db = await superAdminDb(context);
+      const actor = { userId: context.userId, email: claimantEmail(context) };
       const { parties } = await signedReleaseParties(db);
       let sent = 0,
         failed = 0;
@@ -364,8 +429,10 @@ export const sendLaunchGifts = createServerFn({ method: "POST" })
         try {
           // A started gift already has its active email; sending again is the row's own button, not the launch send.
           if (await giftRow(db, party.id)) continue;
-          if (await sendLaunchGiftEmail(party)) sent += 1;
-          else failed += 1;
+          if (await sendLaunchGiftEmail(party)) {
+            sent += 1;
+            await markLaunchEmailSent(db, party.id, actor);
+          } else failed += 1;
         } catch (e) {
           // One bad row must not stop the rest of a launch day's signers.
           failed += 1;
@@ -487,6 +554,10 @@ export const resendLaunchGiftEmail = createServerFn({ method: "POST" })
         throw new Error(
           "The email didn't go out — this host has no working sending key. Nothing else changed.",
         );
+      await markLaunchEmailSent(db, p.id, {
+        userId: context.userId,
+        email: claimantEmail(context),
+      });
       return { sent: true as const, to: p.email };
     }
     const { data: userId } = await db.rpc(
