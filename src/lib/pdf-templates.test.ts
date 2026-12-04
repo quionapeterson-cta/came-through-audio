@@ -428,6 +428,14 @@ describe("signing fields", () => {
     expect(html).toContain("height:30.40px");
     expect(html).toContain("margin-bottom:-7.60px");
     expect(html).toContain("vertical-align:top");
+    // The drawing, the scale and the spacing are written once, in the frame's stylesheet, not on every field.
+    expect(html.split("transform:scale(0.75)")).toHaveLength(2);
+    expect(html).toContain(
+      '<input data-bv="legal" value="" aria-label="Legal name" style="height:30.40px" />',
+    );
+    expect(html).toContain('<textarea data-bv="notes" rows="2" style="height:48.80px"></textarea>');
+    // A two-line field pulls its own leftover out of the margin, so it leaves no gap under its line either.
+    expect(html).toContain("margin-bottom:-12.20px");
   });
 });
 

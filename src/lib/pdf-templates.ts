@@ -752,6 +752,35 @@ const tickedIn = (values: BlockValues | undefined, id: string) => {
   return new Set(Array.isArray(ticked) ? ticked : []);
 };
 
+/**
+ * A signing frame's fields are drawn at 16px and scaled back to the 12px this document sets, because iOS Safari zooms the
+ * whole page when a focused field is under 16px and this frame is a phone's entire signing screen (founder, 2026-12-04).
+ * The drawing is sized and shifted in 16px space — width, padding and height divided by the scale, the box pulled left by
+ * the same margin — so the line still spans its block, at the same size, and adds no sideways scroll to a phone.
+ *
+ * The height is set to the old box divided by the scale and the leftover is pulled back out of the bottom margin, because
+ * a scaled box keeps its unscaled height in the flow: without it every field left 7-12px of empty space under its line.
+ * `box-sizing` is set because this frame has no reset of its own.
+ *
+ * All of that lives here, in the frame's own stylesheet (founder, 2026-12-04), so a field carries only the height for its
+ * one or two lines instead of repeating this long style on every line.
+ */
+const FIELD_ZOOM = 0.75;
+const FIELD_PAD = 4 / FIELD_ZOOM;
+/** The old box for a one- or two-line field, measured in 16px space. */
+const fieldBox = (lines: number) => (12 * 1.15 * lines + 8 + 1) / FIELD_ZOOM;
+/** The height a field is drawn and laid out at, before the scale. */
+const fieldHeight = (lines: number) => `${fieldBox(lines).toFixed(2)}px`;
+/** What the scaled box leaves in the flow, pulled back out of its bottom margin. */
+const fieldPull = (lines: number) => `${(-(fieldBox(lines) * (1 - FIELD_ZOOM))).toFixed(2)}px`;
+
+/** The frame's own field styles: the drawing, the scale and the spacing, once. Only the height differs per field. */
+const FIELD_STYLE = `<style>
+input[data-bv],textarea[data-bv]{box-sizing:border-box;border:0;border-bottom:1px solid ${BRAND.platinum};background:transparent;width:calc(100% / ${FIELD_ZOOM});margin-left:${(-(1 / FIELD_ZOOM - 1) * 100).toFixed(2)}%;font-family:inherit;font-size:16px;color:${BRAND.black};padding:${FIELD_PAD.toFixed(2)}px 0;transform:scale(${FIELD_ZOOM});transform-origin:right top}
+input[data-bv]{margin-bottom:${fieldPull(1)};vertical-align:top}
+textarea[data-bv]{margin-bottom:${fieldPull(2)};resize:vertical}
+</style>`;
+
 function blockHtml(
   block: TemplateBlock,
   data: Record<string, string> = SAMPLE_DATA,
@@ -800,28 +829,11 @@ function blockHtml(
   ${block.fields
     .map((f) => {
       const answer = answerFor(values, f.id);
-      /*
-       * A field is drawn at 16px and scaled back to the 12px this document sets, because iOS Safari zooms the whole page
-       * when a focused field is under 16px and this frame is a phone's entire signing screen (founder, 2026-12-04). The
-       * drawing is sized and shifted in 16px space — width, padding and height divided by the scale, the box pulled left
-       * by the same margin — so the line still spans its block, at the same size, and adds no sideways scroll to a phone.
-       *
-       * The height is set to the old box divided by the scale and the leftover is pulled back out of the bottom margin
-       * (founder, 2026-12-04), because a scaled box keeps its unscaled height in the flow: without it every field left
-       * 7-12px of empty space under its line. `box-sizing` is set because this frame has no reset of its own.
-       */
-      const fieldZoom = 0.75;
-      const fieldPad = 4 / fieldZoom;
-      const fieldBox = (lines: number) => (12 * 1.15 * lines + 8 + 1) / fieldZoom;
-      const fieldStyle = (lines: number) => {
-        const box = fieldBox(lines);
-        return `box-sizing:border-box;border:0;border-bottom:1px solid ${BRAND.platinum};background:transparent;width:calc(100% / ${fieldZoom});margin-left:${(-(1 / fieldZoom - 1) * 100).toFixed(2)}%;height:${box.toFixed(2)}px;margin-bottom:${(-(box * (1 - fieldZoom))).toFixed(2)}px;font-family:inherit;font-size:16px;color:${BRAND.black};padding:${fieldPad.toFixed(2)}px 0;transform:scale(${fieldZoom});transform-origin:right top`;
-      };
-      const line = fieldStyle(1);
+      // The frame's stylesheet draws, scales and spaces the field; the field itself sets only the height for its lines.
       const field = editable
         ? f.type === "textarea"
-          ? `<textarea data-bv="${esc(f.id)}" rows="2" style="${fieldStyle(2)};resize:vertical">${esc(answer)}</textarea>`
-          : `<input data-bv="${esc(f.id)}" value="${esc(answer)}" aria-label="${esc(f.label)}" style="${line};vertical-align:top" />`
+          ? `<textarea data-bv="${esc(f.id)}" rows="2" style="height:${fieldHeight(2)}">${esc(answer)}</textarea>`
+          : `<input data-bv="${esc(f.id)}" value="${esc(answer)}" aria-label="${esc(f.label)}" style="height:${fieldHeight(1)}" />`
         : `<div style="border-bottom:1px solid ${BRAND.platinum};min-height:${f.type === "textarea" ? 44 : 24}px;font-size:12px;color:${BRAND.black};padding-top:4px">${esc(answer)}</div>`;
       return `<div style="margin-bottom:14px"><div style="font-size:11px;font-weight:600;color:${BRAND.black}">${esc(fillTokens(f.label, data))}${f.required ? " *" : ""}</div>${field}</div>`;
     })
@@ -1005,7 +1017,7 @@ export function templateToHtml(
 ): string {
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>${esc(template.name)}</title>
-<style>@page{size:Letter;margin:0}body{margin:0;background:${BRAND.platinum};font-family:Helvetica,Arial,sans-serif}main{background:${BRAND.white};max-width:816px;margin:24px auto;padding-bottom:48px}</style>
+<style>@page{size:Letter;margin:0}body{margin:0;background:${BRAND.platinum};font-family:Helvetica,Arial,sans-serif}main{background:${BRAND.white};max-width:816px;margin:24px auto;padding-bottom:48px}</style>${editable ? `\n${FIELD_STYLE}` : ""}
 </head><body><main>
 ${template.blocks.map((block) => blockHtml(block, data, values, editable)).join("\n")}
 <footer style="margin:40px 48px 0;border-top:1px solid ${BRAND.platinum};padding-top:12px;font-size:9px;letter-spacing:2px;color:${BRAND.black};opacity:0.65">CAME THROUGH AUDIO · ${TAGLINE}</footer>
