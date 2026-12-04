@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { cronRefusal } from "@/lib/cron-auth";
 
 /**
- * Daily cron endpoint: renewal reminders (90, 60, 30, 7 and 1 day ahead), keeping ended plans read-only on Free, the
+ * Daily cron endpoint: renewal reminders (90, 60, 30, 7, 3 and 1 day ahead), keeping ended plans read-only on Free, the
  * two-year inactivity deadline (stored files, proof videos and catalog, and the account when it never came back), its
  * notices, staff offboarding, the seats whose paid period has passed, and the pauses whose monthly Vault subscription
  * should already have ended. Protected

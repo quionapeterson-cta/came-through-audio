@@ -86,7 +86,7 @@ create a new price at the right amount and type with the same lookup key and arc
 
 | Job | URL | Schedule | What it does |
 | --- | --- | --- | --- |
-| Catalog lapses | https://camethroughaudio.com/api/public/cron/catalog-lapses | Daily | Renewal reminders (90/60/30/7/1 days), the catalog grace period, and **staff offboarding — the only thing that deletes an account** |
+| Catalog lapses | https://camethroughaudio.com/api/public/cron/catalog-lapses | Daily | Renewal reminders (90/60/30/7/3/1 days), the catalog grace period, and **staff offboarding — the only thing that deletes an account** |
 | Trial reminders | https://camethroughaudio.com/api/public/cron/trial-reminders | Daily | Trial ending emails |
 | Registration reminders | https://camethroughaudio.com/api/public/cron/registration-reminders | Daily | Paperwork still missing on a registration |
 | Task reminders | https://camethroughaudio.com/api/public/cron/task-reminders | Every hour | Top priority task deadlines, 24 hours and 1 hour ahead |

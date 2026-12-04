@@ -901,7 +901,7 @@ export async function sendCancelledEmail(
 }
 
 /**
- * Plan A: reminds people 90, 60, 30, 7 and 1 day before their yearly plan renews (cancelling plans and free trials are
+ * Plan A: reminds people 90, 60, 30, 7, 3 and 1 day before their yearly plan renews (cancelling plans and free trials are
  * skipped). Each reminder goes out once per renewal date, so a moved renewal starts a fresh set.
  */
 export async function sendRenewalReminders(now = new Date()) {

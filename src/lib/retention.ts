@@ -1,7 +1,7 @@
 /**
  * Need more time, Pause and the catalog-emptying grace period (PLAN-catalog-emptying.md). Pure rules shared by Profile,
  * the workspace banner and the server, which re-checks everything before touching Stripe.
- * Plan A is reminding people before renewal (90, 60, 30, 7 and 1 day ahead). Need more time and Pause are plan B: offered
+ * Plan A is reminding people before renewal (90, 60, 30, 7, 3 and 1 day ahead). Need more time and Pause are plan B: offered
  * only when someone tries to cancel, when a renewal payment fails, and during the countdown after a plan ends.
  */
 
@@ -13,8 +13,11 @@ export const DAY = 86_400_000;
 export const GRACE_DAYS = 30;
 /** Need more time moves the renewal back this many days. */
 export const EXTEND_DAYS = 30;
-/** Renewal reminders go out this many days before a yearly plan renews. */
-export const RENEWAL_REMINDER_DAYS = [90, 60, 30, 7, 1] as const;
+/**
+ * Renewal reminders go out this many days before a yearly plan renews. The 3-day notice joined the list on 2026-12-04
+ * (founder): a member who missed the week-before email used to hear nothing until the day before the charge.
+ */
+export const RENEWAL_REMINDER_DAYS = [90, 60, 30, 7, 3, 1] as const;
 export const VAULT_PRICE = 1.99;
 export const VAULT_LOOKUP_KEY = "vault_month";
 /**
@@ -197,7 +200,7 @@ export function dueReminder(
   return { send, covers };
 }
 
-/** The renewal reminder due now (90, 60, 30, 7 or 1 day ahead), unless it already went out for this renewal date. */
+/** The renewal reminder due now (90, 60, 30, 7, 3 or 1 day ahead), unless it already went out for this renewal date. */
 export function dueRenewalReminder(
   renews: Date,
   sent: string[],

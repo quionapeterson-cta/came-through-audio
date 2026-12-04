@@ -125,7 +125,7 @@ the same `Authorization: Bearer <CRON_SECRET>` header, and `CRON_SECRET` is set 
 | --- | --- | --- |
 | Trial Reminders — **deleted 2026-12-01** (duplicate) | — | — |
 | 5 Day Reminder: Catalog & Collaborate Trial | daily 09:00 | `https://camethroughaudio.com/api/public/cron/trial-reminders` |
-| Catalog Lapses Renewal Reminders (90,60,30,7,1) | daily 11:00 | `https://camethroughaudio.com/api/public/cron/catalog-lapses` |
+| Catalog Lapses Renewal Reminders (90,60,30,7,3,1) | daily 11:00 | `https://camethroughaudio.com/api/public/cron/catalog-lapses` |
 | Registration - Reminders | daily 11:00 | `https://camethroughaudio.com/api/public/cron/registration-reminders` |
 | task reminders (hourly) | every 15 minutes | `https://camethroughaudio.com/api/public/cron/task-reminders` |
 

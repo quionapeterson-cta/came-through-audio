@@ -201,7 +201,7 @@ is usually the whole fix.
 Nobody should ever be surprised by a renewal. Five things run automatically, and together they are what keeps this from
 becoming a dispute:
 
-1. **Reminder emails 90, 60, 30, 7 and 1 day before** every yearly renewal, each naming the plan, the exact date and the
+1. **Reminder emails 90, 60, 30, 7, 3 and 1 day before** every yearly renewal, each naming the plan, the exact date and the
    amount, with a **Cancel or change plan** link that works without replying.
 2. **The same email says pausing isn't cancelling**, so nobody pauses expecting the renewal to stop.
 3. **The renewal charge starts a fresh 30-day window** (§3.3): a member who forgot gets the whole renewal back if they
@@ -287,7 +287,7 @@ Ten minutes, then you can do it.
     their statement (that is the bank's timing, not ours).
 11. **If it was a renewal they forgot about**, check the renewal date first: inside 30 days it is a full refund (§3.3),
     past 30 days the prorated amount (§3.1). Then cancel the plan so it can't charge again, and tell them they were
-    reminded 90, 60, 30, 7 and 1 day before, without sounding like an accusation.
+    reminded 90, 60, 30, 7, 3 and 1 day before, without sounding like an accusation.
 12. **If they say they paused but the plan charged**, that is the pause confusion in §3.2: refund prorated, note it, and
     point them at Cancel plan for next time.
 13. **Before any "duplicate" refund, read Possible duplicate payments** and check what each line is. A hold, a refund and

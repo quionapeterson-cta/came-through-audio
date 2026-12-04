@@ -4,6 +4,7 @@ import {
   currentPause,
   dueRenewalReminder,
   dueReminder,
+  RENEWAL_REMINDER_DAYS,
   earlyRenewalTarget,
   extendedRenewal,
   inGrace,
@@ -185,7 +186,8 @@ describe("a plan that ends is kept on Free", () => {
 
 describe("renewal reminders", () => {
   const renews = new Date("2027-01-20T12:00:00Z"); // 90 days after `now`
-  it("go out 90, 60, 30, 7 and 1 day ahead, once each per renewal date", () => {
+  const inDays = (n: number) => new Date(now.getTime() + n * 86400000);
+  it("go out 90, 60, 30, 7, 3 and 1 day ahead, once each per renewal date", () => {
     expect(dueRenewalReminder(renews, [], null, now)).toBe(90);
     expect(dueRenewalReminder(renews, ["90"], renews.toISOString(), now)).toBeNull();
     expect(
@@ -193,6 +195,18 @@ describe("renewal reminders", () => {
     ).toBe(60);
     expect(dueRenewalReminder(new Date("2026-10-27T12:00:00Z"), [], null, now)).toBe(7);
     expect(dueRenewalReminder(new Date("2027-06-01T12:00:00Z"), [], null, now)).toBeNull();
+  });
+  it("give a member who missed the week-before notice a 3-day one, then the 1-day one", () => {
+    // Three days out: the new notice, once for this renewal date.
+    expect(dueRenewalReminder(inDays(3), [], null, now)).toBe(3);
+    expect(dueRenewalReminder(inDays(3), ["3"], inDays(3).toISOString(), now)).toBeNull();
+    // Two days out with the 3-day notice already sent: no second copy of it, and the 1-day one is still to come.
+    expect(dueRenewalReminder(inDays(2), ["3"], inDays(2).toISOString(), now)).toBeNull();
+    expect(dueRenewalReminder(inDays(1), ["3"], inDays(1).toISOString(), now)).toBe(1);
+    // Still a week out: the 7-day notice, never the 3-day one early.
+    expect(dueRenewalReminder(inDays(6), [], null, now)).toBe(7);
+    // The whole set lists the days the founder approved, in order.
+    expect([...RENEWAL_REMINDER_DAYS]).toEqual([90, 60, 30, 7, 3, 1]);
   });
   it("start over when the renewal date moves", () => {
     expect(dueRenewalReminder(renews, ["90"], "2026-11-30T12:00:00Z", now)).toBe(90);
