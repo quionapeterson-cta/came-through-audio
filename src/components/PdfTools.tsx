@@ -36,6 +36,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { confirmAction } from "@/components/ConfirmHost";
+import { saveBlob } from "@/lib/catalog";
 import { sendPdfEmail } from "@/lib/pdf-email.functions";
 import {
   buildPdf,
@@ -393,12 +394,14 @@ export function PdfTools({
       // The first filled-and-signed PDF is a first (founder, 2026-11-08): confetti once per browser, then quiet. It is
       // claimed only once the file exists, so a save that fails never spends the one burst.
       const first = claimFirstBurst("pdf_signed");
-      const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: "application/pdf" }));
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = signedFileName(file!.name);
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      // One save path for a file the member keeps (founder, 2026-12-04): `saveBlob` puts the link in the document and
+      // keeps the file's URL alive behind its own Save button. A detached anchor is ignored by some browsers — the click
+      // then followed the blob URL and the page showed a broken blob instead of the PDF — and revoking the URL a second
+      // later pulled the file out from under a viewer that had just opened it.
+      saveBlob(
+        new Blob([bytes as BlobPart], { type: "application/pdf" }),
+        signedFileName(file!.name),
+      );
       if (first) burstConfetti();
     } catch (e) {
       console.error(e);
