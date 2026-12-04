@@ -424,6 +424,10 @@ describe("signing fields", () => {
     expect(html).toContain("transform:scale(0.75)");
     expect(html).toContain("width:calc(100% / 0.75)");
     expect(html).toContain("padding:5.33px 0");
+    // The drawn box keeps its old 22.8px line in the flow: 30.40px of height, 7.60px pulled out of the bottom margin.
+    expect(html).toContain("height:30.40px");
+    expect(html).toContain("margin-bottom:-7.60px");
+    expect(html).toContain("vertical-align:top");
   });
 });
 

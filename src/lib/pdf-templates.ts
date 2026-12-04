@@ -803,16 +803,25 @@ function blockHtml(
       /*
        * A field is drawn at 16px and scaled back to the 12px this document sets, because iOS Safari zooms the whole page
        * when a focused field is under 16px and this frame is a phone's entire signing screen (founder, 2026-12-04). The
-       * drawing is sized and shifted in 16px space — width and padding divided by the scale, the box pulled left by the
-       * same margin — so the line still spans its block, at the same size, and adds no sideways scroll to a phone.
-       * `box-sizing` is set because this frame has no reset of its own.
+       * drawing is sized and shifted in 16px space — width, padding and height divided by the scale, the box pulled left
+       * by the same margin — so the line still spans its block, at the same size, and adds no sideways scroll to a phone.
+       *
+       * The height is set to the old box divided by the scale and the leftover is pulled back out of the bottom margin
+       * (founder, 2026-12-04), because a scaled box keeps its unscaled height in the flow: without it every field left
+       * 7-12px of empty space under its line. `box-sizing` is set because this frame has no reset of its own.
        */
       const fieldZoom = 0.75;
-      const line = `box-sizing:border-box;border:0;border-bottom:1px solid ${BRAND.platinum};background:transparent;width:calc(100% / ${fieldZoom});margin-left:${(-(1 / fieldZoom - 1) * 100).toFixed(2)}%;font-family:inherit;font-size:16px;color:${BRAND.black};padding:${(4 / fieldZoom).toFixed(2)}px 0;transform:scale(${fieldZoom});transform-origin:right top`;
+      const fieldPad = 4 / fieldZoom;
+      const fieldBox = (lines: number) => (12 * 1.15 * lines + 8 + 1) / fieldZoom;
+      const fieldStyle = (lines: number) => {
+        const box = fieldBox(lines);
+        return `box-sizing:border-box;border:0;border-bottom:1px solid ${BRAND.platinum};background:transparent;width:calc(100% / ${fieldZoom});margin-left:${(-(1 / fieldZoom - 1) * 100).toFixed(2)}%;height:${box.toFixed(2)}px;margin-bottom:${(-(box * (1 - fieldZoom))).toFixed(2)}px;font-family:inherit;font-size:16px;color:${BRAND.black};padding:${fieldPad.toFixed(2)}px 0;transform:scale(${fieldZoom});transform-origin:right top`;
+      };
+      const line = fieldStyle(1);
       const field = editable
         ? f.type === "textarea"
-          ? `<textarea data-bv="${esc(f.id)}" rows="2" style="${line};resize:vertical">${esc(answer)}</textarea>`
-          : `<input data-bv="${esc(f.id)}" value="${esc(answer)}" aria-label="${esc(f.label)}" style="${line}" />`
+          ? `<textarea data-bv="${esc(f.id)}" rows="2" style="${fieldStyle(2)};resize:vertical">${esc(answer)}</textarea>`
+          : `<input data-bv="${esc(f.id)}" value="${esc(answer)}" aria-label="${esc(f.label)}" style="${line};vertical-align:top" />`
         : `<div style="border-bottom:1px solid ${BRAND.platinum};min-height:${f.type === "textarea" ? 44 : 24}px;font-size:12px;color:${BRAND.black};padding-top:4px">${esc(answer)}</div>`;
       return `<div style="margin-bottom:14px"><div style="font-size:11px;font-weight:600;color:${BRAND.black}">${esc(fillTokens(f.label, data))}${f.required ? " *" : ""}</div>${field}</div>`;
     })
