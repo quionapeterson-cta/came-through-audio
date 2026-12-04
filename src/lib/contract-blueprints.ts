@@ -332,7 +332,14 @@ export function fillBlanks(
   for (const f of bp.fields)
     if (fields[f.key]?.trim()) out = out.replaceAll(`[${f.label}]`, fields[f.key]!.trim());
   for (const p of parties)
-    if (p.legalName.trim()) out = out.replaceAll(`[${p.role} legal name]`, p.legalName.trim());
+    if (p.legalName.trim()) {
+      // A generated draft asks for `[ARTIST LEGAL NAME]`; older wording used `[Artist legal name]`. Both are filled.
+      const token = new RegExp(
+        `\\[\\s*${p.role.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s+legal name\\s*\\]`,
+        "gi",
+      );
+      out = out.replace(token, p.legalName.trim());
+    }
   return out;
 }
 

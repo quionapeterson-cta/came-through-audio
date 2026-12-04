@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   AlertTriangle,
   Check,
@@ -6,6 +6,7 @@ import {
   Download,
   Loader2,
   PenLine,
+  Save,
   ShoppingCart,
   Sparkles,
   Wand2,
@@ -13,6 +14,7 @@ import {
 import { toast } from "sonner";
 import { useServerFn } from "@tanstack/react-start";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { CONTRACT_DISCLAIMER, type Blueprint } from "@/lib/contract-blueprints";
 import {
@@ -32,6 +34,15 @@ import {
 import { openCheckout } from "@/lib/checkout";
 import { Disclaimer } from "@/components/Disclaimer";
 import { generateContract } from "@/lib/contract-generator.functions";
+import { emptyParty, saveContract, type Contract } from "@/lib/contracts";
+import {
+  fillPartyNames,
+  legalNameRoles,
+  legalNameToken,
+  splitGeneratedContract,
+  type DraftParty,
+} from "@/lib/contract-drafts";
+import { supabase } from "@/integrations/supabase/client";
 
 const EXAMPLE =
   "I'm paying a producer $500 for an exclusive beat for my song Bloodline. They keep 50% of the publishing, I own the master, and they get 3% of master royalties after I make my money back.";
@@ -55,21 +66,34 @@ export function ContractGenerator({
   blueprints,
   unlocked,
   company = false,
+  userId,
   onDraft,
   onUse,
+  onSaved,
+  onUpgrade,
 }: {
   /** Catalog Management: the suggested blueprints open for free (drafts are still $3.99 each). */
   blueprints: Blueprint[];
   unlocked: boolean;
   company?: boolean;
+  /** The signed-in member, so their own legal name fills into their party in the draft. */
+  userId?: string | undefined;
   onDraft: (bp: Blueprint, draft: GeneratedDraft) => void;
   onUse: (bp: Blueprint) => void;
+  /** A generated contract saved to My Contracts; the Contracts screen opens it for signing. */
+  onSaved?: ((contract: Contract) => void) | undefined;
+  onUpgrade?: (() => void) | undefined;
 }) {
   const matchBlueprint = useServerFn(generateContract);
   const [scenario, setScenario] = useState("");
   const [busy, setBusy] = useState(false);
   const [matching, setMatching] = useState(false);
   const [contract, setContract] = useState<GeneratedContract>();
+  /** The draft as the member edits it: its title, its terms, and one card per party named in it. */
+  const [title, setTitle] = useState("");
+  const [body, setBody] = useState("");
+  const [parties, setParties] = useState<DraftParty[]>([]);
+  const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<Failure>();
   /**
    * The closest premade contracts when drafting is unavailable (founder, 2026-11-27). Chosen here, from the blueprints
@@ -90,7 +114,17 @@ export function ContractGenerator({
     setResult(undefined);
     try {
       // A paid member (the plan that unlocks Contracts) is never counted against the daily limit.
-      setContract(await generateContractDocument({ scenario, company, paid: unlocked }));
+      const drafted = await generateContractDocument({ scenario, company, paid: unlocked });
+      setContract(drafted);
+      // The draft names each party as `[ARTIST LEGAL NAME]`. Those become party cards, and the title becomes its own
+      // field, so the terms below are the contract without a duplicated heading.
+      const split = splitGeneratedContract(drafted.contract, drafted.title);
+      const roles = legalNameRoles(drafted.contract);
+      const rows = (roles.length ? roles : [company ? "Company" : "Artist"]).slice(0, 8);
+      if (rows.length < 2) rows.push("Other Party");
+      setTitle(split.title);
+      setBody(split.body);
+      setParties(rows.map((role) => ({ role, legalName: "", email: "", isOwner: false })));
     } catch (e) {
       // Out of today's free drafting allowance is a busy day, not a fault: say so and offer the closest premade
       // contracts (the blueprint matcher answers without Workers AI, so it still works).
@@ -135,10 +169,13 @@ export function ContractGenerator({
     }
   }
 
+  /** The whole document as it will be saved: the title, then the terms with every party's name filled in. */
+  const filled = contract ? `${title}\n\n${fillPartyNames(body, parties)}`.trim() : "";
+
   async function copyContract() {
     if (!contract) return;
     try {
-      await navigator.clipboard.writeText(contract.contract);
+      await navigator.clipboard.writeText(filled);
       setCopied(true);
       toast.success("Contract copied.");
       setTimeout(() => setCopied(false), 2000);
@@ -149,13 +186,102 @@ export function ContractGenerator({
 
   function downloadContract() {
     if (!contract) return;
-    const blob = new Blob([contract.contract], { type: "text/plain;charset=utf-8" });
+    const blob = new Blob([filled], { type: "text/plain;charset=utf-8" });
     const href = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = href;
-    a.download = contractFileName(contract.title);
+    a.download = contractFileName(title || contract.title);
     a.click();
     URL.revokeObjectURL(href);
+  }
+
+  /** Their own name, from their profile, fills into their party as soon as the draft arrives. */
+  useEffect(() => {
+    if (!contract || !userId) return;
+    let live = true;
+    void Promise.all([
+      supabase.from("profiles").select("legal_name").eq("id", userId).maybeSingle(),
+      supabase.auth.getUser(),
+    ]).then(([{ data }, { data: auth }]) => {
+      if (!live) return;
+      const legalName = (data?.legal_name ?? "").trim();
+      const email = auth.user?.email ?? "";
+      const roles = legalNameRoles(contract.contract);
+      const role =
+        roles.find((r) => r.toLowerCase() === (company ? "company" : "artist")) ??
+        roles[0] ??
+        (company ? "Company" : "Artist");
+      setParties((prev) => {
+        // The member is the party named for their side of the deal; if the draft worded it differently, their party
+        // is the first one, so marking it keeps them as the signer instead of leaving the contract without an owner.
+        const match = prev.findIndex((p) => p.role.toLowerCase() === role.toLowerCase());
+        const target = match >= 0 ? match : 0;
+        return prev.map((p, i) =>
+          i === target
+            ? { ...p, isOwner: true, legalName: legalName || p.legalName, email: email || p.email }
+            : p,
+        );
+      });
+      if (legalName) setBody((b) => fillPartyNames(b, [{ role, legalName }]));
+    });
+    return () => {
+      live = false;
+    };
+  }, [contract, userId, company]);
+
+  /**
+   * A name typed into a party card goes straight into the contract. The placeholder is replaced when it is still there;
+   * otherwise a name already filled in is renamed, so the document never keeps a name the member has changed.
+   */
+  function setName(index: number, legalName: string) {
+    const party = parties[index];
+    if (!party) return;
+    const before = party.legalName.trim();
+    setParties((prev) => prev.map((p, i) => (i === index ? { ...p, legalName } : p)));
+    setBody((text) => {
+      const token = legalNameToken(party.role);
+      if (text.includes(token)) return text.split(token).join(legalName);
+      if (before && text.includes(before)) return text.split(before).join(legalName);
+      return text;
+    });
+  }
+
+  async function saveDraft() {
+    if (!contract) return;
+    if (!unlocked && !company) {
+      onUpgrade?.();
+      return;
+    }
+    setSaving(true);
+    try {
+      const ownerIndex = Math.max(
+        parties.findIndex((p) => p.isOwner),
+        0,
+      );
+      const saved = await saveContract({
+        blueprint: "generated",
+        title: title.trim() || contract.title,
+        catalogId: null,
+        fields: {},
+        body: fillPartyNames(body, parties),
+        status: "draft",
+        bodyHash: "",
+        sentAt: null,
+        completedAt: null,
+        updatedAt: new Date().toISOString(),
+        parties: parties.map((p, i) => ({
+          ...emptyParty(p.role.trim() || "Party", i === ownerIndex),
+          legalName: p.legalName.trim(),
+          email: p.email.trim(),
+        })),
+      });
+      toast.success("Saved to My Contracts. Send it for signature whenever you're ready.");
+      onSaved?.(saved);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not save the contract.");
+    } finally {
+      setSaving(false);
+    }
   }
 
   async function buy() {
@@ -272,9 +398,9 @@ export function ContractGenerator({
       )}
 
       {contract && (
-        <div className="space-y-3 rounded-xl border border-border bg-card p-4">
+        <div className="space-y-4 rounded-xl border border-border bg-card p-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-sm font-semibold">{contract.title}</p>
+            <p className="text-sm font-semibold">Your draft</p>
             <div className="flex flex-wrap items-center gap-2">
               <Button size="sm" variant="outline" onClick={() => void copyContract()}>
                 {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
@@ -286,10 +412,82 @@ export function ContractGenerator({
               </Button>
             </div>
           </div>
-          <div className="max-h-[65vh] overflow-auto rounded-lg border border-border bg-background p-4">
-            <pre className="whitespace-pre-wrap break-words font-mono text-[12.5px] leading-relaxed">
-              {contract.contract}
-            </pre>
+
+          <label className="block space-y-1 text-sm">
+            <span className="font-medium">Contract title</span>
+            <Input
+              aria-label="Contract title"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+            />
+          </label>
+
+          <div className="space-y-2">
+            <p className="flex items-center gap-1.5 text-sm font-semibold">
+              <PenLine className="h-4 w-4 text-primary" />
+              Who's signing
+            </p>
+            <p className="text-xs text-muted-foreground">
+              Every party the draft names gets a card. A name you type is placed into the contract
+              wherever it says its placeholder, for example [ARTIST LEGAL NAME]. Your own name comes
+              from your profile.
+            </p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {parties.map((party, i) => (
+                <div
+                  key={`${party.role}-${i}`}
+                  className="space-y-2 rounded-lg border border-border p-3"
+                >
+                  <p className="text-xs font-bold uppercase tracking-widest text-primary">
+                    {party.role}
+                    {party.isOwner ? " · you" : ""}
+                  </p>
+                  <Input
+                    aria-label={`${party.role} legal name`}
+                    placeholder="Full legal name"
+                    value={party.legalName}
+                    onChange={(e) => setName(i, e.target.value)}
+                  />
+                  <Input
+                    aria-label={`${party.role} email`}
+                    type="email"
+                    placeholder="name@example.com"
+                    value={party.email}
+                    onChange={(e) =>
+                      setParties((prev) =>
+                        prev.map((p, idx) => (idx === i ? { ...p, email: e.target.value } : p)),
+                      )
+                    }
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <label className="block space-y-1 text-sm">
+            <span className="font-medium">Terms</span>
+            <span className="block text-xs font-normal text-muted-foreground">
+              Read every clause and change anything you need to. Names fill in above.
+            </span>
+            <Textarea
+              aria-label="Contract terms"
+              rows={20}
+              value={body}
+              onChange={(e) => setBody(e.target.value)}
+              className="font-mono text-[12.5px] leading-relaxed"
+            />
+          </label>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <Button onClick={() => void saveDraft()} disabled={saving || !title.trim()}>
+              {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+              {saving ? "Saving…" : "Save to My Contracts"}
+            </Button>
+            <span className="text-xs text-muted-foreground">
+              {unlocked || company
+                ? "Saves a draft you can edit, send for e-signature, and remind anyone who hasn't signed."
+                : "Saving contracts to My Contracts is included with Catalog Management."}
+            </span>
           </div>
         </div>
       )}

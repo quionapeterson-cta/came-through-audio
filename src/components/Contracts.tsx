@@ -3,6 +3,7 @@ import { confirmAction } from "@/components/ConfirmHost";
 import { FollowUpReminderButton } from "@/components/FollowUpReminderButton";
 import {
   ArrowUpRight,
+  BellRing,
   Sparkles,
   AlertTriangle,
   BookOpen,
@@ -457,8 +458,15 @@ export function Contracts({
             blueprints={company ? companyBlueprints : BLUEPRINTS}
             unlocked={unlocked}
             company={company}
+            userId={userId}
             onDraft={start}
             onUse={(bp) => start(bp)}
+            onSaved={(saved) => {
+              // The new contract opens in the editor, where the terms can still be changed and it can be sent.
+              setView("contracts");
+              setEditing(saved);
+            }}
+            onUpgrade={onUpgrade}
           />
         )}
 
@@ -2178,7 +2186,9 @@ function ContractList({
   const [q, setQ] = useState("");
   const [type, setType] = useState("all");
   const [range, setRange] = useState("all");
-  const typeOf = (c: Contract) => blueprintById(c.blueprint)?.name ?? "Custom";
+  const typeOf = (c: Contract) =>
+    blueprintById(c.blueprint)?.name ??
+    (c.blueprint === "generated" ? "Contract Generator" : "Custom");
   const types = [...new Set(contracts.map(typeOf))].sort((a, b) => a.localeCompare(b));
   const needle = q.trim().toLowerCase();
   const since = range === "all" ? 0 : Date.now() - Number(range) * 86400000;
@@ -2283,8 +2293,9 @@ function ContractRow({
       <div className="min-w-0">
         <div className="truncate font-bold">{c.title}</div>
         <div className="text-xs text-muted-foreground">
-          {blueprintById(c.blueprint)?.name ?? "Custom"} ·{" "}
-          {c.parties.map((p) => p.legalName || p.role).join(", ")} ·{" "}
+          {blueprintById(c.blueprint)?.name ??
+            (c.blueprint === "generated" ? "Contract Generator" : "Custom")}{" "}
+          · {c.parties.map((p) => p.legalName || p.role).join(", ")} ·{" "}
           {new Date(c.completedAt ?? c.updatedAt).toLocaleDateString()}
         </div>
       </div>
@@ -2356,7 +2367,22 @@ function ContractEditor({
           fields: [],
           body: "",
         }
-      : (blueprintById(initial.blueprint) ?? BLUEPRINTS[0]!));
+      : (blueprintById(initial.blueprint) ?? {
+          // A generated contract has no blueprint: its own words are the whole document, and its parties are the ones
+          // the draft named (founder, 2026-12-04). The empty body makes the editor treat its text as customized.
+          id: initial.blueprint,
+          name: initial.title || "Contract",
+          category: COMPANY_BLUEPRINTS[0]!.category,
+          summary: "",
+          whenToUse: "",
+          keyTerms: [],
+          roles: [
+            initial.parties[0]?.role || "Party",
+            initial.parties[1]?.role || "Other Party",
+          ] as [string, string],
+          fields: [],
+          body: "",
+        }));
   useEffect(() => {
     loadWebFont(SIGNATURE_FONT);
   }, []);
@@ -2379,6 +2405,8 @@ function ContractEditor({
   );
   const blocks = c.blocks ?? [];
   const blocksMode = blocks.length > 0;
+  /** A generated contract has no blueprint fields, so it gets no empty Details step. */
+  const hasDetails = blocksMode || bp.fields.length > 0;
   // Every token the document asks for, read from the blocks themselves — a custom token gets a Step 2 field too, and a
   // Print Legal Name block always asks for {{PRINT_LEGAL_NAME}}. The title is only used for the save preflight.
   const blockTemplate = useMemo(
@@ -2673,7 +2701,11 @@ function ContractEditor({
     setSending(p.id);
     try {
       await sendInvite({ data: { partyId: p.id, origin: window.location.origin } });
-      toast.success(`Signature request emailed to ${p.email}.`);
+      toast.success(
+        p.invitedAt
+          ? `Reminder emailed to ${p.email}.`
+          : `Signature request emailed to ${p.email}.`,
+      );
       await refresh();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Could not send the email.");
@@ -2684,6 +2716,8 @@ function ContractEditor({
 
   /** Emails everyone who hasn't been sent a request yet, in one click. */
   const unsent = c.status === "sent" ? others.filter((p) => !p.signedAt && !p.invitedAt) : [];
+  /** Everyone who still has to sign, whether or not their first email has gone out: the reminder list. */
+  const awaiting = c.status === "sent" ? others.filter((p) => !p.signedAt) : [];
   const sendAll = async () => {
     setSending("all");
     let sent = 0;
@@ -2695,6 +2729,27 @@ function ContractEditor({
       toast.success(sent === 1 ? `Sent to ${unsent[0]!.email}.` : `Sent to ${sent} people.`);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Could not send the email.");
+    } finally {
+      setSending(undefined);
+      await refresh();
+    }
+  };
+
+  /** One click: the same signing email again to everyone who still hasn't signed. */
+  const remind = async () => {
+    setSending("remind");
+    let sent = 0;
+    try {
+      for (const p of awaiting) {
+        if (!p.id) continue;
+        await sendInvite({ data: { partyId: p.id, origin: window.location.origin } });
+        sent++;
+      }
+      toast.success(
+        sent === 1 ? `Reminder sent to ${awaiting[0]?.email}.` : `Reminder sent to ${sent} people.`,
+      );
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not send the reminder.");
     } finally {
       setSending(undefined);
       await refresh();
@@ -3001,103 +3056,105 @@ function ContractEditor({
         </Step>
         {draft && (
           <>
-            <Step
-              n={2}
-              title="Details"
-              open={sections.details}
-              onToggle={() => setSections((x) => ({ ...x, details: !x.details }))}
-              summary={
-                blocksMode && blockTokens.length
-                  ? `${blockTokens.length - unfilledTokens.length} of ${blockTokens.length} fields filled${unfilledTokens.length === 0 ? " ✓" : ""}`
-                  : required.length
-                    ? `${filled} of ${required.length} required filled${filled === required.length ? " ✓" : ""}`
-                    : "Nothing required · common terms already filled in ✓"
-              }
-              hint={
-                blocksMode && blockTokens.length
-                  ? "Every variable in the template gets a field here. They fill into the page as you type."
-                  : required.length
-                    ? "Only the fields marked * are needed. Everything else is already filled in with common terms; change anything you like."
-                    : "Everything is already filled in with common terms. Change anything you like."
-              }
-            >
-              <div className="grid gap-4 sm:grid-cols-2">
-                {blocksMode &&
-                  blockTokens.map((token) => (
+            {hasDetails && (
+              <Step
+                n={2}
+                title="Details"
+                open={sections.details}
+                onToggle={() => setSections((x) => ({ ...x, details: !x.details }))}
+                summary={
+                  blocksMode && blockTokens.length
+                    ? `${blockTokens.length - unfilledTokens.length} of ${blockTokens.length} fields filled${unfilledTokens.length === 0 ? " ✓" : ""}`
+                    : required.length
+                      ? `${filled} of ${required.length} required filled${filled === required.length ? " ✓" : ""}`
+                      : "Nothing required · common terms already filled in ✓"
+                }
+                hint={
+                  blocksMode && blockTokens.length
+                    ? "Every variable in the template gets a field here. They fill into the page as you type."
+                    : required.length
+                      ? "Only the fields marked * are needed. Everything else is already filled in with common terms; change anything you like."
+                      : "Everything is already filled in with common terms. Change anything you like."
+                }
+              >
+                <div className="grid gap-4 sm:grid-cols-2">
+                  {blocksMode &&
+                    blockTokens.map((token) => (
+                      <Field
+                        key={token}
+                        label={tokenFieldLabel(token)}
+                        tip={`Prints wherever {{${token}}} appears in the template.`}
+                        required
+                      >
+                        <Input
+                          id={`tok-${token}`}
+                          value={String(c.blockValues?.[token] ?? "")}
+                          onChange={(e) => setToken(token, e.target.value)}
+                          placeholder={tokenLabel(token)}
+                        />
+                      </Field>
+                    ))}
+                  {tracks.length > 0 && bp.fields.some((f) => f.key === "songTitle") && (
                     <Field
-                      key={token}
-                      label={tokenFieldLabel(token)}
-                      tip={`Prints wherever {{${token}}} appears in the template.`}
-                      required
+                      label="Catalog song"
+                      tip="Pick a song from My Catalog to fill in its title."
                     >
-                      <Input
-                        id={`tok-${token}`}
-                        value={String(c.blockValues?.[token] ?? "")}
-                        onChange={(e) => setToken(token, e.target.value)}
-                        placeholder={tokenLabel(token)}
-                      />
+                      <select
+                        value={c.catalogId ?? ""}
+                        onChange={(e) => pickSong(e.target.value)}
+                        className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+                      >
+                        <option value="">Not linked to a catalog song</option>
+                        {[...tracks]
+                          .sort((a, b) => a.title.localeCompare(b.title))
+                          .map((t) => (
+                            <option key={t.id} value={t.id}>
+                              {t.title}
+                            </option>
+                          ))}
+                      </select>
+                    </Field>
+                  )}
+                  {bp.fields.map((f) => (
+                    <Field
+                      key={f.key}
+                      label={f.label}
+                      tip={f.tip}
+                      wide={f.multiline}
+                      required={f.required}
+                    >
+                      {f.multiline ? (
+                        <textarea
+                          id={`cf-${f.key}`}
+                          rows={3}
+                          value={c.fields[f.key] ?? ""}
+                          placeholder={f.placeholder ?? f.fallback}
+                          onChange={(e) => setField(f.key, e.target.value)}
+                          className="w-full rounded-md border border-input bg-background p-3 text-sm"
+                        />
+                      ) : f.date ? (
+                        <DateInput
+                          id={`cf-${f.key}`}
+                          field={f}
+                          value={c.fields[f.key] ?? ""}
+                          onChange={(v) => setField(f.key, v)}
+                        />
+                      ) : (
+                        <Input
+                          id={`cf-${f.key}`}
+                          value={c.fields[f.key] ?? ""}
+                          placeholder={f.placeholder ?? f.fallback}
+                          onChange={(e) => setField(f.key, e.target.value)}
+                        />
+                      )}
                     </Field>
                   ))}
-                {tracks.length > 0 && bp.fields.some((f) => f.key === "songTitle") && (
-                  <Field
-                    label="Catalog song"
-                    tip="Pick a song from My Catalog to fill in its title."
-                  >
-                    <select
-                      value={c.catalogId ?? ""}
-                      onChange={(e) => pickSong(e.target.value)}
-                      className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
-                    >
-                      <option value="">Not linked to a catalog song</option>
-                      {[...tracks]
-                        .sort((a, b) => a.title.localeCompare(b.title))
-                        .map((t) => (
-                          <option key={t.id} value={t.id}>
-                            {t.title}
-                          </option>
-                        ))}
-                    </select>
-                  </Field>
-                )}
-                {bp.fields.map((f) => (
-                  <Field
-                    key={f.key}
-                    label={f.label}
-                    tip={f.tip}
-                    wide={f.multiline}
-                    required={f.required}
-                  >
-                    {f.multiline ? (
-                      <textarea
-                        id={`cf-${f.key}`}
-                        rows={3}
-                        value={c.fields[f.key] ?? ""}
-                        placeholder={f.placeholder ?? f.fallback}
-                        onChange={(e) => setField(f.key, e.target.value)}
-                        className="w-full rounded-md border border-input bg-background p-3 text-sm"
-                      />
-                    ) : f.date ? (
-                      <DateInput
-                        id={`cf-${f.key}`}
-                        field={f}
-                        value={c.fields[f.key] ?? ""}
-                        onChange={(v) => setField(f.key, v)}
-                      />
-                    ) : (
-                      <Input
-                        id={`cf-${f.key}`}
-                        value={c.fields[f.key] ?? ""}
-                        placeholder={f.placeholder ?? f.fallback}
-                        onChange={(e) => setField(f.key, e.target.value)}
-                      />
-                    )}
-                  </Field>
-                ))}
-              </div>
-            </Step>
+                </div>
+              </Step>
+            )}
 
             <Step
-              n={3}
+              n={hasDetails ? 3 : 2}
               title="Who's signing"
               open={sections.parties}
               onToggle={() => setSections((x) => ({ ...x, parties: !x.parties }))}
@@ -3199,7 +3256,7 @@ function ContractEditor({
 
             {/* Step 4 is the signature (founder, 2026-11-07): it sits after Who's signing, the last step before it goes out. */}
             <Step
-              n={4}
+              n={hasDetails ? 4 : 3}
               title="Sign"
               open={sections.sign}
               onToggle={() => setSections((x) => ({ ...x, sign: !x.sign }))}
@@ -3311,54 +3368,40 @@ function ContractEditor({
 
         {!draft && (
           <Step title="Signatures">
-            {unsent.length > 0 &&
-              c.status === "draft" &&
-              (c.isCompany && !canApprove ? (
-                // A lead's company agreement waits for the approver instead of mailing anybody (founder, 2026-11-16).
-                <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500 bg-amber-500/5 p-4">
-                  <p className="text-sm">
-                    <span className="font-semibold">Ready for approval.</span>{" "}
-                    {unsent.map((p) => p.legalName).join(", ")} {unsent.length === 1 ? "is" : "are"}{" "}
-                    next, but only after a Super Admin checks this. No email goes out yet.
-                  </p>
+            {c.status === "sent" && awaiting.length > 0 && (
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary bg-primary/5 p-4">
+                <p className="text-sm">
+                  <span className="font-semibold">
+                    {others.filter((p) => p.signedAt).length} of {others.length} signed.
+                  </span>{" "}
+                  Waiting on {awaiting.map((p) => p.legalName || p.email).join(", ")}.
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {unsent.length > 0 && (
+                    <Button disabled={!!sending} onClick={() => void sendAll()}>
+                      {sending === "all" ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <Mail className="h-4 w-4" />
+                      )}
+                      Send{unsent.length > 1 ? ` to all ${unsent.length}` : ""}
+                    </Button>
+                  )}
                   <Button
+                    variant={unsent.length > 0 ? "outline" : "default"}
                     disabled={!!sending}
-                    onClick={() =>
-                      void submitForApproval(c.id!)
-                        .then(() => {
-                          toast.success(
-                            "Submitted for Super Admin approval. Signing links unlock once it is approved.",
-                          );
-                          onClose();
-                        })
-                        .catch((e: Error) => toast.error(e.message))
-                    }
+                    onClick={() => void remind()}
                   >
-                    {sending === "all" ? (
+                    {sending === "remind" ? (
                       <Loader2 className="h-4 w-4 animate-spin" />
                     ) : (
-                      <ShieldCheck className="h-4 w-4" />
+                      <BellRing className="h-4 w-4" />
                     )}
-                    Submit for approval
+                    Send reminder{awaiting.length > 1 ? ` to ${awaiting.length}` : ""}
                   </Button>
                 </div>
-              ) : (
-                <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary bg-primary/5 p-4">
-                  <p className="text-sm">
-                    <span className="font-semibold">Ready to send.</span>{" "}
-                    {unsent.map((p) => p.legalName).join(", ")}{" "}
-                    {unsent.length === 1 ? "gets" : "get"} an email to review and sign.
-                  </p>
-                  <Button disabled={!!sending} onClick={() => void sendAll()}>
-                    {sending === "all" ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                    ) : (
-                      <Mail className="h-4 w-4" />
-                    )}
-                    Send{unsent.length > 1 ? ` to all ${unsent.length}` : ""}
-                  </Button>
-                </div>
-              ))}
+              </div>
+            )}
             <ul className="space-y-3">
               {c.parties.map((p) => (
                 <li key={p.id} className="rounded-xl border border-border p-4">
@@ -3402,7 +3445,7 @@ function ContractEditor({
                             ) : (
                               <Mail className="h-4 w-4" />
                             )}
-                            {p.invitedAt ? "Resend" : "Email request"}
+                            {p.invitedAt ? "Send reminder" : "Email request"}
                           </Button>
                         </div>
                       )
