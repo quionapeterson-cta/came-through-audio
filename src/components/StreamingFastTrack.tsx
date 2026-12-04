@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   CloudDownload,
   Copy,
@@ -88,6 +88,8 @@ export function StreamingFastTrack({
 }) {
   const [link, setLink] = useState("");
   const [name, setName] = useState("");
+  const linkRef = useRef<HTMLInputElement>(null);
+  const nameRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | undefined>();
   const [result, setResult] = useState<Ok | undefined>();
@@ -321,6 +323,7 @@ export function StreamingFastTrack({
           <span className="font-semibold">Artist or release link</span>
           <span className="flex items-center gap-2">
             <Input
+              ref={linkRef}
               value={link}
               onChange={(e) => setLink(e.target.value)}
               placeholder="https://open.spotify.com/artist/…"
@@ -331,13 +334,14 @@ export function StreamingFastTrack({
               spellCheck={false}
               className="min-w-0 flex-1"
             />
-            <PasteButton what="link" onPaste={setLink} />
+            <PasteButton what="link" onPaste={setLink} onRefused={() => linkRef.current?.focus()} />
           </span>
         </label>
         <label className="space-y-1 text-sm">
           <span className="font-semibold">Artist name</span>
           <span className="flex items-center gap-2">
             <Input
+              ref={nameRef}
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Your artist name"
@@ -346,7 +350,11 @@ export function StreamingFastTrack({
               spellCheck={false}
               className="min-w-0 flex-1"
             />
-            <PasteButton what="artist name" onPaste={setName} />
+            <PasteButton
+              what="artist name"
+              onPaste={setName}
+              onRefused={() => nameRef.current?.focus()}
+            />
           </span>
         </label>
       </div>
@@ -703,7 +711,16 @@ export function StreamingFastTrack({
  * One tap reads the clipboard instead. When the browser refuses the read (it needs a tap and, in some webviews, a
  * permission this page never gets), the message says exactly what to do by hand rather than failing silently.
  */
-function PasteButton({ what, onPaste }: { what: string; onPaste: (text: string) => void }) {
+function PasteButton({
+  what,
+  onPaste,
+  onRefused,
+}: {
+  what: string;
+  onPaste: (text: string) => void;
+  /** Puts the cursor in the field, so a keyboard paste lands where the member expects it. */
+  onRefused?: () => void;
+}) {
   const [busy, setBusy] = useState(false);
   async function paste() {
     setBusy(true);
@@ -715,8 +732,13 @@ function PasteButton({ what, onPaste }: { what: string; onPaste: (text: string) 
       }
       onPaste(text);
     } catch {
+      // A cross-origin frame (the preview panel) is refused the read by permissions policy, whatever the member
+      // allows — so it is told what works there instead of a long-press it cannot use.
+      onRefused?.();
       toast.error(
-        `This browser wouldn't share the clipboard. Press and hold the ${what} field, then choose Paste.`,
+        window.self !== window.top
+          ? `This preview can't read the clipboard. Press ⌘V or Ctrl+V in the ${what} field, or open the page in its own tab.`
+          : `This browser wouldn't share the clipboard. Press and hold the ${what} field, then choose Paste.`,
       );
     } finally {
       setBusy(false);
