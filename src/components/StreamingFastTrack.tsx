@@ -319,20 +319,35 @@ export function StreamingFastTrack({
       <div className="grid gap-2 sm:grid-cols-2">
         <label className="space-y-1 text-sm">
           <span className="font-semibold">Artist or release link</span>
-          <Input
-            value={link}
-            onChange={(e) => setLink(e.target.value)}
-            placeholder="https://open.spotify.com/artist/…"
-            inputMode="url"
-          />
+          <span className="flex items-center gap-2">
+            <Input
+              value={link}
+              onChange={(e) => setLink(e.target.value)}
+              placeholder="https://open.spotify.com/artist/…"
+              type="url"
+              autoComplete="off"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              className="min-w-0 flex-1"
+            />
+            <PasteButton what="link" onPaste={setLink} />
+          </span>
         </label>
         <label className="space-y-1 text-sm">
           <span className="font-semibold">Artist name</span>
-          <Input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Your artist name"
-          />
+          <span className="flex items-center gap-2">
+            <Input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Your artist name"
+              autoComplete="off"
+              autoCapitalize="words"
+              spellCheck={false}
+              className="min-w-0 flex-1"
+            />
+            <PasteButton what="artist name" onPaste={setName} />
+          </span>
         </label>
       </div>
       <p className="text-xs text-muted-foreground">
@@ -679,6 +694,44 @@ export function StreamingFastTrack({
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * Paste without the long-press menu (founder, 2026-12-04): a phone that won't offer Paste on a tap — or a keyboard with
+ * no paste key — left members unable to put their Spotify link in at all, and typing a long URL by hand is not a fix.
+ * One tap reads the clipboard instead. When the browser refuses the read (it needs a tap and, in some webviews, a
+ * permission this page never gets), the message says exactly what to do by hand rather than failing silently.
+ */
+function PasteButton({ what, onPaste }: { what: string; onPaste: (text: string) => void }) {
+  const [busy, setBusy] = useState(false);
+  async function paste() {
+    setBusy(true);
+    try {
+      const text = (await navigator.clipboard.readText()).trim();
+      if (!text) {
+        toast.error("Your clipboard is empty. Copy your link, then tap Paste again.");
+        return;
+      }
+      onPaste(text);
+    } catch {
+      toast.error(
+        `This browser wouldn't share the clipboard. Press and hold the ${what} field, then choose Paste.`,
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <button
+      type="button"
+      onClick={() => void paste()}
+      disabled={busy}
+      aria-label={`Paste your ${what}`}
+      className="shrink-0 rounded-md border border-border px-3 py-1 text-xs font-semibold text-primary transition hover:border-primary disabled:opacity-50"
+    >
+      Paste
+    </button>
   );
 }
 

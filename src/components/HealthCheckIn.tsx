@@ -527,9 +527,15 @@ function QuestionRow({
 }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-      <span className={`min-w-0 flex-1 ${small ? "text-sm" : "font-medium"}`}>
-        <span className="inline-flex items-center">
-          {label}
+      {/* A real basis, not a zero one (founder, 2026-12-04): `flex-1` gave this column a 0 basis, so with the answer
+          pills beside it the question was squeezed into a few characters and stacked one word per line, and the ⓘ that
+          follows the words landed on top of the Yes pill. A 15rem basis makes the row wrap instead: the question reads
+          in full and the answers sit under it on a phone. */}
+      <span className={`min-w-0 grow basis-[15rem] ${small ? "text-sm" : "font-medium"}`}>
+        {/* The words wrap in their own box and the ⓘ sits beside them, so the circle never lands on its own line on a
+            narrow phone and never drifts onto the answer pills. */}
+        <span className="flex items-start">
+          <span className="min-w-0 flex-1">{label}</span>
           {tip && <InfoTip text={tip} />}
         </span>
         {note && <span className="block text-xs text-muted-foreground">{note}</span>}
