@@ -1,4 +1,4 @@
-import { useEffect, useState, type ClipboardEvent } from "react";
+import { useEffect, useRef, useState, type ClipboardEvent } from "react";
 import {
   CloudDownload,
   Copy,
@@ -88,6 +88,7 @@ export function StreamingFastTrack({
 }) {
   const [link, setLink] = useState("");
   const [name, setName] = useState("");
+  const linkRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | undefined>();
   const [result, setResult] = useState<Ok | undefined>();
@@ -135,6 +136,27 @@ export function StreamingFastTrack({
       dismissed,
     });
   }, [restored, userId, link, name, result, candidates, saved, later, dismissed]);
+
+  /**
+   * A paste the link field never received still lands. A phone's edit menu can hand the paste to the page instead of the
+   * input (focus is lost the moment the menu opens), which leaves the link empty with nothing to see and no way to tell
+   * why. Anything pasted outside a field is cleaned and written into the link, the field the member came here for.
+   */
+  useEffect(() => {
+    const rescue = (e: globalThis.ClipboardEvent) => {
+      const el = e.target as HTMLElement | null;
+      // A field's own paste is between it and the browser; only a paste that landed on the page is rescued here.
+      if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable))
+        return;
+      const text = pasteText(e);
+      if (!text) return;
+      e.preventDefault();
+      insertAtCaret(linkRef.current, text, setLink);
+      linkRef.current?.focus();
+    };
+    document.addEventListener("paste", rescue);
+    return () => document.removeEventListener("paste", rescue);
+  }, []);
 
   function forget() {
     setResult(undefined);
@@ -322,18 +344,32 @@ export function StreamingFastTrack({
           {/* Deliberately not `type="url"`: the field was type=text until 2026-12-04, when a link pasted from a phone
               stopped landing, and Safari's handling of a share-sheet URL is the difference. `inputMode="url"` gives the
               same URL keyboard without changing what the field accepts, and the attributes keep a pasted or typed link
-              from being autocorrected or capitalised. pasteInto() inserts the text itself as well. */}
-          <Input
-            value={link}
-            onChange={(e) => setLink(e.target.value)}
-            onPaste={(e) => pasteInto(e, setLink)}
-            placeholder="https://open.spotify.com/artist/…"
-            inputMode="url"
-            autoComplete="off"
-            autoCapitalize="none"
-            autoCorrect="off"
-            spellCheck={false}
-          />
+              from being autocorrected or capitalised. The field is filled three ways, because a phone's own Paste menu
+              is not always there: the browser's paste (pasteInto inserts it when the browser will not), one tap on
+              Paste, and a paste that lands on the page instead of the field (the listener above). */}
+          <span className="flex items-center gap-2">
+            <Input
+              ref={linkRef}
+              value={link}
+              onChange={(e) => setLink(e.target.value)}
+              onPaste={(e) => pasteInto(e, setLink)}
+              placeholder="https://open.spotify.com/artist/…"
+              inputMode="url"
+              autoComplete="off"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              className="min-w-0 flex-1"
+            />
+            <PasteButton
+              what="link"
+              onPaste={(text) => {
+                insertAtCaret(linkRef.current, text, setLink);
+                linkRef.current?.focus();
+              }}
+              onRefused={() => linkRef.current?.focus()}
+            />
+          </span>
         </label>
         <label className="space-y-1 text-sm">
           <span className="font-semibold">Artist name</span>
@@ -696,14 +732,87 @@ export function StreamingFastTrack({
 }
 
 /**
+ * The text a paste can use: whitespace collapsed, because a link copied from a share sheet often carries padding and a
+ * line break, and either one makes it unparseable. Reading `clipboardData` during a paste the member already asked for
+ * needs no permission.
+ */
+function pasteText(e: { clipboardData: DataTransfer | null }) {
+  const data = e.clipboardData;
+  return (data?.getData("text/plain") || data?.getData("text") || "").replace(/\s+/g, " ").trim();
+}
+
+/** Puts text where the caret is in the field, the way the browser's own paste would, and leaves the caret after it. */
+function insertAtCaret(field: HTMLInputElement | null, text: string, set: (value: string) => void) {
+  const base = field?.value ?? "";
+  const start = field?.selectionStart ?? base.length;
+  const end = field?.selectionEnd ?? start;
+  set(base.slice(0, start) + text + base.slice(end));
+  requestAnimationFrame(() => {
+    try {
+      field?.setSelectionRange(start + text.length, start + text.length);
+    } catch {
+      /* A field that no longer accepts a selection (unmounted) needs nothing. */
+    }
+  });
+}
+
+/**
+ * A one-tap way in for a phone whose edit menu offers no Paste, or whose keyboard has no paste key. iOS shows its own
+ * Allow Paste prompt for this, which is the permission the long-press path never asks for. When the browser refuses the
+ * read — a cross-origin preview frame is refused whatever the member allows — the message says what works there by hand
+ * rather than failing silently.
+ */
+function PasteButton({
+  what,
+  onPaste,
+  onRefused,
+}: {
+  what: string;
+  onPaste: (text: string) => void;
+  /** Puts the cursor in the field, so a keyboard paste lands where the member expects it. */
+  onRefused?: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  async function read() {
+    setBusy(true);
+    try {
+      const text = (await navigator.clipboard.readText()).replace(/\s+/g, " ").trim();
+      if (!text) {
+        toast.error("Your clipboard is empty. Copy your link, then tap Paste again.");
+        return;
+      }
+      onPaste(text);
+    } catch {
+      onRefused?.();
+      toast.error(
+        window.self !== window.top
+          ? `This preview can't read the clipboard. Press and hold the ${what} field and choose Paste, or open the page in its own tab.`
+          : `This browser wouldn't share the clipboard. Press and hold the ${what} field, then choose Paste.`,
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <button
+      type="button"
+      onClick={() => void read()}
+      disabled={busy}
+      aria-label={`Paste your ${what}`}
+      className="shrink-0 rounded-md border border-border px-3 py-1 text-xs font-semibold text-primary transition hover:border-primary disabled:opacity-50"
+    >
+      Paste
+    </button>
+  );
+}
+
+/**
  * Makes sure a paste lands in the field. The browser's own paste runs first, so an ordinary paste keeps its caret, its
  * selection and its undo entry; this only steps in when the value did not take the clean text — iOS accepts the paste
- * and then inserts nothing for a URL that came from a share sheet, and any browser may paste a link with the line break
- * a share sheet puts around it. Reading `clipboardData` during a paste the member already asked for needs no
- * permission. Whitespace is collapsed because padding and line breaks make the link unparseable.
+ * and then inserts nothing for a URL that came from a share sheet.
  */
 function pasteInto(e: ClipboardEvent<HTMLInputElement>, set: (value: string) => void) {
-  const text = e.clipboardData.getData("text/plain").replace(/\s+/g, " ").trim();
+  const text = pasteText(e);
   if (!text) return; // Nothing usable on the clipboard: the browser's own paste is the whole story.
   const field = e.currentTarget;
   const start = field.selectionStart ?? field.value.length;

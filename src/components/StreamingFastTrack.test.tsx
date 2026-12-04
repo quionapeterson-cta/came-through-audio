@@ -186,4 +186,39 @@ describe("StreamingFastTrack pasted links", () => {
     await nextFrame();
     expect(link.value).toBe("https://open.spotify.com/artist/KarmaCame");
   });
+
+  it("puts a paste that landed on the page into the link field", () => {
+    const { link } = open();
+    // What a phone does when its edit menu opens and the field loses focus: the event never reaches the input.
+    fireEvent.paste(document.body, {
+      clipboardData: clipboard("  https://open.spotify.com/artist/KarmaCame?si=abc\n"),
+    });
+    expect(link.value).toBe("https://open.spotify.com/artist/KarmaCame?si=abc");
+    expect(document.activeElement).toBe(link);
+  });
+
+  it("fills the link from one tap, for a menu that offers no Paste", async () => {
+    const { link } = open();
+    Object.defineProperty(navigator, "clipboard", {
+      value: { readText: async () => "  https://open.spotify.com/artist/KarmaCame\n" },
+      configurable: true,
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Paste your link/ }));
+    await waitFor(() => expect(link.value).toBe("https://open.spotify.com/artist/KarmaCame"));
+  });
+
+  it("leaves the link alone and explains itself when the clipboard read is refused", async () => {
+    const { link } = open();
+    Object.defineProperty(navigator, "clipboard", {
+      value: {
+        readText: async () => {
+          throw new DOMException("NotAllowedError");
+        },
+      },
+      configurable: true,
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Paste your link/ }));
+    await waitFor(() => expect(document.activeElement).toBe(link));
+    expect(link.value).toBe("");
+  });
 });
