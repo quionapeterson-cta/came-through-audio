@@ -43,6 +43,7 @@ import {
   pageRatios,
   refitGuard,
   textAnchor,
+  TEXT_INSET_PX,
   PDF_EMAIL_MAX_BYTES,
   PDF_MAILBOXES,
   signedFileName,
@@ -78,6 +79,16 @@ const MAX_SIGN_PT = 300;
 const SIGN_STEP_PT = 20;
 const SIGN_FONT = SIGNATURE_CSS;
 const MAX_SCALE = 1.5;
+/** The font a placed line is drawn in, on screen and in the PDF (Helvetica). */
+const TEXT_FAMILY = "Helvetica, Arial, sans-serif";
+/** The one-line box Arial/Helvetica takes at its normal leading, in ems (ascent 0.905 + descent 0.212 + line gap). */
+const TEXT_LINE_EM = 1.15;
+/**
+ * iOS Safari zooms the whole page when a focused field's font is smaller than 16px, and a line on a phone is far
+ * under that (a page fitted to 341px draws 11pt at about 6px). The field is drawn at 16px and scaled back down to the
+ * line's own size instead, so the page never zooms and the words keep exactly the size and place they had.
+ */
+const ZOOM_PROOF_PX = 16;
 
 const today = () => new Date().toLocaleDateString("en-US");
 const newId = () => Math.random().toString(36).slice(2);
@@ -377,10 +388,11 @@ export function PdfTools({
 
   async function download() {
     setBusy(true);
-    // The first filled-and-signed PDF is a first (founder, 2026-11-08): confetti once per browser, then quiet.
-    const first = claimFirstBurst("pdf_signed");
     try {
       const bytes = await finished();
+      // The first filled-and-signed PDF is a first (founder, 2026-11-08): confetti once per browser, then quiet. It is
+      // claimed only once the file exists, so a save that fails never spends the one burst.
+      const first = claimFirstBurst("pdf_signed");
       const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: "application/pdf" }));
       const a = document.createElement("a");
       a.href = url;
@@ -708,6 +720,41 @@ function PdfPage({
   );
 }
 
+/**
+ * A placed line's drawn box: its width in `ch` at the line's own size, and one line plus the 1px border and 4px
+ * padding the PDF is measured from (TEXT_INSET_PX). These are the same numbers `textAnchor` exports with.
+ */
+function lineBoxStyle(text: string, size: number) {
+  return {
+    width: `${Math.max(4, text.length + 2)}ch`,
+    height: size * TEXT_LINE_EM + TEXT_INSET_PX * 2,
+    fontSize: size,
+    fontFamily: TEXT_FAMILY,
+  };
+}
+
+/**
+ * The field inside that box. Its font is ZOOM_PROOF_PX, so iOS Safari never zooms the page when a line is tapped, and
+ * it is scaled down to the line's own size; its box is sized in that 16px space, which is why the percentages are
+ * divided by the scale. It fills the same frame and sits on the same baseline the words had at the line's own size.
+ */
+function lineTextStyle(size: number) {
+  const zoom = size / ZOOM_PROOF_PX;
+  const inset = TEXT_INSET_PX - 1;
+  return {
+    left: inset,
+    top: inset,
+    width: `calc((100% - ${inset * 2}px) / ${zoom})`,
+    height: `calc((100% - ${inset * 2}px) / ${zoom})`,
+    fontSize: ZOOM_PROOF_PX,
+    lineHeight: TEXT_LINE_EM,
+    fontFamily: TEXT_FAMILY,
+    transform: `scale(${zoom})`,
+    transformOrigin: "top left",
+    minHeight: 0,
+  };
+}
+
 function PlacedItem({
   item,
   scale,
@@ -745,6 +792,8 @@ function PlacedItem({
   } | null>(null);
   const size = (item.kind === "text" ? item.size : TEXT_PT) * scale;
   const inputEl = useRef<HTMLInputElement>(null);
+  /** The line's drawn box; its size is what the bar is placed beside. */
+  const boxRef = useRef<HTMLDivElement>(null);
   const barRef = useRef<HTMLDivElement>(null);
   const barKey = item.kind === "text" ? item.size : item.width;
   const [barBox, setBarBox] = useState({ width: 0, height: 0 });
@@ -797,25 +846,21 @@ function PlacedItem({
     return (
       <div className="pointer-events-none absolute" style={{ left: item.left, top: item.top }}>
         {item.kind === "text" ? (
-          // The checked line is the very same input, locked and drawn without its border, so pressing the check mark
-          // cannot move the words: an input centres its text slightly differently from a button, and drawing the text
-          // with a different element was what nudged it upwards on the way out of editing.
+          // The checked line is the very same field, locked and drawn without its border, so pressing the check mark
+          // cannot move the words: the field is drawn at 16px and scaled to the line's size (see lineTextStyle), and the
+          // editing state is that same field, so both states share one frame and one baseline.
           <div
-            className={`pointer-events-auto relative cursor-text rounded hover:outline-1 hover:outline-dashed hover:outline-foreground/30 ${
+            ref={boxRef}
+            className={`pointer-events-auto relative cursor-text rounded border border-transparent hover:outline-1 hover:outline-dashed hover:outline-foreground/30 ${
               placing ? "" : "pdf-tap"
             }`}
+            style={lineBoxStyle(item.text, size)}
             onClick={onOpen}
           >
             <input
               aria-label="Edit this text"
-              className="pointer-events-none block cursor-text rounded border border-transparent bg-transparent p-1 text-[#0b0b0b]"
-              style={{
-                fontSize: size,
-                lineHeight: 1,
-                fontFamily: "Helvetica, Arial, sans-serif",
-                width: Math.max(4, item.text.length + 2) + "ch",
-                minHeight: 0,
-              }}
+              className="pointer-events-none absolute block cursor-text border-0 bg-transparent p-0 text-[#0b0b0b]"
+              style={lineTextStyle(size)}
               value={item.text}
               readOnly
               tabIndex={-1}
@@ -852,9 +897,9 @@ function PlacedItem({
 
   // Beside the line when there is room, under it when there is not, always clamped to the page, so the bar can never
   // run off the right edge of a phone.
-  const textWidth = item.kind === "text" ? (inputEl.current?.offsetWidth ?? 0) : item.width;
+  const textWidth = item.kind === "text" ? (boxRef.current?.offsetWidth ?? 0) : item.width;
   const textHeight =
-    item.kind === "text" ? (inputEl.current?.offsetHeight ?? 0) : item.width / item.sig.ratio;
+    item.kind === "text" ? (boxRef.current?.offsetHeight ?? 0) : item.width / item.sig.ratio;
   const roomBeside = barBox.width > 0 && item.left + textWidth + 4 + barBox.width <= bounds.width;
   const barLeft = roomBeside
     ? textWidth + 4
@@ -866,24 +911,24 @@ function PlacedItem({
   return (
     <div className="pointer-events-none absolute" style={{ left: item.left, top: item.top }}>
       {item.kind === "text" ? (
-        <input
-          ref={inputEl}
-          aria-label="Text on page"
-          className="pointer-events-auto block rounded border border-dashed border-foreground/40 bg-transparent p-1 text-[#0b0b0b] focus:outline-none focus:ring-2 focus:ring-ring"
-          // The same drawn frame as the checked line, which the export is measured from. The phone stylesheet
-          // stretches every input to 44px, which centred the words about 14px below that frame and made a name jump
-          // the moment it was checked off; the height is left to the text instead, so it stays where it was typed.
-          style={{
-            fontSize: size,
-            lineHeight: 1,
-            fontFamily: "Helvetica, Arial, sans-serif",
-            width: Math.max(4, item.text.length + 2) + "ch",
-            minHeight: 0,
-          }}
-          value={item.text}
-          placeholder="Type here"
-          onChange={(e) => onUpdate(item.id, { text: e.target.value })}
-        />
+        // The same drawn frame as the checked line, which the export is measured from: the box is drawn here and the
+        // field inside it is the 16px one scaled back to the line's size, so focusing it never zooms a phone and the
+        // frame the PDF is measured from cannot be stretched by the phone stylesheet's 44px field floor.
+        <div
+          ref={boxRef}
+          className="pointer-events-auto relative rounded border border-dashed border-foreground/40 bg-transparent focus-within:ring-2 focus-within:ring-ring"
+          style={lineBoxStyle(item.text, size)}
+        >
+          <input
+            ref={inputEl}
+            aria-label="Text on page"
+            className="pointer-events-auto absolute block border-0 bg-transparent p-0 text-[#0b0b0b] focus:outline-none"
+            style={lineTextStyle(size)}
+            value={item.text}
+            placeholder="Type here"
+            onChange={(e) => onUpdate(item.id, { text: e.target.value })}
+          />
+        </div>
       ) : (
         <img
           src={item.sig.src}
