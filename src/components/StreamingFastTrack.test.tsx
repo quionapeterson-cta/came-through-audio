@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
 import { emptyMetadata } from "@/lib/metadata";
 
 const saveTrack = vi.fn(async (_m: unknown, _u: string, id?: string) => id ?? "new-id");
@@ -105,5 +105,85 @@ describe("StreamingFastTrack catalog prefill", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Confirm and save/ }));
     await waitFor(() => expect(saveTrack).toHaveBeenCalledTimes(1));
     expect(saveTrack.mock.calls[0]![2]).toBeUndefined();
+  });
+});
+
+/**
+ * A phone has to be able to put a link in: an iOS share sheet hands the field a URL that Safari can accept the paste
+ * for and then insert nothing, and yesterday's `type="url"` was enough to stop a paste landing at all. These tests hold
+ * both halves still — the field's shape, and the paste that fills it in when the browser inserts nothing.
+ */
+describe("StreamingFastTrack pasted links", () => {
+  // The pull tests above leave the sitting in localStorage, which prefills the next mount with that name.
+  beforeEach(() => window.localStorage.clear());
+
+  const clipboard = (text: string) => ({
+    getData: (type: string) => (type === "text/plain" ? text : ""),
+  });
+  /** pasteInto checks the field one frame later, because the browser inserts after the event handler returns. */
+  const nextFrame = () =>
+    act(async () => {
+      await new Promise<void>((resolve) => {
+        if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => resolve());
+        else setTimeout(resolve, 0);
+      });
+    });
+  const open = () => {
+    render(<StreamingFastTrack userId="u1" canCatalog />);
+    return {
+      link: screen.getByPlaceholderText("https://open.spotify.com/artist/…") as HTMLInputElement,
+      name: screen.getByPlaceholderText("Your artist name") as HTMLInputElement,
+    };
+  };
+
+  it("keeps the link a text field with a URL keyboard", () => {
+    const { link } = open();
+    // type="url" is what stopped a paste landing on a phone; inputMode gives the same keyboard without it.
+    expect(link.getAttribute("type")).toBeNull();
+    expect(link.getAttribute("inputmode")).toBe("url");
+  });
+
+  it("puts a share-sheet link in the field, without the line break around it", async () => {
+    const { link } = open();
+    fireEvent.paste(link, {
+      clipboardData: clipboard("  https://open.spotify.com/artist/KarmaCame?si=abc\n"),
+    });
+    await nextFrame();
+    expect(link.value).toBe("https://open.spotify.com/artist/KarmaCame?si=abc");
+  });
+
+  it("adds the paste at the caret instead of replacing what was typed", async () => {
+    const { link } = open();
+    fireEvent.change(link, { target: { value: "https://open.spotify.com/artist/" } });
+    link.setSelectionRange(link.value.length, link.value.length);
+    fireEvent.paste(link, { clipboardData: clipboard("KarmaCame") });
+    await nextFrame();
+    expect(link.value).toBe("https://open.spotify.com/artist/KarmaCame");
+  });
+
+  it("pastes an artist name as a single clean line", async () => {
+    const { name } = open();
+    fireEvent.paste(name, { clipboardData: clipboard("Karma  Came\n") });
+    await nextFrame();
+    expect(name.value).toBe("Karma Came");
+  });
+
+  it("changes nothing when the clipboard holds no text", async () => {
+    const { link } = open();
+    fireEvent.change(link, { target: { value: "https://open.spotify.com/artist/mine" } });
+    fireEvent.paste(link, { clipboardData: clipboard("") });
+    await nextFrame();
+    expect(link.value).toBe("https://open.spotify.com/artist/mine");
+  });
+
+  it("does not paste the text a second time when the browser already inserted it", async () => {
+    const { link } = open();
+    fireEvent.change(link, { target: { value: "https://open.spotify.com/artist/" } });
+    link.setSelectionRange(link.value.length, link.value.length);
+    fireEvent.paste(link, { clipboardData: clipboard("KarmaCame") });
+    // What the browser's own paste does right after the handler: the field now holds the whole link.
+    link.value = "https://open.spotify.com/artist/KarmaCame";
+    await nextFrame();
+    expect(link.value).toBe("https://open.spotify.com/artist/KarmaCame");
   });
 });

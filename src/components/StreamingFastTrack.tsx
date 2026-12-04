@@ -696,31 +696,23 @@ export function StreamingFastTrack({
 }
 
 /**
- * Puts the clipboard's text in the field ourselves, on every browser and every paste route (the edit menu's Paste, the
- * keyboard's paste, a trackpad): iOS will fire the paste event and then refuse to insert a URL it took from a share
- * sheet, which left the link field empty with nothing to see. Reading `clipboardData` during a paste the member already
- * asked for needs no permission, so whichever way the browser behaves, the words land. Whitespace is collapsed because
- * a link copied from a share sheet often carries a line break or padding.
+ * Makes sure a paste lands in the field. The browser's own paste runs first, so an ordinary paste keeps its caret, its
+ * selection and its undo entry; this only steps in when the value did not take the clean text — iOS accepts the paste
+ * and then inserts nothing for a URL that came from a share sheet, and any browser may paste a link with the line break
+ * a share sheet puts around it. Reading `clipboardData` during a paste the member already asked for needs no
+ * permission. Whitespace is collapsed because padding and line breaks make the link unparseable.
  */
 function pasteInto(e: ClipboardEvent<HTMLInputElement>, set: (value: string) => void) {
-  const text = (e.clipboardData.getData("text/plain") || e.clipboardData.getData("text") || "")
-    .replace(/\s+/g, " ")
-    .trim();
-  if (!text) return; // Nothing usable on the clipboard: leave the browser's own paste alone.
+  const text = e.clipboardData.getData("text/plain").replace(/\s+/g, " ").trim();
+  if (!text) return; // Nothing usable on the clipboard: the browser's own paste is the whole story.
   const field = e.currentTarget;
   const start = field.selectionStart ?? field.value.length;
   const end = field.selectionEnd ?? field.value.length;
-  const next = field.value.slice(0, start) + text + field.value.slice(end);
-  e.preventDefault();
-  set(next);
-  // The caret belongs after what was pasted, the way the browser would leave it. The value is controlled, so it is
-  // re-rendered first and the caret is placed on the next frame.
+  const expected = field.value.slice(0, start) + text + field.value.slice(end);
+  // The browser inserts after this handler returns, so the field is checked on the next frame.
   requestAnimationFrame(() => {
-    try {
-      field.setSelectionRange(start + text.length, start + text.length);
-    } catch {
-      /* A field that no longer accepts a selection (unmounted) needs nothing. */
-    }
+    if (field.value === expected) return; // Already pasted, exactly as it should be: leave it alone.
+    set(expected);
   });
 }
 
