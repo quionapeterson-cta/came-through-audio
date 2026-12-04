@@ -5,6 +5,8 @@
  * It shares no binding, route or code with the Help Desk, the tax tables or the email workers, so deploying it changes
  * nothing that is already working.
  *
+ * The sign-in check sends SUPABASE_PUBLISHABLE_KEY, a Worker secret (never a committed value), not the legacy `anon` JWT.
+ *
  * Deploy (from the repo root):
  *   npx wrangler deploy -c workers/wrangler-contract.toml
  * then put the printed URL in the app as VITE_CTA_CONTRACT_WORKER_URL (Sites/Cloudflare → Settings → Variables).
@@ -330,19 +332,29 @@ function reply(body, status, origin, extra = {}) {
 }
 
 /**
+ * The project's publishable key (`sb_publishable_…`) from the Worker secret of that name. It replaces the legacy `anon`
+ * JWT, which Supabase retires in early 2027; the value never lives in the repo, so rotating it is a dashboard change.
+ * @param {{ SUPABASE_PUBLISHABLE_KEY?: string }} env
+ */
+function publishableKey(env) {
+  return (env.SUPABASE_PUBLISHABLE_KEY || "").trim();
+}
+
+/**
  * True only when the request carries a session token our sign-in service accepts. The Origin header can be forged by
  * any non-browser client, so this is the real gate before any AI work is spent.
  * @param {Request} request
- * @param {{ SUPABASE_URL?: string, SUPABASE_ANON_KEY?: string }} env
+ * @param {{ SUPABASE_URL?: string, SUPABASE_PUBLISHABLE_KEY?: string }} env
  */
 async function signedIn(request, env) {
   const auth = request.headers.get("Authorization") || "";
   const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
   const base = (env.SUPABASE_URL || "").replace(/\/+$/, "");
-  if (!token || !base || !env.SUPABASE_ANON_KEY) return false;
+  const key = publishableKey(env);
+  if (!token || !base || !key) return false;
   try {
     const res = await fetch(`${base}/auth/v1/user`, {
-      headers: { authorization: `Bearer ${token}`, apikey: env.SUPABASE_ANON_KEY },
+      headers: { authorization: `Bearer ${token}`, apikey: key },
       signal: AbortSignal.timeout(5000),
     });
     if (!res.ok) return false;
@@ -374,6 +386,8 @@ export default {
         {
           worker: "cta-contract-generator",
           model: CONTRACT_MODEL,
+          // Whether the sign-in key is on this Worker, so a fresh clone can be checked with one GET.
+          signIn: publishableKey(env) ? "publishable key set" : "publishable key missing",
           usage: "POST / with { scenario, company? }",
         },
         200,
@@ -382,6 +396,11 @@ export default {
     if (request.method !== "POST") return reply({ error: "Method not allowed" }, 405, allowed);
 
     // 1b. Signed-in members only: the bearer token must be a live session on our sign-in service.
+    // A Worker deployed without the sign-in key says so plainly, instead of telling a signed-in member to sign in again.
+    if (!publishableKey(env)) {
+      console.error("contract generator: SUPABASE_PUBLISHABLE_KEY is not set on this Worker");
+      return reply({ error: "The contract generator isn't set up yet. Try again later." }, 503, allowed);
+    }
     if (!(await signedIn(request, env)))
       return reply({ error: "Sign in to use the contract generator." }, 401, allowed);
 

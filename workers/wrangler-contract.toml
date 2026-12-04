@@ -29,7 +29,11 @@ binding = "AI"
 [observability]
 enabled = true
 
-# Public sign-in service values (publishable), used to check the member is signed in.
+# Public sign-in service values, used to check the member is signed in.
 [vars]
 SUPABASE_URL = "https://wkdzqbkzcspkkkttwrpf.supabase.co"
-SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndrZHpxYmt6Y3Nwa2trdHR3cnBmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE1MTM3NzYsImV4cCI6MjEwNzA4OTc3Nn0.yExp2Y3vaIJr4htYGavixnWi45iBcknh7Rpb2nBq1p8"
+
+# SUPABASE_PUBLISHABLE_KEY is NOT in this file on purpose: the Worker reads the project's `sb_publishable_…` key
+# (Supabase → Project Settings → API keys) from a Worker secret, so no key value is ever committed. Set it once:
+#   npx wrangler secret put SUPABASE_PUBLISHABLE_KEY -c workers/wrangler-contract.toml
+# It replaces the legacy `anon` JWT, which Supabase is retiring in early 2027.
