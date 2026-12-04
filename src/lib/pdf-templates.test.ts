@@ -14,6 +14,7 @@ import {
   sameTemplateBlocks,
   starterPresets,
   templateToHtml,
+  templateToSigningHtml,
   templateTokens,
   tokenLabel,
   tokensIn,
@@ -394,6 +395,35 @@ describe("block order", () => {
     );
     expect(html.indexOf("First")).toBeLessThan(html.indexOf("Print Legal Name"));
     expect(html.indexOf("Print Legal Name")).toBeLessThan(html.indexOf("Last"));
+  });
+});
+
+describe("signing fields", () => {
+  it("draws a fillable field at 16px and scales it, so a phone never zooms the signing page", () => {
+    const html = templateToSigningHtml(
+      {
+        name: "Signing lab",
+        tier: "platinum",
+        blocks: [
+          {
+            id: newId(),
+            kind: "fields",
+            heading: "Recipient details",
+            role: "recipient",
+            fields: [
+              { id: "legal", label: "Legal name", type: "text", role: "recipient" },
+              { id: "notes", label: "Notes", type: "textarea", role: "recipient" },
+            ],
+          },
+        ],
+      },
+      {},
+      {},
+    );
+    expect(html).toContain("font-size:16px");
+    expect(html).toContain("transform:scale(0.75)");
+    expect(html).toContain("width:calc(100% / 0.75)");
+    expect(html).toContain("padding:5.33px 0");
   });
 });
 

@@ -637,6 +637,20 @@ label:has(> [data-infotip]) { line-height: 1.25rem; padding-bottom: 2px; overflo
 }
 
 /*
+ * 5. The same 16px field floor away from a phone held upright. An iPhone on its side is 667-932px wide, so the block
+ * above leaves it out and a `text-sm` field would still zoom the page when focused. A touch screen has no hover, so
+ * this reaches phones and tablets in either orientation and changes no mouse-driven layout. A field the design draws
+ * smaller on purpose carries its own 16px floor: it is drawn at 16px and scaled, so the words keep their size.
+ */
+@media (hover: none) and (pointer: coarse) {
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+
+/*
  * Workspace reminders (founder spec, 2026-11-19). Cobalt #004AAD never sits directly on obsidian #0B0B0B: in dark mode a
  * cobalt control is either a white container with cobalt lettering (the quick-add pill and its count, the Open button) or
  * white lettering inside a glowing cobalt outline (the quiet follow-up pill and My Reminders). Light mode keeps cobalt on

@@ -800,7 +800,15 @@ function blockHtml(
   ${block.fields
     .map((f) => {
       const answer = answerFor(values, f.id);
-      const line = `border:0;border-bottom:1px solid ${BRAND.platinum};background:transparent;width:100%;font-family:inherit;font-size:12px;color:${BRAND.black};padding:4px 0`;
+      /*
+       * A field is drawn at 16px and scaled back to the 12px this document sets, because iOS Safari zooms the whole page
+       * when a focused field is under 16px and this frame is a phone's entire signing screen (founder, 2026-12-04). The
+       * drawing is sized and shifted in 16px space — width and padding divided by the scale, the box pulled left by the
+       * same margin — so the line still spans its block, at the same size, and adds no sideways scroll to a phone.
+       * `box-sizing` is set because this frame has no reset of its own.
+       */
+      const fieldZoom = 0.75;
+      const line = `box-sizing:border-box;border:0;border-bottom:1px solid ${BRAND.platinum};background:transparent;width:calc(100% / ${fieldZoom});margin-left:${(-(1 / fieldZoom - 1) * 100).toFixed(2)}%;font-family:inherit;font-size:16px;color:${BRAND.black};padding:${(4 / fieldZoom).toFixed(2)}px 0;transform:scale(${fieldZoom});transform-origin:right top`;
       const field = editable
         ? f.type === "textarea"
           ? `<textarea data-bv="${esc(f.id)}" rows="2" style="${line};resize:vertical">${esc(answer)}</textarea>`

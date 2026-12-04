@@ -277,6 +277,15 @@
   border-color: var(--fl-electric);
   box-shadow: 0 0 0 3px rgb(77 140 255 / 18%);
 }
+/*
+ * A select is a form field too, and iOS Safari zooms the page for one drawn under 16px. On a phone — and on a touch
+ * screen in either orientation — it takes the same 16px floor as every other field around it.
+ */
+@media (max-width: 767px), (hover: none) and (pointer: coarse) {
+  .fl-select {
+    font-size: 1rem;
+  }
+}
 .dark .fl-select {
   color: #fff;
   border-color: rgb(77 140 255 / 35%);
@@ -440,14 +449,25 @@
   color: #fff;
   border-bottom-color: rgb(255 255 255 / 28%);
 }
-/* A grouped count (1,250,000) runs longer than a bare one, so a count box keeps a slightly smaller type and a phone
-   still shows every digit instead of clipping the leading ones. */
+/*
+ * A grouped count (1,250,000) runs longer than a bare one, so a count box keeps a slightly smaller type and a phone
+ * still shows every digit instead of clipping the leading ones. It is drawn at 16px and scaled, because iOS Safari
+ * zooms the page for any focused field under 16px (founder, 2026-12-04) and a class rule beat the app's own floor. The
+ * width is divided by the same scale and the box grows from its bottom-right corner, so the underline still lands on
+ * the cell's own edge and the digits are exactly the size they were.
+ */
 .fl-input.fl-count {
-  font-size: 0.8rem;
+  width: calc(100% / 0.8);
+  font-size: 16px;
+  transform: scale(0.8);
+  transform-origin: right bottom;
 }
 /* Past a billion the grouped count needs one more step down, or the narrowest count box would hide its leading digits. */
 .fl-input.fl-count-long {
-  font-size: 0.7rem;
+  width: calc(100% / 0.7);
+  font-size: 16px;
+  transform: scale(0.7);
+  transform-origin: right bottom;
 }
 .fl-input:focus-visible {
   outline: none;
