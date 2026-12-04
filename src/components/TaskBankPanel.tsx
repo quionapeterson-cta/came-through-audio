@@ -7,6 +7,13 @@ import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { DEPARTMENT_LABEL, type Department } from "@/lib/departments";
 import { LAUNCH_MILESTONES } from "@/lib/launch-milestones";
 import { RESEARCH_TITLES } from "@/lib/research-plan";
@@ -150,7 +157,16 @@ export function TaskBankPanel({
     }
   };
 
+  /**
+   * A status change is one tap and it lands at once (founder, 2026-12-04): the row shows the new status before the
+   * server answers, so a slow save never reads as a dead control, and a refusal puts the old row back with the reason.
+   */
   const quickStatus = async (t: DepartmentTask, next: TaskStatus) => {
+    if (next === t.status) return;
+    const before = qc.getQueryData<DepartmentTask[]>(["department-tasks"]);
+    qc.setQueryData<DepartmentTask[]>(["department-tasks"], (rows) =>
+      (rows ?? []).map((r) => (r.id === t.id ? { ...r, status: next } : r)),
+    );
     try {
       await save({
         data: {
@@ -165,8 +181,9 @@ export function TaskBankPanel({
         },
       });
       await qc.invalidateQueries({ queryKey: ["department-tasks"] });
-    } catch {
-      toast.error("Couldn't update the status.");
+    } catch (e) {
+      qc.setQueryData(["department-tasks"], before);
+      toast.error(e instanceof Error ? e.message : "Couldn't update the status.");
     }
   };
 
@@ -412,22 +429,34 @@ export function TaskBankPanel({
                 </span>
               </div>
             </button>
-            <div className="flex items-center gap-2">
-              {canEdit(t.department) && (
-                <select
-                  aria-label="Status"
+            {/*
+             * The row's status is the app's own menu (founder, 2026-12-04), not a native select: a 44px trigger with a
+             * labelled menu whose items are full tap targets on a phone, and portalled so no card edge can clip it. A
+             * read-only row still shows the status as a badge.
+             */}
+            <div className="flex min-w-0 items-center gap-2">
+              {canEdit(t.department) ? (
+                <Select
                   value={t.status}
-                  onChange={(e) => void quickStatus(t, e.target.value as TaskStatus)}
-                  className="h-8 rounded-md border border-input bg-background px-2 text-sm"
+                  onValueChange={(v) => void quickStatus(t, v as TaskStatus)}
                 >
-                  {TASK_STATUSES.map((s) => (
-                    <option key={s} value={s}>
-                      {STATUS_LABEL[s]}
-                    </option>
-                  ))}
-                </select>
+                  <SelectTrigger
+                    className="h-10 w-[9.5rem] shrink-0"
+                    aria-label={`Status for ${t.title}`}
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {TASK_STATUSES.map((s) => (
+                      <SelectItem key={s} value={s}>
+                        {STATUS_LABEL[s]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              ) : (
+                <Badge variant="outline">{STATUS_LABEL[t.status]}</Badge>
               )}
-              <Badge variant="outline">{STATUS_LABEL[t.status]}</Badge>
             </div>
           </div>
           {openId === t.id && (
