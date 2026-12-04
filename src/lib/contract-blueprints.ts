@@ -68,7 +68,7 @@ const asCompany = (body: string) =>
 const RELEASE = BLUEPRINTS.find((b) => b.id === "photo-video-release")!;
 
 const LAUNCH_GIFT = (n: number) => `${n}. LAUNCH GIFT
-At launch, Company will give Participant a free 3-month Catalog Management account, starting on the day Company announces launch.
+At launch, Company will give Participant a free 3-month Catalog Management account. The three months start on the day Participant starts the gift, which may be launch day or any day after it.
 
 `;
 

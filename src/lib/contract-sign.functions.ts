@@ -273,10 +273,9 @@ export const signByLink = createServerFn({ method: "POST" })
       }
     }
 
-    // A signed release carries the launch gift (§11), and it is automatic: the three months start here, with the
-    // signature, and the email says which address to sign in with. It never fails the signature.
-    const { grantLaunchGiftForParty } = await import("./launch-gift.functions");
-    await grantLaunchGiftForParty(p.id);
+    // A signed release carries the launch gift (§11), and nothing starts here (founder, 2026-12-04): the signature only
+    // reserves it. The gift is emailed on launch day and its three months begin the day the signer starts it on
+    // /launch-gift, so signing early never spends any of it.
 
     return { ok: true };
   });

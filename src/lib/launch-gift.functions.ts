@@ -16,10 +16,11 @@ import {
 /**
  * The launch gift promised in the testimonial release (§11): a free 3-month Catalog Management account.
  *
- * It is automatic (founder, 2026-11-28): the server starts the three months for a signer the moment their signature
- * lands, and Admin → Company Contracts catches up anyone who signed before that. Nobody has to claim it, and a super
- * admin never has to press a button for someone who already has an account. The /launch-gift page stays as the safety
- * net: a signer whose account appeared later starts it there themselves.
+ * Sent on launch day, started by the signer (founder, 2026-12-04): signing only reserves it, and nothing is written or
+ * emailed at that moment. On launch day a super admin presses Send launch gifts in Admin → Company Contracts → Launch
+ * gifts, which emails every signer who has not started theirs that it is ready. The three months begin the day the
+ * signer presses Start on /launch-gift — not the day they signed and not the day the email went out — so signing early
+ * costs them nothing and nobody has to catch up on a missed launch.
  *
  * Like collaborator trials, it's a server-written plan row the browser can never write: its id
  * `launch_gift_<party id>` links it to the signed release (one gift per signer) and records what started it.
@@ -30,8 +31,8 @@ import {
  * release is therefore recognised by its §11 wording as well as its blueprint, and it counts while it is still out for
  * signature.
  *
- * A signer's gift needs a free account with the address they signed with. Until that account exists we email them the
- * address to use, and the gift waits for them.
+ * A signer's gift goes on a free account with the address they signed with. The launch email says which address to use,
+ * so an account created after the email still matches, and the gift waits for them to start it.
  */
 const RELEASES = ["company-testimonial-release", "photo-video-release"];
 /** The release's §11 heading, in the signed text, so a saved-template or reworded copy still counts. */
@@ -149,7 +150,10 @@ async function ownReleaseParties(db: Db, email: string) {
           .eq("is_owner", false)
           .not("signed_at", "is", null)
           // Escaped, so `%` or `_` in an address is a literal character, never a wildcard.
-          .ilike("email", email.replace(/[\\%_]/g, (c) => `\\${c}`))
+          .ilike(
+            "email",
+            email.replace(/[\\%_]/g, (c) => `\\${c}`),
+          )
       : Promise.resolve({ data: [] as unknown[] }),
     releaseContracts(db),
   ]);
@@ -181,9 +185,9 @@ async function signedReleaseParties(db: Db) {
 /**
  * One loud line when a gift email doesn't go out (founder, 2026-11-28).
  *
- * The three months are already written by the time the send runs, so a failed send leaves a signer with a running gift
- * and no message telling them. This line and the Resend email button in Admin → Launch gifts are the whole recovery
- * path, and `no-key` names the missing variable, because on a host with no sending key every gift email fails.
+ * The email is how a signer learns the gift is ready, so a failed send leaves them with a gift nobody told them about.
+ * This line and the Send email button in Admin → Launch gifts are the whole recovery path, and `no-key` names the
+ * missing variable, because on a host with no sending key every gift email fails.
  */
 function reportGiftEmailFailure(what: string, partyId: string, email: string, res: MailResult) {
   const reason = res.status ?? res.detail ?? "network";
@@ -191,7 +195,7 @@ function reportGiftEmailFailure(what: string, partyId: string, email: string, re
     `[launch-gift] ${what} FAILED for party ${partyId} (${email}) [${reason}]` +
       (res.detail === "no-key"
         ? " — no sending key on this host: set RESEND_API_KEY on the app Worker (Settings → Variables and Secrets)."
-        : " — the gift stands; resend it from Admin → Company Contracts → Launch gifts."),
+        : " — nothing starts without it; send it again from Admin → Company Contracts → Launch gifts."),
   );
 }
 
@@ -225,7 +229,10 @@ async function sendActiveGiftEmail(
   return res.ok;
 }
 
-/** Starts the 3 months from today, then emails them. Called only once per party — the caller checks the row first. */
+/**
+ * Starts the 3 months from today, then emails them. This is the redemption: called when the signer presses Start, and by
+ * a super admin only as the manual override. The caller checks the row first, so it runs once per party.
+ */
 async function startGift(
   db: Db,
   party: { id: string; legal_name: string; email: string },
@@ -252,16 +259,21 @@ async function startGift(
   return end;
 }
 
-/** Tells a signer whose account isn't here yet which address to use. Resend drops a repeat of the same key. */
-async function sendReservedGift(party: { id: string; legal_name: string; email: string }) {
+/**
+ * The launch-day email: the gift is ready, the three months start when the signer starts it. It serves someone who
+ * already has an account and someone who does not yet, because it names the address the gift is tied to. Its own key
+ * (`launch-gift-ready`) means a press today still reaches anyone who got the old reserved note at signing; pressing
+ * Send launch gifts again is the same key, so Resend drops the repeat.
+ */
+async function sendLaunchGiftEmail(party: { id: string; legal_name: string; email: string }) {
   const email = party.email.trim();
   const html = emailLayout(
     `<p style="font-size:12px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:#004AAD;margin:0">Your launch gift</p>
-<h1 style="font-size:24px;margin:8px 0 16px">${LAUNCH_GIFT_PLAN}, free for 3 months, is reserved</h1>
-<p style="font-size:15px;line-height:1.6">Hi ${escapeHtml(party.legal_name || "there")}, thank you for signing our Photo, Video &amp; Testimonial Release. Your launch gift is reserved: three free months of ${LAUNCH_GIFT_PLAN}.</p>
-<p style="font-size:15px;line-height:1.6">It goes on the account that uses this email address: <strong>${escapeHtml(email)}</strong>. Create your free account with that same address (or sign in if you already have one) and the three months are applied for you.</p>
-<a href="${SITE_URL}/launch-gift" style="display:inline-block;background:#004AAD;color:#ffffff;text-decoration:none;font-weight:700;padding:14px 28px;border-radius:8px">Use this email to sign up</a>
-<p style="font-size:13px;line-height:1.6;color:#555">Already signed up with a different address? Reply to this email and we'll move the gift for you.</p>
+<h1 style="font-size:24px;margin:8px 0 16px">${LAUNCH_GIFT_PLAN}, free for 3 months</h1>
+<p style="font-size:15px;line-height:1.6">Hi ${escapeHtml(party.legal_name || "there")}, thank you for signing our Photo, Video &amp; Testimonial Release. Came Through Audio is live, so your launch gift is ready: three free months of ${LAUNCH_GIFT_PLAN}.</p>
+<p style="font-size:15px;line-height:1.6">Nothing is counting down until you start it. Sign in, or create your free account, with this email address: <strong>${escapeHtml(email)}</strong> — the gift is tied to that one address. Then press "Start my 3 free months" and your three months begin that day.</p>
+<a href="${SITE_URL}/launch-gift" style="display:inline-block;background:#004AAD;color:#ffffff;text-decoration:none;font-weight:700;padding:14px 28px;border-radius:8px">Start my 3 free months</a>
+<p style="font-size:13px;line-height:1.6;color:#555">It ends on its own three months after you start it; you won't be charged, and nothing renews. Already signed up with a different address? Reply to this email and we'll move the gift for you.</p>
 `,
     {
       reason: `You're receiving this because you signed a testimonial release with ${COMPANY_LEGAL_NAME}, which includes this launch gift.`,
@@ -270,64 +282,15 @@ async function sendReservedGift(party: { id: string; legal_name: string; email: 
   const res = await sendMail({
     from: "collaborate",
     to: [email],
-    subject: `Your free 3 months of ${LAUNCH_GIFT_PLAN} are reserved`,
+    subject: `Your free 3 months of ${LAUNCH_GIFT_PLAN} are ready`,
     html,
-    key: mailKey("launch-gift-waiting", party.id),
+    key: mailKey("launch-gift-ready", party.id),
   });
-  if (!res.ok) reportGiftEmailFailure("RESERVED-GIFT EMAIL", party.id, email, res);
+  if (!res.ok) reportGiftEmailFailure("LAUNCH-GIFT EMAIL", party.id, email, res);
   return res.ok;
 }
 
-/**
- * The automatic grant for one signed release participant: start the three months when their account exists, otherwise
- * email which address to use. Safe to call again and again — the gift row is the record, and the waiting email has one
- * idempotency key.
- */
-async function autoGrant(db: Db, party: ReleaseParty, startedBy: string | null) {
-  const existing = await giftRow(db, party.id);
-  if (existing) return { endsAt: existing.current_period_end, started: false };
-  const { data: userId } = await db.rpc(
-    "user_id_by_email" as never,
-    { _email: party.email.trim() } as never,
-  );
-  if (!userId) {
-    await sendReservedGift(party).catch((e) =>
-      console.error("[launch-gift] reserved email failed", e instanceof Error ? e.message : e),
-    );
-    return { endsAt: null, started: false };
-  }
-  const end = await startGift(db, party, userId as unknown as string, startedBy);
-  return { endsAt: end.toISOString(), started: true };
-}
-
-/**
- * Called from the signing handler the moment a release signature lands, so the gift is in the account before the
- * signer closes the tab. Never throws into the signature.
- */
-export async function grantLaunchGiftForParty(partyId: string): Promise<void> {
-  try {
-    const db = await adminDb();
-    const { data: row } = await db
-      .from("contract_parties" as never)
-      .select("id, legal_name, email, signed_at, contract_id")
-      .eq("id", partyId)
-      .maybeSingle();
-    const party = row as unknown as ReleaseParty | null;
-    if (!party || !party.signed_at) return;
-    const { data: contract } = await db
-      .from("contracts" as never)
-      .select("id, title, blueprint, status, body")
-      .eq("id", party.contract_id)
-      .maybeSingle();
-    const k = contract as unknown as ReleaseContract | null;
-    if (!k || !isRelease(k)) return;
-    await autoGrant(db, party, null);
-  } catch (e) {
-    console.error("[launch-gift] automatic grant failed", e instanceof Error ? e.message : e);
-  }
-}
-
-/** The rows the admin panel shows, after a sync has had its chance to start and email the gifts. */
+/** The rows the admin panel shows: every signed release participant and whether their gift has been started. */
 async function giftRows(db: Db): Promise<LaunchGiftRow[]> {
   const { parties, titles } = await signedReleaseParties(db);
   const ids = parties.map((p) => launchGiftId(p.id));
@@ -365,24 +328,34 @@ export const listLaunchGifts = createServerFn({ method: "GET" })
   });
 
 /**
- * Super admin: starts every gift that is owed and not running yet, then returns the rows. The panel calls this when it
- * opens, so anyone who signed before the automatic grant existed is caught up without a button.
+ * Super admin: the launch-day send (founder, 2026-12-04). Emails every signer who has not started their gift that it is
+ * ready and starts nothing — each one starts their own three months from /launch-gift. Nothing goes out until a super
+ * admin presses the button, so this is what turns on the gifts on launch day, and it is safe to press again: the email
+ * carries one idempotency key per signer, so Resend drops a repeat.
  */
-export const syncLaunchGifts = createServerFn({ method: "POST" })
+export const sendLaunchGifts = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .handler(async ({ context }): Promise<LaunchGiftRow[]> => {
-    const db = await superAdminDb(context);
-    const { parties } = await signedReleaseParties(db);
-    for (const party of parties) {
-      try {
-        await autoGrant(db, party, context.userId);
-      } catch (e) {
-        // One bad row must not stop the rest of a launch day's signers.
-        console.error("[launch-gift] grant skipped", party.id, e instanceof Error ? e.message : e);
+  .handler(
+    async ({ context }): Promise<{ rows: LaunchGiftRow[]; sent: number; failed: number }> => {
+      const db = await superAdminDb(context);
+      const { parties } = await signedReleaseParties(db);
+      let sent = 0,
+        failed = 0;
+      for (const party of parties) {
+        try {
+          // A started gift already has its active email; sending again is the row's own button, not the launch send.
+          if (await giftRow(db, party.id)) continue;
+          if (await sendLaunchGiftEmail(party)) sent += 1;
+          else failed += 1;
+        } catch (e) {
+          // One bad row must not stop the rest of a launch day's signers.
+          failed += 1;
+          console.error("[launch-gift] send skipped", party.id, e instanceof Error ? e.message : e);
+        }
       }
-    }
-    return giftRows(db);
-  });
+      return { rows: await giftRows(db), sent, failed };
+    },
+  );
 
 /** What the signed-in person sees on /launch-gift: their signed release, and whether their 3 months are waiting. */
 export const myLaunchGift = createServerFn({ method: "GET" })
@@ -420,7 +393,11 @@ export const redeemLaunchGift = createServerFn({ method: "POST" })
     return { endsAt: end.toISOString() };
   });
 
-/** Starts the 3-month Catalog Management gift today for someone who signed a release, and emails them. Once per signer. */
+/**
+ * Super admin's override: starts the 3-month Catalog Management gift today for someone who signed a release, and emails
+ * them. Normally the signer presses Start themselves on /launch-gift, and that press is what starts the clock; this is
+ * for a signer who asks us to do it for them. Once per signer.
+ */
 export const grantLaunchGift = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: { partyId: string }) =>
@@ -459,12 +436,12 @@ export const grantLaunchGift = createServerFn({ method: "POST" })
   });
 
 /**
- * Super admin: sends the active-gift email again (founder, 2026-11-28).
+ * Super admin: sends one signer's gift email again (founder, 2026-11-28).
  *
- * A gift can be running with no email behind it — the first send hit a host with no sending key, Resend refused it, or it
- * bounced — and the first send's idempotency key is spent, so Resend would drop an identical retry. The resend therefore
- * carries its own key, bucketed to the minute so a double click is still one email. It only re-sends the message: the
- * three months are read, never restarted or extended.
+ * A gift can be waiting with no email behind it — the launch send hit a host with no sending key, Resend refused it, or
+ * it bounced — and the launch email's idempotency key is spent, so Resend would drop an identical retry. For a started
+ * gift this re-sends the active message, whose own key is likewise spent. Either way the email carries a key bucketed to
+ * the minute, so a double click is still one email, and the three months are read, never restarted or extended.
  */
 export const resendLaunchGiftEmail = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -482,8 +459,15 @@ export const resendLaunchGiftEmail = createServerFn({ method: "POST" })
     if (!p || p.is_owner || !p.signed_at)
       throw new Error("Launch gifts are only for people who have signed a release.");
     const gift = await giftRow(db, p.id);
-    if (!gift?.current_period_end)
-      throw new Error("That gift hasn't started yet — start it first, which emails them.");
+    // Not started yet: the launch-day email is the one they need, and the three months still wait for their own Start.
+    if (!gift?.current_period_end) {
+      const sent = await sendLaunchGiftEmail(p);
+      if (!sent)
+        throw new Error(
+          "The email didn't go out — this host has no working sending key. Nothing else changed.",
+        );
+      return { sent: true as const, to: p.email };
+    }
     const { data: userId } = await db.rpc(
       "user_id_by_email" as never,
       { _email: p.email.trim() } as never,

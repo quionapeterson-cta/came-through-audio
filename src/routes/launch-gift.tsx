@@ -22,7 +22,8 @@ export const Route = createFileRoute("/launch-gift")({
       { property: "og:title", content: "Your launch gift is waiting" },
       {
         property: "og:description",
-        content: "3 months of Catalog Management, free, added automatically when you sign.",
+        content:
+          "3 months of Catalog Management, free with the release you signed. Start it whenever you're ready — the three months begin that day.",
       },
       { name: "robots", content: "noindex" },
     ],
@@ -34,9 +35,10 @@ const day = (d: string) =>
   new Date(d).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
 
 /**
- * Where a release signer checks their launch gift (founder, 2026-11-28): 3 months of Catalog Management, started
- * automatically the moment they sign. The gift is matched to the account by the email the release was signed with, so
- * the page only ever shows someone their own; anyone whose account appeared after signing starts it here.
+ * Where a release signer starts their launch gift (founder, 2026-12-04): 3 months of Catalog Management, reserved by
+ * their signature and emailed on launch day, and started by them here. The three months begin on that press, so a
+ * signer who comes back months later still gets all three. The gift is matched to the account by the email the release
+ * was signed with, so the page only ever shows someone their own.
  */
 function LaunchGiftPage() {
   const { user, loading } = useAuth();
@@ -97,9 +99,9 @@ function LaunchGiftPage() {
             <p className="mt-3 text-sm text-ink-muted">
               You signed our Photo, Video &amp; Testimonial Release, and section 11 includes a free
               3-month Catalog Management account.{" "}
-              <b className="text-ink-foreground">It's added automatically</b> as soon as your
-              signature lands — on the account that uses the email you signed with. If your account
-              isn't there yet, start it here once it is.
+              <b className="text-ink-foreground">Nothing is counting down yet</b>: your three months
+              begin the day you start them here, on the account that uses the email you signed with.
+              If your account isn't there yet, create it with that address and start it then.
             </p>
             <p className="mt-3 text-sm">
               <Gift className="mr-1 inline h-4 w-4 align-[-2px] text-brand-electric" />
@@ -123,7 +125,7 @@ function LaunchGiftPage() {
             <div className="space-y-3">
               <p className="text-sm text-ink-muted">
                 Sign in or sign up free with the email you signed the release with — the gift is
-                tied to that address, and it waits for you until you claim it.
+                tied to that address, and it waits for you until you start it.
               </p>
               <SignupCard returnPath="/launch-gift" onAuthed={load} />
             </div>

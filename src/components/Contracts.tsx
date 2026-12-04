@@ -101,7 +101,7 @@ import {
   grantLaunchGift,
   listLaunchGifts,
   resendLaunchGiftEmail,
-  syncLaunchGifts,
+  sendLaunchGifts,
   type LaunchGiftRow,
 } from "@/lib/launch-gift.functions";
 import {
@@ -1309,8 +1309,9 @@ function Guides({
 }
 
 /**
- * Admin: the free 3-month Catalog Plus promised in the testimonial release (§11). Lists everyone who fully signed a
- * release; grant it at launch. The server checks the release, the account and that it's granted only once.
+ * Admin: the free 3-month Catalog Management promised in the testimonial release (§11). Lists everyone who signed a
+ * release. The gifts are emailed on launch day and each signer starts their own three months; the server checks the
+ * release, the account and that a gift is started only once.
  */
 /**
  * Beta testers (Phase 4 item 3): signed Beta Tester Agreements with Grant lifetime access, then every item's results
@@ -1671,7 +1672,7 @@ function Outreach() {
 function LaunchGifts() {
   const list = useServerFn(listLaunchGifts);
   const grant = useServerFn(grantLaunchGift);
-  const catchUp = useServerFn(syncLaunchGifts);
+  const sendAll = useServerFn(sendLaunchGifts);
   const resend = useServerFn(resendLaunchGiftEmail);
   const [rows, setRows] = useState<LaunchGiftRow[]>();
   const [busy, setBusy] = useState<string>();
@@ -1684,25 +1685,34 @@ function LaunchGifts() {
         setRows([]);
       });
   useEffect(() => {
-    // Opening the panel only reads. Nothing is granted and no email goes out until a super admin asks for the
-    // catch-up below: a page load is never a send.
+    // Opening the panel only reads. No email goes out and no gift starts until a super admin asks for the send
+    // below: a page load is never a send.
     void load();
   }, []);
-  const catchUpNow = async () => {
+  /**
+   * The launch-day send (founder, 2026-12-04): emails every signer whose gift hasn't been started. Nothing starts here —
+   * each signer starts their own three months, so the gift still runs its full length whenever they come back.
+   */
+  const sendAllNow = async () => {
     if (
       !(await confirmAction({
-        title: "Start every launch gift that's owed?",
-        text: "Every signer of a release who doesn't have their three months yet gets Catalog Management free for 3 months starting today, and is emailed the address to sign in with. Gifts already running are left alone.",
-        action: "Start gifts",
+        title: "Send the launch gift to every signer?",
+        text: "Every signer of a release who hasn't started their gift gets one email today telling them it's ready. Their three months begin the day they start it, not today, and gifts already running are left alone.",
+        action: "Send gifts",
       }))
     )
       return;
     setCatching(true);
     try {
-      setRows(await catchUp());
-      toast.success("Launch gifts are caught up.");
+      const r = await sendAll();
+      setRows(r.rows);
+      toast.success(
+        r.failed
+          ? `Sent ${r.sent}. ${r.failed} didn't go out — press Send email on those rows.`
+          : `Launch gifts sent to ${r.sent} signer${r.sent === 1 ? "" : "s"}.`,
+      );
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Couldn't catch up the gifts.");
+      toast.error(e instanceof Error ? e.message : "Couldn't send the launch gifts.");
     } finally {
       setCatching(false);
     }
@@ -1710,9 +1720,9 @@ function LaunchGifts() {
   const give = async (r: LaunchGiftRow) => {
     if (
       !(await confirmAction({
-        title: `Start ${r.name}'s launch gift?`,
-        text: `Catalog Management, free for 3 months starting today, on the account for ${r.email}. We email them that it's active. It ends on its own.`,
-        action: "Grant gift",
+        title: `Start ${r.name}'s launch gift for them?`,
+        text: `This starts the three months today on the account for ${r.email} — use it only when they ask you to, since they can start it themselves and keep the full three months. We email them that it's active. It ends on its own.`,
+        action: "Start gift",
       }))
     )
       return;
@@ -1747,17 +1757,18 @@ function LaunchGifts() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <p className="max-w-3xl text-sm text-muted-foreground">
           Everyone who signed a testimonial release gets 3 months of Catalog Management free
-          (release §11). It starts and is emailed automatically the moment they sign. Opening this
-          page only reads the list — press Catch up gifts to start any that are still owed (anyone
-          who signed before the automatic grant existed). The gift goes on the free account that
-          uses the email they signed with; until that account exists we email them the address to
-          use, and the button on a row is only for starting it by hand. If a signer never got the
-          email — a send can fail while the gift still starts — Resend email sends it again without
-          restarting their three months.
+          (release §11). Signing only reserves it: nothing runs and nothing is emailed until you
+          press Send launch gifts on launch day, and even then the three months don't start — each
+          signer starts their own from the link in that email, so the clock begins the day they
+          redeem it, whenever that is. The gift goes on the free account that uses the email they
+          signed with, and the email names that address so an account created later still matches.
+          Opening this page only reads the list. Send email re-sends one person's message (the
+          launch email if they haven't started, the active one if they have) without restarting or
+          extending anything; Start for them is only for a signer who asks you to start it.
         </p>
-        <Button size="sm" variant="outline" disabled={catching} onClick={() => void catchUpNow()}>
+        <Button size="sm" variant="outline" disabled={catching} onClick={() => void sendAllNow()}>
           {catching ? <Loader2 className="h-4 w-4 animate-spin" /> : <Gift className="h-4 w-4" />}
-          Catch up gifts
+          Send launch gifts
         </Button>
       </div>
       {rows.length === 0 ? (
@@ -1797,19 +1808,43 @@ function LaunchGifts() {
                     </Button>
                   )}
                 </div>
-              ) : !r.hasAccount ? (
-                <span className="text-sm text-muted-foreground">
-                  No account with this email yet · emailed them the address to use
-                </span>
               ) : (
-                <Button size="sm" disabled={busy === r.partyId} onClick={() => void give(r)}>
-                  {busy === r.partyId ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <Gift className="h-4 w-4" />
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm text-muted-foreground">
+                    {r.hasAccount
+                      ? "Not started · their three months begin when they start it"
+                      : "No account with this email yet · the email asks them to sign up with it"}
+                  </span>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={busy === r.partyId}
+                    onClick={() => void sendAgain(r)}
+                    title="Send the launch-day email again — nothing starts or restarts"
+                  >
+                    {busy === r.partyId ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Mail className="h-4 w-4" />
+                    )}
+                    Send email
+                  </Button>
+                  {r.hasAccount && (
+                    <Button
+                      size="sm"
+                      disabled={busy === r.partyId}
+                      onClick={() => void give(r)}
+                      title="Starts their three months today — only when the signer asks you to"
+                    >
+                      {busy === r.partyId ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <Gift className="h-4 w-4" />
+                      )}
+                      Start for them
+                    </Button>
                   )}
-                  Grant launch gift
-                </Button>
+                </div>
               )}
             </li>
           ))}

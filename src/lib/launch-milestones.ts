@@ -147,10 +147,10 @@ export const LAUNCH_MILESTONES: Milestone[] = [
     body: "The corner Help Desk is built and its own Worker is live (cta-help-desk.quionapeterson.workers.dev), answering through Groq and falling back to the platform's own answers when Groq cannot; nothing about it touches the domain. Ask it a few real questions — an ISWC, splits, a refund — and read the replies before members do. Leaving it off is a decision too: say which.",
   },
   {
-    title: "Launch day: grant launch gifts",
+    title: "Launch day: send launch gifts",
     importance: "normal",
     due: null,
-    body: "Admin → Company Contracts → Launch gifts, for every signed testimonial release.",
+    body: "Admin → Company Contracts → Launch gifts → Send launch gifts, for every signed testimonial release. Each signer starts their own three months, so the clock begins the day they redeem it.",
   },
   {
     title: "Launch day: remove the passcode gate and let search engines in",
