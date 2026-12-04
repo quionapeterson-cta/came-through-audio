@@ -217,7 +217,7 @@ function ScriptRail({
           />
         </label>
       </div>
-      <div className="max-h-[26rem] overflow-y-auto p-2 lg:max-h-[calc(100vh-16rem)]">
+      <div className="max-h-[26rem] overflow-y-auto p-2 xl:max-h-[calc(100vh-16rem)]">
         {loading ? (
           <p className="px-2 py-1 text-xs text-muted-foreground">Loading the scripts…</p>
         ) : null}
@@ -695,7 +695,8 @@ export function SupportTicketDetail({
             <summary className="cursor-pointer list-none rounded-md border border-border px-3 py-2 text-sm font-semibold">
               Actions
             </summary>
-            <div className="absolute right-0 z-20 mt-2 w-72 rounded-xl border border-border bg-card p-3 shadow-lg">
+            {/* Capped to the screen, so the panel never runs off a phone's edge where the page cannot scroll to it. */}
+            <div className="absolute right-0 z-20 mt-2 w-[min(18rem,calc(100vw-2rem))] min-w-0 rounded-xl border border-border bg-card p-3 shadow-lg">
               <p className="text-xs text-muted-foreground">{ticket.email}</p>
               <Button
                 size="sm"
@@ -716,7 +717,13 @@ export function SupportTicketDetail({
         </div>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
+      {/*
+       * The scripts rail waits for a wide screen (founder, 2026-12-04): beside the conversation it took 20rem out of a
+       * 1024px laptop, squeezing the thread and the reply box into about half the page. Below `xl` it sits under the
+       * conversation instead, so the ticket itself gets the full width, and both columns can shrink rather than
+       * overflow.
+       */}
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="min-w-0 space-y-3">
           <div className="rounded-xl border border-border bg-card p-4">
             <div className="flex flex-wrap items-start justify-between gap-2">
@@ -776,7 +783,7 @@ export function SupportTicketDetail({
           )}
         </div>
 
-        <div className="space-y-3">
+        <div className="min-w-0 space-y-3">
           {!readOnly && channelOf(ticket) === "info" ? (
             <EscalatePanel ticket={ticket} onDone={refresh} />
           ) : null}

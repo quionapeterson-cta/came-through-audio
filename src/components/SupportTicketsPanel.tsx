@@ -70,6 +70,16 @@ export function SupportTicketsPanel({
 
   const open = all.find((t) => t.id === openId) ?? null;
 
+  //
+  // Opening a ticket starts at its top (founder, 2026-12-04). The queue can run well past the fold, and the browser
+  // keeps the page's scroll position when the list is replaced, so a ticket opened from low in the queue used to appear
+  // halfway down the thread with its subject and first message above the screen — and a phone has no way to zoom out
+  // far enough to see the rest. Going back to the list starts at its top for the same reason.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    window.scrollTo({ top: 0, behavior: "auto" });
+  }, [openId]);
+
   // Straight to the thread that was handed over, whatever filter the queue was left on; then the request is cleared so
   // coming back to this tab later is an ordinary visit.
   useEffect(() => {
