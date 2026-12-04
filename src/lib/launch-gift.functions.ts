@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { emailLayout, escapeHtml, SITE_URL } from "./email-layout";
 import { mailKey, sendMail, type MailResult } from "./mailer";
+import { launchEmailsSent, markGiftEmailed } from "./launch-gift-email-log";
 import { COMPANY_LEGAL_NAME } from "./contract-blueprints";
 import { getPaymentsEnvironment } from "./payments-env";
 import {
@@ -146,56 +147,6 @@ async function giftRow(db: Db, partyId: string) {
     current_period_end: string | null;
     status: string;
   } | null;
-}
-
-/**
- * Which signers have already been emailed their launch gift: party id to the last time it went out. Tolerant by design
- * — a deployment without the `launch_gift_emails` migration still lists every signer, just with the send unrecorded —
- * because the panel's job is to show the gifts, and the log is the extra.
- */
-async function launchEmailsSent(
-  db: Db,
-  partyIds: string[],
-): Promise<{ emails: Map<string, string>; ready: boolean }> {
-  if (!partyIds.length) return { emails: new Map(), ready: true };
-  const { data, error } = await db
-    .from("launch_gift_emails" as never)
-    .select("party_id, sent_at")
-    .in("party_id", partyIds);
-  if (error) {
-    // The panel then says the record is unavailable rather than "not sent", which would send a founder back to press
-    // Send email on everybody after a transient read.
-    console.warn("Launch-gift email log unreadable:", error.message);
-    return { emails: new Map(), ready: false };
-  }
-  return {
-    emails: new Map(
-      ((data ?? []) as { party_id: string; sent_at: string }[]).map((r) => [r.party_id, r.sent_at]),
-    ),
-    ready: true,
-  };
-}
-
-/**
- * Records that a signer's launch email went out, after Resend accepted it. Best effort on purpose: the message is what
- * matters, so a bookkeeping failure is logged loudly and never turned into a failed send — the panel would then still
- * offer Send email, which is the safer way to be wrong.
- */
-async function markLaunchEmailSent(
-  db: Db,
-  partyId: string,
-  actor: { userId: string; email: string },
-) {
-  const { error } = await db.from("launch_gift_emails" as never).upsert({
-    party_id: partyId,
-    sent_at: new Date().toISOString(),
-    sent_by: actor.userId || null,
-    sent_by_email: actor.email || null,
-  } as never);
-  if (error)
-    console.warn(
-      `[launch-gift] launch email went out but was not recorded for party ${partyId}: ${error.message}`,
-    );
 }
 
 /** The account's own email, which is the proof that the release was signed by them: the link was sent there. */
@@ -431,7 +382,7 @@ export const sendLaunchGifts = createServerFn({ method: "POST" })
           if (await giftRow(db, party.id)) continue;
           if (await sendLaunchGiftEmail(party)) {
             sent += 1;
-            await markLaunchEmailSent(db, party.id, actor);
+            await markGiftEmailed(db, party.id, actor);
           } else failed += 1;
         } catch (e) {
           // One bad row must not stop the rest of a launch day's signers.
@@ -554,7 +505,7 @@ export const resendLaunchGiftEmail = createServerFn({ method: "POST" })
         throw new Error(
           "The email didn't go out — this host has no working sending key. Nothing else changed.",
         );
-      await markLaunchEmailSent(db, p.id, {
+      await markGiftEmailed(db, p.id, {
         userId: context.userId,
         email: claimantEmail(context),
       });
