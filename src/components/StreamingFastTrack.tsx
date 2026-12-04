@@ -103,6 +103,8 @@ export function StreamingFastTrack({
   }>();
   const [later, setLater] = useState(false);
   const [dismissed, setDismissed] = useState(false);
+  /** What the last paste attempt did, in one plain line, so a phone that won't paste says why instead of going quiet. */
+  const [pasteNote, setPasteNote] = useState("");
 
   // A pull is a sitting, not a page: switching intake, leaving the Hub or opening a second window used to empty it.
   // The result is public streaming data, so it stays on this device against the account until it is started over.
@@ -149,10 +151,16 @@ export function StreamingFastTrack({
       if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable))
         return;
       const text = pasteText(e);
-      if (!text) return;
+      if (!text) {
+        setPasteNote("Paste arrived on the page with no text in the clipboard.");
+        return;
+      }
       e.preventDefault();
       insertAtCaret(linkRef.current, text, setLink);
       linkRef.current?.focus();
+      setPasteNote(
+        `Paste arrived outside the field, so we put it in the link (${text.length} characters).`,
+      );
     };
     document.addEventListener("paste", rescue);
     return () => document.removeEventListener("paste", rescue);
@@ -352,7 +360,7 @@ export function StreamingFastTrack({
               ref={linkRef}
               value={link}
               onChange={(e) => setLink(e.target.value)}
-              onPaste={(e) => pasteInto(e, setLink)}
+              onPaste={(e) => pasteInto(e, setLink, setPasteNote)}
               placeholder="https://open.spotify.com/artist/…"
               inputMode="url"
               autoComplete="off"
@@ -368,6 +376,7 @@ export function StreamingFastTrack({
                 linkRef.current?.focus();
               }}
               onRefused={() => linkRef.current?.focus()}
+              onNote={setPasteNote}
             />
           </span>
         </label>
@@ -376,7 +385,7 @@ export function StreamingFastTrack({
           <Input
             value={name}
             onChange={(e) => setName(e.target.value)}
-            onPaste={(e) => pasteInto(e, setName)}
+            onPaste={(e) => pasteInto(e, setName, setPasteNote)}
             placeholder="Your artist name"
             autoComplete="off"
             autoCapitalize="words"
@@ -384,6 +393,11 @@ export function StreamingFastTrack({
           />
         </label>
       </div>
+      {pasteNote && (
+        <p className="text-xs text-muted-foreground" role="status" aria-live="polite">
+          {pasteNote}
+        </p>
+      )}
       <p className="text-xs text-muted-foreground">
         A link is the most exact way to say who you are — it names you, not just your name. Deezer
         links are read directly; Spotify links are read when our Spotify key is configured.
@@ -766,11 +780,14 @@ function PasteButton({
   what,
   onPaste,
   onRefused,
+  onNote,
 }: {
   what: string;
   onPaste: (text: string) => void;
   /** Puts the cursor in the field, so a keyboard paste lands where the member expects it. */
   onRefused?: () => void;
+  /** Reports what the read did, in one plain line the member can read back. */
+  onNote?: (note: string) => void;
 }) {
   const [busy, setBusy] = useState(false);
   async function read() {
@@ -778,12 +795,15 @@ function PasteButton({
     try {
       const text = (await navigator.clipboard.readText()).replace(/\s+/g, " ").trim();
       if (!text) {
+        onNote?.("Paste button: the clipboard is empty.");
         toast.error("Your clipboard is empty. Copy your link, then tap Paste again.");
         return;
       }
       onPaste(text);
+      onNote?.(`Paste button: clipboard read (${text.length} characters).`);
     } catch {
       onRefused?.();
+      onNote?.("Paste button: this browser refused the clipboard read.");
       toast.error(
         window.self !== window.top
           ? `This preview can't read the clipboard. Press and hold the ${what} field and choose Paste, or open the page in its own tab.`
@@ -811,17 +831,30 @@ function PasteButton({
  * selection and its undo entry; this only steps in when the value did not take the clean text — iOS accepts the paste
  * and then inserts nothing for a URL that came from a share sheet.
  */
-function pasteInto(e: ClipboardEvent<HTMLInputElement>, set: (value: string) => void) {
+function pasteInto(
+  e: ClipboardEvent<HTMLInputElement>,
+  set: (value: string) => void,
+  onNote: (note: string) => void,
+) {
   const text = pasteText(e);
-  if (!text) return; // Nothing usable on the clipboard: the browser's own paste is the whole story.
+  if (!text) {
+    onNote("Paste: the clipboard held no text.");
+    return; // Nothing usable on the clipboard: the browser's own paste is the whole story.
+  }
   const field = e.currentTarget;
   const start = field.selectionStart ?? field.value.length;
   const end = field.selectionEnd ?? field.value.length;
   const expected = field.value.slice(0, start) + text + field.value.slice(end);
   // The browser inserts after this handler returns, so the field is checked on the next frame.
   requestAnimationFrame(() => {
-    if (field.value === expected) return; // Already pasted, exactly as it should be: leave it alone.
+    if (field.value === expected) {
+      onNote(`Paste: the browser pasted it (${text.length} characters).`);
+      return; // Already pasted, exactly as it should be: leave it alone.
+    }
     set(expected);
+    onNote(
+      `Paste: the browser inserted nothing, so we filled the field (${text.length} characters).`,
+    );
   });
 }
 

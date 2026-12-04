@@ -150,6 +150,10 @@ describe("StreamingFastTrack pasted links", () => {
     });
     await nextFrame();
     expect(link.value).toBe("https://open.spotify.com/artist/KarmaCame?si=abc");
+    // The one-line status says what the paste did, so a phone that refuses it can be read back instead of guessed at.
+    expect(screen.getByRole("status").textContent).toMatch(
+      /inserted nothing, so we filled the field/,
+    );
   });
 
   it("adds the paste at the caret instead of replacing what was typed", async () => {
@@ -174,6 +178,7 @@ describe("StreamingFastTrack pasted links", () => {
     fireEvent.paste(link, { clipboardData: clipboard("") });
     await nextFrame();
     expect(link.value).toBe("https://open.spotify.com/artist/mine");
+    expect(screen.getByRole("status").textContent).toMatch(/clipboard held no text/);
   });
 
   it("does not paste the text a second time when the browser already inserted it", async () => {
@@ -181,10 +186,12 @@ describe("StreamingFastTrack pasted links", () => {
     fireEvent.change(link, { target: { value: "https://open.spotify.com/artist/" } });
     link.setSelectionRange(link.value.length, link.value.length);
     fireEvent.paste(link, { clipboardData: clipboard("KarmaCame") });
-    // What the browser's own paste does right after the handler: the field now holds the whole link.
-    link.value = "https://open.spotify.com/artist/KarmaCame";
+    // What the browser's own paste does right after the handler: it inserts the text and fires the change that
+    // carries it into state. Faking only the DOM value would be undone by the next render of the controlled field.
+    fireEvent.change(link, { target: { value: "https://open.spotify.com/artist/KarmaCame" } });
     await nextFrame();
     expect(link.value).toBe("https://open.spotify.com/artist/KarmaCame");
+    expect(screen.getByRole("status").textContent).toMatch(/the browser pasted it/);
   });
 
   it("puts a paste that landed on the page into the link field", () => {
@@ -195,6 +202,9 @@ describe("StreamingFastTrack pasted links", () => {
     });
     expect(link.value).toBe("https://open.spotify.com/artist/KarmaCame?si=abc");
     expect(document.activeElement).toBe(link);
+    expect(screen.getByRole("status").textContent).toMatch(
+      /outside the field, so we put it in the link/,
+    );
   });
 
   it("fills the link from one tap, for a menu that offers no Paste", async () => {
@@ -205,6 +215,7 @@ describe("StreamingFastTrack pasted links", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: /Paste your link/ }));
     await waitFor(() => expect(link.value).toBe("https://open.spotify.com/artist/KarmaCame"));
+    expect(screen.getByRole("status").textContent).toMatch(/Paste button: clipboard read/);
   });
 
   it("leaves the link alone and explains itself when the clipboard read is refused", async () => {
@@ -220,5 +231,6 @@ describe("StreamingFastTrack pasted links", () => {
     fireEvent.click(screen.getByRole("button", { name: /Paste your link/ }));
     await waitFor(() => expect(document.activeElement).toBe(link));
     expect(link.value).toBe("");
+    expect(screen.getByRole("status").textContent).toMatch(/refused the clipboard read/);
   });
 });
