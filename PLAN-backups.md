@@ -16,8 +16,8 @@ R2's free tier includes 10 GB a month; past that it's about $0.015 per GB a mont
 1. **Cloudflare R2:** dash.cloudflare.com → R2 → Create bucket → name `cta-backups` (keep it private).
    Then R2 → Manage API tokens → Create API token → permission **Object Read & Write**, only that bucket → copy the
    Access Key ID, Secret Access Key and your Account ID.
-2. **Supabase database address:** Supabase → Project Settings → Database → Connection string → **Session pooler** → copy
-   it and put your database password in it.
+2. **Supabase database address:** Supabase → open the project → **Connect** (top of the page) → **Session pooler** → copy
+   it and put your database password in it. The string lives behind Connect now, not Settings → Database.
 3. **A backup passphrase:** make a long random one and save it in your password manager. Without it the database backup
    can't be opened, by anyone, including us.
 4. **GitHub secrets:** this repo → Settings → Secrets and variables → Actions → New repository secret, one for each:
