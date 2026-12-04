@@ -689,7 +689,10 @@ function Workspace() {
                 <div className="text-xs uppercase tracking-widest text-ink-muted">
                   Came Through Audio
                 </div>
-                <div className="truncate text-xl font-bold">{name}</div>
+                {/* On a 320px phone the wordmark, the status eagle and the menu leave this about 100px, which cut the
+                    artist's name to "Karma …". Phones wrap it onto a second line instead; from sm up it stays one
+                    line with an ellipsis. */}
+                <div className="text-xl font-bold sm:truncate">{name}</div>
               </div>
               {/* Catalog Management status eagle: at the far right of the header's left group, after the wordmark and
                 the artist name. Soaring (months 1–4) → Keep Soaring (4–8) → I Soar The Highest (8+), or grayed out

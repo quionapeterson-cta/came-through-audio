@@ -3715,7 +3715,7 @@ export function MetadataUploader({
                                     </ul>
                                   </details>
                                 ) : (
-                                  <div className="grid gap-4">
+                                  <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
                                     {groupProjects(items).map((p) => {
                                       const all = tracks.filter(
                                         (x) =>
@@ -4064,10 +4064,13 @@ function FormSection({
       open={initial}
       className="group rounded-xl border border-border open:border-primary/60"
     >
+      {/* The status line was unbreakable, so one long value ("mastered in · owner …") set this card's min-content
+          wider than a phone and the whole song card ran off the right edge, clipped by the page. It wraps on phones
+          and keeps its one-line ellipsis from sm up, where there is room for it. */}
       <summary className="flex cursor-pointer list-none items-center justify-between gap-3 p-4 [&::-webkit-details-marker]:hidden">
-        <span className="text-lg font-semibold">{title}</span>
-        <span className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
-          <span className="truncate">
+        <span className="min-w-0 text-lg font-semibold">{title}</span>
+        <span className="flex min-w-0 items-center justify-end gap-2 text-right text-sm text-muted-foreground">
+          <span className="min-w-0 [overflow-wrap:anywhere] sm:truncate">
             {warn ? "⚠️ " : ok ? "✓ " : ""}
             {summary}
           </span>
