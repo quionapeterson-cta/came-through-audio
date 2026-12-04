@@ -26,3 +26,8 @@ alter table public.launch_gift_emails enable row level security;
 -- No policy, on purpose: the launch-gift server functions are the only readers and writers, through the service role.
 -- A member's own gift comes from /launch-gift, which needs nothing from this table.
 revoke all on public.launch_gift_emails from anon, authenticated;
+
+-- The grant the project's other public tables carry. Applied 2026-12-04 after the first version of this file went in
+-- without it: the table came up with no privileges for anybody, so the panel's read was denied and every send's record
+-- was dropped with only a console warning. `service_role` is the one role that may touch this table.
+grant all on table public.launch_gift_emails to service_role;
