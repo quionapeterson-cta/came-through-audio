@@ -55,7 +55,6 @@ export type MyLaunchGift = {
   signedAt: string;
   startsAt: string | null;
   endsAt: string | null;
-  canStart: boolean;
 };
 
 async function adminDb() {
@@ -104,18 +103,21 @@ const isRelease = (c: ReleaseContract) =>
 /** Every release that is or has been out for signature, whichever version it was sent as. */
 async function releaseContracts(db: Db) {
   const columns = "id, title, blueprint, status, body";
-  const [{ data: byBlueprint }, { data: byText }] = await Promise.all([
-    db
-      .from("contracts" as never)
-      .select(columns)
-      .in("blueprint", RELEASES)
-      .in("status", ["sent", "signed"]),
-    db
-      .from("contracts" as never)
-      .select(columns)
-      .ilike("body", "%LAUNCH GIFT%")
-      .in("status", ["sent", "signed"]),
-  ]);
+  const [{ data: byBlueprint, error: blueprintError }, { data: byText, error: textError }] =
+    await Promise.all([
+      db
+        .from("contracts" as never)
+        .select(columns)
+        .in("blueprint", RELEASES)
+        .in("status", ["sent", "signed"]),
+      db
+        .from("contracts" as never)
+        .select(columns)
+        .ilike("body", "%LAUNCH GIFT%")
+        .in("status", ["sent", "signed"]),
+    ]);
+  // A failed read must not pass for "no releases": that would hide every signer behind an empty list.
+  if (blueprintError || textError) throw new Error("Couldn't load the signed releases. Try again.");
   const all = new Map<string, ReleaseContract>();
   for (const c of [...(byBlueprint ?? []), ...(byText ?? [])] as ReleaseContract[])
     all.set(c.id, c);
@@ -124,11 +126,14 @@ async function releaseContracts(db: Db) {
 
 /** The gift row, if it has been started: `launch_gift_<party id>` is the record, so this is the whole check. */
 async function giftRow(db: Db, partyId: string) {
-  const { data } = await db
+  const { data, error } = await db
     .from("subscriptions")
     .select("current_period_start, current_period_end, status")
     .eq("paddle_subscription_id", launchGiftId(partyId))
     .maybeSingle();
+  // A failed read is not "no gift" (founder, 2026-12-04): read as absent it would email a signer whose three months are
+  // already running, and let a second Start through. Nothing here is right without the answer, so say so instead.
+  if (error) throw new Error("Couldn't read the launch gift. Try again.");
   return data as {
     current_period_start: string | null;
     current_period_end: string | null;
@@ -237,14 +242,14 @@ async function startGift(
   db: Db,
   party: { id: string; legal_name: string; email: string },
   userId: string,
-  startedBy: string | null,
+  startedBy: string,
 ) {
   const start = new Date();
   const end = launchGiftEnd(start);
   const { error } = await db.from("subscriptions").insert({
     user_id: userId,
     paddle_subscription_id: launchGiftId(party.id),
-    paddle_customer_id: startedBy ? `granted_by_${startedBy}` : "granted_automatically",
+    paddle_customer_id: `granted_by_${startedBy}`,
     product_id: "launch_gift",
     price_id: LAUNCH_GIFT_PRICE_ID,
     status: "active",
@@ -262,10 +267,18 @@ async function startGift(
 /**
  * The launch-day email: the gift is ready, the three months start when the signer starts it. It serves someone who
  * already has an account and someone who does not yet, because it names the address the gift is tied to. Its own key
- * (`launch-gift-ready`) means a press today still reaches anyone who got the old reserved note at signing; pressing
- * Send launch gifts again is the same key, so Resend drops the repeat.
+ * (`launch-gift-ready`) means a press today still reaches anyone who got the old reserved note at signing, and the key
+ * carries the day, so a double click is one email while a press on a later day still reaches a signer whose first note
+ * went missing.
+ *
+ * The one-row Send email button passes a key bucketed to the minute instead (founder, 2026-12-04): reusing the launch
+ * key there meant Resend treated the retry as the repeat it was told to drop, answered `ok`, and the panel reported an
+ * email that never went out — the exact recovery path a spent key leaves you needing.
  */
-async function sendLaunchGiftEmail(party: { id: string; legal_name: string; email: string }) {
+async function sendLaunchGiftEmail(
+  party: { id: string; legal_name: string; email: string },
+  key = mailKey("launch-gift-ready", party.id, new Date().toISOString().slice(0, 10)),
+) {
   const email = party.email.trim();
   const html = emailLayout(
     `<p style="font-size:12px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:#004AAD;margin:0">Your launch gift</p>
@@ -284,7 +297,7 @@ async function sendLaunchGiftEmail(party: { id: string; legal_name: string; emai
     to: [email],
     subject: `Your free 3 months of ${LAUNCH_GIFT_PLAN} are ready`,
     html,
-    key: mailKey("launch-gift-ready", party.id),
+    key,
   });
   if (!res.ok) reportGiftEmailFailure("LAUNCH-GIFT EMAIL", party.id, email, res);
   return res.ok;
@@ -294,12 +307,18 @@ async function sendLaunchGiftEmail(party: { id: string; legal_name: string; emai
 async function giftRows(db: Db): Promise<LaunchGiftRow[]> {
   const { parties, titles } = await signedReleaseParties(db);
   const ids = parties.map((p) => launchGiftId(p.id));
-  const { data: gifts } = ids.length
+  const { data: gifts, error: giftsError } = ids.length
     ? await db
         .from("subscriptions")
         .select("paddle_subscription_id, current_period_end")
         .in("paddle_subscription_id", ids)
-    : { data: [] as { paddle_subscription_id: string; current_period_end: string | null }[] };
+    : {
+        data: [] as { paddle_subscription_id: string; current_period_end: string | null }[],
+        error: null,
+      };
+  // Read as empty, a failed query lists every signer as "Not started" — the panel would offer Start on gifts already
+  // running. Say the list couldn't be read instead.
+  if (giftsError) throw new Error("Couldn't load the launch gifts. Try again.");
   const ends = new Map((gifts ?? []).map((g) => [g.paddle_subscription_id, g.current_period_end]));
   return Promise.all(
     parties.map(async (p) => {
@@ -372,7 +391,6 @@ export const myLaunchGift = createServerFn({ method: "GET" })
       signedAt: party.signed_at ?? "",
       startsAt: gift?.current_period_start ?? null,
       endsAt: gift?.current_period_end ?? null,
-      canStart: !gift,
     };
   });
 
@@ -461,7 +479,10 @@ export const resendLaunchGiftEmail = createServerFn({ method: "POST" })
     const gift = await giftRow(db, p.id);
     // Not started yet: the launch-day email is the one they need, and the three months still wait for their own Start.
     if (!gift?.current_period_end) {
-      const sent = await sendLaunchGiftEmail(p);
+      const sent = await sendLaunchGiftEmail(
+        p,
+        mailKey("launch-gift-resend", p.id, Math.floor(Date.now() / 60_000)),
+      );
       if (!sent)
         throw new Error(
           "The email didn't go out — this host has no working sending key. Nothing else changed.",

@@ -1737,7 +1737,10 @@ function LaunchGifts() {
       setBusy(undefined);
     }
   };
-  /** Re-sends the email for a gift that already started. The three months are untouched — only the message goes again. */
+  /**
+   * Sends one person's gift email again: the launch-day email if their three months haven't started, the active one if
+   * they have. The three months are untouched either way — only the message goes again.
+   */
   const sendAgain = async (r: LaunchGiftRow) => {
     setBusy(r.partyId);
     try {
