@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ClipboardEvent } from "react";
 import {
   CloudDownload,
   Copy,
@@ -319,14 +319,16 @@ export function StreamingFastTrack({
       <div className="grid gap-2 sm:grid-cols-2">
         <label className="space-y-1 text-sm">
           <span className="font-semibold">Artist or release link</span>
-          {/* The phone's own keyboard and long-press paste are the only ways in: WebKit refuses the Clipboard API
-              here, so a Paste button that reads it could never work (measured in WebKit at 390px, 2026-12-04). The
-              attributes below are what keep a pasted or typed link from being autocorrected or capitalised. */}
+          {/* Deliberately not `type="url"`: the field was type=text until 2026-12-04, when a link pasted from a phone
+              stopped landing, and Safari's handling of a share-sheet URL is the difference. `inputMode="url"` gives the
+              same URL keyboard without changing what the field accepts, and the attributes keep a pasted or typed link
+              from being autocorrected or capitalised. pasteInto() inserts the text itself as well. */}
           <Input
             value={link}
             onChange={(e) => setLink(e.target.value)}
+            onPaste={(e) => pasteInto(e, setLink)}
             placeholder="https://open.spotify.com/artist/…"
-            type="url"
+            inputMode="url"
             autoComplete="off"
             autoCapitalize="none"
             autoCorrect="off"
@@ -338,6 +340,7 @@ export function StreamingFastTrack({
           <Input
             value={name}
             onChange={(e) => setName(e.target.value)}
+            onPaste={(e) => pasteInto(e, setName)}
             placeholder="Your artist name"
             autoComplete="off"
             autoCapitalize="words"
@@ -690,6 +693,35 @@ export function StreamingFastTrack({
       )}
     </div>
   );
+}
+
+/**
+ * Puts the clipboard's text in the field ourselves, on every browser and every paste route (the edit menu's Paste, the
+ * keyboard's paste, a trackpad): iOS will fire the paste event and then refuse to insert a URL it took from a share
+ * sheet, which left the link field empty with nothing to see. Reading `clipboardData` during a paste the member already
+ * asked for needs no permission, so whichever way the browser behaves, the words land. Whitespace is collapsed because
+ * a link copied from a share sheet often carries a line break or padding.
+ */
+function pasteInto(e: ClipboardEvent<HTMLInputElement>, set: (value: string) => void) {
+  const text = (e.clipboardData.getData("text/plain") || e.clipboardData.getData("text") || "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!text) return; // Nothing usable on the clipboard: leave the browser's own paste alone.
+  const field = e.currentTarget;
+  const start = field.selectionStart ?? field.value.length;
+  const end = field.selectionEnd ?? field.value.length;
+  const next = field.value.slice(0, start) + text + field.value.slice(end);
+  e.preventDefault();
+  set(next);
+  // The caret belongs after what was pasted, the way the browser would leave it. The value is controlled, so it is
+  // re-rendered first and the caret is placed on the next frame.
+  requestAnimationFrame(() => {
+    try {
+      field.setSelectionRange(start + text.length, start + text.length);
+    } catch {
+      /* A field that no longer accepts a selection (unmounted) needs nothing. */
+    }
+  });
 }
 
 /** Matches are returned in track order, so the flat position is the release's offset plus the track's index. */
