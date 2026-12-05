@@ -145,9 +145,9 @@ export function SignupCard({
             legalName: legalName.trim(),
           },
         });
-        // Paying must not wait for the link (founder, 2026-11-05): unverified sign-ins are allowed, so sign the new
-        // account in here and let the plan's checkout open in this same sitting. The confirmation email is already on
-        // its way. If the sign-in is refused, the inbox screen below is the fallback.
+        // Sign in right here when the project lets us, so the plan's checkout opens in this same sitting. This project
+        // does not: "Confirm email" is on and the provider refuses an unconfirmed address, so the inbox screen below is
+        // what a buyer actually sees — it says the plan is saved and that checkout opens once the email is confirmed.
         const { data: signedIn, error: signInError } = await supabase.auth.signInWithPassword({
           email: email.trim(),
           password,
@@ -251,8 +251,8 @@ export function SignupCard({
               We sent a confirmation link to{" "}
               <span className="font-semibold text-foreground">{email}</span>.{" "}
               {paid
-                ? `${TIER_LABEL[PRICE_TIER[intent!]!]} checkout opens by itself the moment you click it, on this device or any other — no need to come back to this page.`
-                : "Click it to open your workspace."}
+                ? `Your ${TIER_LABEL[PRICE_TIER[intent!]!]} plan is saved, and nothing has been charged yet. This account can't sign in until the address is confirmed, so checkout opens as soon as you open that link — on this device or any other.`
+                : "Open that link to confirm your address and reach your workspace. This account can't sign in until the address is confirmed."}
             </p>
           )}
           {/* A buyer waiting on their inbox is where this flow loses people, so it gets a way forward, not just an
