@@ -3,7 +3,7 @@ import { render, screen, fireEvent, waitFor, act } from "@testing-library/react"
 import { toast } from "sonner";
 import { emptyMetadata } from "@/lib/metadata";
 import { writeIntake } from "@/lib/intake-session";
-import { STORED_LISTS_KEY } from "@/lib/discrepancy-treatments";
+import { STORED_LISTS_KEY, STORED_READER } from "@/lib/discrepancy-treatments";
 
 const saveTrack = vi.fn(async (_m: unknown, _u: string, id?: string) => id ?? "new-id");
 const listTracks = vi.fn();
@@ -205,6 +205,7 @@ describe("StreamingFastTrack composition checks", () => {
       byId: {
         ascap: {
           file: "ascap.csv",
+          reader: STORED_READER,
           result: {
             works: 1,
             matched: [
@@ -239,6 +240,7 @@ describe("StreamingFastTrack composition checks", () => {
       byId: {
         ascap: {
           file: "ascap.csv",
+          reader: STORED_READER,
           result: {
             works: 1,
             matched: [
@@ -270,6 +272,7 @@ describe("StreamingFastTrack composition checks", () => {
       byId: {
         ascap: {
           file: "ascap.csv",
+          reader: STORED_READER,
           result: {
             works: 1,
             matched: [],
@@ -297,6 +300,51 @@ describe("StreamingFastTrack composition checks", () => {
     await pull(vi.fn());
     expect(screen.queryByText("Verified in your agency list")).toBeNull();
     expect(screen.getAllByRole("button", { name: /Add your official catalog/ })).toHaveLength(3);
+  });
+
+  it("reads a list saved by an older reader again before it leaves a song unverified", async () => {
+    // Saved before the reader wrote each matched work's own recording code, so it is read again against My Catalog and
+    // the chip reads that work's confirmation instead of the old save's silence (founder, 2026-12-05).
+    writeIntake("u1", STORED_LISTS_KEY, {
+      byId: {
+        ascap: {
+          file: "ascap.csv",
+          reader: STORED_READER - 1,
+          result: {
+            works: 1,
+            matched: [
+              {
+                trackId: "t9",
+                title: "Boys After Me",
+                work: { title: "Boys After Me", iswc: "", isrc: "", workId: "", writers: [] },
+                issues: [],
+              },
+            ],
+            differences: [],
+            clashes: [],
+            notListed: [],
+            extra: [],
+          },
+        },
+      },
+    });
+    listTracks.mockResolvedValue([
+      {
+        id: "t9",
+        title: "Boys After Me",
+        artist: "Karma Came",
+        updatedAt: "",
+        metadata: {
+          ...emptyMetadata(),
+          title: "Boys After Me",
+          artist: "Karma Came",
+          isrc: "GBSMU2956927",
+        },
+      },
+    ]);
+    await pull(vi.fn());
+    const chip = await screen.findByText("Verified in your agency list");
+    expect(chip.closest("span")?.title).toMatch(/ascap\.csv/);
   });
 
   it("opens the member's own agency intake from the chip", async () => {

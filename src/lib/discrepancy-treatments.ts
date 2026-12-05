@@ -47,8 +47,10 @@ export type StoredLists = {
  * panel trusted a verdict from an older reader. Any save without this number is read again from the works it kept.
  *
  * 4 (2026-11-15): a composition's title is compared at all, and an alternate title counts as this song's own name.
+ * 5 (2026-12-05): every matched work names the recording it was matched to, so a save from an older reader is read
+ * again and gains it instead of leaving a streaming chip unverified.
  */
-export const STORED_READER = 4;
+export const STORED_READER = 5;
 
 /** "Clean Version", "clean", "Clean" — the same version name to a member's eye. */
 const bareVersion = (v: string) =>

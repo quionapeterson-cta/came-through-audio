@@ -415,6 +415,41 @@ describe("difference rows", () => {
     expect(rereadStored(marked, tracks)).toBe(marked);
   });
 
+  it("reads a save from the previous reader again with each matched work's recording code", () => {
+    // A list saved before the reader wrote each matched work's own code left every streaming chip unverified, so the
+    // bumped reader reads it again against My Catalog and each matched work gains the recording it was matched to
+    // (founder, 2026-12-05).
+    const tracks = [catTrack("t1", "Boys After Me", { isrc: "GBSMU2956927" })];
+    const old = {
+      byId: {
+        ascap: {
+          file: "ascap.csv",
+          reader: STORED_READER - 1,
+          result: {
+            works: 1,
+            matched: [
+              {
+                trackId: "t1",
+                title: "Boys After Me",
+                work: { title: "Boys After Me", iswc: "", isrc: "", workId: "", writers: [] },
+                issues: [],
+              },
+            ],
+            differences: [],
+            clashes: [],
+            notListed: [],
+            extra: [],
+          },
+        },
+      },
+    } as unknown as StoredLists;
+    const fresh = rereadStored(old, tracks)!;
+    expect(fresh.byId["ascap"]!.reader).toBe(STORED_READER);
+    expect(fresh.byId["ascap"]!.result.matched[0]!.isrc).toBe("GBSMU2956927");
+    // A save from this reader already names its code, so it is left exactly as it is.
+    expect(rereadStored(fresh, tracks)).toBe(fresh);
+  });
+
   it("keeps the versions a SoundExchange list names when it reads an older save again", () => {
     // The founder's own file: two codes for "Am Pm", one named Clean and one named Dirty, against two catalog entries that
     // name no version at all. An old save dropped the versions, so the pair card read "Not named" on both sides.

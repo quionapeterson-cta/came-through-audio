@@ -16,7 +16,13 @@ import { runStreamingFastTrack, type FastTrackResult } from "@/lib/fast-track.fu
 import type { ArtistCandidate } from "@/lib/discography";
 import { MLC_SEARCH_URL, UNREGISTERED_DIAGNOSIS, compositionCounts } from "@/lib/composition";
 import { code, type ListResult, type ListWork } from "@/lib/agency-lists";
-import { STORED_LISTS_KEY } from "@/lib/discrepancy-treatments";
+import {
+  STORED_LISTS_KEY,
+  STORED_READER,
+  readStoredLists,
+  rereadStored,
+  type StoredLists,
+} from "@/lib/discrepancy-treatments";
 import { societyName } from "@/lib/repertoires";
 import { listTracks, saveTrack, uploadCatalogFile, type CatalogTrack } from "@/lib/catalog";
 import { coverExtension, coverFileFrom, coverThumb } from "@/lib/pull-cover";
@@ -84,12 +90,7 @@ type OwnListed = { work: ListWork; society: string; file: string; isrc: string }
  * this browser. It is what verifies a song result before our MLC Public Search API access is active (founder,
  * 2026-12-05): their own official export says the work is on file, which is the agency's word and never our guess.
  */
-function ownListed(userId?: string): OwnListed[] {
-  const stored = userId
-    ? readIntake<{
-        byId?: Record<string, { file?: string; result?: ListResult } | undefined> | undefined;
-      }>(userId, STORED_LISTS_KEY)
-    : undefined;
+function ownListed(stored: StoredLists | undefined): OwnListed[] {
   const out: OwnListed[] = [];
   for (const [id, entry] of Object.entries(stored?.byId ?? {})) {
     const r = entry?.result;
@@ -172,8 +173,35 @@ export function StreamingFastTrack({
     choices: Choice[];
   }>();
   const [later, setLater] = useState(false);
-  /** The member's own uploaded agency lists: what confirms a work before our MLC lookup is active. */
-  const ownLists = useMemo(() => ownListed(userId), [userId]);
+  /**
+   * The member's own uploaded agency lists: what confirms a work before our MLC lookup is active. A save from an older
+   * reader is read again against My Catalog first, so a chip isn't quietly unverified by a verdict that predates each
+   * matched work's own recording code (founder, 2026-12-05).
+   */
+  const savedLists = useMemo(() => readStoredLists(userId), [userId]);
+  const stale =
+    !!savedLists && Object.values(savedLists.byId).some((e) => e.reader !== STORED_READER);
+  const [reread, setReread] = useState<StoredLists>();
+  useEffect(() => {
+    setReread(undefined);
+    if (!savedLists || !stale || !userId) return;
+    let live = true;
+    listTracks(userId)
+      .then((tracks) => {
+        if (!live) return;
+        const fresh = rereadStored(savedLists, tracks) ?? savedLists;
+        if (fresh !== savedLists) writeIntake(userId, STORED_LISTS_KEY, fresh);
+        setReread(fresh);
+      })
+      .catch(() => live && setReread(savedLists));
+    return () => {
+      live = false;
+    };
+  }, [savedLists, stale, userId]);
+  const ownLists = useMemo(
+    () => ownListed(stale ? reread : savedLists),
+    [stale, reread, savedLists],
+  );
   const ownMatch = (match: Ok["matches"][number] | undefined) =>
     match?.status === "unverified" ? onOwnList(ownLists, match) : undefined;
   const [dismissed, setDismissed] = useState(false);
