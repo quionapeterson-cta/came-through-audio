@@ -105,7 +105,10 @@ export function spelledDifferently(a: string, b: string): boolean {
     y = nameKey(b).split(" ").filter(Boolean);
   return x.length !== y.length || x.some((w) => !y.includes(w));
 }
-const digits = (s: string) => s.replace(/\D/g, "").replace(/^0+/, "");
+/** An IPI (CAE) number as the agency prints it: the leading zeros are part of it (00549852210), never dropped, because the number is written into a registration as it is printed (founder, 2026-12-05). */
+const ipiText = (s: string) => s.replace(/\D/g, "");
+/** The same number for comparing two spellings: agencies pad an IPI to eleven digits, so 00549852210 and 549852210 are one number. */
+const digits = (s: string) => ipiText(s).replace(/^0+/, "");
 export const code = (s: string) => s.replace(/[^A-Za-z0-9]/g, "").toUpperCase();
 
 /** Minimal CSV/TSV reader (quoted fields, doubled quotes, newlines inside quotes). */
@@ -168,9 +171,23 @@ export async function readTable(
     const { default: ExcelJS } = await import("exceljs");
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(await file.arrayBuffer());
-    const ws = wb.worksheets.find((w) => w.rowCount > 1) ?? wb.worksheets[0];
-    const rows: string[][] = [];
-    ws?.eachRow((r) => rows.push((r.values as unknown[]).slice(1).map((v) => cellText(v))));
+    // The sheet with the headings row is the list (founder, 2026-12-05): ASCAP's download opens on its Catalog
+    // Request sheet, which has rows but no works, so the first sheet with rows was read and every upload failed.
+    const sheets = wb.worksheets.filter((w) => w.rowCount > 1);
+    let rows: string[][] = [];
+    for (const ws of sheets) {
+      const read: string[][] = [];
+      ws.eachRow((r) => {
+        const cells: string[] = [];
+        for (let c = 1; c <= r.cellCount; c++) {
+          const cell = r.getCell(c);
+          cells.push(cellText(cell.value, cell.numFmt));
+        }
+        read.push(cells);
+      });
+      rows = read;
+      if (headingsAt(read) >= 0) break;
+    }
     return rows.filter((r) => r.some(Boolean));
   }
   if (/\.pdf$/i.test(file.name) || file.type === "application/pdf") {
@@ -236,13 +253,23 @@ export function bmiPdfRows(items: string[]): string[][] {
   return rows;
 }
 
-function cellText(v: unknown): string {
+const percentText = (n: number) => String(Math.round(n * 10000) / 100);
+/**
+ * A cell's text. A percent-formatted cell holds the fraction, never the number it shows (founder, 2026-12-05): 0.5 is
+ * 50%, and ASCAP's Works download formats its share column that way, so 0.5 was read as a share of 0.5% and every
+ * split mismatched.
+ */
+function cellText(v: unknown, numFmt?: string): string {
   if (v == null) return "";
   if (v instanceof Date) return v.toISOString().slice(0, 10);
   if (typeof v === "object") {
     const o = v as { text?: string; result?: unknown; richText?: { text: string }[] };
-    return o.richText ? o.richText.map((x) => x.text).join("") : String(o.text ?? o.result ?? "");
+    if (o.richText) return o.richText.map((x) => x.text).join("");
+    if (typeof o.result === "number")
+      return /%/.test(numFmt ?? "") ? percentText(o.result) : String(o.result);
+    return String(o.text ?? o.result ?? "");
   }
+  if (typeof v === "number" && /%/.test(numFmt ?? "")) return percentText(v);
   return String(v).trim();
 }
 
@@ -271,7 +298,7 @@ const HEADINGS: [keyof Columns, RegExp][] = [
     /(title\s*(number|no|#|code|id)|work\s*(id|#|number|no)|song\s*(code|id|#|number)|mlc\s*song|work\s*code|registration\s*(id|#)|^bmi\s*#|^ascap\s*#)/i,
   ],
   ["share", /(share|%|percent|ownership|split)/i],
-  ["pro", /(affil|afflia|^society$|^pro$)/i],
+  ["pro", /(affil|afflia|performing\s*rights|^society$|^pro$)/i],
   ["party", /(indicator|party\s*type|participant\s*(type|role)|designation|capacity|role|^type$)/i],
   [
     "version",
@@ -286,7 +313,9 @@ const HEADINGS: [keyof Columns, RegExp][] = [
 ];
 function columns(header: string[]): Columns {
   const out: Columns = {};
-  header.forEach((h, i) => {
+  header.forEach((raw, i) => {
+    // Agencies space their headings out (" ASCAP Work ID ", "Share % "), so each column is matched on its words.
+    const h = raw.trim();
     if (/alternate|alt\.|other\s*title|publisher/i.test(h) && !/writer/i.test(h)) return;
     // The release's edition ("Release Version", "Album Version") is not the recording's version: it names the album a
     // track sits on, so it is never read as one (founder, 2026-11-14).
@@ -297,12 +326,16 @@ function columns(header: string[]): Columns {
   return out;
 }
 
-/** Finds the heading row (the first with a title or ISRC column among the first 15) and groups rows into works. */
-export function readWorks(rows: string[][]): ListWork[] {
-  const at = rows.slice(0, 40).findIndex((r) => {
+/** The heading row: the first row among the first 40 with a title or ISRC column, wherever the agency puts it. */
+const headingsAt = (rows: string[][]) =>
+  rows.slice(0, 40).findIndex((r) => {
     const c = columns(r);
     return c.title !== undefined || c.isrc !== undefined;
   });
+
+/** Finds the heading row (the first with a title or ISRC column among the first 40) and groups rows into works. */
+export function readWorks(rows: string[][]): ListWork[] {
+  const at = headingsAt(rows);
   if (at < 0)
     throw new Error(
       "Couldn't find a title or ISRC column. Upload the list as your agency exported it.",
@@ -348,7 +381,7 @@ export function readWorks(rows: string[][]): ListWork[] {
       const row = {
         name,
         share: Number.isFinite(share) && share > 0 ? share : undefined,
-        ipi: digits(get(r, "ipi")) || undefined,
+        ipi: ipiText(get(r, "ipi")) || undefined,
         pro: get(r, "pro").replace(/^na$/i, "") || undefined,
       };
       // The publisher half belongs to the publisher, never to the writers: keeping it apart is what stops a P row
@@ -750,7 +783,7 @@ export function workIssues(
     b: { key: string; name?: string; ipi?: string | undefined },
   ) =>
     a.key === b.key ||
-    (!!a.ipi && a.ipi === b.ipi) ||
+    (!!a.ipi && !!b.ipi && digits(a.ipi) === digits(b.ipi)) ||
     (!!a.name && !!b.name && sameWriter(a.name, b.name));
   for (const w of mine)
     if (!theirs.some((x) => same(w, x)))
@@ -764,7 +797,7 @@ export function workIssues(
       issues.push(
         `The agency has ${x.name} where your catalog has ${w.name} — repertoire search matches the registered name exactly, so the legal name here has to read "${registeredName(w.name, x.name)}"`,
       );
-    if (x?.ipi && w.ipi && x.ipi !== w.ipi)
+    if (x?.ipi && w.ipi && digits(x.ipi) !== digits(w.ipi))
       issues.push(`${w.name}'s IPI is ${x.ipi} there, ${w.ipi} here`);
   }
   const a = parts(mine),

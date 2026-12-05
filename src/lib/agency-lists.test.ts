@@ -82,6 +82,72 @@ describe("agency list descriptions", () => {
     expect(steps).not.toMatch(/BMI/);
   });
 
+  it("reads ASCAP's Works download by the headings ASCAP gives it", () => {
+    // ASCAP's own catalog carries the ASCAP Work ID, title, writer, publisher, society affiliation, ISWC and share
+    // (its Copyright Office filing describes that file), with headings spaced out and a published row skipped.
+    const rows = [
+      ["ASCAP Catalog Request", "", "", "", "", "", "", ""],
+      [
+        " ASCAP Work ID ",
+        "Work Title",
+        "Alternate Title",
+        "ISWC",
+        "Writer Name",
+        "IPI #",
+        " Writer Share % ",
+        "Society Affiliation",
+      ],
+      [
+        "39283719",
+        "Quit Playing With Me",
+        "Quit Playing",
+        "T9187370996",
+        "PETERSON QUI ONA",
+        "658645500",
+        "50",
+        "ASCAP",
+      ],
+      ["", "", "", "", "STEPHENS CALVIN", "00549852210", "50", "BMI"],
+    ];
+    const [work] = readWorks(rows);
+    expect(work?.workId).toBe("39283719");
+    expect(work?.title).toBe("Quit Playing With Me");
+    expect(work?.iswc).toBe("T9187370996");
+    expect(work?.writers.map((w) => [w.name, w.share, w.ipi, w.pro])).toEqual([
+      ["PETERSON QUI ONA", 50, "658645500", "ASCAP"],
+      ["STEPHENS CALVIN", 50, "00549852210", "BMI"],
+    ]);
+  });
+
+  it("reads ASCAP's .xlsx by its Works sheet, with the share the file shows", async () => {
+    // The download opens on its Catalog Request sheet, and the Share column is formatted as a percent: the cell holds
+    // 0.5 while the member reads 50%, so the sheet and the number are both read the way the list states them.
+    const ExcelJS = (await import("exceljs")).default;
+    const wb = new ExcelJS.Workbook();
+    const request = wb.addWorksheet("Catalog Request");
+    request.addRow(["ASCAP Catalog Request"]);
+    request.addRow(["Submitted", "12/05/2026"]);
+    const works = wb.addWorksheet("Works");
+    works.addRow(["ASCAP Work ID", "Work Title", "ISWC", "Writer Name", "IPI #", "Share %"]);
+    const row = works.addRow([
+      39283719,
+      "Quit Playing With Me",
+      "T9187370996",
+      "PETERSON QUI ONA",
+      "658645500",
+      0.5,
+    ]);
+    row.getCell(6).numFmt = "0%";
+    const bytes = (await wb.xlsx.writeBuffer()) as unknown as ArrayBuffer;
+    const file = new File([bytes], "ascap.xlsx");
+    // jsdom's File has no arrayBuffer(), so the bytes are handed over the way a browser reads them.
+    Object.defineProperty(file, "arrayBuffer", { value: async () => bytes });
+    const [work] = readWorks(await readTable(file, { id: "ascap", name: "ASCAP" }));
+    expect(work?.workId).toBe("39283719");
+    expect(work?.title).toBe("Quit Playing With Me");
+    expect(work?.writers[0]?.share).toBe(50);
+  });
+
   it("refuses a PDF for an agency whose own list is a spreadsheet", async () => {
     const file = new File(["%PDF-1.7"], "ascap.pdf", { type: "application/pdf" });
     await expect(readTable(file, { id: "ascap", name: "ASCAP" })).rejects.toThrow(/spreadsheet/);
