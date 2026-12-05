@@ -211,6 +211,7 @@ describe("StreamingFastTrack composition checks", () => {
               {
                 trackId: "t9",
                 title: "Boys After Me",
+                isrc: "GBSMU2956927",
                 work: { title: "Boys After Me", iswc: "", isrc: "", workId: "", writers: [] },
                 issues: [],
               },
@@ -229,6 +230,37 @@ describe("StreamingFastTrack composition checks", () => {
     expect(chip.closest("span")?.title).toMatch(/ASCAP/);
     // The note above names the state too; the two Bossed Out chips are the only ones left unverified.
     expect(screen.getAllByRole("button", { name: /Add your official catalog/ })).toHaveLength(2);
+  });
+
+  it("never verifies a song from a work the same title was matched to on another recording", async () => {
+    // The member's list holds "Boys After Me" against a different recording with that title, so this song's work is not
+    // the one that was matched — a title alone must never carry the confirmation across (founder, 2026-12-05).
+    writeIntake("u1", STORED_LISTS_KEY, {
+      byId: {
+        ascap: {
+          file: "ascap.csv",
+          result: {
+            works: 1,
+            matched: [
+              {
+                trackId: "t9",
+                title: "Boys After Me",
+                isrc: "GBSMU0000001",
+                work: { title: "Boys After Me", iswc: "", isrc: "", workId: "", writers: [] },
+                issues: [],
+              },
+            ],
+            differences: [],
+            clashes: [],
+            notListed: [],
+            extra: [],
+          },
+        },
+      },
+    });
+    await pull(vi.fn());
+    expect(screen.queryByText("Verified in your agency list")).toBeNull();
+    expect(screen.getAllByRole("button", { name: /Add your official catalog/ })).toHaveLength(3);
   });
 
   it("never verifies a song a list only flagged as the same title with different writers", async () => {

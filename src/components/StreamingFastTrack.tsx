@@ -15,7 +15,7 @@ import { UpgradeLock } from "@/components/UpgradeLock";
 import { runStreamingFastTrack, type FastTrackResult } from "@/lib/fast-track.functions";
 import type { ArtistCandidate } from "@/lib/discography";
 import { MLC_SEARCH_URL, UNREGISTERED_DIAGNOSIS, compositionCounts } from "@/lib/composition";
-import { matchWork, type ListResult, type ListWork } from "@/lib/agency-lists";
+import { code, type ListResult, type ListWork } from "@/lib/agency-lists";
 import { STORED_LISTS_KEY } from "@/lib/discrepancy-treatments";
 import { societyName } from "@/lib/repertoires";
 import { listTracks, saveTrack, uploadCatalogFile, type CatalogTrack } from "@/lib/catalog";
@@ -73,8 +73,11 @@ const uniqueRecordings = (r: Ok) => {
   return n;
 };
 
-/** A work on one of the member's own uploaded agency lists: their official catalog, read in this browser. */
-type OwnListed = { work: ListWork; society: string; file: string };
+/**
+ * A work on one of the member's own uploaded agency lists: their official catalog, read in this browser, with the
+ * recording the comparison matched that work to.
+ */
+type OwnListed = { work: ListWork; society: string; file: string; isrc: string };
 
 /**
  * The works the member's own agency lists actually matched to a song — the "Confirm with your agency" files, kept in
@@ -91,28 +94,31 @@ function ownListed(userId?: string): OwnListed[] {
   for (const [id, entry] of Object.entries(stored?.byId ?? {})) {
     const r = entry?.result;
     if (!r) continue;
-    // Only a work the comparison actually matched to this song verifies it: a "same title, different writers" clash
-    // names the agency's work and not this song's, and an extra work is one the catalog never had, so neither can ever
-    // mark a song verified (founder, 2026-12-05).
-    const works = [...r.matched.map((m) => m.work), ...r.differences.map((m) => m.work)].filter(
-      (w): w is ListWork => !!w,
+    // Only a work the comparison actually matched verifies a song: a "same title, different writers" clash names the
+    // agency's work and not this song's, and an extra work is one the catalog never had, so neither can ever mark a song
+    // verified (founder, 2026-12-05).
+    const matches = [...r.matched, ...r.differences].filter(
+      (m): m is typeof m & { work: ListWork; isrc: string } => !!m.work && !!m.isrc,
     );
-    for (const work of works)
-      out.push({ work, society: societyName(id), file: entry?.file ?? "your list" });
+    for (const m of matches)
+      out.push({
+        work: m.work,
+        society: societyName(id),
+        file: entry?.file ?? "your list",
+        isrc: m.isrc,
+      });
   }
   return out;
 }
 
-/** The member's own list that carries this song, when one does: it is the agency's word, not a guess. */
-function onOwnList(lists: OwnListed[], match: { title: string; isrc?: string | undefined }) {
-  const work = matchWork(
-    lists.map((l) => l.work),
-    {
-      title: match.title,
-      metadata: match.isrc ? { isrc: match.isrc } : {},
-    },
-  );
-  return work ? lists.find((l) => l.work === work) : undefined;
+/**
+ * The member's own list that carries this song, when one does: the work must have been matched to this very recording,
+ * never found again by title. Two songs can share a title, and a title lookup let one song's matched work confirm the
+ * other (founder, 2026-12-05); a code is what tells two recordings apart.
+ */
+function onOwnList(lists: OwnListed[], match: { isrc?: string | undefined }) {
+  const isrc = code(match.isrc ?? "");
+  return isrc ? lists.find((l) => l.isrc === isrc) : undefined;
 }
 
 /**

@@ -125,6 +125,9 @@ describe("agency lists", () => {
       ]),
     );
     expect(r.notListed).toEqual([{ trackId: "c", title: "Never Registered" }]);
+    // Each matched work names the recording it was matched to, so it can't be reused for another recording of the
+    // same title; a song with no code names none.
+    expect([...r.matched, ...r.differences].map((m) => m.isrc)).toEqual([undefined, undefined]);
     expect(r.extra.map((w) => w.title)).toEqual(["Unknown Song"]);
   });
 
@@ -140,6 +143,8 @@ describe("agency lists", () => {
     const found = [...r.matched, ...r.differences];
     expect(found).toHaveLength(1);
     expect(found[0]!.work?.title).toBe("Different Title");
+    // Matched by its own code, which is the recording the work now belongs to.
+    expect(found[0]!.isrc).toBe("USCTA2600001");
   });
 
   it("matches by ISWC before the title, because the ISWC names the composition exactly", () => {

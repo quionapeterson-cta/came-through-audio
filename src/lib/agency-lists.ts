@@ -30,7 +30,18 @@ export type ListWork = {
   /** BMI prints the publisher half as its own P rows; kept so a published work is not read as writers only. */
   publishers?: ListWriter[];
 };
-export type ListMatch = { trackId: string; title: string; work?: ListWork; issues: string[] };
+export type ListMatch = {
+  trackId: string;
+  title: string;
+  work?: ListWork;
+  issues: string[];
+  /**
+   * The recording the work was matched to, in the same shape the comparison uses, when the catalog song has a code.
+   * Two recordings can share a title, so the work belongs to this code and not to any song under that name
+   * (founder, 2026-12-05).
+   */
+  isrc?: string | undefined;
+};
 /** A work the list has under the song's title, with no writer in common: not the song, and not simply missing either. */
 export type ListClash = { trackId: string; title: string; work: ListWork; issues: string[] };
 export type ListResult = {
@@ -95,7 +106,7 @@ export function spelledDifferently(a: string, b: string): boolean {
   return x.length !== y.length || x.some((w) => !y.includes(w));
 }
 const digits = (s: string) => s.replace(/\D/g, "").replace(/^0+/, "");
-const code = (s: string) => s.replace(/[^A-Za-z0-9]/g, "").toUpperCase();
+export const code = (s: string) => s.replace(/[^A-Za-z0-9]/g, "").toUpperCase();
 
 /** Minimal CSV/TSV reader (quoted fields, doubled quotes, newlines inside quotes). */
 export function parseDelimited(text: string): string[][] {
@@ -839,7 +850,13 @@ export function compareList(
     }
     used.add(work);
     const issues = workIssues(work, m, kind);
-    (issues.length ? differences : matched).push({ trackId: t.id, title: t.title, work, issues });
+    (issues.length ? differences : matched).push({
+      trackId: t.id,
+      title: t.title,
+      work,
+      issues,
+      ...(t.metadata.isrc ? { isrc: code(t.metadata.isrc) } : {}),
+    });
   }
   // A title the list holds under two or more codes is one song with more than one recording: another version, or the
   // retired code beside the current one. It was landing in "extra" — a recording nobody catalogued — so the second code
