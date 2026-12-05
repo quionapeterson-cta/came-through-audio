@@ -3,7 +3,8 @@ import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { ADMIN_EMAIL, emailLayout, escapeHtml, SITE_URL } from "./email-layout";
+import { authLink } from "./auth-links";
+import { ADMIN_EMAIL, emailLayout, escapeHtml } from "./email-layout";
 import { mailKey } from "./mailer";
 import { ACCEPT_STEPS, inviteBlocker } from "./staff-invites";
 import {
@@ -159,16 +160,14 @@ export const inviteStaff = createServerFn({ method: "POST" })
     const problem = inviteBlocker({ email: data.email, memberAccount: !!existingId, onTeam });
     if (problem) throw new Error(problem);
 
-    const invite = await db.auth.admin.generateLink({
-      type: "invite",
-      email: data.email,
-      // Our own page, not a sign-up form: the link already signed them in, and the page asks for the password.
-      options: { redirectTo: `${SITE_URL}/reset-password?invite=1` },
-    });
+    const invite = await db.auth.admin.generateLink({ type: "invite", email: data.email });
     const user = invite.data?.user;
-    const link = invite.data?.properties?.action_link;
-    if (invite.error || !user || !link)
+    // Our own page, not a sign-up form, and our own address rather than the provider's (founder, 2026-12-04): the
+    // token goes to /auth/verify, which signs them in and hands them to /reset-password to choose a password.
+    const token = invite.data?.properties?.hashed_token;
+    if (invite.error || !user || !token)
       throw new Error("Couldn't create that account. Check the address and try again.");
+    const link = authLink(token, "invite");
 
     const departments = await applyRole(
       { userId: context.userId, actorIsSuper },

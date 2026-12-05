@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { emailLayout, SITE_URL } from "./email-layout";
+import { authLink } from "./auth-links";
+import { emailLayout } from "./email-layout";
 import { mailKey, sendMail } from "./mailer";
 
 /**
@@ -23,17 +24,16 @@ export const sendPasswordResetEmail = createServerFn({ method: "POST" })
   )
   .handler(async ({ data }): Promise<{ ok: true; emailed: boolean }> => {
     const admin = await db();
-    const link = await admin.auth.admin.generateLink({
-      type: "recovery",
-      email: data.email,
-      options: { redirectTo: `${SITE_URL}/reset-password` },
-    });
-    const url = link.data?.properties?.action_link;
-    if (link.error || !url) {
+    const link = await admin.auth.admin.generateLink({ type: "recovery", email: data.email });
+    // The token, not the provider's action link (founder, 2026-12-04): the email carries our own address, and our
+    // /auth/verify page exchanges the token for a session before handing over to /reset-password.
+    const token = link.data?.properties?.hashed_token;
+    if (link.error || !token) {
       // Never let this page say whether an account exists.
       console.warn("Password reset link not generated:", link.error?.message ?? "no link");
       return { ok: true, emailed: false };
     }
+    const url = authLink(token, "recovery");
     const html = emailLayout(
       `<p style="font-size:12px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:#004AAD;margin:0">Password reset</p>
 <h1 style="font-size:24px;margin:8px 0 16px">Choose a new password</h1>

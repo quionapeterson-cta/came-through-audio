@@ -348,6 +348,14 @@ Script"`), `SIGNATURE_CSS` for the screen, `SIGNATURE_FILE` for the `.ttf` a PDF
 
 ## Company Mail: Who Sends, Who Reads (always follow)
 
+- **No third-party address in member-facing mail, ever** (founder, 2026-12-04): every link a reader can see or click is
+  on `camethroughaudio.com` (`SITE_URL`), and so is every image. A reset mail was printing the auth provider's own
+  verify address — `https://<project-ref>.supabase.co/auth/v1/verify?token=…&redirect_to=…` — under the button, so the
+  one address we asked a member to trust named a company they had never heard of and carried a live token. Auth links
+  now go through `authLink()` in `src/lib/auth-links.ts` to our own `/auth/verify` page, which exchanges the token for a
+  session and hands over to `/reset-password`; never use the provider's `action_link`, a storage bucket address, a Stripe
+  URL or any other vendor host in mail. `src/lib/auth-links.test.ts` fails if `action_link` comes back anywhere in `src`.
+  A new email that needs a provider's link is a bug in the email, not a reason to print one.
 - **A company letter is a super admin's or a department lead's** (founder, 2026-11-19): `companyMailboxesFor` in
   `src/lib/company-email.ts` is the one rule — a super admin writes as any mailbox, a department lead as the boxes their
   department owns (`COMPANY_MAILBOX_OWNERS`), and general staff send no outbound company mail at all. They answer inside

@@ -110,7 +110,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
   // Staging passcode gate: clear SITE_PASSWORD to open the site at launch.
   beforeLoad: async ({ location }) => {
     // Public share cards stay reachable so social sites can read their preview image; they show only the card.
-    // Password reset links stay reachable so the one-time token in the link isn't lost on a detour through /unlock.
+    // Password reset links stay reachable so the one-time token in the link isn't lost on a detour through /unlock —
+    // both the page itself and /auth/verify, the address the emailed token actually lands on (founder, 2026-12-04).
     // Invite opt-out links stay reachable so anyone who got an invite can stop them without a passcode.
     // Company agreement links (/contract/<id>?t=<private token>) stay reachable: the signer has no account or passcode,
     // and the token plus the emailed 6-digit code already protect them.
@@ -120,6 +121,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       companyLink ||
       location.pathname === "/unlock" ||
       location.pathname === "/reset-password" ||
+      location.pathname === "/auth/verify" ||
       location.pathname === "/invites/stop" ||
       location.pathname.startsWith("/share/") ||
       location.pathname.startsWith("/verify/")
