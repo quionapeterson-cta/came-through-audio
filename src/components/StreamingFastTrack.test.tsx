@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { emptyMetadata } from "@/lib/metadata";
 
 const saveTrack = vi.fn(async (_m: unknown, _u: string, id?: string) => id ?? "new-id");
@@ -109,9 +109,9 @@ describe("StreamingFastTrack catalog prefill", () => {
 });
 
 /**
- * A phone has to be able to put a link in: an iOS share sheet hands the field a URL that Safari can accept the paste
- * for and then insert nothing, and yesterday's `type="url"` was enough to stop a paste landing at all. These tests hold
- * both halves still — the field's shape, and the paste that fills it in when the browser inserts nothing.
+ * A phone has to be able to put a link in, and the browser's own paste is how it does that. These tests hold the field's
+ * shape, the one rule that makes a paste land (nothing here cancels it or writes over what the browser inserted), and the
+ * one thing a pasted link is cleaned of: whitespace, and nothing else.
  */
 describe("StreamingFastTrack pasted links", () => {
   // The pull tests above leave the sitting in localStorage, which prefills the next mount with that name.
@@ -120,14 +120,6 @@ describe("StreamingFastTrack pasted links", () => {
   const clipboard = (text: string) => ({
     getData: (type: string) => (type === "text/plain" ? text : ""),
   });
-  /** pasteInto checks the field one frame later, because the browser inserts after the event handler returns. */
-  const nextFrame = () =>
-    act(async () => {
-      await new Promise<void>((resolve) => {
-        if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => resolve());
-        else setTimeout(resolve, 0);
-      });
-    });
   const open = () => {
     render(<StreamingFastTrack userId="u1" canCatalog />);
     return {
@@ -143,68 +135,60 @@ describe("StreamingFastTrack pasted links", () => {
     expect(link.getAttribute("inputmode")).toBe("url");
   });
 
-  it("puts a share-sheet link in the field, without the line break around it", async () => {
+  it("cancels no paste at all, in the field or on the page", () => {
     const { link } = open();
-    fireEvent.paste(link, {
-      clipboardData: clipboard("  https://open.spotify.com/artist/KarmaCame?si=abc\n"),
+    // fireEvent returns false when a handler called preventDefault, so this pins the browser's own paste: the field
+    // takes it natively, and nothing in this component may cancel it afterwards.
+    expect(
+      fireEvent.paste(link, {
+        clipboardData: clipboard("  https://open.spotify.com/artist/KarmaCame?si=abc\n"),
+      }),
+    ).toBe(true);
+    // A paste that lands beside the field is the browser's too: nothing is pulled out of it into the link.
+    expect(
+      fireEvent.paste(document.body, {
+        clipboardData: clipboard("https://open.spotify.com/artist/KarmaCame"),
+      }),
+    ).toBe(true);
+    expect(link.value).toBe("");
+  });
+
+  it("keeps a phone-shared link's ?si= parameter and trims only the padding", () => {
+    const { link } = open();
+    fireEvent.change(link, {
+      target: { value: "  https://open.spotify.com/artist/KarmaCame?si=abc&nd=1\n" },
     });
-    await nextFrame();
-    expect(link.value).toBe("https://open.spotify.com/artist/KarmaCame?si=abc");
-    // The one-line status says what the paste did, so a phone that refuses it can be read back instead of guessed at.
-    expect(screen.getByRole("status").textContent).toMatch(
-      /inserted nothing, so we filled the field/,
-    );
+    expect(link.value).toBe("https://open.spotify.com/artist/KarmaCame?si=abc&nd=1");
   });
 
-  it("adds the paste at the caret instead of replacing what was typed", async () => {
+  it("keeps a locale link exactly as Spotify shares it", () => {
     const { link } = open();
-    fireEvent.change(link, { target: { value: "https://open.spotify.com/artist/" } });
-    link.setSelectionRange(link.value.length, link.value.length);
-    fireEvent.paste(link, { clipboardData: clipboard("KarmaCame") });
-    await nextFrame();
-    expect(link.value).toBe("https://open.spotify.com/artist/KarmaCame");
+    fireEvent.change(link, {
+      target: { value: " https://open.spotify.com/intl-de/artist/KarmaCame " },
+    });
+    expect(link.value).toBe("https://open.spotify.com/intl-de/artist/KarmaCame");
   });
 
-  it("pastes an artist name as a single clean line", async () => {
+  it("takes the share sheet's padding and doubled spaces off a pasted name", () => {
     const { name } = open();
-    fireEvent.paste(name, { clipboardData: clipboard("Karma  Came\n") });
-    await nextFrame();
+    // What the browser's own paste leaves behind: a single-line field drops the line break, the padding stays.
+    fireEvent.change(name, { target: { value: "  Karma  Came\n" } });
     expect(name.value).toBe("Karma Came");
+    // A space typed between two words is left alone, so a two-word name can still be typed.
+    fireEvent.change(name, { target: { value: "Karma " } });
+    expect(name.value).toBe("Karma ");
   });
 
-  it("changes nothing when the clipboard holds no text", async () => {
-    const { link } = open();
-    fireEvent.change(link, { target: { value: "https://open.spotify.com/artist/mine" } });
-    fireEvent.paste(link, { clipboardData: clipboard("") });
-    await nextFrame();
-    expect(link.value).toBe("https://open.spotify.com/artist/mine");
-    expect(screen.getByRole("status").textContent).toMatch(/clipboard held no text/);
-  });
-
-  it("does not paste the text a second time when the browser already inserted it", async () => {
-    const { link } = open();
-    fireEvent.change(link, { target: { value: "https://open.spotify.com/artist/" } });
-    link.setSelectionRange(link.value.length, link.value.length);
-    fireEvent.paste(link, { clipboardData: clipboard("KarmaCame") });
-    // What the browser's own paste does right after the handler: it inserts the text and fires the change that
-    // carries it into state. Faking only the DOM value would be undone by the next render of the controlled field.
-    fireEvent.change(link, { target: { value: "https://open.spotify.com/artist/KarmaCame" } });
-    await nextFrame();
-    expect(link.value).toBe("https://open.spotify.com/artist/KarmaCame");
-    expect(screen.getByRole("status").textContent).toMatch(/the browser pasted it/);
-  });
-
-  it("puts a paste that landed on the page into the link field", () => {
-    const { link } = open();
-    // What a phone does when its edit menu opens and the field loses focus: the event never reaches the input.
-    fireEvent.paste(document.body, {
-      clipboardData: clipboard("  https://open.spotify.com/artist/KarmaCame?si=abc\n"),
-    });
-    expect(link.value).toBe("https://open.spotify.com/artist/KarmaCame?si=abc");
-    expect(document.activeElement).toBe(link);
-    expect(screen.getByRole("status").textContent).toMatch(
-      /outside the field, so we put it in the link/,
-    );
+  it("is not wrapped in a label and keeps its own text selectable", () => {
+    const { link, name } = open();
+    // A long-press inside a <label> aims the paste at the wrapper instead of the field; the title names the field.
+    expect(link.closest("label")).toBeNull();
+    expect(name.closest("label")).toBeNull();
+    expect(link.getAttribute("aria-labelledby")).toBe("streaming-link-label");
+    expect(name.getAttribute("aria-labelledby")).toBe("streaming-name-label");
+    // A field inside a `select-none` wrapper gets no Paste menu on a phone, so the field opts back in.
+    expect(link.closest(".select-text")).not.toBeNull();
+    expect(name.classList.contains("select-text")).toBe(true);
   });
 
   it("fills the link from one tap, for a menu that offers no Paste", async () => {

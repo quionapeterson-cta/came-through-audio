@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ClipboardEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   CloudDownload,
   Copy,
@@ -70,6 +70,22 @@ const uniqueRecordings = (r: Ok) => {
   return n;
 };
 
+/**
+ * A pasted link is cleaned of whitespace only (founder, 2026-12-05): a share sheet pads it and adds a line break, and a
+ * field left holding either reads as a failed paste. Nothing else is taken out — a `?si=…` sharing parameter and an
+ * `/intl-de/` locale are both part of how Spotify shares a link, and wiping the field for either is what made a paste
+ * look like it never landed. An artist name keeps its own spacing while it is typed, and is cleaned when it is used.
+ */
+const cleanLink = (value: string) => value.replace(/\s+/g, " ").trim();
+const cleanName = (value: string) => value.replace(/\s+/g, " ").trim();
+/**
+ * A pasted name arrives with the share sheet's padding and doubled spaces (founder, 2026-12-05: "  Karma  Came" sat in
+ * the field until it was used). A single-line field drops the line break itself, so only the padding and the run of
+ * spaces are left to clean; a single space typed between two words stays exactly where it is, and a two-word name can
+ * still be typed.
+ */
+const typingName = (value: string) => value.replace(/^\s+/, "").replace(/\s{2,}/g, " ");
+
 export function StreamingFastTrack({
   userId,
   canCatalog = false,
@@ -112,8 +128,9 @@ export function StreamingFastTrack({
   useEffect(() => {
     const s = readIntake<StreamSession>(userId, "streaming");
     if (s) {
-      setLink(s.link ?? "");
-      setName(s.name ?? "");
+      // Cleaned as it comes back: a sitting saved before this was cleaned carried the share sheet's padding.
+      setLink(cleanLink(s.link ?? ""));
+      setName(cleanName(s.name ?? ""));
       if (s.candidates?.length) setCandidates(s.candidates);
       else if (s.result) setResult(s.result);
       setSaved(s.saved);
@@ -138,33 +155,6 @@ export function StreamingFastTrack({
       dismissed,
     });
   }, [restored, userId, link, name, result, candidates, saved, later, dismissed]);
-
-  /**
-   * A paste the link field never received still lands. A phone's edit menu can hand the paste to the page instead of the
-   * input (focus is lost the moment the menu opens), which leaves the link empty with nothing to see and no way to tell
-   * why. Anything pasted outside a field is cleaned and written into the link, the field the member came here for.
-   */
-  useEffect(() => {
-    const rescue = (e: globalThis.ClipboardEvent) => {
-      const el = e.target as HTMLElement | null;
-      // A field's own paste is between it and the browser; only a paste that landed on the page is rescued here.
-      if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable))
-        return;
-      const text = pasteText(e);
-      if (!text) {
-        setPasteNote("Paste arrived on the page with no text in the clipboard.");
-        return;
-      }
-      e.preventDefault();
-      insertAtCaret(linkRef.current, text, setLink);
-      linkRef.current?.focus();
-      setPasteNote(
-        `Paste arrived outside the field, so we put it in the link (${text.length} characters).`,
-      );
-    };
-    document.addEventListener("paste", rescue);
-    return () => document.removeEventListener("paste", rescue);
-  }, []);
 
   function forget() {
     setResult(undefined);
@@ -308,8 +298,9 @@ export function StreamingFastTrack({
       const r = await runStreamingFastTrack({
         data: {
           ...(pick ? { artistId: pick.id } : {}),
-          ...(!pick && link.trim() ? { link: link.trim() } : {}),
-          ...(!pick && name.trim() ? { name: name.trim() } : {}),
+          // Cleaned here, where the link is used, and not while it is typed: a pasted `?si=…` or locale survives.
+          ...(!pick && cleanLink(link) ? { link: cleanLink(link) } : {}),
+          ...(!pick && cleanName(name) ? { name: cleanName(name) } : {}),
         },
       });
       if (!r.ok) {
@@ -347,20 +338,26 @@ export function StreamingFastTrack({
       </p>
 
       <div className="grid gap-2 sm:grid-cols-2">
-        <label className="space-y-1 text-sm">
-          <span className="font-semibold">Artist or release link</span>
-          {/* Deliberately not `type="url"`: the field was type=text until 2026-12-04, when a link pasted from a phone
-              stopped landing, and Safari's handling of a share-sheet URL is the difference. `inputMode="url"` gives the
-              same URL keyboard without changing what the field accepts, and the attributes keep a pasted or typed link
-              from being autocorrected or capitalised. The field is filled three ways, because a phone's own Paste menu
-              is not always there: the browser's paste (pasteInto inserts it when the browser will not), one tap on
-              Paste, and a paste that lands on the page instead of the field (the listener above). */}
-          <span className="flex items-center gap-2">
+        <div className="space-y-1 text-sm">
+          <span id="streaming-link-label" className="font-semibold">
+            Artist or release link
+          </span>
+          {/* The browser's own paste is the only paste (founder, 2026-12-05): every earlier attempt cancelled it or wrote
+              over what it inserted, which is what left the field empty on a phone. So: a plain text field (never
+              `type="url"`, which is what a phone would not paste into) with the URL keyboard, no onPaste handler,
+              no page-level listener that calls preventDefault, and no frame-later re-insertion. It is not wrapped in a
+              <label>, because a long-press inside one aims the paste at the wrapper instead of the field; the title
+              names the field for a screen reader through aria-labelledby. The text stays selectable, so the Paste menu
+              opens. `cleanLink` trims the whitespace a share sheet adds and keeps everything else. The Paste button is
+              the one-tap way in for a keyboard or menu with none of its own, and it sits beside the field in the flow,
+              so it can never cover what is typed. */}
+          <span className="select-text flex items-center gap-2">
             <Input
               ref={linkRef}
+              id="streaming-link"
+              aria-labelledby="streaming-link-label"
               value={link}
-              onChange={(e) => setLink(e.target.value)}
-              onPaste={(e) => pasteInto(e, setLink, setPasteNote)}
+              onChange={(e) => setLink(cleanLink(e.target.value))}
               placeholder="https://open.spotify.com/artist/…"
               inputMode="url"
               autoComplete="off"
@@ -368,6 +365,7 @@ export function StreamingFastTrack({
               autoCorrect="off"
               spellCheck={false}
               className="min-w-0 flex-1"
+              style={{ userSelect: "text", WebkitUserSelect: "text" }}
             />
             <PasteButton
               what="link"
@@ -379,19 +377,24 @@ export function StreamingFastTrack({
               onNote={setPasteNote}
             />
           </span>
-        </label>
-        <label className="space-y-1 text-sm">
-          <span className="font-semibold">Artist name</span>
+        </div>
+        <div className="space-y-1 text-sm">
+          <span id="streaming-name-label" className="font-semibold">
+            Artist name
+          </span>
           <Input
+            id="streaming-name"
+            aria-labelledby="streaming-name-label"
             value={name}
-            onChange={(e) => setName(e.target.value)}
-            onPaste={(e) => pasteInto(e, setName, setPasteNote)}
+            onChange={(e) => setName(typingName(e.target.value))}
             placeholder="Your artist name"
             autoComplete="off"
             autoCapitalize="words"
             spellCheck={false}
+            className="select-text"
+            style={{ userSelect: "text", WebkitUserSelect: "text" }}
           />
-        </label>
+        </div>
       </div>
       {pasteNote && (
         <p className="text-xs text-muted-foreground" role="status" aria-live="polite">
@@ -745,16 +748,6 @@ export function StreamingFastTrack({
   );
 }
 
-/**
- * The text a paste can use: whitespace collapsed, because a link copied from a share sheet often carries padding and a
- * line break, and either one makes it unparseable. Reading `clipboardData` during a paste the member already asked for
- * needs no permission.
- */
-function pasteText(e: { clipboardData: DataTransfer | null }) {
-  const data = e.clipboardData;
-  return (data?.getData("text/plain") || data?.getData("text") || "").replace(/\s+/g, " ").trim();
-}
-
 /** Puts text where the caret is in the field, the way the browser's own paste would, and leaves the caret after it. */
 function insertAtCaret(field: HTMLInputElement | null, text: string, set: (value: string) => void) {
   const base = field?.value ?? "";
@@ -824,38 +817,6 @@ function PasteButton({
       Paste
     </button>
   );
-}
-
-/**
- * Makes sure a paste lands in the field. The browser's own paste runs first, so an ordinary paste keeps its caret, its
- * selection and its undo entry; this only steps in when the value did not take the clean text — iOS accepts the paste
- * and then inserts nothing for a URL that came from a share sheet.
- */
-function pasteInto(
-  e: ClipboardEvent<HTMLInputElement>,
-  set: (value: string) => void,
-  onNote: (note: string) => void,
-) {
-  const text = pasteText(e);
-  if (!text) {
-    onNote("Paste: the clipboard held no text.");
-    return; // Nothing usable on the clipboard: the browser's own paste is the whole story.
-  }
-  const field = e.currentTarget;
-  const start = field.selectionStart ?? field.value.length;
-  const end = field.selectionEnd ?? field.value.length;
-  const expected = field.value.slice(0, start) + text + field.value.slice(end);
-  // The browser inserts after this handler returns, so the field is checked on the next frame.
-  requestAnimationFrame(() => {
-    if (field.value === expected) {
-      onNote(`Paste: the browser pasted it (${text.length} characters).`);
-      return; // Already pasted, exactly as it should be: leave it alone.
-    }
-    set(expected);
-    onNote(
-      `Paste: the browser inserted nothing, so we filled the field (${text.length} characters).`,
-    );
-  });
 }
 
 /** Matches are returned in track order, so the flat position is the release's offset plus the track's index. */

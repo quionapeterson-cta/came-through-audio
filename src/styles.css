@@ -1598,3 +1598,16 @@ label:has(> [data-infotip]) { line-height: 1.25rem; padding-bottom: 2px; overflo
     opacity: 0.55;
   }
 }
+
+/*
+ * A field the member has to paste into says so (founder, 2026-12-05). iOS Safari and Android Chrome will not offer
+ * Paste for a field inside a `user-select: none` container, and one inherited rule is enough to take the menu away. The
+ * streaming link fields opt back in explicitly, on the field and on everything around it, so no wrapper can take it
+ * away again.
+ */
+.select-text,
+.select-text * {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
