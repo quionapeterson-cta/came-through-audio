@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
+import { toast } from "sonner";
 import { emptyMetadata } from "@/lib/metadata";
 
 const saveTrack = vi.fn(async (_m: unknown, _u: string, id?: string) => id ?? "new-id");
@@ -214,6 +215,107 @@ describe("StreamingFastTrack pasted links", () => {
     fireEvent.click(screen.getByRole("button", { name: /Paste your link/ }));
     await waitFor(() => expect(link.value).toBe("https://open.spotify.com/artist/KarmaCame"));
     expect(screen.getByRole("status").textContent).toMatch(/Paste button: clipboard read/);
+  });
+
+  it("takes the link the iPhone hands over as a URL, with no plain text in the clipboard", async () => {
+    const { link } = open();
+    // A link copied in another app is a URL on the clipboard, and readText() answers "" for it; the item read has it.
+    Object.defineProperty(navigator, "clipboard", {
+      value: {
+        read: async () => [
+          {
+            types: ["text/uri-list"],
+            getType: async () => ({
+              text: async () => "https://open.spotify.com/artist/KarmaCame?si=abc",
+            }),
+          },
+        ],
+        readText: async () => "",
+      },
+      configurable: true,
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Paste your link/ }));
+    await waitFor(() =>
+      expect(link.value).toBe("https://open.spotify.com/artist/KarmaCame?si=abc"),
+    );
+    expect(screen.getByRole("status").textContent).toMatch(/Paste button: clipboard read/);
+  });
+
+  it("takes the link out of an HTML anchor when that is all the clipboard offers", async () => {
+    const { link } = open();
+    Object.defineProperty(navigator, "clipboard", {
+      value: {
+        read: async () => [
+          {
+            types: ["text/html"],
+            getType: async () => ({
+              text: async () =>
+                '<a href="https://open.spotify.com/artist/KarmaCame?si=abc">Karma Came</a>',
+            }),
+          },
+        ],
+        readText: async () => "",
+      },
+      configurable: true,
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Paste your link/ }));
+    await waitFor(() =>
+      expect(link.value).toBe("https://open.spotify.com/artist/KarmaCame?si=abc"),
+    );
+  });
+
+  it("says plainly when the clipboard hands over no link, and leaves the cursor in the field", async () => {
+    const { link } = open();
+    Object.defineProperty(navigator, "clipboard", {
+      value: { read: async () => [], readText: async () => "" },
+      configurable: true,
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Paste your link/ }));
+    await waitFor(() => expect(document.activeElement).toBe(link));
+    expect(link.value).toBe("");
+    expect(screen.getByRole("status").textContent).toMatch(/didn't hand over a link/);
+  });
+
+  it("stops waiting on a clipboard that never answers, so the button comes back", async () => {
+    const { link } = open();
+    Object.defineProperty(navigator, "clipboard", {
+      // iOS shows its own prompt for a read, and one the member dismisses can leave the read pending forever.
+      value: { readText: () => new Promise<string>(() => {}), read: undefined },
+      configurable: true,
+    });
+    vi.useFakeTimers();
+    try {
+      fireEvent.click(screen.getByRole("button", { name: /Paste your link/ }));
+      const paste = () =>
+        screen.getByRole("button", { name: /Paste your link/ }) as HTMLButtonElement;
+      expect(paste().disabled).toBe(true);
+      await act(async () => {
+        vi.advanceTimersByTime(20000);
+      });
+      expect(paste().disabled).toBe(false);
+      expect(document.activeElement).toBe(link);
+      expect(screen.getByRole("status").textContent).toMatch(/didn't hand over a link/);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("tells an iPhone how to allow the paste when the clipboard gives nothing", async () => {
+    const { link } = open();
+    Object.defineProperty(navigator, "userAgent", {
+      value: "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15",
+      configurable: true,
+    });
+    Object.defineProperty(navigator, "clipboard", {
+      value: { read: async () => [], readText: async () => "" },
+      configurable: true,
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Paste your link/ }));
+    await waitFor(() => expect(document.activeElement).toBe(link));
+    const calls = vi.mocked(toast.error).mock.calls;
+    const guide = String(calls[calls.length - 1]?.[0] ?? "");
+    expect(guide).toMatch(/press and hold/i);
+    expect(guide).toMatch(/Settings → Safari → Paste from Other Apps/);
   });
 
   it("leaves the link alone and explains itself when the clipboard read is refused", async () => {

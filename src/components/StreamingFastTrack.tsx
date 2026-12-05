@@ -767,10 +767,60 @@ function insertAtCaret(field: HTMLInputElement | null, text: string, set: (value
 }
 
 /**
+ * A link copied from another app arrives as a URL, not as plain text (founder, 2026-12-05). iOS hands that clipboard
+ * over as `text/uri-list` or an HTML anchor, and `readText()` answers "" for it — which the Paste button read as "the
+ * clipboard is empty", even though the iPhone's own Paste had the link all along. The link is taken out of every
+ * representation the clipboard offers, in the order the field wants it.
+ */
+const linkInClipboard = async (items: ClipboardItems) => {
+  for (const item of items) {
+    for (const type of ["text/uri-list", "text/html", "text/plain"]) {
+      if (!item.types.includes(type)) continue;
+      const blob = await item.getType(type).catch(() => undefined);
+      const raw = blob ? await blob.text().catch(() => "") : "";
+      const link =
+        type === "text/html"
+          ? (raw.match(/<a\b[^>]*\bhref\s*=\s*["']([^"']+)["']/i)?.[1] ?? "")
+          : type === "text/uri-list"
+            ? (raw.split(/\r?\n/).find((line) => line.trim() && !line.trim().startsWith("#")) ?? "")
+            : raw;
+      if (link.trim()) return link;
+    }
+  }
+  return "";
+};
+
+/** iPhone and iPad, where the clipboard asks for its own permission and can keep a copied URL to itself. */
+const onPhone = () =>
+  /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+  (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+
+/** How long the button waits for the clipboard before it stops and says what to do instead. iOS shows its own paste
+ *  prompt for a read, and one the member dismisses can leave the read pending forever — a button that stayed disabled
+ *  would leave them with no way in at all. */
+const CLIPBOARD_WAIT_MS = 8000;
+
+/** The read, or undefined when the browser's own prompt is still waiting. */
+const within = async <T,>(p: Promise<T>, ms: number) => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<undefined>((resolve) => {
+    timer = setTimeout(() => resolve(undefined), ms);
+  });
+  try {
+    return await Promise.race<T | undefined>([p, timeout]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+};
+
+/**
  * A one-tap way in for a phone whose edit menu offers no Paste, or whose keyboard has no paste key. iOS shows its own
- * Allow Paste prompt for this, which is the permission the long-press path never asks for. When the browser refuses the
- * read — a cross-origin preview frame is refused whatever the member allows — the message says what works there by hand
- * rather than failing silently.
+ * Allow Paste prompt for this, which is the permission the long-press path never asks for, so the button waits a few
+ * seconds for that prompt rather than hanging. A clipboard that hands the app no link at all — iOS keeps a URL copied
+ * in another app to itself on some settings — says so plainly and sends the member to the iPhone's own Paste, and to the
+ * setting that allows the read, rather than claiming the clipboard is empty and leaving them stuck. When the browser
+ * refuses the read — a cross-origin preview frame is refused whatever the member allows — the message says what works
+ * there by hand rather than failing silently.
  */
 function PasteButton({
   what,
@@ -788,11 +838,30 @@ function PasteButton({
   const [busy, setBusy] = useState(false);
   async function read() {
     setBusy(true);
+    onNote?.("Paste button: waiting for the clipboard…");
     try {
-      const text = (await navigator.clipboard.readText()).replace(/\s+/g, " ").trim();
+      const clipboard = navigator.clipboard;
+      const textRead = await within(
+        Promise.resolve(clipboard?.readText?.() ?? ""),
+        CLIPBOARD_WAIT_MS,
+      );
+      let raw = textRead ?? "";
+      // A link copied in another app is a URL, and `readText` answers "" for it: the item read has the URL the
+      // share sheet made, as `text/uri-list` or an HTML anchor. A read that is still waiting is the browser's own
+      // prompt, and asking a second time only doubles the prompt, so that one is answered by the message below.
+      if (textRead !== undefined && !raw.trim() && clipboard?.read) {
+        const items = await within(clipboard.read(), CLIPBOARD_WAIT_MS);
+        if (items) raw = (await within(linkInClipboard(items), CLIPBOARD_WAIT_MS)) ?? "";
+      }
+      const text = raw.replace(/\s+/g, " ").trim();
       if (!text) {
-        onNote?.("Paste button: the clipboard is empty.");
-        toast.error("Your clipboard is empty. Copy your link, then tap Paste again.");
+        onRefused?.();
+        onNote?.("Paste button: the clipboard didn't hand over a link.");
+        toast.error(
+          onPhone()
+            ? `iPhone didn't share the clipboard. Press and hold the ${what} field, then tap Paste (or allow it in Settings → Safari → Paste from Other Apps).`
+            : `The clipboard didn't hand over a link. Copy your link, then paste it into the ${what} field with your keyboard.`,
+        );
         return;
       }
       onPaste(text);
@@ -803,7 +872,9 @@ function PasteButton({
       toast.error(
         window.self !== window.top
           ? `This preview can't read the clipboard. Press and hold the ${what} field and choose Paste, or open the page in its own tab.`
-          : `This browser wouldn't share the clipboard. Press and hold the ${what} field, then choose Paste.`,
+          : onPhone()
+            ? `iPhone didn't allow the clipboard read. Press and hold the ${what} field, then tap Paste.`
+            : `This browser wouldn't share the clipboard. Press and hold the ${what} field, then choose Paste.`,
       );
     } finally {
       setBusy(false);
