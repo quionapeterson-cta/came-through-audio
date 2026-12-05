@@ -1,4 +1,5 @@
 import { SITE_URL } from "./email-layout";
+import { safeRedirectPath } from "./safe-redirect";
 
 /**
  * No third-party address in member-facing mail (founder, 2026-12-04). A password reset used to carry the auth provider's
@@ -7,21 +8,33 @@ import { SITE_URL } from "./email-layout";
  * token. Every link we email is now on our own site: the token goes to `/auth/verify`, which exchanges it for a session
  * in the browser and sends the member on to the page that finishes the job.
  *
+ * The sign-up confirmation joined them (founder, 2026-12-05): the provider's hosted template was the last member-facing
+ * mail naming its own address, so account creation mints its link here too and we send it ourselves.
+ *
  * Keep this the only place an auth link is built: the provider's own action link is its URL, on its own domain, and it
  * must never appear in an email.
  */
 
-/** The two emails we mint ourselves: a password reset, and a staff invite that lands on the same page. */
-export type AuthLinkKind = "recovery" | "invite";
+/** The three emails we mint ourselves: a password reset, a staff invite, and a new account's confirmation. */
+export type AuthLinkKind = "recovery" | "invite" | "signup";
 
-/** The address an auth email links to: our own `/auth/verify`, carrying the one-time token. */
-export function authLink(tokenHash: string, kind: AuthLinkKind): string {
+/**
+ * The address an auth email links to: our own `/auth/verify`, carrying the one-time token. A confirmation also carries
+ * where it should land once the address is confirmed (`next`), so a plan picked at sign-up still resumes on another
+ * device; it is a same-site path or it is dropped.
+ */
+export function authLink(tokenHash: string, kind: AuthLinkKind, next?: string): string {
   const token = encodeURIComponent(tokenHash);
-  return `${SITE_URL}/auth/verify?token_hash=${token}&type=${kind}`;
+  const base = `${SITE_URL}/auth/verify?token_hash=${token}&type=${kind}`;
+  if (kind !== "signup") return base;
+  return `${base}&next=${encodeURIComponent(safeRedirectPath(next, "/workspace"))}`;
 }
 
 /** Where `/auth/verify` sends the member once the token has been exchanged. */
-export function authLanding(kind: AuthLinkKind): string {
+export function authLanding(kind: AuthLinkKind, next?: string): string {
+  // A confirmed address opens the page that says the account is ready, and hands over to the workspace from there.
+  if (kind === "signup")
+    return `/verified?next=${encodeURIComponent(safeRedirectPath(next, "/workspace"))}`;
   // The staff invite says what it is for on the same page (founder, 2026-11-05).
   return kind === "invite" ? "/reset-password?invite=1" : "/reset-password";
 }

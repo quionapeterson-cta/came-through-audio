@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { passwordValid, rememberReturn } from "@/lib/password";
+import { sendPasswordResetEmail, sendSignupConfirmation } from "@/lib/auth-emails.functions";
 import { rememberLoginEmail } from "@/lib/login-memory";
 import { PasswordField } from "@/components/PasswordField";
 import {
@@ -92,8 +93,7 @@ export function SignupCard({
    * Where a confirmation link lands. The plan picked on this form travels in the link, so confirming on another device
    * still resumes the purchase in the workspace (founder, 2026-11-05). The first email and a resent one both use it.
    */
-  const confirmRedirect = () =>
-    `${window.location.origin}/verified?next=${encodeURIComponent(planSignupNext(intent, returnPath ?? "/workspace?tab=health"))}`;
+  const confirmNext = () => planSignupNext(intent, returnPath ?? "/workspace?tab=health");
 
   /** Back from the inbox: refresh the session so a confirmed address counts, then carry on where they were going. */
   async function continueAfterConfirm() {
@@ -108,14 +108,14 @@ export function SignupCard({
   }
 
   async function resendConfirmation() {
-    const { error } = await supabase.auth.resend({
-      type: "signup",
-      email: email.trim(),
-      // Without this the resent link falls back to the site's home page and the waiting plan is lost.
-      options: { emailRedirectTo: confirmRedirect() },
-    });
-    if (error) toast.error(error.message);
-    else toast.success(`Sent again to ${email.trim()}.`);
+    try {
+      // Our own mailer, so the confirmation never comes from the auth provider's hosted template (founder, 2026-12-05).
+      // The landing path keeps the waiting plan: without it the link falls back to the home page and the plan is lost.
+      await sendSignupConfirmation({ data: { email: email.trim(), next: confirmNext() } });
+      toast.success(`Sent again to ${email.trim()}.`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Couldn't send it again. Try once more.");
+    }
   }
 
   async function submit(e: React.FormEvent) {
@@ -129,38 +129,34 @@ export function SignupCard({
     setBusy(true);
     try {
       if (mode === "forgot") {
-        const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
-          redirectTo: `${window.location.origin}/reset-password`,
-        });
-        if (error) throw error;
+        // Our own branded mail, from our own address (founder, 2026-11-05): the provider's default template is never sent.
+        await sendPasswordResetEmail({ data: { email: email.trim() } });
         setSent(true);
       } else if (mode === "signup") {
-        const { data, error } = await supabase.auth.signUp({
-          email: email.trim(),
-          password,
-          options: {
-            // The link names the plan, so confirming on another device still resumes the purchase in the workspace.
-            emailRedirectTo: confirmRedirect(),
-            data: { stage_name: stageName, legal_name: legalName },
-          },
-        });
-        if (error) throw error;
-        // Supabase hands back no session while "Confirm email" is on, and paying must not wait for the link (founder,
-        // 2026-11-05): unverified sign-ins are allowed, so sign the new account in here and let the plan's checkout
-        // open in this same sitting. The confirmation email is already on its way. If the sign-in is refused, the
-        // inbox screen below is the fallback.
-        if (data.session) await afterAuth();
-        else {
-          const { data: signedIn, error: signInError } = await supabase.auth.signInWithPassword({
+        // The account is created and its confirmation link minted in one call, and the email is ours rather than the
+        // provider's hosted template (founder, 2026-12-05). The link names the plan, so confirming on another device
+        // still resumes the purchase in the workspace.
+        await sendSignupConfirmation({
+          data: {
             email: email.trim(),
             password,
-          });
-          if (signInError || !signedIn.session) {
-            setSent(true);
-            return;
-          }
-          await afterAuth();
+            next: confirmNext(),
+            stageName: stageName.trim(),
+            legalName: legalName.trim(),
+          },
+        });
+        // Paying must not wait for the link (founder, 2026-11-05): unverified sign-ins are allowed, so sign the new
+        // account in here and let the plan's checkout open in this same sitting. The confirmation email is already on
+        // its way. If the sign-in is refused, the inbox screen below is the fallback.
+        const { data: signedIn, error: signInError } = await supabase.auth.signInWithPassword({
+          email: email.trim(),
+          password,
+        });
+        if (signInError || !signedIn.session) {
+          setSent(true);
+          return;
         }
+        await afterAuth();
       } else {
         const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
         if (error) throw error;

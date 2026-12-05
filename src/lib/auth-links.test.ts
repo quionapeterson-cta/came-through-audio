@@ -26,6 +26,39 @@ describe("links in member-facing mail", () => {
     expect(authLanding("recovery")).toBe("/reset-password");
   });
 
+  it("confirms a new account on our own address and lands it on /verified", () => {
+    const next = "/workspace?tab=health&plan=price_1";
+    const url = authLink("abc123", "signup", next);
+    expect(url).toBe(
+      `${SITE_URL}/auth/verify?token_hash=abc123&type=signup&next=${encodeURIComponent(next)}`,
+    );
+    expect(url).not.toMatch(/supabase|redirect_to/i);
+    expect(authLanding("signup", "/workspace?tab=health")).toBe(
+      `/verified?next=${encodeURIComponent("/workspace?tab=health")}`,
+    );
+    // A path that came from the form can never leave the site.
+    expect(authLanding("signup", "https://elsewhere.example/x")).toBe(
+      `/verified?next=${encodeURIComponent("/workspace")}`,
+    );
+  });
+
+  it("sends no account email from the provider's own client", () => {
+    // The three calls that make the provider's hosted templates send mail. The words are split so this guard does not
+    // match itself.
+    const needles = [
+      ["supabase.auth", "signUp"].join("."),
+      ["supabase.auth", "resend"].join("."),
+      ["resetPassword", "ForEmail"].join(""),
+    ];
+    const offenders = sourceFiles(join(process.cwd(), "src")).flatMap((path) => {
+      const text = readFileSync(path, "utf8");
+      return needles
+        .filter((needle) => text.includes(needle))
+        .map((needle) => `${path.replace(`${process.cwd()}/`, "")} → ${needle}`);
+    });
+    expect(offenders).toEqual([]);
+  });
+
   it("has no provider action link left anywhere in the app", () => {
     // The auth provider's own action link is the URL on its domain that used to be printed in a reset email. The word
     // is spelled here in two pieces so this guard does not match itself.

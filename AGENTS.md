@@ -423,7 +423,12 @@ announcement or anything a named recipient did not ask for.
 - **Every account email is branded and sent by us** (founder, 2026-11-05): password resets go through
   `sendPasswordResetEmail` in `src/lib/auth-emails.functions.ts` (our link, `emailLayout`, admin@ as the sender), never
   the provider's default template and never `supabase.auth.resetPasswordForEmail` from a component. The same applies to
-  invites, which are already ours. Any new auth mail follows that pattern.
+  invites, which are already ours. The **sign-up confirmation joined them** (founder, 2026-12-05):
+  `sendSignupConfirmation` creates the account, mints the token and sends our own email, so no new member ever receives
+  the provider's hosted template — `supabase.auth.signUp` / `supabase.auth.resend` from a component is now a bug, and
+  `auth-links.test.ts` fails on all three. Its link lands on `/verified`, carried by the same `/auth/verify` page; a
+  dead confirmation link offers a fresh one from `/login` rather than the password page. Any new auth mail follows that
+  pattern.
 - **An inbox preview says what the email is, never the logo** (founder, 2026-12-02): `emailLayout()` writes a hidden
   preheader built from the email's own first heading, so the notification and the list preview read "Confirm your email
   address" or "Choose a new password" instead of starting with the brand header. The header's images are decorative and

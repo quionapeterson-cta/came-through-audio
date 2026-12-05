@@ -19,25 +19,31 @@ export const Route = createFileRoute("/auth/verify")({
 });
 
 /**
- * Where a reset or invite email's link lands (founder, 2026-12-04). The token arrives here, on our own address, instead
- * of on the auth provider's: this page exchanges it for a session, then hands over to `/reset-password` — the page that
- * asks for the new password, or says the link has expired and offers a fresh one.
+ * Where a reset, invite or sign-up email's link lands (founder, 2026-12-04). The token arrives here, on our own address,
+ * instead of on the auth provider's: this page exchanges it for a session, then hands over to `/reset-password` to choose
+ * a new password — or, for a confirmed new account, to `/verified` and the workspace.
  */
 function VerifyLink() {
   const [failed, setFailed] = useState(false);
+  // A confirmed address finishes on /verified, so a dead confirmation link goes back to the log-in page instead of asking
+  // for a password the member never had.
+  const [kind, setKind] = useState<AuthLinkKind>("recovery");
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const token = params.get("token_hash") ?? "";
-    const kind: AuthLinkKind = params.get("type") === "invite" ? "invite" : "recovery";
-    const landing = authLanding(kind);
+    const type = params.get("type");
+    const linkKind: AuthLinkKind =
+      type === "invite" ? "invite" : type === "signup" ? "signup" : "recovery";
+    setKind(linkKind);
+    const landing = authLanding(linkKind, params.get("next") ?? undefined);
     if (!token) {
       setFailed(true);
       return;
     }
     let active = true;
     supabase.auth
-      .verifyOtp({ token_hash: token, type: kind })
+      .verifyOtp({ token_hash: token, type: linkKind })
       .then(({ error }) => {
         if (!active) return;
         // A used or expired token is the same story as no token: ask for a fresh link.
@@ -70,7 +76,11 @@ function VerifyLink() {
                 fresh one.
               </p>
               <Button asChild className="h-11 w-full text-base font-semibold">
-                <Link to="/reset-password">Get a new link</Link>
+                {kind === "signup" ? (
+                  <Link to="/login">Log in and send it again</Link>
+                ) : (
+                  <Link to="/reset-password">Get a new link</Link>
+                )}
               </Button>
             </div>
           ) : (

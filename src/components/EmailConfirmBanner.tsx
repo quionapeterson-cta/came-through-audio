@@ -3,6 +3,7 @@ import { MailCheck } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
+import { sendSignupConfirmation } from "@/lib/auth-emails.functions";
 
 /**
  * The confirmation link is a reminder, not a gate (founder, 2026-11-05): paying comes first, so this sits above the
@@ -18,13 +19,9 @@ export function EmailConfirmBanner({ email }: { email?: string | null | undefine
     if (!email) return;
     setBusy(true);
     try {
-      const { error } = await supabase.auth.resend({
-        type: "signup",
-        email,
-        options: { emailRedirectTo: `${window.location.origin}/verified?next=/workspace` },
-      });
-      if (error) toast.error(error.message);
-      else toast.success(`Sent again to ${email}.`);
+      // Our own mailer, so the confirmation never comes from the auth provider's hosted template (founder, 2026-12-05).
+      await sendSignupConfirmation({ data: { email, next: "/workspace" } });
+      toast.success(`Sent again to ${email}.`);
     } catch (err) {
       // A dropped request must not leave the button disabled for the rest of the visit.
       toast.error(err instanceof Error ? err.message : "Couldn't send it again. Try once more.");
