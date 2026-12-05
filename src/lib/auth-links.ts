@@ -30,6 +30,25 @@ export function authLink(tokenHash: string, kind: AuthLinkKind, next?: string): 
   return `${base}&next=${encodeURIComponent(safeRedirectPath(next, "/workspace"))}`;
 }
 
+/** What an answer from the token exchange means for the page that asked. */
+export type VerifyVerdict = "open" | "half" | "expired";
+
+/**
+ * Reads the auth provider's answer to one of our links (founder, 2026-12-05). A change of address confirmed from one
+ * side is a success with no session: the provider answers 200 with "proceed to confirm the link sent to the other
+ * email", which its client hands back as no error and no session. That is one step of two, not an expired link, so it
+ * gets its own verdict instead of the failure copy. Any other link that comes back without a session did not finish its
+ * job, so it reads as expired and the member is offered a fresh one.
+ */
+export function verifyVerdict(
+  kind: AuthLinkKind,
+  reply: { failed: boolean; hasSession: boolean },
+): VerifyVerdict {
+  if (reply.failed) return "expired";
+  if (reply.hasSession) return "open";
+  return kind === "email_change" ? "half" : "expired";
+}
+
 /** Where `/auth/verify` sends the member once the token has been exchanged. */
 export function authLanding(kind: AuthLinkKind, next?: string): string {
   // A confirmed address opens the page that says the account is ready, and hands over to the workspace from there.

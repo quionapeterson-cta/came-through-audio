@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { BrandLogo } from "@/components/BrandLogo";
 import { Button } from "@/components/ui/button";
-import { authLanding, type AuthLinkKind } from "@/lib/auth-links";
+import { authLanding, verifyVerdict, type AuthLinkKind } from "@/lib/auth-links";
 
 export const Route = createFileRoute("/auth/verify")({
   // The session this makes lives in the browser, so there is nothing for the server to render.
@@ -54,11 +54,16 @@ function VerifyLink() {
       .verifyOtp({ token_hash: token, type: linkKind })
       .then(({ data, error }) => {
         if (!active) return;
+        // A change of address confirmed from one side comes back with no session, which is a step forward rather
+        // than a dead link; every other answer is read the same way the page always read it (2026-12-05).
+        const verdict = verifyVerdict(linkKind, {
+          failed: Boolean(error),
+          hasSession: Boolean(data.session),
+        });
+        if (verdict === "open") window.location.replace(landing);
+        else if (verdict === "half") setHalf(true);
         // A used or expired token is the same story as no token: ask for a fresh link.
-        if (error) setFailed(true);
-        else if (data.session) window.location.replace(landing);
-        // Confirmed from this address, with the other one still to go: say so instead of pretending it finished.
-        else setHalf(true);
+        else setFailed(true);
       })
       .catch(() => {
         if (active) setFailed(true);

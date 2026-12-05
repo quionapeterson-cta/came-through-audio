@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { authLanding, authLink } from "./auth-links";
+import { authLanding, authLink, verifyVerdict } from "./auth-links";
 import { SITE_URL } from "./email-layout";
 
 /** Every file in the app, so the rule is checked against the whole codebase rather than one module. */
@@ -47,6 +47,37 @@ describe("links in member-facing mail", () => {
     expect(url).toBe(`${SITE_URL}/auth/verify?token_hash=abc123&type=email_change`);
     expect(url).not.toMatch(/supabase|redirect_to/i);
     expect(authLanding("email_change")).toBe("/profile");
+  });
+
+  it("treats an email change confirmed from one side as a step, never an expired link", () => {
+    // The provider answers a single secure-email-change confirmation with 200 and no session, so this reply has to
+    // keep the change alive instead of offering a fresh link.
+    expect(verifyVerdict("email_change", { failed: false, hasSession: false })).toBe("half");
+    expect(verifyVerdict("email_change", { failed: false, hasSession: true })).toBe("open");
+    // A token that was refused or has expired is still a dead link.
+    expect(verifyVerdict("email_change", { failed: true, hasSession: false })).toBe("expired");
+    expect(verifyVerdict("email_change", { failed: true, hasSession: true })).toBe("expired");
+  });
+
+  it("never calls another link without a session a one-side change", () => {
+    // Only a change of address has a half-finished state. A reset, invite or confirmation that hands back no session
+    // did not finish its job, and tells the member to ask for a fresh link.
+    for (const kind of ["recovery", "invite", "signup"] as const) {
+      expect(verifyVerdict(kind, { failed: false, hasSession: false })).toBe("expired");
+      expect(verifyVerdict(kind, { failed: false, hasSession: true })).toBe("open");
+    }
+  });
+
+  it("never changes a sign-in address through the provider's own client", () => {
+    // The provider sends its hosted change mail when the address goes through its client — the template we replaced
+    // with requestEmailChange. A password change on the same call is ours and stays, so the rule looks for the address
+    // in the call rather than the call alone. The word is split so this guard does not match itself.
+    const call = ["update", "User"].join("");
+    const addressChange = new RegExp(`${call}\\s*\\(\\s*\\{[^}]*\\bemail\\b`, "s");
+    const offenders = sourceFiles(join(process.cwd(), "src")).filter((path) =>
+      addressChange.test(readFileSync(path, "utf8")),
+    );
+    expect(offenders.map((p) => p.replace(`${process.cwd()}/`, ""))).toEqual([]);
   });
 
   it("sends no account email from the provider's own client", () => {
