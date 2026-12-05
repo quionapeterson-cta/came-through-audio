@@ -280,8 +280,8 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
     if (refusal) throw new Error(refusal);
     const stripe = stripeClient(env);
     const origin = await appOrigin();
-    // No confirmation check here any more (founder, 2026-11-05): paying comes first and the confirmation link is a
-    // reminder that arrives alongside the purchase, so the email gate that used to stand in front of Stripe is gone.
+    // No confirmation check in this code (founder, 2026-11-05; corrected 2026-12-05): the only gate is the auth
+    // provider's own rule that an unconfirmed address can't sign in, and the saved plan is resumed once they confirm.
     if (data.kind === "renew")
       return renewCheckout(
         stripe,

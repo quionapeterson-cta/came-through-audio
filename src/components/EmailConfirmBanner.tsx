@@ -6,9 +6,9 @@ import { Button } from "@/components/ui/button";
 import { sendSignupConfirmation } from "@/lib/auth-emails.functions";
 
 /**
- * The confirmation link is a reminder, not a gate (founder, 2026-11-05): paying comes first, so this sits above the
- * workspace until the address is confirmed. Everything they paid for already works; confirming is what keeps the login
- * and the password reset reaching them.
+ * The address has to be confirmed before the account can sign in again (provider rule, checked against the live project
+ * 2026-12-05). This sits above the workspace as the resend and the "I've confirmed" re-check, from the one place it can
+ * be reached: a session that already exists.
  */
 export function EmailConfirmBanner({ email }: { email?: string | null | undefined }) {
   const [busy, setBusy] = useState(false);
@@ -50,9 +50,9 @@ export function EmailConfirmBanner({ email }: { email?: string | null | undefine
       <p className="flex items-center gap-2 text-sm">
         <MailCheck className="h-4 w-4 shrink-0 text-primary" />
         <span>
-          We emailed a confirmation link to <span className="font-semibold">{email}</span>.
-          Everything on your account works now; confirming the address is what keeps your login and
-          password reset reaching you.
+          We emailed a confirmation link to <span className="font-semibold">{email}</span>. Open it
+          to confirm that address is yours: until it is confirmed, this account can&apos;t sign in
+          again — not on a new device, and not after you sign out.
         </span>
       </p>
       <div className="flex shrink-0 gap-2">

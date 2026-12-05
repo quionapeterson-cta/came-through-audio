@@ -60,11 +60,12 @@ function PlansPage() {
   const { paidTier: tier, plan } = useBilling(user?.id);
   const spots = useFoundingSpots();
   const left = (t: Spots["paid_tier"]) => spots.find((s) => s.paid_tier === t)?.spots_left ?? 0;
-  // Picked a paid tier while signed out: the sign-up form opens here, and that tier's checkout opens the moment the
-  // account exists (founder, 2026-11-03: the button leads straight to checkout, without a trip to the homepage).
+  // Picked a paid tier while signed out: the sign-up form opens here, and that tier's checkout opens once the new
+  // account's email is confirmed (founder, 2026-11-03: the button leads straight to checkout, without a trip to the
+  // homepage).
   const [signupFor, setSignupFor] = useState<string | null>(null);
-  // Paying no longer waits for the email confirmation (founder, 2026-11-05): the new account is signed in straight
-  // away, the confirmation link arrives alongside the purchase, and the workspace reminds them to click it.
+  // The pick survives the confirmation (founder, 2026-11-05): the sign-up screen says the plan is saved, the confirmation
+  // link carries it to the workspace, and the workspace reopens that checkout.
   const startCheckout = async (priceId: string) => {
     try {
       await openCheckout({ kind: "plan", priceId });
@@ -167,7 +168,7 @@ function PlansPage() {
               Sign up for {TIER_LABEL[PRICE_TIER[signupFor]!]}
             </DialogTitle>
             <DialogDescription className="sr-only">
-              Create your account and this plan's checkout opens right after.
+              Create your account and this plan's checkout opens once your email is confirmed.
             </DialogDescription>
             <SignupCard onAuthed={afterSignup} />
           </DialogContent>

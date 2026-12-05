@@ -43,7 +43,7 @@ export function SignupCard({
   const guard = usePrelaunchGuard();
   const [passkeyOpen, setPasskeyOpen] = useState(false);
   const [passkey, setPasskey] = useState("");
-  // A paid tier picked on the plan cards: this is that tier's sign-up, and its checkout opens right after.
+  // A paid tier picked on the plan cards: this is that tier's sign-up, and its checkout opens once the email is confirmed.
   const [intent, setIntent] = useState<string | null>(null);
   useEffect(() => {
     // The plan can arrive in the URL (a link that names it) as well as in this browser, so the form still knows which
@@ -292,8 +292,8 @@ export function SignupCard({
                 <>
                   Sign up and pay for {TIER_LABEL[PRICE_TIER[intent!]!]}
                   <span className="mt-1 block text-lg font-normal text-primary">
-                    {paid.price} a year. Your account is created, then Stripe&apos;s checkout opens
-                    in the same step.
+                    {paid.price} a year. Your account is created now, and Stripe&apos;s checkout
+                    opens once your email is confirmed.
                   </span>
                 </>
               ) : (
@@ -420,7 +420,8 @@ export function SignupCard({
             {mode === "signup" &&
               (paid ? (
                 <p className="text-center text-xs text-muted-foreground">
-                  One step: your account is created, then you pay. Card details stay in Stripe.
+                  Your account is created now; you pay once your email is confirmed. Card details
+                  stay in Stripe.
                 </p>
               ) : (
                 <p className="text-center text-xs text-muted-foreground">

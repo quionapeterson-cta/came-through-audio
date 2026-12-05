@@ -385,14 +385,15 @@ function Mark({ feature, tier, t }: { feature: Feature; tier: Tier; t: Palette }
 
 /**
  * Button for each plan, shared by /plans, the homepage and the workspace dialog. Signed out, a paid plan's button
- * remembers the pick and leads to signup; the workspace then opens that plan's checkout right after.
+ * remembers the pick and leads to signup; the workspace then opens that plan's checkout once the email is confirmed.
  */
 export function planAction(
   p: PlanTier,
   o: { tier?: Tier | undefined; onBuy: (priceId: string) => void; onSignup: () => void },
 ): PlanAction {
-  // Paid tiers: create the account, then that tier's checkout opens (it needs the account to credit the payment).
-  // "Sign up & pay": the account and the payment are one sitting, so the button says both (founder, 2026-11-06).
+  // Paid tiers: create the account, then that tier's checkout opens once the address is confirmed (it needs the account
+  // to credit the payment).
+  // "Sign up & pay": the account and the payment are one purchase, so the button says both (founder, 2026-11-06).
   if (!o.tier)
     return {
       label: p.priceId ? "Sign up & pay" : "Sign up free",
