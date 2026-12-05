@@ -903,9 +903,9 @@ export const LIST_DOWNLOAD_STEPS: Record<string, string[]> = {
     "Upload that .xlsx here: it is ASCAP's own Works download, one row per writer, and it is matched by title, ISWC and writers as ASCAP exported it.",
   ],
   sesac: [
-    "Sign in to your SESAC member account and open your registered works.",
-    "Print the list to PDF, or copy its title, writer and share columns into a spreadsheet.",
-    "Upload that file here.",
+    "Sign in to your SESAC affiliate account (affiliates.sesac.com).",
+    "Open Song Management and choose Download (CSV): SESAC gives your registered works as that .csv.",
+    "Upload that .csv here. It is matched by title, ISWC and writers, one row per writer.",
   ],
   gmr: [
     "Sign in to your GMR member account and open your registered works.",
@@ -932,7 +932,7 @@ export const LIST_DOWNLOAD_STEPS: Record<string, string[]> = {
 export const LIST_FILE_FORMATS: Record<string, string> = {
   bmi: "BMI's Catalog Detail PDF, or its CSV/Excel export",
   ascap: "the Works download (MS. Excel) from ASCAP Member Access",
-  sesac: "the spreadsheet from your SESAC member account",
+  sesac: "the Song Management Download (CSV) from your SESAC account",
   gmr: "the spreadsheet from your GMR member account",
   mlc: "The MLC's Catalog Export (.xlsx)",
   soundexchange: "the .csv from SoundExchange Direct's Upload History",

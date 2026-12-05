@@ -346,6 +346,17 @@ export function societyForPro(pro?: string): Society | undefined {
   );
 }
 
+/**
+ * Every society whose list a member can add: the ones their songs register with, and their own PRO even before a song
+ * carries it (founder, 2026-12-05) — their registered works list is theirs to download, so its card is offered beside
+ * the mechanical and recording lists. Never added twice, and no PRO on file means no card.
+ */
+export const withOwnPro = (societies: Society[], pro?: string | undefined): Society[] => {
+  const own = societyForPro(pro);
+  if (!own || societies.some((s) => s.id === own.id)) return societies;
+  return [...societies, own];
+};
+
 /** Which country's societies a catalog most likely belongs to, from its writers' PROs. */
 export function guessCountry(pros: string[]): string | undefined {
   const counts = new Map<string, number>();

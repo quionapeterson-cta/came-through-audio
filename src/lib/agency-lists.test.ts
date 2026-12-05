@@ -14,6 +14,7 @@ import {
   spelledDifferently,
   titleCore,
 } from "@/lib/agency-lists";
+import { societyForPro, withOwnPro } from "@/lib/repertoires";
 
 const track = (id: string, title: string, extra = {}) => ({
   id,
@@ -53,6 +54,25 @@ describe("agency list descriptions", () => {
     expect(listFormat("ascap")).not.toMatch(/BMI|PDF/i);
     expect(listFormat("mlc")).toMatch(/MLC/);
     expect(listFormat("soundexchange")).toMatch(/SoundExchange/);
+  });
+
+  it("offers the member's own PRO list before every song carries the PRO, once", () => {
+    const bmi = societyForPro("BMI")!;
+    const withAscap = withOwnPro([bmi], "ASCAP");
+    expect(withAscap.map((s) => s.id)).toContain("ascap");
+    expect(withAscap).toHaveLength(2);
+    // The same PRO is never offered twice, and one that is already on the list stays as it is.
+    expect(withOwnPro(withAscap, "ASCAP")).toHaveLength(2);
+    // No PRO on file, or one this build doesn't list: nothing is added.
+    expect(withOwnPro([bmi], "")).toEqual([bmi]);
+    expect(withOwnPro([bmi], "Not a real PRO")).toEqual([bmi]);
+  });
+
+  it("leads to SESAC's own Song Management download as the CSV it gives", () => {
+    const steps = LIST_DOWNLOAD_STEPS["sesac"]!.join(" ");
+    expect(steps).toMatch(/Song Management/);
+    expect(steps).toMatch(/Download \(CSV\)/);
+    expect(steps).not.toMatch(/BMI|ASCAP/);
   });
 
   it("leads to ASCAP's own Works download as the Excel file it gives", () => {

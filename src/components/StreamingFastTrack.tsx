@@ -77,9 +77,9 @@ const uniqueRecordings = (r: Ok) => {
 type OwnListed = { work: ListWork; society: string; file: string };
 
 /**
- * The works on the member's own agency lists — the "Confirm with your agency" files, kept in this browser. It is what
- * verifies a song result before our MLC Public Search API access is active (founder, 2026-12-05): their own official
- * export says the work is on file, which is the agency's word and never our guess.
+ * The works the member's own agency lists actually matched to a song — the "Confirm with your agency" files, kept in
+ * this browser. It is what verifies a song result before our MLC Public Search API access is active (founder,
+ * 2026-12-05): their own official export says the work is on file, which is the agency's word and never our guess.
  */
 function ownListed(userId?: string): OwnListed[] {
   const stored = userId
@@ -91,12 +91,12 @@ function ownListed(userId?: string): OwnListed[] {
   for (const [id, entry] of Object.entries(stored?.byId ?? {})) {
     const r = entry?.result;
     if (!r) continue;
-    const works = [
-      ...r.matched.map((m) => m.work),
-      ...r.differences.map((m) => m.work),
-      ...r.clashes.map((c) => c.work),
-      ...r.extra,
-    ].filter((w): w is ListWork => !!w);
+    // Only a work the comparison actually matched to this song verifies it: a "same title, different writers" clash
+    // names the agency's work and not this song's, and an extra work is one the catalog never had, so neither can ever
+    // mark a song verified (founder, 2026-12-05).
+    const works = [...r.matched.map((m) => m.work), ...r.differences.map((m) => m.work)].filter(
+      (w): w is ListWork => !!w,
+    );
     for (const work of works)
       out.push({ work, society: societyName(id), file: entry?.file ?? "your list" });
   }

@@ -207,11 +207,18 @@ describe("StreamingFastTrack composition checks", () => {
           file: "ascap.csv",
           result: {
             works: 1,
-            matched: [],
+            matched: [
+              {
+                trackId: "t9",
+                title: "Boys After Me",
+                work: { title: "Boys After Me", iswc: "", isrc: "", workId: "", writers: [] },
+                issues: [],
+              },
+            ],
             differences: [],
             clashes: [],
             notListed: [],
-            extra: [{ title: "Boys After Me", iswc: "", isrc: "", workId: "", writers: [] }],
+            extra: [],
           },
         },
       },
@@ -222,6 +229,42 @@ describe("StreamingFastTrack composition checks", () => {
     expect(chip.closest("span")?.title).toMatch(/ASCAP/);
     // The note above names the state too; the two Bossed Out chips are the only ones left unverified.
     expect(screen.getAllByRole("button", { name: /Add your official catalog/ })).toHaveLength(2);
+  });
+
+  it("never verifies a song a list only flagged as the same title with different writers", async () => {
+    // The comparison names the agency's own work here, not this song's: "Boys After Me" is on the list under another
+    // writer, so it must never read as verified, and the far more tempting title match is exactly the trap.
+    writeIntake("u1", STORED_LISTS_KEY, {
+      byId: {
+        ascap: {
+          file: "ascap.csv",
+          result: {
+            works: 1,
+            matched: [],
+            differences: [],
+            clashes: [
+              {
+                trackId: "t1",
+                title: "Boys After Me",
+                work: {
+                  title: "Boys After Me",
+                  iswc: "",
+                  isrc: "",
+                  workId: "",
+                  writers: [{ name: "Ann Lee" }],
+                },
+                issues: [],
+              },
+            ],
+            notListed: [],
+            extra: [],
+          },
+        },
+      },
+    });
+    await pull(vi.fn());
+    expect(screen.queryByText("Verified in your agency list")).toBeNull();
+    expect(screen.getAllByRole("button", { name: /Add your official catalog/ })).toHaveLength(3);
   });
 
   it("opens the member's own agency intake from the chip", async () => {

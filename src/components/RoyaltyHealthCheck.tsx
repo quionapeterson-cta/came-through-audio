@@ -75,8 +75,8 @@ import { useServerFn } from "@tanstack/react-start";
 import { healthReport, type RepertoireCheck } from "@/lib/health";
 import { clearCheck, listChecks, markCheck } from "@/lib/repertoire-checks";
 import { runSongLookups } from "@/lib/lookups.functions";
-import { INTERNATIONAL, countryByCode, guessCountry } from "@/lib/repertoires";
-import { loadOnboarding, saveOnboarding } from "@/lib/artist-profile";
+import { INTERNATIONAL, countryByCode, guessCountry, withOwnPro } from "@/lib/repertoires";
+import { loadOnboarding, ownProIpi, saveOnboarding } from "@/lib/artist-profile";
 import { WaitingArea } from "@/components/WaitingArea";
 import { ClinicArt, DoctorCoat } from "@/components/ClinicArt";
 import {
@@ -704,8 +704,10 @@ export function RoyaltyHealthCheck({
     if (!seen.size)
       for (const group of Object.values(country.societies))
         for (const x of group ?? []) seen.set(x.id, x);
-    return [...seen.values()];
-  }, [checkupRows, country]);
+    // Their own PRO is one of their agencies before every song carries it (founder, 2026-12-05): an ASCAP member can
+    // download their registered works from ASCAP and add that list here, even while no song names the PRO yet.
+    return withOwnPro([...seen.values()], patient?.pro || ownProIpi(userId).pro);
+  }, [checkupRows, country, patient?.pro, userId]);
   const songsFor = (sid: string) =>
     checkupRows
       .filter(({ c }) => c.steps.some((st) => st.stage === "register" && st.society?.id === sid))
