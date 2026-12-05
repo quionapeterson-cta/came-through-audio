@@ -3,6 +3,7 @@ import { emptyMetadata } from "@/lib/metadata";
 import { trackReport } from "@/lib/health";
 import {
   ACCOUNT_REF,
+  agencyListSocieties,
   catalogHealth,
   encouragement,
   INTL_KEY,
@@ -11,6 +12,7 @@ import {
   releaseGroups,
   searchKey,
   songChecklist,
+  stepSocieties,
 } from "@/lib/health-checklist";
 import { inspectorChecks, emptyStatus } from "@/lib/health-songs";
 import { countryByCode } from "@/lib/repertoires";
@@ -342,6 +344,41 @@ describe("song health checklist", () => {
       "Alpha",
       "Beta",
       "Zed",
+    ]);
+  });
+
+  it("offers the PRO's list card while a writer's PRO is still missing", () => {
+    // The founder's 2026-12-05 report: Confirm with your agency showed no ASCAP card. A writer with no PRO hides the
+    // song's register step, and the card list read only those, so the one card they needed was the one that went missing.
+    const noPro = track({
+      writers: [
+        {
+          name: "",
+          legalName: "Ann Lee",
+          role: "Author/Composer",
+          pro: "",
+          ipi: "00123456789",
+          percentage: "100",
+        },
+      ],
+    });
+    const c = songChecklist(trackReport(noPro, us, []), us);
+    expect(c.steps.some((s) => s.id === "register:performance")).toBe(false);
+    // The ready step already names the PRO the song registers with, so the card and the song follow it.
+    expect(c.steps.find((s) => s.id === "ready:performance")?.society?.id).toBe("ascap");
+    expect(stepSocieties(c).map((s) => s.id)).toContain("ascap");
+    const ids = agencyListSocieties([{ c }], us).map((s) => s.id);
+    expect(ids.sort()).toEqual(["ascap", "mlc", "soundexchange"]);
+  });
+
+  it("offers every agency of the country when nothing is catalogued yet", () => {
+    expect(agencyListSocieties([], us).map((s) => s.id)).toEqual([
+      "ascap",
+      "bmi",
+      "sesac",
+      "gmr",
+      "soundexchange",
+      "mlc",
     ]);
   });
 

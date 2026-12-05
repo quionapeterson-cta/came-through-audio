@@ -22,7 +22,12 @@ import {
 } from "@/lib/health-songs";
 import { CountryPicker, HealthReport } from "@/components/HealthReport";
 import { RoyaltyReport } from "@/components/RoyaltyReport";
-import { ACCOUNT_REF, songChecklist } from "@/lib/health-checklist";
+import {
+  ACCOUNT_REF,
+  agencyListSocieties,
+  songChecklist,
+  stepSocieties,
+} from "@/lib/health-checklist";
 import {
   CONFIRM_AFTER_DAYS,
   ORGAN_NAME,
@@ -694,23 +699,18 @@ export function RoyaltyHealthCheck({
   }
 
   // Agency lists: the societies this catalog registers with, and the songs that belong on each one's list.
-  const listSocieties = useMemo(() => {
-    const seen = new Map<string, Society>();
-    for (const { c } of checkupRows)
-      for (const st of c.steps)
-        if (st.stage === "register" && st.society) seen.set(st.society.id, st.society);
-    // With nothing catalogued yet (a Free account, or a member who starts from their agencies) there is still a list to
-    // insert: every society the member's country uses, so the check runs from the file itself.
-    if (!seen.size)
-      for (const group of Object.values(country.societies))
-        for (const x of group ?? []) seen.set(x.id, x);
-    // Their own PRO is one of their agencies before every song carries it (founder, 2026-12-05): an ASCAP member can
-    // download their registered works from ASCAP and add that list here, even while no song names the PRO yet.
-    return withOwnPro([...seen.values()], patient?.pro || ownProIpi(userId).pro);
-  }, [checkupRows, country, patient?.pro, userId]);
+  const listSocieties = useMemo(
+    () =>
+      // Their own PRO is one of their agencies before every song carries it (founder, 2026-12-05): an ASCAP member can
+      // download their registered works from ASCAP and add that list here, even while no song names the PRO yet.
+      withOwnPro(agencyListSocieties(checkupRows, country), patient?.pro || ownProIpi(userId).pro),
+    [checkupRows, country, patient?.pro, userId],
+  );
+  // A song belongs on an agency's list even while its register step is hidden: the list is how the member confirms
+  // what that agency has, and a song it doesn't have is exactly what the comparison has to show.
   const songsFor = (sid: string) =>
     checkupRows
-      .filter(({ c }) => c.steps.some((st) => st.stage === "register" && st.society?.id === sid))
+      .filter(({ c }) => stepSocieties(c).some((s) => s.id === sid))
       .map(({ r }) => r.track);
   const listSummaries = Object.fromEntries(
     listSocieties.map((x) => {

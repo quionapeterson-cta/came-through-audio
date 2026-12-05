@@ -328,6 +328,35 @@ export function songChecklist(
 }
 
 /**
+ * The agencies one song's pillars point at, from its own steps (founder, 2026-12-05): the "ready to register" step names
+ * its agency even while the "register it" step is hidden, because a song whose writers don't all carry their PRO yet
+ * still registers with that PRO. The agency lists read only the register steps, so an ASCAP writer's list card vanished
+ * entirely when a writer had no PRO yet — the one card they needed to upload their ASCAP Works download to.
+ */
+export function stepSocieties(c: SongChecklist): Society[] {
+  const seen = new Map<string, Society>();
+  for (const st of c.steps)
+    if ((st.stage === "register" || st.stage === "details") && st.society)
+      seen.set(st.society.id, st.society);
+  return [...seen.values()];
+}
+
+/**
+ * The agencies whose own list a member can add. With nothing catalogued yet (a Free account, or a member who starts from
+ * their agencies) there is still a list to insert: every society their country uses, so the check runs from the file
+ * itself. Their own PRO is added by the caller (`withOwnPro`): it is one of their agencies even before every song carries
+ * it, and only the caller knows the PRO on file.
+ */
+export function agencyListSocieties(rows: { c: SongChecklist }[], country: Country): Society[] {
+  const seen = new Map<string, Society>();
+  for (const { c } of rows) for (const s of stepSocieties(c)) seen.set(s.id, s);
+  if (!seen.size)
+    for (const group of Object.values(country.societies))
+      for (const x of group ?? []) seen.set(x.id, x);
+  return [...seen.values()];
+}
+
+/**
  * The My Catalog health meter: how ready each song is to register (the same readiness steps the Royalties and Registrations
  * ticks) and their average, how many registrations are ticked off, and the first missing field so "Fix next" can jump to it.
  */
