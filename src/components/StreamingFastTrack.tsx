@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ClipboardEvent } from "react";
 import {
   CloudDownload,
   Copy,
@@ -242,6 +242,28 @@ export function StreamingFastTrack({
     });
   }, [restored, userId, link, name, result, candidates, saved, later, dismissed]);
 
+  /**
+   * A URL pasted from another app's share sheet is filled where iOS refuses it (founder, 2026-12-05). The browser's own
+   * paste is always first and is never cancelled; only a paste that left the field exactly as it was — the share-sheet
+   * URL a phone will not insert into any field — is filled here, from the link the paste itself carried.
+   */
+  function pasteLink(e: ClipboardEvent<HTMLInputElement>) {
+    const field = e.currentTarget;
+    const before = field.value;
+    const text = cleanLink(linkInPaste(e.clipboardData));
+    if (!text) return;
+    // The browser inserts after this handler returns, so the field is looked at on the next frame.
+    requestAnimationFrame(() => {
+      // A field that changed, or already holds this link, is the browser's own paste: it is never written over.
+      if (field.value !== before || field.value.includes(text)) return;
+      insertAtCaret(field, text, setLink);
+      field.focus();
+      setPasteNote(
+        `Paste: iOS inserted nothing, so we filled the field (${text.length} characters).`,
+      );
+    });
+  }
+
   function forget() {
     setResult(undefined);
     setCandidates(undefined);
@@ -430,13 +452,15 @@ export function StreamingFastTrack({
           </span>
           {/* The browser's own paste is the only paste (founder, 2026-12-05): every earlier attempt cancelled it or wrote
               over what it inserted, which is what left the field empty on a phone. So: a plain text field (never
-              `type="url"`, which is what a phone would not paste into) with the URL keyboard, no onPaste handler,
-              no page-level listener that calls preventDefault, and no frame-later re-insertion. It is not wrapped in a
-              <label>, because a long-press inside one aims the paste at the wrapper instead of the field; the title
+              `type="url"`, which is what a phone would not paste into) with the URL keyboard, no page-level listener
+              that calls preventDefault, and no frame-later re-insertion over a paste that landed. It is not wrapped in
+              a <label>, because a long-press inside one aims the paste at the wrapper instead of the field; the title
               names the field for a screen reader through aria-labelledby. The text stays selectable, so the Paste menu
               opens. `cleanLink` trims the whitespace a share sheet adds and keeps everything else. The Paste button is
               the one-tap way in for a keyboard or menu with none of its own, and it sits beside the field in the flow,
-              so it can never cover what is typed. */}
+              so it can never cover what is typed. The one paste iOS refuses — a URL copied in another app, which it will
+              not insert into any field — is filled from the paste's own link in `pasteLink`, and only while the field is
+              still exactly as it was. */}
           <span className="select-text flex items-center gap-2">
             <Input
               ref={linkRef}
@@ -444,6 +468,7 @@ export function StreamingFastTrack({
               aria-labelledby="streaming-link-label"
               value={link}
               onChange={(e) => setLink(cleanLink(e.target.value))}
+              onPaste={pasteLink}
               placeholder="https://open.spotify.com/artist/…"
               inputMode="url"
               autoComplete="off"
@@ -859,22 +884,56 @@ function insertAtCaret(field: HTMLInputElement | null, text: string, set: (value
  * A link copied from another app arrives as a URL, not as plain text (founder, 2026-12-05). iOS hands that clipboard
  * over as `text/uri-list` or an HTML anchor, and `readText()` answers "" for it — which the Paste button read as "the
  * clipboard is empty", even though the iPhone's own Paste had the link all along. The link is taken out of every
- * representation the clipboard offers, in the order the field wants it.
+ * representation the clipboard offers, in the order the field wants it: a share-sheet link is a URL or an HTML anchor,
+ * and plain text is a keyboard's or a browser's own copy.
  */
+const LINK_TYPES = ["text/uri-list", "text/html", "text/plain"];
+
+/** The link inside one representation: a bare URL, a `text/uri-list` list, or an HTML anchor. */
+const linkIn = (type: string, raw: string) =>
+  type === "text/html"
+    ? (raw.match(/<a\b[^>]*\bhref\s*=\s*["']([^"']+)["']/i)?.[1] ?? "")
+    : type === "text/uri-list"
+      ? (raw.split(/\r?\n/).find((line) => line.trim() && !line.trim().startsWith("#")) ?? "")
+      : raw;
+
 const linkInClipboard = async (items: ClipboardItems) => {
   for (const item of items) {
-    for (const type of ["text/uri-list", "text/html", "text/plain"]) {
+    for (const type of LINK_TYPES) {
       if (!item.types.includes(type)) continue;
       const blob = await item.getType(type).catch(() => undefined);
       const raw = blob ? await blob.text().catch(() => "") : "";
-      const link =
-        type === "text/html"
-          ? (raw.match(/<a\b[^>]*\bhref\s*=\s*["']([^"']+)["']/i)?.[1] ?? "")
-          : type === "text/uri-list"
-            ? (raw.split(/\r?\n/).find((line) => line.trim() && !line.trim().startsWith("#")) ?? "")
-            : raw;
+      const link = linkIn(type, raw);
       if (link.trim()) return link;
     }
+  }
+  return "";
+};
+
+/**
+ * A URL copied from a share sheet is refused by the field itself (founder, 2026-12-05): iOS Safari will not insert a
+ * link copied in another app into any HTML input, whatever the field is — the paste arrives, and the field stays empty
+ * exactly as if nothing had been tapped. So the paste's own clipboard is read: it carries the link the member copied,
+ * and the browser hands it to the paste without a prompt.
+ */
+const linkInPaste = (data: DataTransfer | null) => {
+  if (!data) return "";
+  let types: string[] = [];
+  try {
+    types = Array.from(data.types);
+  } catch {
+    types = [];
+  }
+  for (const type of LINK_TYPES) {
+    if (types.length && !types.includes(type)) continue;
+    let raw = "";
+    try {
+      raw = data.getData(type);
+    } catch {
+      raw = "";
+    }
+    const link = linkIn(type, raw);
+    if (link.trim()) return link;
   }
   return "";
 };

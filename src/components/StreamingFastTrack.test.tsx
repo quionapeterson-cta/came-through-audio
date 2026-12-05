@@ -362,6 +362,17 @@ describe("StreamingFastTrack pasted links", () => {
   const clipboard = (text: string) => ({
     getData: (type: string) => (type === "text/plain" ? text : ""),
   });
+  /** What a paste carries when the link is a URL or an HTML anchor, not the plain text a keyboard copies. */
+  const transfer = (type: string, value: string) =>
+    ({
+      types: [type],
+      getData: (asked: string) => (asked === type ? value : ""),
+    }) as unknown as DataTransfer;
+  /** The frame the paste handler checks: the browser inserts before it, so a refused paste is only seen there. */
+  const frame = () =>
+    act(async () => {
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    });
   const open = () => {
     render(<StreamingFastTrack userId="u1" canCatalog />);
     return {
@@ -377,7 +388,7 @@ describe("StreamingFastTrack pasted links", () => {
     expect(link.getAttribute("inputmode")).toBe("url");
   });
 
-  it("cancels no paste at all, in the field or on the page", () => {
+  it("cancels no paste at all, in the field or on the page", async () => {
     const { link } = open();
     // fireEvent returns false when a handler called preventDefault, so this pins the browser's own paste: the field
     // takes it natively, and nothing in this component may cancel it afterwards.
@@ -392,7 +403,51 @@ describe("StreamingFastTrack pasted links", () => {
         clipboardData: clipboard("https://open.spotify.com/artist/KarmaCame"),
       }),
     ).toBe(true);
-    expect(link.value).toBe("");
+    // jsdom inserts nothing for a paste, the same as an iPhone refusing a share-sheet URL: the field is filled from
+    // the paste's own link, and the paste that landed on the page is not.
+    await frame();
+    expect(link.value).toBe("https://open.spotify.com/artist/KarmaCame?si=abc");
+  });
+
+  it("fills a URL the iPhone refuses to paste, from the paste itself", async () => {
+    const { link } = open();
+    // iOS Safari will not insert a URL copied in another app into any field: the paste arrives, the field stays empty.
+    expect(
+      fireEvent.paste(link, {
+        clipboardData: transfer(
+          "text/uri-list",
+          "https://open.spotify.com/artist/KarmaCame?si=abc",
+        ),
+      }),
+    ).toBe(true);
+    await frame();
+    expect(link.value).toBe("https://open.spotify.com/artist/KarmaCame?si=abc");
+    expect(screen.getByRole("status").textContent).toMatch(/iOS inserted nothing/);
+  });
+
+  it("takes the link out of an HTML anchor the paste carries", async () => {
+    const { link } = open();
+    fireEvent.paste(link, {
+      clipboardData: transfer(
+        "text/html",
+        '<a href="https://open.spotify.com/artist/KarmaCame?si=abc">Karma Came</a>',
+      ),
+    });
+    await frame();
+    expect(link.value).toBe("https://open.spotify.com/artist/KarmaCame?si=abc");
+  });
+
+  it("leaves a paste the browser made exactly as it landed", async () => {
+    const { link } = open();
+    fireEvent.paste(link, {
+      clipboardData: transfer("text/plain", "  https://open.spotify.com/artist/KarmaCame\n"),
+    });
+    // What the browser does before the handler's next frame: it inserts the paste, and cleaning trims the padding.
+    fireEvent.change(link, { target: { value: "https://open.spotify.com/artist/KarmaCame" } });
+    await frame();
+    expect(link.value).toBe("https://open.spotify.com/artist/KarmaCame");
+    // Nothing was written over it, so there is no note about filling the field.
+    expect(screen.queryByRole("status")).toBeNull();
   });
 
   it("keeps a phone-shared link's ?si= parameter and trims only the padding", () => {

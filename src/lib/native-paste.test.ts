@@ -6,8 +6,10 @@ import { join } from "node:path";
  * A field lets the browser paste (founder, 2026-12-05). The streaming link field cancelled the browser's own paste from a
  * page-level listener and then wrote over what the browser inserted, which left it empty on a phone — and every fix that
  * worked around the browser in JavaScript failed for the same reason. This pins the rule across the app: a paste is the
- * browser's, so nothing here registers a page-level listener, reads the paste's own clipboard, re-runs the paste command,
- * or marks a link field as a URL, which is what a phone would not paste into.
+ * browser's, so nothing here registers a page-level listener, re-runs the paste command, or marks a link field as a URL,
+ * which is what a phone would not paste into. A paste handler is only ever for the paste iOS refuses — a URL copied in
+ * another app, which it inserts into no field — so it reads the paste's own clipboard, never cancels the paste, and never
+ * writes over a field the browser filled.
  */
 
 /** Every file in the app, so the rule is checked against the whole codebase rather than one module. */
@@ -39,10 +41,17 @@ describe("the browser's own paste", () => {
     expect(using(/execCommand\(\s*["']paste["']/)).toEqual([]);
   });
 
-  it("reads no paste of its own", () => {
-    // Reading the paste's clipboard is only ever needed to re-implement the paste the browser has already made.
-    expect(using(/clipboardData/)).toEqual([]);
+  it("never cancels a paste, and writes over none that landed", () => {
+    // The handler is only for the paste iOS refuses, so it never calls preventDefault: the browser's own paste runs
+    // first everywhere it can, and a field it filled is left exactly as it is (founder, 2026-12-05).
+    const pastes = using(/\bonPaste\b/);
+    expect(pastes.filter((path) => /preventDefault\s*\(/.test(code(path)))).toEqual([]);
     expect(using(/\bonBeforeInput\b/)).toEqual([]);
+  });
+
+  it("reads a clipboard only from the paste that carries it", () => {
+    // Reading the clipboard anywhere else asks for the second prompt, after the paste the browser already made.
+    expect(using(/clipboardData/).filter((path) => !/\bonPaste\b/.test(code(path)))).toEqual([]);
   });
 
   it("marks no link field as a URL", () => {
