@@ -58,6 +58,40 @@ const setup = (pro = "ASCAP") => {
 };
 
 describe("HealthCheckIn", () => {
+  // "Add your official catalog" sits in a song result, so the visit has to open the agency intake from there even when it
+  // opened on the streaming one (founder, 2026-12-05).
+  it("opens the agency intake when a song result asks for the official catalog", () => {
+    const track = t("ASCAP"),
+      r = trackReport(track, us, []);
+    render(
+      <HealthCheckIn
+        scope={songScope(track)}
+        options={[songScope(track)]}
+        onScope={vi.fn()}
+        rows={[{ r, c: songChecklist(r, us) }]}
+        countryPicker={null}
+        initialIntake="streaming"
+        intakeRequest={{ kind: "agencies", nonce: 1 }}
+        onAnswer={vi.fn()}
+        onSelfPublished={vi.fn()}
+        onBmiWriter={vi.fn()}
+        onFixField={vi.fn()}
+        onRun={vi.fn()}
+        onBack={vi.fn()}
+        intake={{
+          streaming: <p>streaming panel</p>,
+          agencies: <p>agency panel</p>,
+          single: <p>single panel</p>,
+        }}
+      />,
+    );
+    expect(screen.getByText("agency panel")).toBeTruthy();
+    expect(screen.queryByText("streaming panel")).toBeNull();
+    expect(
+      screen.getByRole("button", { name: /Confirm with your agency/ }).getAttribute("aria-pressed"),
+    ).toBe("true");
+  });
+
   it("saves registration answers as the checklist's own ticks and runs the check", () => {
     const { onAnswer, onRun } = setup();
     fireEvent.click(

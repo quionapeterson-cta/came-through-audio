@@ -343,6 +343,11 @@ it down for things only a released song can have. Plan to write and approve befo
   STRIPE_TAX on once Stripe Tax is active · turn off Stripe's own renewal emails · lawyer review (contracts, blueprints, AI
   certificate wording, authorisation agreement) · grant launch gifts · new app icon · SX Direct + MLC Portal rep logins ·
   re-run Lovable security scan · run db-check.sql and every missing migration · create billing@ mailbox.
+- **MLC composition data lookup:** part of the Super Admin plans once the company passes **$4,000 in earnings**
+  (founder, 2026-12-05). The MLC's Data Access Hub membership is the only authority for a work's registration, so until
+  it is active every song result is **Not yet verified** — never "check with The MLC" — and the field offers **Add your
+  official catalog**, pointing at Confirm with your agency. A work on the member's own uploaded agency list reads **Verified
+  in your agency list** in the meantime: that is the agency's own export, not our guess.
 - **Company outreach kit:** contracts and email templates for labels, music-tech and music-creation companies (mutual NDA,
   partnership/referral agreement, co-marketing, data-sharing addendum, sponsored badge licence, pilot agreement, API/integration
   agreement, letter of intent) plus cold, follow-up and demo-invite emails. Signed from Super Admin with the block in 3.9.

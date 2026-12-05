@@ -356,3 +356,9 @@ export function guessCountry(pros: string[]): string | undefined {
   }
   return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0];
 }
+
+/**
+ * A society's display name from its id, for a list kept without one — the member's own agency lists are stored by id.
+ * An unknown id is shown as it is, so a list from a society this build doesn't list still reads plainly.
+ */
+export const societyName = (id: string) => allSocieties().find((so) => so.id === id)?.name ?? id;

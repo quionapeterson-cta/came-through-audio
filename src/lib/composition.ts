@@ -48,8 +48,10 @@ export const MLC_SEARCH_URL = "https://portal.themlc.com/search";
 export const UNREGISTERED_DIAGNOSIS =
   "Diagnosis: Unregistered Musical Work : Mechanical and Digital Performance Royalties Uncollected.";
 
+// The MLC's own search waits for the data lookup plan, so until it is active the field points at the member's own
+// official catalog instead of a search the product doesn't have yet (founder, 2026-12-05).
 const NOT_CONFIGURED =
-  "Composition checks switch on once our MLC Public Search API access is active. Check this work at The MLC in one click.";
+  "Composition checks switch on once our MLC Public Search API access is active. Until then, add your own agency catalog under “Confirm with your agency” to confirm what your agency has on file.";
 
 /** No composition source at all: everything is unverified, and nothing is claimed about the work. */
 export const NO_LOOKUP: WorkLookup = {

@@ -1,10 +1,13 @@
 import { describe, it, expect } from "vitest";
 import { emptyMetadata } from "@/lib/metadata";
 import {
+  LIST_DOWNLOAD_STEPS,
   compareList,
+  listFormat,
   listGaps,
   matchWork,
   parseDelimited,
+  readTable,
   readWorks,
   sameWriter,
   scaledShares,
@@ -36,6 +39,33 @@ const track = (id: string, title: string, extra = {}) => ({
     publishers: [],
     ...extra,
   },
+});
+
+/**
+ * Each agency's list is described by the document that agency gives (founder, 2026-12-05): every card used to say
+ * "CSV, Excel (.xlsx) or BMI PDF", so ASCAP, SESAC, GMR, The MLC and SoundExchange all named a BMI file.
+ */
+describe("agency list descriptions", () => {
+  it("names only the files each agency itself gives, never another agency's document", () => {
+    expect(listFormat("bmi")).toMatch(/BMI/);
+    expect(listFormat("bmi")).toMatch(/PDF/);
+    expect(listFormat("ascap")).toMatch(/ASCAP/);
+    expect(listFormat("ascap")).not.toMatch(/BMI|PDF/i);
+    expect(listFormat("mlc")).toMatch(/MLC/);
+    expect(listFormat("soundexchange")).toMatch(/SoundExchange/);
+  });
+
+  it("leads to ASCAP's own Works download as the Excel file it gives", () => {
+    const steps = LIST_DOWNLOAD_STEPS["ascap"]!.join(" ");
+    expect(steps).toMatch(/Download Works/);
+    expect(steps).toMatch(/MS\.\s*Excel/);
+    expect(steps).not.toMatch(/BMI/);
+  });
+
+  it("refuses a PDF for an agency whose own list is a spreadsheet", async () => {
+    const file = new File(["%PDF-1.7"], "ascap.pdf", { type: "application/pdf" });
+    await expect(readTable(file, { id: "ascap", name: "ASCAP" })).rejects.toThrow(/spreadsheet/);
+  });
 });
 
 describe("agency lists", () => {

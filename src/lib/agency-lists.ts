@@ -136,8 +136,23 @@ export function parseDelimited(text: string): string[][] {
   return rows.map((r) => r.map((c) => c.trim())).filter((r) => r.some(Boolean));
 }
 
-/** Reads an uploaded .csv, .tsv, .txt or .xlsx into rows of text. */
-export async function readTable(file: File): Promise<string[][]> {
+/**
+ * Reads an uploaded .csv, .tsv, .txt or .xlsx into rows of text. The member's society is passed so only its own
+ * documents are read (founder, 2026-12-05): BMI's Catalog Detail export is the one agency list that is a PDF, so a PDF
+ * from any other agency is refused as what it is rather than half-read as if it were BMI's.
+ */
+export async function readTable(
+  file: File,
+  society?: { id: string; name: string } | undefined,
+): Promise<string[][]> {
+  if (
+    (/[.]pdf$/i.test(file.name) || file.type === "application/pdf") &&
+    society &&
+    society.id !== "bmi"
+  )
+    throw new Error(
+      `Only BMI's own list is a PDF (its Catalog Detail export). ${society.name}'s list is a spreadsheet — upload the .xlsx or .csv you downloaded from your account there.`,
+    );
   if (/\.xlsx$/i.test(file.name)) {
     const { default: ExcelJS } = await import("exceljs");
     const wb = new ExcelJS.Workbook();
@@ -883,9 +898,9 @@ export const LIST_DOWNLOAD_STEPS: Record<string, string[]> = {
     "Save it as a PDF or as a CSV/Excel file. BMI's Catalog Detail PDF is read directly here.",
   ],
   ascap: [
-    "Sign in to ASCAP Member Access and open Works → My Catalog.",
-    "Open your works list and print it to PDF, or copy its title, writer, IPI and share columns into a spreadsheet.",
-    "Upload that file here. One row per writer is what we match against.",
+    "Sign in to ASCAP Member Access (member.ascap.com) and open Works.",
+    "Below the search bar, choose Download Works, pick MS. Excel as the file format and submit.",
+    "Upload that .xlsx here: it is ASCAP's own Works download, one row per writer, and it is matched by title, ISWC and writers as ASCAP exported it.",
   ],
   sesac: [
     "Sign in to your SESAC member account and open your registered works.",
@@ -908,6 +923,22 @@ export const LIST_DOWNLOAD_STEPS: Record<string, string[]> = {
     "Upload that file here. Recordings are matched by ISRC.",
   ],
 };
+
+/**
+ * The file each agency's own list is, shown under its upload button (founder, 2026-12-05): the old line said
+ * "CSV, Excel (.xlsx) or BMI PDF" under every agency, so ASCAP, SESAC, GMR, The MLC and SoundExchange all pointed
+ * the member at a BMI document. Each agency's line now describes only what that agency itself gives.
+ */
+export const LIST_FILE_FORMATS: Record<string, string> = {
+  bmi: "BMI's Catalog Detail PDF, or its CSV/Excel export",
+  ascap: "the Works download (MS. Excel) from ASCAP Member Access",
+  sesac: "the spreadsheet from your SESAC member account",
+  gmr: "the spreadsheet from your GMR member account",
+  mlc: "The MLC's Catalog Export (.xlsx)",
+  soundexchange: "the .csv from SoundExchange Direct's Upload History",
+};
+export const listFormat = (societyId: string) =>
+  LIST_FILE_FORMATS[societyId] ?? "the spreadsheet your agency account gives you";
 
 /** Directions for a society we have no named path for: the same honest route, without inventing a menu. */
 export const downloadSteps = (societyId: string): string[] =>

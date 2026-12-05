@@ -196,6 +196,11 @@ export function RoyaltyHealthCheck({
   const [desk, setDesk] = useState<"reports" | "checklist" | undefined>();
   /** Which intake the visit opened on: Streaming Profile, the agency examination, or the Artist Intake Form. */
   const [intakeWanted, setIntakeWanted] = useState<IntakeKind | undefined>();
+  /** The intake a song result's "Add your official catalog" opens; the nonce lets the same request repeat. */
+  const [intakeRequest, setIntakeRequest] = useState<{
+    kind: IntakeKind;
+    nonce: number;
+  }>();
   // A check-in is a sitting (streaming pull, an agency list, answers half done): leave the tab, reload or open a
   // second window and it is still here, instead of making the member bring everything in again.
   const [visitReady, setVisitReady] = useState(false);
@@ -1102,6 +1107,7 @@ export function RoyaltyHealthCheck({
         onBmiWriter={(ids) => void selfPublish(ids, "bmiWriterPublishing")}
         onFixField={fixField}
         initialIntake={intakeWanted}
+        intakeRequest={intakeRequest}
         onRun={() => runCheck(view.scope)}
         onBack={() => setView({ kind: "hub" })}
         patient={
@@ -1113,6 +1119,9 @@ export function RoyaltyHealthCheck({
               userId={userId}
               canCatalog={canCatalog}
               onUpgrade={onUpgrade}
+              onAgencyCatalog={() =>
+                setIntakeRequest((r) => ({ kind: "agencies", nonce: (r?.nonce ?? 0) + 1 }))
+              }
               onUploadAudio={(id) => {
                 if (id) onFixField(id, "audio");
               }}

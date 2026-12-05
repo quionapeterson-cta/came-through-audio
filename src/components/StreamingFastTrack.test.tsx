@@ -2,6 +2,8 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
 import { toast } from "sonner";
 import { emptyMetadata } from "@/lib/metadata";
+import { writeIntake } from "@/lib/intake-session";
+import { STORED_LISTS_KEY } from "@/lib/discrepancy-treatments";
 
 const saveTrack = vi.fn(async (_m: unknown, _u: string, id?: string) => id ?? "new-id");
 const listTracks = vi.fn();
@@ -14,39 +16,37 @@ vi.mock("@/lib/artist-profile", async (orig) => ({
   loadProfile: () => null,
 }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
-vi.mock("@/lib/fast-track.functions", () => ({
-  runStreamingFastTrack: async () => ({
-    ok: true,
-    kind: "discography",
-    mlcActive: false,
-    matches: [],
-    discography: {
-      artist: { id: "A", name: "Karma Came" },
-      source: "spotify",
-      trackCount: 3,
-      withIsrc: 3,
-      truncated: false,
-      fetchedAt: "2026-11-09T00:00:00Z",
-      releases: [
-        {
-          id: "s",
-          title: "Bossed Out",
-          recordType: "single",
-          tracks: [{ title: "Bossed Out", artist: "Karma Came", isrc: "GBSMU3483169" }],
-        },
-        {
-          id: "b",
-          title: "BAM",
-          recordType: "album",
-          upc: "5057917928823",
-          tracks: [
-            { title: "Bossed Out", artist: "Karma Came", isrc: "GBSMU3483169", position: 3 },
-            { title: "Boys After Me", artist: "Karma Came", isrc: "GBSMU2956927", position: 6 },
-          ],
-        },
+// The pull every test answers with, unless a test replaces it: three tracks, two of them one recording on a single and
+// an album (uniqueRecordings counts each recording once).
+const { fastTrack } = vi.hoisted(() => ({ fastTrack: vi.fn() }));
+const discography = {
+  artist: { id: "A", name: "Karma Came" },
+  source: "spotify",
+  trackCount: 3,
+  withIsrc: 3,
+  truncated: false,
+  fetchedAt: "2026-11-09T00:00:00Z",
+  releases: [
+    {
+      id: "s",
+      title: "Bossed Out",
+      recordType: "single",
+      tracks: [{ title: "Bossed Out", artist: "Karma Came", isrc: "GBSMU3483169" }],
+    },
+    {
+      id: "b",
+      title: "BAM",
+      recordType: "album",
+      upc: "5057917928823",
+      tracks: [
+        { title: "Bossed Out", artist: "Karma Came", isrc: "GBSMU3483169", position: 3 },
+        { title: "Boys After Me", artist: "Karma Came", isrc: "GBSMU2956927", position: 6 },
       ],
     },
-  }),
+  ],
+};
+vi.mock("@/lib/fast-track.functions", () => ({
+  runStreamingFastTrack: (...args: unknown[]) => fastTrack(...args),
 }));
 
 const { StreamingFastTrack } = await import("@/components/StreamingFastTrack");
@@ -59,6 +59,17 @@ const mine = {
   isrc: "US-CTA-16-00003",
   lyrics: "my words",
 };
+
+// Every pull answers with the same discography unless a test replaces it, so no test waits on a missing mock.
+beforeEach(() => {
+  fastTrack.mockResolvedValue({
+    ok: true,
+    kind: "discography",
+    mlcActive: false,
+    matches: [],
+    discography,
+  });
+});
 
 describe("StreamingFastTrack catalog prefill", () => {
   beforeEach(() => {
@@ -128,6 +139,99 @@ describe("StreamingFastTrack catalog prefill", () => {
  * shape, the one rule that makes a paste land (nothing here cancels it or writes over what the browser inserted), and the
  * one thing a pasted link is cleaned of: whitespace, and nothing else.
  */
+/**
+ * A released track's composition is matched only through a source that actually answers (founder, 2026-12-05): until our
+ * MLC lookup is active, a work says Not yet verified and the field offers the member's own official catalog. A work on a
+ * list they uploaded reads verified, because that list is the agency's own export.
+ */
+describe("StreamingFastTrack composition checks", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    fastTrack.mockResolvedValue({
+      ok: true,
+      kind: "discography",
+      mlcActive: false,
+      matches: [
+        {
+          title: "Bossed Out",
+          artist: "Karma Came",
+          isrc: "GBSMU3483169",
+          status: "unverified",
+          source: "none",
+          note: "",
+        },
+        {
+          title: "Bossed Out",
+          artist: "Karma Came",
+          isrc: "GBSMU3483169",
+          status: "unverified",
+          source: "none",
+          note: "",
+        },
+        {
+          title: "Boys After Me",
+          artist: "Karma Came",
+          isrc: "GBSMU2956927",
+          status: "unverified",
+          source: "none",
+          note: "",
+        },
+      ],
+      discography,
+    });
+    saveTrack.mockReset();
+    saveTrack.mockResolvedValue("new-id");
+    listTracks.mockResolvedValue([]);
+  });
+
+  async function pull(onAgencyCatalog?: () => void) {
+    render(<StreamingFastTrack userId="u1" canCatalog onAgencyCatalog={onAgencyCatalog} />);
+    fireEvent.change(screen.getByPlaceholderText("Your artist name"), {
+      target: { value: "Karma Came" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Pull my streaming releases/ }));
+    await screen.findAllByText("Not yet verified");
+  }
+
+  it("points a Not yet verified work at the member's own catalog, not The MLC's search", async () => {
+    await pull(vi.fn());
+    expect(screen.getAllByRole("button", { name: /Add your official catalog/ })).toHaveLength(3);
+    expect(screen.queryByRole("link", { name: /Check at The MLC/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /copy title/ })).toBeNull();
+  });
+
+  it("shows a work on a list the member uploaded as verified, and names the list", async () => {
+    writeIntake("u1", STORED_LISTS_KEY, {
+      byId: {
+        ascap: {
+          file: "ascap.csv",
+          result: {
+            works: 1,
+            matched: [],
+            differences: [],
+            clashes: [],
+            notListed: [],
+            extra: [{ title: "Boys After Me", iswc: "", isrc: "", workId: "", writers: [] }],
+          },
+        },
+      },
+    });
+    await pull(vi.fn());
+    const chip = screen.getByText("Verified in your agency list");
+    expect(chip.closest("span")?.title).toMatch(/ascap\.csv/);
+    expect(chip.closest("span")?.title).toMatch(/ASCAP/);
+    // The note above names the state too; the two Bossed Out chips are the only ones left unverified.
+    expect(screen.getAllByRole("button", { name: /Add your official catalog/ })).toHaveLength(2);
+  });
+
+  it("opens the member's own agency intake from the chip", async () => {
+    const onAgencyCatalog = vi.fn();
+    await pull(onAgencyCatalog);
+    fireEvent.click(screen.getAllByRole("button", { name: /Add your official catalog/ })[0]!);
+    expect(onAgencyCatalog).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("StreamingFastTrack pasted links", () => {
   // The pull tests above leave the sitting in localStorage, which prefills the next mount with that name.
   beforeEach(() => window.localStorage.clear());

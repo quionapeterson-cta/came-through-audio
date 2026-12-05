@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   CloudDownload,
   Copy,
@@ -15,6 +15,9 @@ import { UpgradeLock } from "@/components/UpgradeLock";
 import { runStreamingFastTrack, type FastTrackResult } from "@/lib/fast-track.functions";
 import type { ArtistCandidate } from "@/lib/discography";
 import { MLC_SEARCH_URL, UNREGISTERED_DIAGNOSIS, compositionCounts } from "@/lib/composition";
+import { matchWork, type ListResult, type ListWork } from "@/lib/agency-lists";
+import { STORED_LISTS_KEY } from "@/lib/discrepancy-treatments";
+import { societyName } from "@/lib/repertoires";
 import { listTracks, saveTrack, uploadCatalogFile, type CatalogTrack } from "@/lib/catalog";
 import { coverExtension, coverFileFrom, coverThumb } from "@/lib/pull-cover";
 import type { Metadata } from "@/lib/metadata";
@@ -70,6 +73,48 @@ const uniqueRecordings = (r: Ok) => {
   return n;
 };
 
+/** A work on one of the member's own uploaded agency lists: their official catalog, read in this browser. */
+type OwnListed = { work: ListWork; society: string; file: string };
+
+/**
+ * The works on the member's own agency lists — the "Confirm with your agency" files, kept in this browser. It is what
+ * verifies a song result before our MLC Public Search API access is active (founder, 2026-12-05): their own official
+ * export says the work is on file, which is the agency's word and never our guess.
+ */
+function ownListed(userId?: string): OwnListed[] {
+  const stored = userId
+    ? readIntake<{
+        byId?: Record<string, { file?: string; result?: ListResult } | undefined> | undefined;
+      }>(userId, STORED_LISTS_KEY)
+    : undefined;
+  const out: OwnListed[] = [];
+  for (const [id, entry] of Object.entries(stored?.byId ?? {})) {
+    const r = entry?.result;
+    if (!r) continue;
+    const works = [
+      ...r.matched.map((m) => m.work),
+      ...r.differences.map((m) => m.work),
+      ...r.clashes.map((c) => c.work),
+      ...r.extra,
+    ].filter((w): w is ListWork => !!w);
+    for (const work of works)
+      out.push({ work, society: societyName(id), file: entry?.file ?? "your list" });
+  }
+  return out;
+}
+
+/** The member's own list that carries this song, when one does: it is the agency's word, not a guess. */
+function onOwnList(lists: OwnListed[], match: { title: string; isrc?: string | undefined }) {
+  const work = matchWork(
+    lists.map((l) => l.work),
+    {
+      title: match.title,
+      metadata: match.isrc ? { isrc: match.isrc } : {},
+    },
+  );
+  return work ? lists.find((l) => l.work === work) : undefined;
+}
+
 /**
  * A pasted link is cleaned of whitespace only (founder, 2026-12-05): a share sheet pads it and adds a line break, and a
  * field left holding either reads as a failed paste. Nothing else is taken out — a `?si=…` sharing parameter and an
@@ -91,6 +136,7 @@ export function StreamingFastTrack({
   canCatalog = false,
   onUpgrade,
   onUploadAudio,
+  onAgencyCatalog,
   onSaved,
 }: {
   userId?: string | undefined;
@@ -99,6 +145,8 @@ export function StreamingFastTrack({
   onUpgrade?: ((priceId?: string) => void) | undefined;
   /** Opens My Catalog on a prefilled song, at its master upload. */
   onUploadAudio?: ((trackId?: string) => void) | undefined;
+  /** Opens the "Confirm with your agency" intake, where the member adds their own official catalog. */
+  onAgencyCatalog?: (() => void) | undefined;
   /** Told after songs land in My Catalog, so the Doctor examines them in this same visit. */
   onSaved?: (() => void) | undefined;
 }) {
@@ -118,6 +166,10 @@ export function StreamingFastTrack({
     choices: Choice[];
   }>();
   const [later, setLater] = useState(false);
+  /** The member's own uploaded agency lists: what confirms a work before our MLC lookup is active. */
+  const ownLists = useMemo(() => ownListed(userId), [userId]);
+  const ownMatch = (match: Ok["matches"][number] | undefined) =>
+    match?.status === "unverified" ? onOwnList(ownLists, match) : undefined;
   const [dismissed, setDismissed] = useState(false);
   /** What the last paste attempt did, in one plain line, so a phone that won't paste says why instead of going quiet. */
   const [pasteNote, setPasteNote] = useState("");
@@ -692,9 +744,9 @@ export function StreamingFastTrack({
               <p className="mt-1 text-muted-foreground">
                 Your released tracks and their ISRCs are confirmed. The musician-work side — writers
                 as registered, publisher, IPI, ISWC — needs our MLC Public Search API access, which
-                isn't active yet. Every work below is marked <b>Not yet verified</b> and opens The
-                MLC's public search so you can confirm it yourself. None of them are being called
-                missing.
+                isn't active yet. Every work below is marked <b>Not yet verified</b>, and Add your
+                official catalog opens your own agency list: a work on a list you upload reads
+                verified there. None of them are being called missing.
               </p>
             </div>
           )}
@@ -739,6 +791,9 @@ export function StreamingFastTrack({
                     <CompositionChip
                       match={result.matches[indexOfTrack(result, ri, ti)]}
                       title={track.title}
+                      mlcActive={result.mlcActive}
+                      own={ownMatch(result.matches[indexOfTrack(result, ri, ti)])}
+                      onAgencyCatalog={onAgencyCatalog}
                     />
                   </li>
                 ))}
@@ -903,9 +958,18 @@ function indexOfTrack(result: Ok, releaseIndex: number, trackIndex: number) {
 function CompositionChip({
   match,
   title,
+  mlcActive,
+  own,
+  onAgencyCatalog,
 }: {
   match: Ok["matches"][number] | undefined;
   title: string;
+  /** Whether our MLC lookup can answer; until the data lookup plan is active it cannot. */
+  mlcActive: boolean;
+  /** The member's own agency list that carries the work, when one does. */
+  own?: { society: string; file: string } | undefined;
+  /** Opens the "Confirm with your agency" intake, where their official catalog is added. */
+  onAgencyCatalog?: (() => void) | undefined;
 }) {
   const copy = async () => {
     try {
@@ -937,26 +1001,53 @@ function CompositionChip({
       </span>
     );
   }
+  // The member's own agency list verifies the work before our MLC lookup is active: their official export says the
+  // work is on file there, so the chip says the same and names the list it was read from (founder, 2026-12-05).
+  if (own)
+    return (
+      <span
+        className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary"
+        title={`On ${own.file}, the ${own.society} list you uploaded — your own agency catalog, which is the agency's word and never our guess.`}
+      >
+        <ShieldCheck className="h-3.5 w-3.5" /> Verified in your agency list
+      </span>
+    );
   return (
     <span className="inline-flex flex-wrap items-center gap-2 text-xs">
       <span className="inline-flex items-center gap-1 rounded-full bg-muted px-3 py-1 font-semibold text-muted-foreground">
         <ShieldQuestion className="h-3.5 w-3.5" /> Not yet verified
       </span>
-      <a
-        href={MLC_SEARCH_URL}
-        target="_blank"
-        rel="noreferrer"
-        className="font-semibold text-primary underline-offset-2 hover:underline"
-      >
-        Check at The MLC
-      </a>
-      <button
-        type="button"
-        onClick={() => void copy()}
-        className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground"
-      >
-        <Copy className="h-3.5 w-3.5" /> copy title
-      </button>
+      {/* The MLC's own search waits for the data lookup plan: until it is active, the field points at the member's own
+          official catalog instead of a search the product doesn't have yet (founder, 2026-12-05). */}
+      {mlcActive ? (
+        <>
+          <a
+            href={MLC_SEARCH_URL}
+            target="_blank"
+            rel="noreferrer"
+            className="font-semibold text-primary underline-offset-2 hover:underline"
+          >
+            Check at The MLC
+          </a>
+          <button
+            type="button"
+            onClick={() => void copy()}
+            className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground"
+          >
+            <Copy className="h-3.5 w-3.5" /> copy title
+          </button>
+        </>
+      ) : (
+        onAgencyCatalog && (
+          <button
+            type="button"
+            onClick={onAgencyCatalog}
+            className="font-semibold text-primary underline-offset-2 hover:underline"
+          >
+            Add your official catalog
+          </button>
+        )
+      )}
     </span>
   );
 }

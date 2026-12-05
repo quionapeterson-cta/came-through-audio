@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { ChevronLeft, ClipboardList, FileUp, Globe2, Stethoscope } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { InfoTip } from "@/components/InfoTip";
@@ -175,6 +175,8 @@ type Props = {
   signedSheets?: Map<string, boolean> | undefined;
   /** Which intake to open on, when the visit was started for one (e.g. "upload your agency list" from a report). */
   initialIntake?: IntakeKind | undefined;
+  /** The intake to open, when a song result's chip asks for the official catalog; the nonce lets it repeat. */
+  intakeRequest?: { kind: IntakeKind; nonce: number } | undefined;
   /** The intake panels themselves, rendered in place once chosen. */
   intake?: { streaming: ReactNode; agencies: ReactNode; single: ReactNode } | undefined;
   /** The patient file handed over at the Front Desk, so step 1 is visible inside the appointment. */
@@ -198,6 +200,7 @@ export function HealthCheckIn({
   countryPicker,
   signedSheets,
   initialIntake,
+  intakeRequest,
   intake,
   patient,
   onAnswer,
@@ -210,6 +213,10 @@ export function HealthCheckIn({
   const many = rows.length > 1;
   const vitals = readings(rows.map((x) => x.r));
   const [chosen, setChosen] = useState<IntakeKind | undefined>(initialIntake);
+  // "Add your official catalog" in a song result opens the agency intake, even when the visit opened on another one.
+  useEffect(() => {
+    if (intakeRequest) setChosen(intakeRequest.kind);
+  }, [intakeRequest]);
   const list = questions(signedSheets);
   // Missing writer details are shown so they can be fixed, but never hold the check back (Writer Credits rules).
   // Writer details still to fill in, including the IPI a writer needs once they have a PRO, so the check-in names the

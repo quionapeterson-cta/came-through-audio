@@ -57,6 +57,7 @@ import {
   combinedHalves,
   compareList,
   downloadSteps,
+  listFormat,
   listGaps,
   listShareTotal,
   readTable,
@@ -242,7 +243,7 @@ export function AgencyLists({
   async function upload(society: Society, file: File) {
     setBusy(society.id);
     try {
-      const works = readWorks(await readTable(file));
+      const works = readWorks(await readTable(file, { id: society.id, name: society.name }));
       const result = compareList(works, songsFor(society.id), agencyKind(society.id), society.name);
       await onApply(society, result, file.name);
       setStored((s) => ({
@@ -1110,12 +1111,12 @@ export function AgencyLists({
   return (
     <div className="space-y-4">
       <p className="max-w-[68ch] text-sm text-muted-foreground">
-        In your agency account, download your list of registered songs (or recordings, for
-        SoundExchange) as a spreadsheet, then add it here. We match it to your catalog and show
-        what's confirmed, what's different and what's missing. Your file is read on this device and
-        isn't uploaded; only the comparison is saved. When an agency's own lookup isn't available
-        (The MLC's is sometimes down), the list you download from them is how you confirm what they
-        have.
+        In your agency account, download your agency's own list of registered songs (or recordings,
+        for SoundExchange), then add it here. Each card names the file that agency gives, and the
+        steps under it say where to get it. We match it to your catalog and show what's confirmed,
+        what's different and what's missing. Your file is read on this device and isn't uploaded;
+        only the comparison is saved. When an agency's own lookup isn't available (The MLC's is
+        sometimes down), the list you download from them is how you confirm what they have.
       </p>
       <div className="grid gap-3 md:grid-cols-2">
         {societies.map((s) => {
@@ -1139,9 +1140,7 @@ export function AgencyLists({
                     {sum.differences ? ` · ⚠️ ${sum.differences} different` : ""}
                   </span>
                 ) : (
-                  <span className="text-xs text-muted-foreground">
-                    CSV, Excel (.xlsx) or BMI PDF
-                  </span>
+                  <span className="text-xs text-muted-foreground">{listFormat(s.id)}</span>
                 )}
                 <div className="mt-1 flex flex-wrap items-center gap-1">
                   <input
@@ -1149,7 +1148,11 @@ export function AgencyLists({
                       inputs.current[s.id] = el;
                     }}
                     type="file"
-                    accept=".csv,.tsv,.txt,.xlsx,.xls,.pdf,application/pdf"
+                    accept={
+                      s.id === "bmi"
+                        ? ".csv,.tsv,.txt,.xlsx,.xls,.pdf,application/pdf"
+                        : ".csv,.tsv,.txt,.xlsx,.xls"
+                    }
                     className="hidden"
                     aria-label={`Upload your ${s.name} list`}
                     onChange={(e) => {

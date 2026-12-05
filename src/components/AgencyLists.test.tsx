@@ -62,6 +62,22 @@ describe("AgencyLists", () => {
     vi.clearAllMocks();
   });
 
+  it("describes only the file that agency gives under its upload button", () => {
+    render(
+      <AgencyLists
+        societies={[ascap]}
+        songsFor={() => []}
+        summaries={{}}
+        onApply={vi.fn().mockResolvedValue(undefined)}
+      />,
+    );
+    // ASCAP's official list is its Works download; the card used to name BMI's Catalog Detail PDF instead.
+    expect(
+      screen.getByText("the Works download (MS. Excel) from ASCAP Member Access"),
+    ).toBeTruthy();
+    expect(screen.queryByText(/BMI PDF/)).toBeNull();
+  });
+
   it("reads an uploaded list in the browser and hands back the comparison", async () => {
     const onApply = vi.fn().mockResolvedValue(undefined);
     render(
