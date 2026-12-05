@@ -45,6 +45,7 @@ import { creditName, writerRole, type Contributor } from "@/lib/metadata";
 import { TIER_LABEL, type Tier } from "@/lib/plans";
 import { openBilling } from "@/lib/checkout";
 import { passwordValid } from "@/lib/password";
+import { requestEmailChange } from "@/lib/auth-emails.functions";
 import { PasswordField } from "@/components/PasswordField";
 import { RetentionControls } from "@/components/RetentionControls";
 import { BrandKit } from "@/components/BrandKit";
@@ -763,16 +764,14 @@ function EmailDialog({
         toast.error("That isn't your current password.");
         return;
       }
-      const { error } = await supabase.auth.updateUser(
-        { email: address },
-        { emailRedirectTo: `${window.location.origin}/profile` },
-      );
-      if (error) {
-        toast.error(error.message);
-        return;
-      }
+      // Our own mail rather than the auth provider's (founder, 2026-12-05): the links are minted and sent server-side,
+      // and both sides land on our /auth/verify page. Two-sided means the change must be confirmed from the address in
+      // use now as well, so the member knows to look in both inboxes.
+      const res = await requestEmailChange({ data: { newEmail: address } });
       toast.success(
-        `Almost done: click the link we emailed to ${address}. Your email changes once it's confirmed.`,
+        res.twoSided
+          ? `Almost done: open the link we emailed to ${address} and the one we sent to ${email}. Your email changes once both are confirmed.`
+          : `Almost done: click the link we emailed to ${address}. Your email changes once it's confirmed.`,
         { duration: 10000 },
       );
       setCurrent("");

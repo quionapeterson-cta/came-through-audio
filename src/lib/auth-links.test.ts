@@ -42,6 +42,13 @@ describe("links in member-facing mail", () => {
     );
   });
 
+  it("confirms a changed address on our own address and lands it on Profile", () => {
+    const url = authLink("abc123", "email_change");
+    expect(url).toBe(`${SITE_URL}/auth/verify?token_hash=abc123&type=email_change`);
+    expect(url).not.toMatch(/supabase|redirect_to/i);
+    expect(authLanding("email_change")).toBe("/profile");
+  });
+
   it("sends no account email from the provider's own client", () => {
     // The three calls that make the provider's hosted templates send mail. The words are split so this guard does not
     // match itself.

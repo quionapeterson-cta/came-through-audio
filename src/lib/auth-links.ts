@@ -15,8 +15,8 @@ import { safeRedirectPath } from "./safe-redirect";
  * must never appear in an email.
  */
 
-/** The three emails we mint ourselves: a password reset, a staff invite, and a new account's confirmation. */
-export type AuthLinkKind = "recovery" | "invite" | "signup";
+/** The four emails we mint ourselves: a reset, a staff invite, a new account's confirmation, and an email change. */
+export type AuthLinkKind = "recovery" | "invite" | "signup" | "email_change";
 
 /**
  * The address an auth email links to: our own `/auth/verify`, carrying the one-time token. A confirmation also carries
@@ -35,6 +35,8 @@ export function authLanding(kind: AuthLinkKind, next?: string): string {
   // A confirmed address opens the page that says the account is ready, and hands over to the workspace from there.
   if (kind === "signup")
     return `/verified?next=${encodeURIComponent(safeRedirectPath(next, "/workspace"))}`;
+  // A changed address is a profile change: land where the member started it.
+  if (kind === "email_change") return "/profile";
   // The staff invite says what it is for on the same page (founder, 2026-11-05).
   return kind === "invite" ? "/reset-password?invite=1" : "/reset-password";
 }

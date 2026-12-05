@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { authLink } from "./auth-links";
 import { emailLayout, escapeHtml } from "./email-layout";
 import { mailKey, sendMail } from "./mailer";
@@ -134,4 +135,117 @@ export const sendSignupConfirmation = createServerFn({ method: "POST" })
     if (!res.ok)
       console.error(`Confirmation email failed [${res.status ?? res.detail ?? "network"}]`);
     return { ok: true, emailed: res.ok };
+  });
+
+/**
+ * Emails a change of sign-in address, from our own mailer (founder, 2026-12-05). The provider's own change mail was the
+ * last member-facing email still naming a supabase.co address, so both sides' links are minted here and travel to our
+ * `/auth/verify`, which confirms the token and hands over to Profile.
+ *
+ * Sometimes there are two sides: when the project asks for a change to be confirmed from both addresses, one link is
+ * emailed to the new address and one to the address in use now. The provider refuses to mint the second unless that
+ * protection is on, which is how this knows whether to send one email or two.
+ */
+export const requestEmailChange = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) =>
+    z
+      .object({
+        newEmail: z.string().trim().toLowerCase().email("Enter a valid email address").max(320),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data, context }): Promise<{ ok: true; twoSided: boolean }> => {
+    const admin = await db();
+    const { data: found, error: readError } = await admin.auth.admin.getUserById(context.userId);
+    const current = (found?.user?.email ?? "").trim().toLowerCase();
+    if (readError || !current) throw new Error("We couldn't read this account's email. Try again.");
+    if (current === data.newEmail) throw new Error("That's already your email.");
+
+    const newSide = await admin.auth.admin.generateLink({
+      type: "email_change_new",
+      email: current,
+      newEmail: data.newEmail,
+    });
+    const newToken = newSide.data?.properties?.hashed_token;
+    if (newSide.error || !newToken) {
+      const message = newSide.error?.message ?? "";
+      console.warn("Email change link not generated:", message || "no link");
+      throw new Error(
+        /already|registered|exists/i.test(message)
+          ? "That address is already used by another account. Try a different one."
+          : "We couldn't start that change. Try again.",
+      );
+    }
+
+    // Refused when a change only needs the new address confirmed, so this is the answer to "one email or two", not a
+    // failure.
+    const hereSide = await admin.auth.admin.generateLink({
+      type: "email_change_current",
+      email: current,
+      newEmail: data.newEmail,
+    });
+    const hereToken = hereSide.error ? null : (hereSide.data?.properties?.hashed_token ?? null);
+
+    // One key per hour per change, so a double click sends one email and a genuine retry later still arrives.
+    const hour = Math.floor(Date.now() / 3_600_000);
+    const newUrl = authLink(newToken, "email_change");
+    const newHtml = emailLayout(
+      `<p style="font-size:12px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:#004AAD;margin:0">Email change</p>
+<h1 style="font-size:24px;margin:8px 0 16px">Confirm your new email address</h1>
+<p style="font-size:15px;line-height:1.6">You asked to make <b>${escapeHtml(data.newEmail)}</b> the sign-in email on your Came Through Audio account. Open the button to confirm this address is yours.</p>
+<p style="font-size:15px;line-height:1.6">Your email changes once it's confirmed. Until then, keep signing in with the address you use now, and keep your password somewhere safe. The link works once and expires in one hour.</p>
+<p style="margin:24px 0"><a href="${newUrl}" style="background:#004AAD;color:#ffffff;text-decoration:none;font-weight:700;padding:12px 22px;border-radius:8px;display:inline-block">Confirm this address</a></p>
+<p style="font-size:13px;line-height:1.6;color:#666">If the button doesn't work, paste this address into your browser:<br/><span style="word-break:break-all">${newUrl}</span></p>`,
+      {
+        reason:
+          "You're receiving this because someone asked to change the sign-in email on a Came Through Audio account to this address.",
+      },
+    );
+    const sent = await sendMail({
+      from: "admin",
+      to: [data.newEmail],
+      subject: "Confirm your new Came Through Audio email address",
+      html: newHtml,
+      key: mailKey("email-change-new", current, data.newEmail, hour),
+    });
+    if (!sent.ok) {
+      console.error(`Email change mail failed [${sent.status ?? sent.detail ?? "network"}]`);
+      throw new Error(`We couldn't email ${data.newEmail}. Check the address and try again.`);
+    }
+
+    if (!hereToken) return { ok: true, twoSided: false };
+
+    const hereUrl = authLink(hereToken, "email_change");
+    const hereHtml = emailLayout(
+      `<p style="font-size:12px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:#004AAD;margin:0">Email change</p>
+<h1 style="font-size:24px;margin:8px 0 16px">Confirm the change from this address</h1>
+<p style="font-size:15px;line-height:1.6">Someone asked to move your Came Through Audio account to <b>${escapeHtml(data.newEmail)}</b>. Confirm it from the address you use now, so we know the request is yours.</p>
+<p style="font-size:15px;line-height:1.6">The change completes only when this link and the one sent to the new address are both opened. Neither one changes anything on its own, and both expire in one hour.</p>
+<p style="margin:24px 0"><a href="${hereUrl}" style="background:#004AAD;color:#ffffff;text-decoration:none;font-weight:700;padding:12px 22px;border-radius:8px;display:inline-block">Confirm the change</a></p>
+<p style="font-size:13px;line-height:1.6;color:#666">If the button doesn't work, paste this address into your browser:<br/><span style="word-break:break-all">${hereUrl}</span></p>
+<p style="font-size:13px;line-height:1.6;color:#666">If you didn't ask for this, do nothing: your sign-in email stays as it is, and we'd suggest changing your password.</p>`,
+      {
+        reason:
+          "You're receiving this because the sign-in email on this Came Through Audio account was asked to change.",
+      },
+    );
+    const sentHere = await sendMail({
+      from: "admin",
+      to: [current],
+      subject: "Confirm the email change on your Came Through Audio account",
+      html: hereHtml,
+      key: mailKey("email-change-current", current, data.newEmail, hour),
+    });
+    if (!sentHere.ok) {
+      // This project asks for both addresses, so one email alone can never finish the change: say so rather than leave
+      // the member waiting on a link that was never sent. Starting again mints a fresh pair.
+      console.error(
+        `Email change mail failed [${sentHere.status ?? sentHere.detail ?? "network"}]`,
+      );
+      throw new Error(
+        `We couldn't email the address you use now. Nothing has changed — try again in a moment.`,
+      );
+    }
+    return { ok: true, twoSided: true };
   });

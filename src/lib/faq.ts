@@ -297,6 +297,11 @@ export const FAQS: Faq[] = [
   // Account & security
   {
     category: "Account & security",
+    q: "Why can't I sign in until I confirm my email?",
+    a: "We ask for the address to be confirmed before the account can sign in, so a typo can't lock you out of an address you don't own, and nobody who only guessed the address can use it. Open the link we emailed when you signed up: it confirms the address and signs you in, then takes you to your workspace — or, if you picked a plan, straight to its checkout, which waits for you until then. The link works once and expires in one hour; if it has passed, ask for another from the sign-in page with Forgot password.",
+  },
+  {
+    category: "Account & security",
     q: "Who can see my catalog?",
     a: "Your catalog is private to your account, with one exception: while you're on an artist seat another account pays for, that account can see your catalog, split sheets and contracts and can fill in your embed and catalog defaults, because it's paying for your plan. Only you can send a contract under your name. Private details like PRO, IPI numbers and splits stay in your catalog and never go into your audio files.",
   },
