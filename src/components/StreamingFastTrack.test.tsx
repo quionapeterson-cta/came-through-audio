@@ -106,6 +106,20 @@ describe("StreamingFastTrack catalog prefill", () => {
     await waitFor(() => expect(saveTrack).toHaveBeenCalledTimes(1));
     expect(saveTrack.mock.calls[0]![2]).toBeUndefined();
   });
+
+  it("keeps the pulled artist's name on a phone from squeezing to one word per line", async () => {
+    await pull();
+    const name = screen.getByText("Karma Came", { selector: "b.text-lg" });
+    const column = name.parentElement!;
+    // The chip beside the name keeps its own width, so a phone without a floor on this column shrank it to
+    // about 75px and "Karma Came" read as "Kar/ma/Cam/e", with the counts stacked one word per line.
+    expect(column.className).toContain("flex-1");
+    expect(column.className).toMatch(/\bmin-w-\[9rem\]/);
+    const chip = column.parentElement!.querySelector(":scope > span")!;
+    expect(chip.textContent).toContain("Recording side");
+    // The chip takes its own line, at the right, instead of taking the room the name needs.
+    expect(chip.className).toContain("ml-auto");
+  });
 });
 
 /**

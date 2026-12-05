@@ -476,7 +476,10 @@ export function StreamingFastTrack({
                   loading="lazy"
                 />
               )}
-              <div className="min-w-0 flex-1">
+              {/* A phone has no room for the name and the chip on one line, and the chip keeps its own width, so
+                  without a floor this column shrank to about 75px: "Karma Came" broke into "Kar/ma/Cam/e" and the
+                  counts ran one word per line (founder, 2026-12-05). The floor sends the chip to its own line. */}
+              <div className="min-w-[9rem] flex-1">
                 <b className="block text-lg">{result.discography.artist.name}</b>
                 <span className="text-sm text-muted-foreground">
                   {result.discography.releases.length} release
@@ -487,7 +490,7 @@ export function StreamingFastTrack({
                   {result.discography.truncated ? " · newest releases only" : ""}
                 </span>
               </div>
-              <span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
+              <span className="ml-auto rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
                 Recording side · {result.discography.source === "spotify" ? "Spotify" : "Deezer"}
               </span>
             </div>
