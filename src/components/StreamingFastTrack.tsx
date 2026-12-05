@@ -245,22 +245,45 @@ export function StreamingFastTrack({
   /**
    * A URL pasted from another app's share sheet is filled where iOS refuses it (founder, 2026-12-05). The browser's own
    * paste is always first and is never cancelled; only a paste that left the field exactly as it was — the share-sheet
-   * URL a phone will not insert into any field — is filled here, from the link the paste itself carried.
+   * URL a phone will not insert into any field — is filled here, from the link the paste itself carried. A paste that
+   * carries no link at all is answered by the same read the Paste button makes, so a share-sheet URL still lands.
    */
   function pasteLink(e: ClipboardEvent<HTMLInputElement>) {
     const field = e.currentTarget;
     const before = field.value;
     const text = cleanLink(linkInPaste(e.clipboardData));
-    if (!text) return;
     // The browser inserts after this handler returns, so the field is looked at on the next frame.
     requestAnimationFrame(() => {
-      // A field that changed, or already holds this link, is the browser's own paste: it is never written over.
-      if (field.value !== before || field.value.includes(text)) return;
-      insertAtCaret(field, text, setLink);
-      field.focus();
-      setPasteNote(
-        `Paste: iOS inserted nothing, so we filled the field (${text.length} characters).`,
-      );
+      // A field that changed is the browser's own paste: it is never written over.
+      if (field.value !== before) return;
+      // A field that already holds this link needs nothing: the paste landed where the member put the cursor.
+      if (text && field.value.includes(text)) return;
+      if (text) {
+        insertAtCaret(field, text, setLink);
+        field.focus();
+        setPasteNote(
+          `Paste: iOS inserted nothing, so we filled the field (${text.length} characters).`,
+        );
+        return;
+      }
+      // A paste that carried no link at all — the iPhone can hand a share-sheet URL over with no text in it — is answered
+      // by the same read the Paste button makes, rather than leaving the field empty with nothing said.
+      void readClipboardLink()
+        .then((raw) => {
+          // The browser inserted it after all: a paste that landed is never written over.
+          if (field.value !== before) return;
+          const read = cleanLink(raw);
+          if (!read) {
+            setPasteNote("Paste: neither the paste nor the clipboard handed over a link.");
+            return;
+          }
+          insertAtCaret(field, read, setLink);
+          field.focus();
+          setPasteNote(
+            `Paste: the paste carried no link, so we read the clipboard (${read.length} characters).`,
+          );
+        })
+        .catch(() => setPasteNote("Paste: this browser refused the clipboard read."));
     });
   }
 
@@ -460,7 +483,8 @@ export function StreamingFastTrack({
               the one-tap way in for a keyboard or menu with none of its own, and it sits beside the field in the flow,
               so it can never cover what is typed. The one paste iOS refuses — a URL copied in another app, which it will
               not insert into any field — is filled from the paste's own link in `pasteLink`, and only while the field is
-              still exactly as it was. */}
+              still exactly as it was; a paste that carries no link at all is answered by the same read the Paste button
+              makes, so a share-sheet URL still lands. */}
           <span className="select-text flex items-center gap-2">
             <Input
               ref={linkRef}
@@ -962,6 +986,25 @@ const within = async <T,>(p: Promise<T>, ms: number) => {
 };
 
 /**
+ * The link on the clipboard, read the way the Paste button reads it: `readText()` first, then the item read for a link
+ * copied in another app, which `readText()` answers "" for. A read the browser's own prompt leaves waiting answers
+ * undefined, and a read it refuses throws, so a paste and a button can say the two differently.
+ */
+async function readClipboardLink() {
+  const clipboard = navigator.clipboard;
+  const textRead = await within(Promise.resolve(clipboard?.readText?.() ?? ""), CLIPBOARD_WAIT_MS);
+  let raw = textRead ?? "";
+  // A link copied in another app is a URL, and `readText` answers "" for it: the item read has the URL the share
+  // sheet made, as `text/uri-list` or an HTML anchor. A read that is still waiting is the browser's own prompt, and
+  // asking a second time only doubles the prompt, so that one is answered by the caller's message.
+  if (textRead !== undefined && !raw.trim() && clipboard?.read) {
+    const items = await within(clipboard.read(), CLIPBOARD_WAIT_MS);
+    if (items) raw = (await within(linkInClipboard(items), CLIPBOARD_WAIT_MS)) ?? "";
+  }
+  return raw.replace(/\s+/g, " ").trim();
+}
+
+/**
  * A one-tap way in for a phone whose edit menu offers no Paste, or whose keyboard has no paste key. iOS shows its own
  * Allow Paste prompt for this, which is the permission the long-press path never asks for, so the button waits a few
  * seconds for that prompt rather than hanging. A clipboard that hands the app no link at all — iOS keeps a URL copied
@@ -988,20 +1031,7 @@ function PasteButton({
     setBusy(true);
     onNote?.("Paste button: waiting for the clipboard…");
     try {
-      const clipboard = navigator.clipboard;
-      const textRead = await within(
-        Promise.resolve(clipboard?.readText?.() ?? ""),
-        CLIPBOARD_WAIT_MS,
-      );
-      let raw = textRead ?? "";
-      // A link copied in another app is a URL, and `readText` answers "" for it: the item read has the URL the
-      // share sheet made, as `text/uri-list` or an HTML anchor. A read that is still waiting is the browser's own
-      // prompt, and asking a second time only doubles the prompt, so that one is answered by the message below.
-      if (textRead !== undefined && !raw.trim() && clipboard?.read) {
-        const items = await within(clipboard.read(), CLIPBOARD_WAIT_MS);
-        if (items) raw = (await within(linkInClipboard(items), CLIPBOARD_WAIT_MS)) ?? "";
-      }
-      const text = raw.replace(/\s+/g, " ").trim();
+      const text = await readClipboardLink();
       if (!text) {
         onRefused?.();
         onNote?.("Paste button: the clipboard didn't hand over a link.");

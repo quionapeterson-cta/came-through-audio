@@ -437,6 +437,62 @@ describe("StreamingFastTrack pasted links", () => {
     expect(link.value).toBe("https://open.spotify.com/artist/KarmaCame?si=abc");
   });
 
+  it("reads the clipboard when the paste carries no link, so a share-sheet URL still lands", async () => {
+    const { link } = open();
+    // The iPhone can hand a share-sheet URL over with no text in the paste at all: the Paste button's own read is next.
+    Object.defineProperty(navigator, "clipboard", {
+      value: {
+        read: async () => [
+          {
+            types: ["text/uri-list"],
+            getType: async () => ({
+              text: async () => "https://open.spotify.com/artist/KarmaCame?si=abc",
+            }),
+          },
+        ],
+        readText: async () => "",
+      },
+      configurable: true,
+    });
+    fireEvent.paste(link, { clipboardData: clipboard("") });
+    await frame();
+    await waitFor(() =>
+      expect(link.value).toBe("https://open.spotify.com/artist/KarmaCame?si=abc"),
+    );
+    expect(screen.getByRole("status").textContent).toMatch(/read the clipboard/);
+  });
+
+  it("reads no clipboard when the paste already carries the link", async () => {
+    const { link } = open();
+    const read = vi.fn(async () => []);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { read, readText: vi.fn(async () => "") },
+      configurable: true,
+    });
+    fireEvent.paste(link, {
+      clipboardData: transfer("text/uri-list", "https://open.spotify.com/artist/KarmaCame"),
+    });
+    await frame();
+    expect(link.value).toBe("https://open.spotify.com/artist/KarmaCame");
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it("says so when neither the paste nor the clipboard carries a link", async () => {
+    const { link } = open();
+    Object.defineProperty(navigator, "clipboard", {
+      value: { read: async () => [], readText: async () => "" },
+      configurable: true,
+    });
+    fireEvent.paste(link, { clipboardData: clipboard("") });
+    await frame();
+    await waitFor(() =>
+      expect(screen.getByRole("status").textContent).toMatch(
+        /neither the paste nor the clipboard handed over a link/,
+      ),
+    );
+    expect(link.value).toBe("");
+  });
+
   it("leaves a paste the browser made exactly as it landed", async () => {
     const { link } = open();
     fireEvent.paste(link, {
