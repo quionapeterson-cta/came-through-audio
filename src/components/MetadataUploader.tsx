@@ -4507,16 +4507,18 @@ function NextSong({
           </button>
         ))}
       </div>
-      <Button
-        type="button"
-        size="lg"
-        className={`mt-4 ${compact ? "" : "mx-auto"}`}
-        onClick={onNext}
-        autoFocus={!compact}
-      >
-        <Plus />
-        {queue[0] ? `Next song: ${queue[0].name.replace(AUDIO_FILE, "")}` : "Next song"}
-      </Button>
+      <div className="max-lg:flex max-lg:justify-center">
+        <Button
+          type="button"
+          size="lg"
+          className={`mt-4 ${compact ? "" : "mx-auto"}`}
+          onClick={onNext}
+          autoFocus={!compact}
+        >
+          <Plus />
+          {queue[0] ? `Next song: ${queue[0].name.replace(AUDIO_FILE, "")}` : "Next song"}
+        </Button>
+      </div>
     </div>
   );
 }

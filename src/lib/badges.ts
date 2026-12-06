@@ -412,7 +412,7 @@ const CORE: BadgeDef[] = [
     every: 1,
     src: `${S}/master_crowned.png`,
     description:
-      "Your credits now travel inside the file. Wherever this master goes, your name goes with it. That's how you get found and get paid. Every full album of WAV masters you embed crowns you again.",
+      "Your credits now travel inside the file. Wherever this master goes, your name goes with it. That's how you get found and get paid. Every full album of WAV masters in your catalog crowns you again.",
     popup: "You Came Through! Your credits ride with every play.",
   },
   {
@@ -478,7 +478,8 @@ const CORE: BadgeDef[] = [
     goal: 1,
     every: 1,
     src: `${A}/gold_ep_512px.webp`,
-    description: "A whole EP has its cover art on file. Every EP cover you add earns this again.",
+    description:
+      "The EP's cover art is saved with its songs. Every EP cover you add earns this again.",
     popup: "Cover story! Your first EP cover is saved.",
     repeatPopup: "Cover story! Your {nth} EP cover is saved.",
   },
@@ -760,8 +761,8 @@ const CORE: BadgeDef[] = [
     every: 10,
     src: `${S}/award_folder.png`,
     description:
-      "Your songs left the building in the format the agencies want. This is the paperwork that turns plays into payments.",
-    popup: "Exported! Your songs are on their way to get paid.",
+      "Your songs are packaged in the format the agencies want. This is the step that turns plays into payments.",
+    popup: "Exported! Your songs are in the agencies' format.",
   },
   // Every song submitted for Expert Registration Assistance (founder, 2026-11-08). One earning per submission, and the
   // art swaps between the two pictures on each earning, so two submissions already look different on the shelf.
@@ -1137,7 +1138,7 @@ const CORE: BadgeDef[] = [
     every: 1,
     src: `${P}/full_ep.webp`,
     description:
-      "Every song on the EP, embedded and filed together. A complete project with your credits riding inside every track.",
+      "Every song on the EP, filed together in your catalog. A complete project in one place.",
     popup: "Full EP! You Came Through for the whole project.",
   },
   {
@@ -1152,7 +1153,7 @@ const CORE: BadgeDef[] = [
     every: 1,
     src: `${P}/full_album.webp`,
     description:
-      "A whole album, every track embedded and filed. That's a body of work with your name on every song.",
+      "A whole album, every track filed together in your catalog. That's a body of work in one place.",
     popup: "MEGA! You Came Through with a full album.",
   },
 ];
@@ -1692,7 +1693,7 @@ const PRODUCER: BadgeDef[] = [
     goal: 1,
     src: `${PR}/cobalt_beat_machine.png`,
     description:
-      "Your first produced record is on file with your name on it. The beat is yours, and now the paperwork says so.",
+      "Your first produced record is in your catalog with your name on it. The beat is yours, and the Produced by credit says so.",
     popup: "First beat logged! Producer credit secured.",
   },
   {
@@ -1779,7 +1780,7 @@ const PRODUCER: BadgeDef[] = [
       `${PR}/platinum_cobalt_beat_machine.png`,
     ],
     description:
-      "You made the record and the beat, and the paperwork says both. Pick the Beat Machine you want for this one.",
+      "You made the record and the beat: your artist name is on the track and your name is in Produced by. Pick the Beat Machine you want for this one.",
     popup: "Self-produced! Pick your Beat Machine.",
   },
 ];
@@ -1924,7 +1925,7 @@ const LIVE: BadgeDef[] = [
     goal: 25,
     src: `${P}/live_musicians/session_hero.webp`,
     description:
-      "Twenty-five players credited. Every session you run leaves a paper trail that pays the people who played.",
+      "Twenty-five players credited in your catalog. Every session you run puts a name on the record.",
     popup: "MEGA! 25 performer credits. Session hero.",
   },
   {
@@ -1939,7 +1940,7 @@ const LIVE: BadgeDef[] = [
     every: 100,
     src: `${P}/live_musicians/live_legend.webp`,
     description:
-      "One hundred performer credits. Musicians know that when they play on your records, they get their name and their money.",
+      "One hundred performer credits. Musicians know that when they play on your records, their name is on the record.",
     popup: "ULTIMATE! 100 performer credits. Live legend.",
   },
 ];
@@ -1956,7 +1957,7 @@ const HIPHOP: BadgeDef[] = [
     metric: "hiphop",
     goal: 1,
     src: `${HH}/cobalt_boombox.png`,
-    description: "Your first rap record is on the books. Bars on paper, credits in the file.",
+    description: "Your first rap record is in your catalog. Bars logged, genre set.",
     popup: "Boombox on! First hip-hop track logged.",
   },
   {
@@ -1969,8 +1970,7 @@ const HIPHOP: BadgeDef[] = [
     metric: "hiphop",
     goal: 5,
     src: `${HH}/studio_headphones.png`,
-    description:
-      "Five tracks deep. You hear the details other people miss, in the mix and in the paperwork.",
+    description: "Five tracks deep. You hear the details other people miss.",
     popup: "Headphones on! 5 tracks.",
   },
   {
@@ -2009,7 +2009,7 @@ const HIPHOP: BadgeDef[] = [
     metric: "hiphop",
     goal: 25,
     src: `${HH}/mic_grillz_platinum_ice.png`,
-    description: "Twenty-five tracks credited. Iced out and organized.",
+    description: "Twenty-five hip-hop tracks in your catalog. Iced out and organized.",
     popup: "Platinum ice! 25 tracks.",
   },
   {
@@ -2022,7 +2022,7 @@ const HIPHOP: BadgeDef[] = [
     metric: "hiphop",
     goal: 40,
     src: `${HH}/mic_grillz_gold_filigree.png`,
-    description: "Forty tracks with every credit in place. That's a catalog with weight.",
+    description: "Forty hip-hop tracks in your catalog. That's a catalog with weight.",
     popup: "MEGA! 40 tracks. Gold grillz.",
   },
   {
@@ -2035,7 +2035,7 @@ const HIPHOP: BadgeDef[] = [
     metric: "hiphop",
     goal: 50,
     src: `${HH}/cta_chain_medallion.png`,
-    description: "Fifty records. Put the chain on, you earned it with paperwork, not just bars.",
+    description: "Fifty hip-hop records in your catalog. Put the chain on.",
     popup: "MEGA! 50 tracks. Chain on.",
   },
   {
@@ -2049,7 +2049,7 @@ const HIPHOP: BadgeDef[] = [
     goal: 100,
     every: 100,
     src: `${HH}/dripping_ice_boombox.png`,
-    description: "One hundred tracks, every one credited. Legend status.",
+    description: "One hundred hip-hop tracks in your catalog. Legend status.",
     popup: "ULTIMATE! 100 tracks. Dripping.",
   },
   {
@@ -2063,7 +2063,8 @@ const HIPHOP: BadgeDef[] = [
     goal: 1,
     every: 1,
     src: `${HH}/iced_dollar.png`,
-    description: "You secured the bag before the beat dropped. Split settled, everyone paid right.",
+    description:
+      "Every share signed by everyone, so the split is settled and nobody has to guess where the money goes.",
     popup: "Iced out! Your bag is secured.",
   },
   {
@@ -2094,8 +2095,7 @@ const SPIRITUAL: BadgeDef[] = [
     metric: "spiritual",
     goal: 1,
     src: `${SR}/cobalt_wings_mic.png`,
-    description:
-      "Your first faith-filled record is on file. Your message is protected and credited.",
+    description: "Your first faith-filled record is in your catalog. Your message has a home here.",
     popup: "Wings up! Your first spiritual track is logged.",
   },
   {
@@ -2123,7 +2123,7 @@ const SPIRITUAL: BadgeDef[] = [
     every: 1,
     src: `${SR}/positive_vibes.png`,
     description:
-      "Another song spreading light, credited and on file. Every spiritual track you add earns this again.",
+      "Another song spreading light in your catalog. Every spiritual track you add earns this again.",
     popup: "Positive vibes! Another track logged.",
   },
   {
@@ -2176,7 +2176,7 @@ const SPIRITUAL: BadgeDef[] = [
     metric: "spiritual",
     goal: 25,
     src: `${SR}/cobalt_wings_mic_gold_halo.png`,
-    description: "Twenty-five songs of purpose, every one credited and protected.",
+    description: "Twenty-five songs of purpose in your catalog.",
     popup: "Halo on! 25 tracks.",
   },
   {
