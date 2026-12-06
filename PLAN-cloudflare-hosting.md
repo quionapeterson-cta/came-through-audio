@@ -425,10 +425,13 @@ so a glance at Authentication → URL Configuration is still worthwhile).
   `https://camethroughaudio.com/api/public/payments/webhook?env=sandbox`.
 - **Lovable**: Project → Settings → Domains → disconnect `camethroughaudio.com`.
 - **Launch**: `IS_PRELAUNCH = false` in `src/lib/prelaunch.ts`, then build and deploy (step 1 of the three switches).
-- **Art on R2**: `art.camethroughaudio.com` is connected to the `came-through-audio-badges` bucket, `VITE_ART_BASE` is
-  a **build** variable on the Worker (`https://art.camethroughaudio.com`), and the bucket's CORS policy allows `GET` from
-  the apex and `www` (measured 2026-12-06: both origins echoed, a foreign origin refused). Left: the redeploy that bakes
-  it in — until it runs the Worker still serves `public/icons` and `/icons/…` on the domain answers 200 — and removing
-  the stale runtime copy of `VITE_ART_BASE` named above.
+- **Art on R2**: `art.camethroughaudio.com` is connected to the `came-through-audio-badges` bucket and `VITE_ART_BASE` is
+  a **build** variable on the Worker (`https://art.camethroughaudio.com`). The rebuild landed on 2026-12-06 at 21:49 UTC:
+  the deployed bundles carry the art host, `public/icons` and `public/journal stickers` are pruned out of the Worker, and
+  the pictures load from `art.camethroughaudio.com`. The bucket's CORS policy names the four origins —
+  `https://camethroughaudio.com`, `https://www.camethroughaudio.com`, the Lovable preview
+  `https://id-preview--a4e1ab9a-27a8-47e8-a3de-4c58fa9c2c82.lovable.app` and `https://came-through-audio.vercel.app` —
+  and answers no CORS header to any other origin (all five measured 2026-12-06). Left: removing the stale runtime copy of
+  `VITE_ART_BASE` named above.
 - **cron-job.org**: the four jobs are on the domain; turn on its failure email if that is not on yet.
 - `media.camethroughaudio.com` stays unbuilt — it belongs to the catalog-playback plan, not the launch.
