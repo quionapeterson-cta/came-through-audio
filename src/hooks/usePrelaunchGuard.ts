@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
+import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
+import { getTesterAccess, unlockTesterAccess } from "@/lib/prelaunch.functions";
 import {
   IS_PRELAUNCH,
   LOCKED_BY_TESTER,
   TESTER_EVENT,
   UNLOCKED_BY_TESTER,
-  passkeyAccepted,
-  previewInLink,
   readTesterState,
   testerUnlocked,
   writeTesterState,
@@ -17,9 +17,12 @@ import {
  * members are unlocked by definition, so the workspace never meets a lock it can't clear.
  */
 export function usePrelaunchGuard() {
+  const readAccess = useServerFn(getTesterAccess);
+  const approveAccess = useServerFn(unlockTesterAccess);
   // Read in an effect, not during render: the server has no sessionStorage, so a lazy read would break the first paint.
   const [stored, setStored] = useState<string | null>(null);
   const [signedIn, setSignedIn] = useState(false);
+  const [serverApproved, setServerApproved] = useState(false);
   // False until this browser's session has been read, so a page can wait instead of painting the wrong side of the gate
   // (the server has no storage, so its first paint cannot know and a signed-in visitor met the lock for a frame).
   const [ready, setReady] = useState(false);
@@ -29,19 +32,20 @@ export function usePrelaunchGuard() {
       setReady(true);
       return;
     }
-    // A tester link unlocks the moment it lands, and stays unlocked for the session across redirects.
-    if (previewInLink(window.location.search)) {
-      writeTesterState(UNLOCKED_BY_TESTER);
-      setStored(UNLOCKED_BY_TESTER);
-    } else {
-      setStored(readTesterState());
-    }
+    setStored(readTesterState());
     let alive = true;
-    void supabase.auth
-      .getSession()
-      .then(({ data }) => {
+    const refresh = async () => {
+      const [account, tester] = await Promise.all([
+        supabase.auth.getUser(),
+        readAccess().catch(() => ({ unlocked: false })),
+      ]);
+      return { account, tester };
+    };
+    void refresh()
+      .then(({ account, tester }) => {
         if (!alive) return;
-        setSignedIn(!!data.session);
+        setSignedIn(!!account.data.user);
+        setServerApproved(tester.unlocked);
         setReady(true);
       })
       // A failed read leaves this browser on the public view (and the listener still unlocks it on a session), rather
@@ -49,18 +53,30 @@ export function usePrelaunchGuard() {
       .catch(() => {
         if (alive) setReady(true);
       });
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) =>
-      setSignedIn(!!session),
-    );
+    const { data: sub } = supabase.auth.onAuthStateChange(() => {
+      // Run outside the auth callback so getUser does not contend with the auth lock.
+      setTimeout(() => {
+        void refresh().then(({ account, tester }) => {
+          if (!alive) return;
+          setSignedIn(!!account.data.user);
+          setServerApproved(tester.unlocked);
+        }).catch(() => { if (alive) setSignedIn(false); });
+      }, 0);
+    });
     // Another part of the page (the passkey on the sign-up card, the banner's Lock) changes the state this hook holds.
-    const sync = () => setStored(readTesterState());
+    const sync = () => {
+      setStored(readTesterState());
+      void readAccess().then((access) => {
+        if (alive) setServerApproved(access.unlocked);
+      }).catch(() => { if (alive) setServerApproved(false); });
+    };
     window.addEventListener(TESTER_EVENT, sync);
     return () => {
       alive = false;
       sub.subscription.unsubscribe();
       window.removeEventListener(TESTER_EVENT, sync);
     };
-  }, []);
+  }, [readAccess]);
 
   const unlock = useCallback(() => {
     writeTesterState(UNLOCKED_BY_TESTER);
@@ -74,15 +90,17 @@ export function usePrelaunchGuard() {
   }, []);
 
   const tryPasskey = useCallback(
-    (value: string) => {
-      if (!passkeyAccepted(value)) return false;
+    async (value: string) => {
+      const result = await approveAccess({ data: { passkey: value } });
+      if (!result.ok) return false;
+      setServerApproved(true);
       unlock();
       return true;
     },
-    [unlock],
+    [unlock, approveAccess],
   );
 
-  const unlocked = !IS_PRELAUNCH || testerUnlocked(stored, signedIn);
+  const unlocked = !IS_PRELAUNCH || testerUnlocked(stored, signedIn, serverApproved);
   return {
     isPrelaunch: IS_PRELAUNCH,
     ready,

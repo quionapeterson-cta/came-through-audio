@@ -107,13 +107,20 @@ export function HomeLock() {
     }
   }
 
-  function usePasskey(e: FormEvent) {
+  async function usePasskey(e: FormEvent) {
     e.preventDefault();
-    if (guard.tryPasskey(passkey)) {
-      setPasskey("");
-      setPasskeyOpen(false);
-      toast.success("Tester mode unlocked.");
-    } else toast.error("That passkey doesn't match.");
+    setBusy(true);
+    try {
+      if (await guard.tryPasskey(passkey)) {
+        setPasskey("");
+        setPasskeyOpen(false);
+        toast.success("Tester mode unlocked.");
+      } else toast.error("That passkey doesn't match.");
+    } catch {
+      toast.error("Couldn't check tester access. Try again.");
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
@@ -252,7 +259,7 @@ export function HomeLock() {
                 onChange={(e) => setPasskey(e.target.value)}
                 autoComplete="off"
               />
-              <Button type="submit" className="w-full">
+              <Button type="submit" className="w-full" disabled={busy}>
                 Open the site
               </Button>
             </form>

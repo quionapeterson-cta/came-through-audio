@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouterState } from "@tanstack/react-router";
 import { usePrelaunchGuard } from "@/hooks/usePrelaunchGuard";
-import { IS_PRELAUNCH, TESTER_PASSKEY } from "@/lib/prelaunch";
+import { IS_PRELAUNCH } from "@/lib/prelaunch";
 
 // The whole gate follows these two: set IS_PRELAUNCH to false on launch day (or empty TESTER_PASSKEY to close passkey
 // entry), and nothing in this file renders.
-export { IS_PRELAUNCH, TESTER_PASSKEY };
+export { IS_PRELAUNCH };
 
 const WAVE_CSS = `
 @keyframes cta-wave-bar { 0%, 100% { transform: scaleY(0.28); } 50% { transform: scaleY(1); } }

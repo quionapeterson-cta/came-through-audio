@@ -2,10 +2,9 @@
  * The pre-launch gate (founder, 2026-11-12): the site is readable, but new accounts and payments are closed until the
  * launch switch is flipped. One constant turns all of it off together.
  *
- * This is a shop sign, not a lock. The passkey ships inside the bundle, so it only keeps honest visitors out of a build
- * that isn't finished; real protection is the staging passcode on the site and the server-side checkout guard.
+ * Tester approval is validated on the server. Browser storage can request the public view, but never grant access.
  *
- * Testers get in three ways: `?preview=true` in any link, the passkey on the sign-up card, or simply being signed in.
+ * Testers use a server-checked passkey or a verified account session. Preview query parameters grant no authority.
  *
  * Still on after a brief switch-off on 2026-12-03 (founder): the site opens at the real launch, because everything else —
  * payments, webhooks, the cron URLs — is tested behind this door first. Checkout does not follow it: the server refuses
@@ -14,8 +13,6 @@
 import { supabase } from "@/integrations/supabase/client";
 
 export const IS_PRELAUNCH = true;
-/** Empty this string to disable passkey entry entirely (a tester link still works). */
-export const TESTER_PASSKEY = "CTALAB2027";
 
 const STORE_KEY = "cta.prelaunch.unlocked";
 /** Chosen from the banner to see the public view while still signed in. */
@@ -26,18 +23,13 @@ export const UNLOCKED_BY_TESTER = "unlocked";
 export const PRELAUNCH_CHECKOUT_CLOSED =
   "Checkout isn't open yet — Came Through Audio is still in pre-launch, so nothing was charged. Check back soon, or contact support and we'll help.";
 
-/** The passkey, trimmed; case matters. An empty constant never matches, so it can be switched off. */
-export function passkeyAccepted(value: string): boolean {
-  return TESTER_PASSKEY.trim().length > 0 && value.trim() === TESTER_PASSKEY.trim();
-}
-
 /**
  * A tester is unlocked by a link, the passkey or their own session — unless they picked the public view, which has to
  * win over a session or the Lock button on the banner would do nothing while signed in.
  */
-export function testerUnlocked(stored: string | null, signedIn: boolean): boolean {
+export function testerUnlocked(stored: string | null, signedIn: boolean, serverApproved = false): boolean {
   if (stored === LOCKED_BY_TESTER) return false;
-  return stored === UNLOCKED_BY_TESTER || signedIn;
+  return serverApproved || signedIn;
 }
 
 /** Is this visitor meeting a lock right now? */
@@ -89,7 +81,6 @@ export async function prelaunchCheckoutBlocked(): Promise<string | null> {
   if (!IS_PRELAUNCH) return null;
   const stored = readTesterState();
   if (stored === LOCKED_BY_TESTER) return PRELAUNCH_CHECKOUT_CLOSED;
-  if (stored === UNLOCKED_BY_TESTER) return null;
-  const { data } = await supabase.auth.getSession();
-  return data.session ? null : PRELAUNCH_CHECKOUT_CLOSED;
+  const { data } = await supabase.auth.getUser();
+  return data.user ? null : PRELAUNCH_CHECKOUT_CLOSED;
 }

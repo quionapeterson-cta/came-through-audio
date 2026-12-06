@@ -404,12 +404,14 @@ export const listWins = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }): Promise<Win[]> => {
     await requireStaffAccess(context, "Staff only.");
-    const { client } = await tables();
     try {
-      const { data } = await client
+      // RLS preserves the company-wide staff feed while excluding super-admin completions.
+      const { data, error } = await context.supabase
         .from("staff_wins")
         .select("id, user_id, actor_name, kind, title, created_at")
-        .order("created_at", { ascending: false });
+        .order("created_at", { ascending: false })
+        .limit(25);
+      if (error) throw error;
       return (data ?? []).slice(0, 25).map((r) => ({
         id: String(r.id),
         userId: String(r.user_id),
@@ -430,19 +432,31 @@ export const teamPulse = createServerFn({ method: "GET" })
     const access = await requireStaffAccess(context, "Staff only.");
     const { client, supabaseAdmin } = await tables();
     try {
-      // Launch work is super-admin only (public.in_department never admits anyone else to it).
-      let taskQuery = supabaseAdmin
+      // The cross-department board shares counts, not unrestricted private task details.
+      // Detailed rows use the caller's RLS client, including the existing Project Manager read scope.
+      const taskQuery = context.supabase
         .from("department_tasks")
-        .select("id, title, department, status, owner_id, due_at, completed_at");
-      if (access.role !== "super_admin") taskQuery = taskQuery.neq("department", "launch");
-      const [tasks, notices] = await Promise.all([
+        .select("id, title, department, status, owner_id, due_at, completed_at")
+        .eq("status", "in_progress");
+      let countQuery = supabaseAdmin
+        .from("department_tasks")
+        .select("department, status, completed_at, owner_id");
+      if (access.role !== "super_admin") countQuery = countQuery.neq("department", "launch");
+      const [tasks, counts, superAdmins, notices] = await Promise.all([
         taskQuery.order("updated_at", { ascending: false }).limit(400),
+        countQuery.order("updated_at", { ascending: false }).limit(400),
+        supabaseAdmin.from("user_roles").select("user_id").eq("role", "super_admin"),
         client
           .from("team_notices")
           .select("id, author_name, department, body, created_at")
           .order("created_at", { ascending: false }),
       ]);
-      const rows = (tasks.data ?? []) as {
+      if (tasks.error || counts.error || superAdmins.error || notices.error)
+        throw new Error("Couldn't load the team board.");
+      const privateOwners = new Set((superAdmins.data ?? []).map((row) => row.user_id));
+      const visibleOwner = (ownerId: string | null) =>
+        access.role === "super_admin" || !ownerId || !privateOwners.has(ownerId);
+      const rows = ((tasks.data ?? []) as {
         id: string;
         title: string;
         department: string;
@@ -450,13 +464,13 @@ export const teamPulse = createServerFn({ method: "GET" })
         owner_id: string | null;
         due_at: string | null;
         completed_at: string | null;
-      }[];
+      }[]).filter((row) => visibleOwner(row.owner_id));
       const weekAgo = Date.now() - 7 * 86400000;
       const byDept = new Map<
         string,
         { inProgress: number; planned: number; doneThisWeek: number }
       >();
-      for (const t of rows) {
+      for (const t of (counts.data ?? []).filter((row) => visibleOwner(row.owner_id))) {
         const at = byDept.get(t.department) ?? { inProgress: 0, planned: 0, doneThisWeek: 0 };
         if (t.status === "in_progress") at.inProgress += 1;
         if (t.status === "planned" || t.status === "idea") at.planned += 1;

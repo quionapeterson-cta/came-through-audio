@@ -287,6 +287,12 @@ export const companySignLink = createServerFn({ method: "POST" })
     z.object({ partyId: z.string().uuid(), origin: z.string().url() }).parse(d),
   )
   .handler(async ({ data, context }) => {
+    const { data: isSuperAdmin, error: roleError } = await context.supabase.rpc("has_role", {
+      _user_id: context.userId,
+      _role: "super_admin",
+    });
+    if (roleError || isSuperAdmin !== true)
+      throw new Error("Only a super admin can create company signing links.");
     // RLS: only the agreement's owner can read the party.
     const { data: party } = await context.supabase
       .from("contract_parties" as never)

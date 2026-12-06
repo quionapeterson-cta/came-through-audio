@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Switch } from "@/components/ui/switch";
 import { listWins } from "@/lib/queue.functions";
+import { burstConfetti } from "@/components/Confetti";
 
 const SOUND_KEY = "cta.winSound";
 const read = (): boolean => {
@@ -88,16 +89,20 @@ export function WinFeed({ me }: { me: string }) {
       seen.current = new Set(wins.map((w) => w.id));
       return;
     }
-    const fresh = wins.filter((w) => !seen.current!.has(w.id));
+    const seenIds = seen.current;
+    const fresh = wins.filter((w) => !seenIds.has(w.id));
     if (!fresh.length) return;
-    for (const w of fresh) seen.current.add(w.id);
-    const latest = fresh.find((w) => w.userId !== me);
-    if (!latest) return;
-    toast(line(latest.actorName, latest.kind, latest.title), {
-      description: KIND_COPY[latest.kind] ?? "Came Through",
-      duration: 8000,
-      icon: <PartyPopper className="h-4 w-4" />,
-    });
+    for (const w of fresh) seenIds.add(w.id);
+    const teammateWins = fresh.filter((w) => w.userId !== me);
+    if (!teammateWins.length) return;
+    for (const win of teammateWins) {
+      toast(line(win.actorName, win.kind, win.title), {
+        description: KIND_COPY[win.kind] ?? "Came Through",
+        duration: 8000,
+        icon: <PartyPopper className="h-4 w-4" />,
+      });
+      burstConfetti();
+    }
     if (sound) playCheer();
   }, [q.data, me, sound]);
 
