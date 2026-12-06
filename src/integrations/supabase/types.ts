@@ -1985,6 +1985,36 @@ export type Database = {
         }
         Relationships: []
       }
+      launch_gift_emails: {
+        Row: {
+          party_id: string
+          sent_at: string
+          sent_by: string | null
+          sent_by_email: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          party_id: string
+          sent_at?: string
+          sent_by?: string | null
+          sent_by_email?: string | null
+        }
+        Update: {
+          party_id?: string
+          sent_at?: string
+          sent_by?: string | null
+          sent_by_email?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "launch_gift_emails_party_id_fkey"
+            columns: ["party_id"]
+            isOneToOne: true
+            referencedRelation: "contract_parties"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       legal_override_history: {
         Row: {
           body: string
