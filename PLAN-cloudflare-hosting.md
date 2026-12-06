@@ -224,6 +224,15 @@ the R2 custom domain in and reads the badges from the bucket (see "Art on R2"); 
 variable with the stale value `http://camethroughaudio.com` (no `art.`, `http` not `https`). Nothing reads it — runtime
 variables never reach `npm run build` — so it should be **removed**, so it stops looking like the setting that matters.
 
+**A `VITE_` key a Lovable save rewrites fails at sign-in, not at build time** (2026-12-06): the browser's Supabase key is
+`.env`'s `VITE_SUPABASE_PUBLISHABLE_KEY` and nothing else. Lovable's "Work in progress" save (`8faf0733`) put back the
+pre-rotation `sb_publishable_…` while Supabase had already retired that key, so every sign-in answered
+`401 Unregistered API key` — and the Worker's runtime `SUPABASE_PUBLISHABLE_KEY` carried the same dead value. The whole
+check is one request: `curl -H "apikey: <the key the built bundle carries>" https://<project>.supabase.co/auth/v1/settings`
+— `200` means live, `401` is exactly what the member sees. The valid key is the project's `supabase_publishable_key` row
+(Supabase → Project Settings → API keys), and both the committed `.env` and the Worker's runtime variable have to carry it;
+changing `.env` alone leaves server-side rendering on the dead one.
+
 ### Domain challenge (measured 2026-11-30)
 
 - **Resolved 2026-12-01:** Bot Fight Mode is off and no path answers `cf-mitigated: challenge` any more (checked on `/`, `/pricing`, `/share/x/y`, the live webhook, the cron route and the Resend webhook). The measurement below is the history of why it had to be off.
