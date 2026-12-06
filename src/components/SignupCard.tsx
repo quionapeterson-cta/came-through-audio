@@ -44,6 +44,7 @@ export function SignupCard({
   const guard = usePrelaunchGuard();
   const [passkeyOpen, setPasskeyOpen] = useState(false);
   const [passkey, setPasskey] = useState("");
+  const [passkeyBusy, setPasskeyBusy] = useState(false);
   // A paid tier picked on the plan cards: this is that tier's sign-up, and its checkout opens once the email is confirmed.
   const [intent, setIntent] = useState<string | null>(null);
   useEffect(() => {
@@ -181,6 +182,27 @@ export function SignupCard({
   }
 
   /**
+   * The passkey is checked on the server, so this waits for that answer before it says yes: the gate used to read the
+   * un-awaited Promise as a pass, which let any visitor through (founder, 2026-12-06). A request that fails refuses
+   * too, rather than unlocking on an error.
+   */
+  async function unlockWithPasskey(e: React.FormEvent) {
+    e.preventDefault();
+    setPasskeyBusy(true);
+    try {
+      if (await guard.tryPasskey(passkey)) {
+        setPasskey("");
+        setPasskeyOpen(false);
+        toast.success("Tester mode unlocked.");
+      } else toast.error("That passkey doesn't match.");
+    } catch {
+      toast.error("Couldn't check tester access. Try again.");
+    } finally {
+      setPasskeyBusy(false);
+    }
+  }
+
+  /**
    * Sign-up is shut before launch (founder, 2026-11-12). Signing in stays open at all times, because locking a returning
    * member out of their own account would be a bug rather than a launch guard. A tester follows a ?preview=true link or
    * types the passkey here, and the normal form appears the moment that works.
@@ -210,17 +232,7 @@ export function SignupCard({
           I already have an account — log in
         </Button>
         {passkeyOpen ? (
-          <form
-            className="mt-4 space-y-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (guard.tryPasskey(passkey)) {
-                setPasskey("");
-                setPasskeyOpen(false);
-                toast.success("Tester mode unlocked.");
-              } else toast.error("That passkey doesn't match.");
-            }}
-          >
+          <form className="mt-4 space-y-2" onSubmit={(e) => void unlockWithPasskey(e)}>
             <Label htmlFor="tester-passkey">Tester passkey</Label>
             <Input
               id="tester-passkey"
@@ -228,8 +240,8 @@ export function SignupCard({
               onChange={(e) => setPasskey(e.target.value)}
               autoComplete="off"
             />
-            <Button type="submit" className="w-full">
-              Unlock sign-ups
+            <Button type="submit" disabled={passkeyBusy} className="w-full">
+              {passkeyBusy ? "Checking…" : "Unlock sign-ups"}
             </Button>
           </form>
         ) : (
