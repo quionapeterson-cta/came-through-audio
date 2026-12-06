@@ -129,8 +129,10 @@ export function PlatformInsightsPanel() {
               value={fmt(data.page_views)}
             >
               <p>
-                <b className="text-foreground">{fmt(data.sessions)}</b> unique sessions ·{" "}
-                <b className="text-foreground">{fmt(data.page_views)}</b> page views
+                <b className="text-foreground">{fmt(data.sessions)}</b>{" "}
+                {data.sessions === 1 ? "unique session" : "unique sessions"} ·{" "}
+                <b className="text-foreground">{fmt(data.page_views)}</b>{" "}
+                {data.page_views === 1 ? "page view" : "page views"}
               </p>
               {devices && devices.total > 0 ? (
                 <div className="flex flex-wrap gap-1.5 pt-1">

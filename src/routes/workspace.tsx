@@ -945,7 +945,11 @@ function Workspace() {
           )}
           <Tabs value={tab} onValueChange={setTab}>
             {/* Records which product tab this account opened, for Admin → Platform Insights. Silent on failure. */}
-            <TabViewTracker module={tabs.find((t) => t.id === tab)?.label} tier={realTier} />
+            <TabViewTracker
+              module={tabs.find((t) => t.id === tab)?.label}
+              tier={realTier}
+              ready={billingLoaded}
+            />
             {/* One row, left to right, scrolled on narrow screens: all six belong on the same line (founder, 2026-11-04;
               centering is for the sub-tab strip under the artist name, not this row). */}
             <TabsList className="h-auto w-full flex-nowrap justify-start gap-1 overflow-x-auto bg-muted p-1 max-md:snap-x max-md:snap-mandatory max-md:scroll-px-1 max-md:[scrollbar-width:none] max-md:[&::-webkit-scrollbar]:hidden">
