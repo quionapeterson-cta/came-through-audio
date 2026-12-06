@@ -69,7 +69,8 @@ function Login() {
       const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
       if (error) throw error;
       rememberLoginEmail(email);
-      navigate({ to: "/workspace", search: { tab: undefined } });
+      // The effect above takes the member on once the session is in hand. Navigating here as well fired a second
+      // navigation over the first, and the workspace could be left asking for the password again (founder, 2026-12-06).
     } catch (err) {
       toast.error(
         err instanceof Error ? err.message : "Couldn't log in. Check your email and password.",
