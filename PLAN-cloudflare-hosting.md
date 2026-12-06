@@ -381,10 +381,12 @@ is why nothing breaks before this is done.
    **Custom Domains** → Connect Domain → `art.camethroughaudio.com` (Cloudflare writes the DNS record itself). Then set
    `VITE_ART_BASE` to `https://art.camethroughaudio.com` and redeploy. The r2.dev address is rate-limited and
    Cloudflare labels it development-only, so it is a testing address, not a launch one.
-5. **CORS, or the badge PDF loses its pictures.** R2 → the bucket → Settings → **CORS Policy**: allow `GET` from
-   `https://camethroughaudio.com`, plus the `…workers.dev` address while testing. The badge-reference PDF draws each
-   badge onto a canvas, and a cross-origin picture without CORS cannot be read back — the row degrades to "Art coming"
-   rather than failing, but it still means no badge.
+5. **CORS, or the badge PDF loses its pictures.** R2 → the bucket → Settings → **CORS Policy**: allow `GET` from the
+   four origins in force — `https://camethroughaudio.com`, `https://www.camethroughaudio.com`, the Lovable preview
+   `https://id-preview--a4e1ab9a-27a8-47e8-a3de-4c58fa9c2c82.lovable.app` and `https://came-through-audio.vercel.app` —
+   and answer no CORS header to anything else. The badge-reference PDF draws each badge onto a canvas, and a
+   cross-origin picture without CORS cannot be read back — the row degrades to "Art coming" rather than failing, but it
+   still means no badge.
 6. **Then check it, don't assume it.** Open Profile → Badges with the network panel visible: every badge request should
    go to the bucket host, and the browser should get 200s. If they 404, the `.webp` copies or their paths are wrong; if
    they 403, step 1 didn't take. Only after that is confirmed is it safe to stop shipping `public/icons` — for Vercel
