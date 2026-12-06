@@ -217,8 +217,12 @@ Vite bakes these into the JavaScript, so a runtime binding does nothing for them
 `VITE_SUPABASE_PUBLISHABLE_KEY`, `VITE_PAYMENTS_CLIENT_TOKEN`, `VITE_CTA_HELP_WORKER_URL`,
 `VITE_CTA_TAX_TABLES_URL` and `VITE_CTA_CONTRACT_WORKER_URL` come from the repo's committed `.env`/`.env.production`;
 since 2026-12-06 the three `VITE_CTA_*` values name the helper Workers' own domains (`help.`, `contract.`, `tax.`).
-`VITE_ART_BASE` is **not** in either file — it exists only in Vercel's project env — so a Cloudflare build serves badges
-from `public/icons` instead of R2 until it is added to the Worker's **Build** variables (see "Art on R2").
+`VITE_ART_BASE` is **not** in either file. Since 2026-12-06 it is a **build** variable on the `came-through-audio` Worker
+(Settings → **Build** → Build variables and secrets), set to `https://art.camethroughaudio.com`, so the next build bakes
+the R2 custom domain in and reads the badges from the bucket (see "Art on R2"); a build without it serves them from
+`public/icons` instead. The same name still sits under Settings → **Variables and Secrets** as a runtime plain-text
+variable with the stale value `http://camethroughaudio.com` (no `art.`, `http` not `https`). Nothing reads it — runtime
+variables never reach `npm run build` — so it should be **removed**, so it stops looking like the setting that matters.
 
 ### Domain challenge (measured 2026-11-30)
 
@@ -421,8 +425,10 @@ so a glance at Authentication → URL Configuration is still worthwhile).
   `https://camethroughaudio.com/api/public/payments/webhook?env=sandbox`.
 - **Lovable**: Project → Settings → Domains → disconnect `camethroughaudio.com`.
 - **Launch**: `IS_PRELAUNCH = false` in `src/lib/prelaunch.ts`, then build and deploy (step 1 of the three switches).
-- **Art on R2 (optional, via a real domain)**: connect `art.camethroughaudio.com` to the
-  `came-through-audio-badges` bucket, set `VITE_ART_BASE` as a **build** variable, allow `GET` CORS from the two hosts,
-  then redeploy.
+- **Art on R2**: `art.camethroughaudio.com` is connected to the `came-through-audio-badges` bucket, `VITE_ART_BASE` is
+  a **build** variable on the Worker (`https://art.camethroughaudio.com`), and the bucket's CORS policy allows `GET` from
+  the apex and `www` (measured 2026-12-06: both origins echoed, a foreign origin refused). Left: the redeploy that bakes
+  it in — until it runs the Worker still serves `public/icons` and `/icons/…` on the domain answers 200 — and removing
+  the stale runtime copy of `VITE_ART_BASE` named above.
 - **cron-job.org**: the four jobs are on the domain; turn on its failure email if that is not on yet.
 - `media.camethroughaudio.com` stays unbuilt — it belongs to the catalog-playback plan, not the launch.
