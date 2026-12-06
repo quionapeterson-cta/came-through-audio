@@ -10,7 +10,7 @@
  */
 
 /** The deployed Worker. Override with VITE_CTA_CONTRACT_WORKER_URL when the Worker moves. */
-export const CONTRACT_WORKER_URL = "https://cta-contract-generator.quionapeterson.workers.dev";
+export const CONTRACT_WORKER_URL = "https://contract.camethroughaudio.com";
 
 /** How long a draft may take before the browser gives up (Workers AI can think for a while). */
 export const CONTRACT_TIMEOUT_MS = 90_000;
