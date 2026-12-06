@@ -24,9 +24,9 @@ test of either. The site itself also stays locked (pre-launch gate plus the stag
 - The public settings (Supabase URL and publishable key, Stripe publishable keys) are in the repo's `.env` files, so Cloudflare picks them up when it builds.
 - **Stripe:** set your own Stripe secret keys (below) and payments go straight to Stripe. Until you set them, they keep going through Lovable's connector, so nothing changes until you're ready.
 - Daily jobs stay on cron-job.org, and all four point at the app Worker (table under "Cron jobs" below) instead of the
-  Lovable preview. They still use the `…workers.dev` address: the domain stopped challenging machine callers on
-  2026-12-01, so moving each one to `https://camethroughaudio.com/api/public/cron/…` is now a URL edit per job rather
-  than a blocked switch.
+  Lovable preview. **Done 2026-12-06:** all four jobs now post to `https://camethroughaudio.com/api/public/cron/…`; the
+  `…workers.dev` copies still answer, but nothing calls them. (The domain stopped challenging machine callers on
+  2026-12-01, which is what made each move a URL edit rather than a blocked switch.)
 
 ## Cutover status (measured 2026-11-30)
 
@@ -129,8 +129,9 @@ the same `Authorization: Bearer <CRON_SECRET>` header, and `CRON_SECRET` is set 
 | Registration - Reminders | daily 11:00 | `https://camethroughaudio.com/api/public/cron/registration-reminders` |
 | task reminders (hourly) | every 15 minutes | `https://camethroughaudio.com/api/public/cron/task-reminders` |
 
-Each job still posts to the `…workers.dev` copy of that route until its URL is edited in cron-job.org (both hosts answer
-the same route with the same `Authorization` header, so the switch can be done one job at a time).
+**Done 2026-12-06:** all four jobs post to the domain URLs in the table and nothing calls the `…workers.dev` copy any
+more. Both hosts still answer the same route with the same `Authorization` header, which is what made the one-job-at-a-time
+switch safe.
 
 - **Two trial emails, one of each per trial (added 2026-12-01).** Both come from the same
   `POST /api/public/cron/trial-reminders` route, which now answers
@@ -152,6 +153,27 @@ the same route with the same `Authorization` header, so the switch can be done o
   - A trial that upgrades, pauses or ends before the last-day run leaves `trialing` and gets no last-day notice.
   - Earlier note, corrected: the old "ends in 0 days" worry was unreachable on the cron path (it only takes period ends
     still in the future), so the last-day email is a new send, not a fix to the five-day copy.
+
+### Helper Workers on the domain (done 2026-12-06)
+
+The three helper Workers have custom domains in the same zone (added by the founder in the dashboard), and the app's
+build names them instead of `…workers.dev`:
+
+| Worker | Custom domain | App build variable |
+| --- | --- | --- |
+| `cta-help-desk` | `https://help.camethroughaudio.com` | `VITE_CTA_HELP_WORKER_URL` |
+| `cta-contract-generator` | `https://contract.camethroughaudio.com` | `VITE_CTA_CONTRACT_WORKER_URL` |
+| `cta-tax-tables` | `https://tax.camethroughaudio.com` | `VITE_CTA_TAX_TABLES_URL` |
+
+The values live in the repo's `.env` / `.env.production` (commit `13663c3d`), and the contract generator's
+unset-variable fallback (`CONTRACT_WORKER_URL` in `src/lib/contract-generator-api.ts`) points at the domain too. No
+Worker code changed: the three origin locks already accept `camethroughaudio.com` and its subdomains.
+
+Measured 2026-12-06 against the custom domains: help answers a same-origin POST with `400` ("Send a question of up to 500
+characters.") and a foreign origin with `403`; contract answers a same-origin POST with `401` ("Sign in to use the contract
+generator.") and a foreign origin with `403`; tax answers `GET /tax` with `200` and the years. The `…workers.dev`
+addresses still answer, so a rollback is a variable change, not a Worker redeploy. **The app has to be rebuilt** for the
+new values to reach the browser, because Vite bakes `VITE_` values at build time.
 
 ### Every env var the code reads vs. this Worker's bindings (audited 2026-12-01)
 
@@ -193,7 +215,8 @@ bindings (13 secrets, read from the API). Laptop-only scripts (`scripts/*.mjs`: 
 
 Vite bakes these into the JavaScript, so a runtime binding does nothing for them. `VITE_SUPABASE_URL`,
 `VITE_SUPABASE_PUBLISHABLE_KEY`, `VITE_PAYMENTS_CLIENT_TOKEN`, `VITE_CTA_HELP_WORKER_URL`,
-`VITE_CTA_TAX_TABLES_URL` and `VITE_CTA_CONTRACT_WORKER_URL` come from the repo's committed `.env`/`.env.production`.
+`VITE_CTA_TAX_TABLES_URL` and `VITE_CTA_CONTRACT_WORKER_URL` come from the repo's committed `.env`/`.env.production`;
+since 2026-12-06 the three `VITE_CTA_*` values name the helper Workers' own domains (`help.`, `contract.`, `tax.`).
 `VITE_ART_BASE` is **not** in either file — it exists only in Vercel's project env — so a Cloudflare build serves badges
 from `public/icons` instead of R2 until it is added to the Worker's **Build** variables (see "Art on R2").
 
@@ -265,7 +288,7 @@ from `public/icons` instead of R2 until it is added to the Worker's **Build** va
    - **Done 2026-12-01:** email, certificate and share links point at the domain — `PUBLISHED_SITE_URL` in `src/lib/email-layout.ts` is `https://camethroughaudio.com`, and `SITE_URL` is set on the Worker, so a build with neither still links to the domain.
 6. **Disconnect the domain in Lovable** (Project → Settings → Domains) once Cloudflare serves it. Keep the Lovable project and GitHub connection: edits there still push to GitHub, and Cloudflare deploys every push.
 
-## Inbound mail: the Admin Inbox chain (state 2026-11-30)
+## Inbound mail: the Admin Inbox chain (state 2026-12-06)
 
 Mail to `admin@`, `contracts@`, `registrations@` and the other department boxes is received by Cloudflare's Email
 Routing and handed to the `came-through-audio-inbox` Email Worker, which posts each message (and each attachment) to the
@@ -274,10 +297,14 @@ Those routes store the mail in Supabase (`admin_inbox_threads` / `admin_inbox_me
 for files), and `info@` opens a Support ticket instead of a thread. The Gmail copies the departments read come from the
 Worker's `FORWARD_TO_*` vars and are separate from the app.
 
-**Where it stands (2026-11-30):**
-- `INBOX_URL` on `came-through-audio-inbox` is `https://came-through-audio.quionapeterson.workers.dev/api/public/email/inbound`,
-  changed from the Lovable app on 2026-11-30, so **no other app host is in the chain any more** — the two Workers handle
-  it and Supabase is the store the mail lands in — and Lovable needs no copy of the secret.
+**Where it stands (2026-12-06):**
+- **`INBOX_URL` points at the domain:** `https://camethroughaudio.com/api/public/email/inbound` on
+  `came-through-audio-inbox` (changed 2026-12-06; Cloudflare records the variable change as a new version). From
+  2026-11-30 until then it was the `…workers.dev` copy, so the chain is the two Workers and Supabase with no other app
+  host in it, and Lovable needs no copy of the secret. Unsigned POSTs to `/api/public/email/inbound` and
+  `/api/public/email/attachment` on the domain answer `401` — not a challenge — so the WAF skip reaches both paths.
+  **No mail has been stored since the change** (newest `admin_inbox_messages` row 2026-12-03), so the first message
+  mailed to `admin@` from outside is the proof: send one and watch the thread appear.
 - `INBOUND_EMAIL_SECRET` is set as a Secret on both Workers with one value, generated 2026-11-30. It is the only thing
   that lets a post in: unsigned and wrongly-signed posts answer `401`, and a Worker with the secret unset answers `503`
   rather than accepting mail unverified.
@@ -309,9 +336,9 @@ Worker's `FORWARD_TO_*` vars and are separate from the app.
    7. Check it with
       `curl -sS -o /dev/null -w '%{http_code}\n' -A 'curl/8.5.0' https://camethroughaudio.com/api/public/cron/task-reminders`
       — `403` still means the challenge; `401` (no token sent) or any other status means the skip took.
-   Each skipped route keeps its own token or origin check, so the rule widens reach, never access. Inbound mail is
-   insulated while `INBOX_URL` stays on `workers.dev`; pointing it at the domain later means the inbound and attachment
-   paths need the same skip.
+   Each skipped route keeps its own token or origin check, so the rule widens reach, never access. Inbound mail ran on
+   `workers.dev` until 2026-12-06; now that `INBOX_URL` is on the domain, the inbound and attachment paths need the same
+   skip — measured 2026-12-06, both answer `401` unsigned, so the skip reaches them.
    **Measured 2026-12-01, after `skip-machine-callers` was deployed:** all five routes below still answer `403` with
    `cf-mitigated: challenge` — with a `curl` user agent, with no user agent at all, and with a complete Chrome header
    set (`/api/public/cron/task-reminders`, `/api/public/payments/webhook`, `/api/public/email/resend-webhook`,
@@ -378,3 +405,24 @@ On Vercel the preset must stay Nitro/Other with the output directory left empty 
 - Every push to `main` deploys automatically (about 2 minutes). Lovable's Publish button no longer matters.
 - cron-job.org needs no change if the domain is the same.
 - If something breaks, point the domain back to Lovable (before Dec 11, while Pro is still active) while we fix it.
+
+## Still open (2026-12-06)
+
+Done and measured: the apex and `www` serve the app Worker; every email, certificate and share link uses the domain;
+Resend's webhook and its sending domain; the live Stripe webhook; all four cron-job.org URLs; `INBOX_URL`; the three
+helper-Worker domains and the app's build variables for them. Supabase's Site URL and redirect allowlist were written
+through the management API on 2026-12-06 (the write reported success, but its config read truncates before those fields,
+so a glance at Authentication → URL Configuration is still worthwhile).
+
+- **Rebuild and deploy the app** so the new `VITE_CTA_*` values are baked in (`.env.production` changed in `13663c3d`).
+- **First inbound mail since 2026-12-06**: mail `admin@camethroughaudio.com` from outside and watch the Admin Inbox
+  thread appear (the newest stored message is still 2026-12-03).
+- **Stripe sandbox webhook URL**, if that endpoint stays:
+  `https://camethroughaudio.com/api/public/payments/webhook?env=sandbox`.
+- **Lovable**: Project → Settings → Domains → disconnect `camethroughaudio.com`.
+- **Launch**: `IS_PRELAUNCH = false` in `src/lib/prelaunch.ts`, then build and deploy (step 1 of the three switches).
+- **Art on R2 (optional, via a real domain)**: connect `art.camethroughaudio.com` to the
+  `came-through-audio-badges` bucket, set `VITE_ART_BASE` as a **build** variable, allow `GET` CORS from the two hosts,
+  then redeploy.
+- **cron-job.org**: the four jobs are on the domain; turn on its failure email if that is not on yet.
+- `media.camethroughaudio.com` stays unbuilt — it belongs to the catalog-playback plan, not the launch.

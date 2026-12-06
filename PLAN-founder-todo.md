@@ -94,7 +94,7 @@ create a new price at the right amount and type with the same lookup key and arc
 - [ ] Create the Task reminders job, then Test run: it should answer 200 with counts, not 401.
 - [ ] Check all four jobs show green. **Catalog lapses is the load-bearing one now:** if it stops running, staff departures are never deleted and the 30-day emails stop.
 - [ ] Turn on cron-job.org's own failure email, so a silent job tells you.
-- [ ] **Point the four jobs at the domain.** The table above is the target; each job still posts to `…workers.dev`. Edit one job's URL, press Test run, then do the next — both hosts answer the same route with the same header, so a half-done switch keeps working.
+- [x] **Point the four jobs at the domain.** Done 2026-12-06: all four cron-job.org jobs post to the domain URLs in the table above, so nothing calls the `…workers.dev` copy any more. (The switch was one job at a time with a Test run between; both hosts answered the same route with the same header while it was half done.)
 - [ ] Cloudflare Cron Triggers would replace cron-job.org outright; until they exist these jobs are the only scheduler, so the shared secret stays.
 
 **Contract Generator (Cloudflare, free)**
@@ -167,7 +167,7 @@ Every push to `main` deploys to camethroughaudio.com in about two minutes; wait 
 - [ ] What's next: pre-distribution health analysis, or a Phase 4 plan first (pre-launch milestone list, outreach kit, beta testing, admin calendar)?
 
 ## 9. Before launch
-The Cloudflare move is **done (2026-12-01)**: `camethroughaudio.com` and `www` serve the app Worker and Wix is cut out. What is left is the four cron URLs (§4), Stripe's and Resend's webhook URLs, and disconnecting the domain in Lovable. Step by step: [PLAN-cloudflare-hosting.md](https://github.com/quionapeterson-cta/came-through-audio/blob/main/PLAN-cloudflare-hosting.md).
+The Cloudflare move is **done (2026-12-01)**: `camethroughaudio.com` and `www` serve the app Worker and Wix is cut out. The outside callers are nearly all moved too (2026-12-06): the four cron-job.org URLs, Resend's webhook, the live Stripe webhook, `INBOX_URL` and the three helper-Worker domains. What is left is the sandbox Stripe webhook's URL if that endpoint stays, disconnecting the domain in Lovable, and rebuilding the app so the new helper-Worker build variables are baked in. Step by step: [PLAN-cloudflare-hosting.md](https://github.com/quionapeterson-cta/came-through-audio/blob/main/PLAN-cloudflare-hosting.md).
 
 **Payment switches — flip both in the same sitting**
 - [ ] `.env.production`: replace the `pk_test_…` key with the `pk_live_…` publishable key, commit it, and let the site rebuild.
@@ -175,16 +175,16 @@ The Cloudflare move is **done (2026-12-01)**: `camethroughaudio.com` and `www` s
 - [ ] Check they agree before telling anyone you're live: if only one moved, checkout refuses before Stripe and names the mismatch. To return to tester mode, move both back (test key, `sandbox`).
 
 - [ ] Extend Lovable Pro one month (new lapse date Dec 11) so the beta can run on the current host.
-- [ ] Move hosting to Cloudflare: secrets (now including the 2 Cloudflare AI ones), Stripe webhook URLs, the 4 cron job URLs.
+- [ ] Move hosting to Cloudflare: the secrets (now including the 2 Cloudflare AI ones) are set, the live Stripe webhook moved 2026-12-03 and **the 4 cron job URLs moved 2026-12-06**. Still open: the sandbox Stripe webhook's URL, if that endpoint is kept.
 
 **Super admin task — the two Cloudflare AI values on the live host**
 - [ ] Add `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_AI_TOKEN` to the app Worker's Variables and Secrets (it serves the live site now) — the same pair the Contract Generator Worker already holds. **Why matching needs them:** "Match a blueprint" drafts with Workers AI, so without them it can only rank the closest blueprints by keyword — no draft, and no $3.99 contract, comes out of the matcher. "Draft my contract" is unaffected either way: it calls the Worker, which carries its own copy. Added 2026-11-27, when matching stopped needing the Supabase service-role key — these two are the only thing left before it drafts on any host.
-- [ ] Point camethroughaudio.com at the site, then tell me so I switch every email and certificate link to it.
+- [x] Point camethroughaudio.com at the site, then tell me so I switch every email and certificate link to it. (Done 2026-12-01; every mail link and image now uses the domain.)
 - [ ] Stripe live: live lookup keys, live secret key and live webhook.
 - [ ] Lawyer review: contract blueprints, company agreements, AI certificate wording, the Registration Authorization, every disclaimer and the Terms.
 - [ ] Grant launch gifts to testimonial signers (Admin → Company Contracts → Launch gifts).
 - [ ] Representative logins for SoundExchange Direct and The MLC Portal.
 - [ ] ISRC registrant ($95): confirm the ISRC Manager terms.
 - [ ] Run Lovable's security scan once more.
-- [ ] Help Desk: read its answers to a few real questions (an ISWC, splits, a refund) and say whether it ships with the launch or stays off until you have tried it with the team. It is built and its own Worker is live; it is only waiting on the site deploy.
+- [ ] Help Desk: read its answers to a few real questions (an ISWC, splits, a refund) and say whether it ships with the launch or stays off until you have tried it with the team. It is built and its own Worker is live at `https://help.camethroughaudio.com`, which the app's build now points at.
 - [ ] Launch day: tell me to remove the passcode gate and let search engines in.
