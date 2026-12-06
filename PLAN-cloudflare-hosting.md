@@ -1,6 +1,6 @@
 # PLAN — Move hosting from Lovable to Cloudflare (free) · v1
 
-Status: **Code ready 2026-10-23; deploy config committed 2026-11-03 (`wrangler.jsonc` plus `deploy:cloudflare` and `build:vercel` scripts), so `npx wrangler deploy` now works from the repo root — see "Two hosts, one codebase" below for keeping Vercel as the backup. Founder follows the steps below in the week of Dec 7, after beta ends on Dec 3 (Lovable Pro extended one month to 2026-12-11 on 2026-11-03, so the move isn't rushed), while Lovable hosting still works as a backup.** **Hosting state 2026-12-01: the cutover is done.** `camethroughaudio.com` and `www.camethroughaudio.com` are custom domains of the app Worker and serve this build (the Wix records are gone, MX and TXT untouched), so Lovable is a backup only. Still open, listed under "Cutover status": the two Stripe webhook URLs, the Resend webhook URL, the four cron URLs, `PAYMENTS_SANDBOX_WEBHOOK_SECRET`, and disconnecting the domain in Lovable.
+Status: **Code ready 2026-10-23; deploy config committed 2026-11-03 (`wrangler.jsonc` plus `deploy:cloudflare` and `build:vercel` scripts), so `npx wrangler deploy` now works from the repo root — see "Two hosts, one codebase" below for keeping Vercel as the backup. Founder follows the steps below in the week of Dec 7, after beta ends on Dec 3 (Lovable Pro extended one month to 2026-12-11 on 2026-11-03, so the move isn't rushed), while Lovable hosting still works as a backup.** **Hosting state 2026-12-01: the cutover is done.** `camethroughaudio.com` and `www.camethroughaudio.com` are custom domains of the app Worker and serve this build (the Wix records are gone, MX and TXT untouched), so Lovable is a backup only. Still open, listed under "Cutover status": the two Stripe webhook URLs, the Resend webhook URL, the four cron URLs, `PAYMENTS_SANDBOX_WEBHOOK_SECRET`, and disconnecting the domain in Lovable. **Build state 2026-12-06: Cloudflare builds the site itself, and the art comes from R2.** Workers Builds watches `main` (see "After the move"), the newest build is commit `bebb63d4` (built 22:15 UTC, deployed 22:16), and the bundles that deployment serves carry `https://art.camethroughaudio.com` for the badges and the three helper Workers' own hosts, with no `…workers.dev` address left in them.
 
 Source: founder, 2026-10-21, 2026-10-23 and 2026-11-03 (Lovable Pro ended Nov 11, extended one month to Dec 11 so beta isn't rushed; move scheduled the week of Dec 7; no budget after; Cloudflare is free for this size).
 
@@ -409,6 +409,14 @@ On Vercel the preset must stay Nitro/Other with the output directory left empty 
 
 ## After the move
 - Every push to `main` deploys automatically (about 2 minutes). Lovable's Publish button no longer matters.
+- **The build is Cloudflare's own** (measured 2026-12-06 through the Cloudflare API): a Workers Builds trigger on the
+  `came-through-audio` Worker watches `main` in `quionapeterson-cta/came-through-audio` — root `/`, build caching on,
+  build command `bun install && bun run build`, deploy command `npx wrangler deploy` — and pushes to `main` have built and
+  deployed through it since 2026-11-30 (121 builds by 2026-12-06). Nothing else publishes the site.
+- **A build variable is the only way a `VITE_*` value reaches a Cloudflare build.** `VITE_ART_BASE` is set there
+  (Settings → Build → Build variables and secrets, `https://art.camethroughaudio.com/`), so a Cloudflare build bakes it
+  in; a laptop `npx wrangler deploy` only does if the shell sets it for `npm run build`, because Vite reads it at build
+  time and a runtime binding never reaches the build.
 - cron-job.org needs no change if the domain is the same.
 - If something breaks, point the domain back to Lovable (before Dec 11, while Pro is still active) while we fix it.
 
@@ -420,7 +428,12 @@ helper-Worker domains and the app's build variables for them. Supabase's Site UR
 through the management API on 2026-12-06 (the write reported success, but its config read truncates before those fields,
 so a glance at Authentication → URL Configuration is still worthwhile).
 
-- **Rebuild and deploy the app** so the new `VITE_CTA_*` values are baked in (`.env.production` changed in `13663c3d`).
+- **Built and deployed, measured 2026-12-06**: the rebuild that bakes in the new `VITE_CTA_*` values (`.env.production`
+  changed in `13663c3d`) and `VITE_ART_BASE` is live. The bundle `camethroughaudio.com` serves carries
+  `art.camethroughaudio.com`, `help.camethroughaudio.com`, `contract.camethroughaudio.com` and
+  `tax.camethroughaudio.com` twice each, and `workers.dev` not at all; the Worker answers `404` for
+  `/icons/playful/bedazzled_cta.png`, so the local badge copies are out of the artifact. A build of the same tree with
+  `VITE_ART_BASE` set prints `[art] dropped .output/public/icons, .output/public/journal stickers from the build`.
 - **First inbound mail since 2026-12-06**: mail `admin@camethroughaudio.com` from outside and watch the Admin Inbox
   thread appear (the newest stored message is still 2026-12-03).
 - **Stripe sandbox webhook URL**, if that endpoint stays:
@@ -433,7 +446,11 @@ so a glance at Authentication → URL Configuration is still worthwhile).
   the pictures load from `art.camethroughaudio.com`. The bucket's CORS policy names the four origins —
   `https://camethroughaudio.com`, `https://www.camethroughaudio.com`, the Lovable preview
   `https://id-preview--a4e1ab9a-27a8-47e8-a3de-4c58fa9c2c82.lovable.app` and `https://came-through-audio.vercel.app` —
-  and answers no CORS header to any other origin (all five measured 2026-12-06). Left: removing the stale runtime copy of
-  `VITE_ART_BASE` named above.
+  and answers no CORS header to any other origin (all five measured 2026-12-06). The bucket serves what the app asks for
+  (measured 2026-12-06 23:15 UTC): `/icons/playful/bedazzled_mic.webp` and `/icons/playful/bedazzled_note.webp` answer
+  `200 image/webp`, `/art/clinic/exam.svg` `200 image/svg+xml`, and a journal sticker under `/journal stickers/` `200`,
+  and an `Origin: https://camethroughaudio.com` request is answered with
+  `access-control-allow-origin: https://camethroughaudio.com`. Left: removing the stale runtime copy of `VITE_ART_BASE`
+  named above — a dashboard edit only, because nothing reads it.
 - **cron-job.org**: the four jobs are on the domain; turn on its failure email if that is not on yet.
 - `media.camethroughaudio.com` stays unbuilt — it belongs to the catalog-playback plan, not the launch.
