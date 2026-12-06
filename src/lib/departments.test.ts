@@ -206,8 +206,30 @@ describe("visibleTabs", () => {
     expect(
       visibleTabs(sa)
         .map((t) => t.value)
-        .slice(-8),
-    ).toEqual(["prices", "pdf", "email", "recognition", "inbox", "holiday", "company", "plans"]);
+        .slice(-9),
+    ).toEqual([
+      "prices",
+      "pdf",
+      "email",
+      "recognition",
+      "inbox",
+      "insights",
+      "holiday",
+      "company",
+      "plans",
+    ]);
+    // Platform Insights is the founder's alone (founder, 2026-12-06): no department, lead or narrowed view gets it.
+    expect(
+      visibleTabs(resolveAccess([{ role: "employee", departments: ["support"] }])!).map(
+        (t) => t.value,
+      ),
+    ).not.toContain("insights");
+    expect(
+      visibleTabs(resolveAccess([{ role: "department_lead", departments: ["support"] }])!).map(
+        (t) => t.value,
+      ),
+    ).not.toContain("insights");
+    expect(visibleTabs(sa, "finance").map((t) => t.value)).not.toContain("insights");
     // A staff member never gets it, whatever department they hold.
     expect(
       visibleTabs(resolveAccess([{ role: "employee", departments: ["support"] }])!).map(

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { confirmAction } from "@/components/ConfirmHost";
 import { FollowUpReminderButton } from "@/components/FollowUpReminderButton";
+import { trackFeatureAction } from "@/lib/platform-activity";
 import {
   ArrowUpRight,
   BellRing,
@@ -1252,7 +1253,13 @@ function Guides({
                           variant="ghost"
                           onClick={() =>
                             void import("@/lib/guide-pdf")
-                              .then((m) => m.downloadGuidePdf(g))
+                              .then(async (m) => {
+                                await m.downloadGuidePdf(g);
+                                // Counted for Admin → Platform Insights; a failed log never stops the download.
+                                trackFeatureAction("Contracts & Blueprints", "blueprint_pdf", {
+                                  event_type: "doc_created",
+                                });
+                              })
                               .catch(() => toast.error("Couldn't make the PDF. Try again."))
                           }
                         >

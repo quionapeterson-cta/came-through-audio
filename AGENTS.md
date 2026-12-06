@@ -975,6 +975,27 @@ rules keep it consistent as features are added.
   `src/lib/brand-kit.functions.ts` forces `showFooter: true` on any lower plan, whatever the saved kit says. Never move
   that check into a component. In Profile → Brand kit the switch is a small one-line control, shown only on those plans.
 
+## Platform Insights (always follow)
+
+- **The tab is the founder's alone** (founder, 2026-12-06): Admin → Platform Insights reads `platform_activity`, the
+  traffic and how each product and workspace tab is used. `visibleTabs` hands it to a super admin only (no department
+  grants it, and it sits in the all-departments view like Legal and Company Contracts), `platform_activity`'s SELECT
+  policy is `has_role(auth.uid(), 'super_admin')`, and `platform_insights(_days)` raises for anyone else. Never widen one
+  of those three to a department, a lead or staff.
+- **A log is a side note, never part of the work** (founder, 2026-12-06): every write goes through
+  `logPlatformActivity` in `src/lib/platform-activity.ts`, which is fire-and-forget and swallows its own failure, so a
+  missing table, a refused insert or an offline browser can never block a sign-up, a split sheet, a contract or a
+  download. Never `await` it in a path the person is waiting on, and never surface a logging error.
+- **Traffic is counted, not identified** (founder, 2026-12-06): a visit carries a random id kept in `sessionStorage` for
+  the life of the tab, the referring host only (never the full address), and a device type. No email, name or IP goes
+  with a page view. A new field that names a person needs the founder first.
+- **The numbers come from where the work is written** (founder, 2026-12-06): sign-ups are counted from `auth.users`
+  joined to `profiles`, sign-ups by tier from `profiles.tier`, paid plans from `subscriptions.price_id` through
+  `PRICE_TIER`/`TIER_LABEL`, and each module's key actions from the table that already keeps them (`split_sheets`,
+  `invite_sends`, `contracts`, `contract_generations`, `pdf_packets`, `support_tickets`). The rule for a share, a trend,
+  a conversion or an "underutilized" label lives in `src/lib/platform-insights.ts` with its test, never inline in the
+  panel. Never add a second tally of something a product table already records.
+
 ## Mobile Layout (always follow)
 
 - **The phone rules live in one place** (founder, 2026-11-18): the `@media (max-width: 767px)` block at the foot of

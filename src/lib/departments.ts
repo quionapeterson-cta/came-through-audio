@@ -354,5 +354,12 @@ export function visibleTabs(
     access.departments.includes("billing")
       ? [{ value: "inbox", label: "Inbox" }]
       : [];
-  return [...withTasks, ...inbox, ...holiday, ...company, ...plans];
+  // Platform Insights (founder, 2026-12-06): traffic, sign-ups and how each product and workspace tab is actually used,
+  // read from the activity log this app writes. The founder's alone — no department grants it, and the database refuses
+  // the read (and the RPC) to anyone but a super admin, so the hidden tab is the second lock, never the rule.
+  const insights =
+    access.role === "super_admin" && view === "all"
+      ? [{ value: "insights", label: "Platform Insights" }]
+      : [];
+  return [...withTasks, ...inbox, ...insights, ...holiday, ...company, ...plans];
 }

@@ -28,6 +28,7 @@ import { listTracks, saveTrack, type CatalogTrack } from "@/lib/catalog";
 import { useServerFn } from "@tanstack/react-start";
 import { sendSplitInvite } from "@/lib/splits-email.functions";
 import { InfoTip } from "@/components/InfoTip";
+import { trackFeatureAction } from "@/lib/platform-activity";
 import { splitSummary } from "@/lib/splits-total";
 import {
   SPLIT_ROLES,
@@ -612,6 +613,8 @@ function SplitEditor({
       if (!row?.rowId) throw new Error("Save the split sheet first, then send the invite.");
       setSendingIndex(i);
       await sendInvite({ data: { rowId: row.rowId, origin: window.location.origin } });
+      // Counted for Admin → Platform Insights, after the mail actually went out. It never blocks the success path.
+      trackFeatureAction("Split Sheets", "split_invite_sent", { event_type: "invite_sent" });
       const sentAt = new Date().toISOString();
       setCollaborators((rows) =>
         rows.map((r) => (r.rowId === row.rowId ? { ...r, invitedAt: sentAt } : r)),

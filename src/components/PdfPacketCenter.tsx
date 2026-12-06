@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { saveBlob } from "@/lib/catalog";
+import { trackFeatureAction } from "@/lib/platform-activity";
 import {
   adminFields,
   packetForms,
@@ -240,6 +241,8 @@ export function PdfPacketCenter({ mode = "admin" }: { mode?: "admin" | "hr" } = 
         },
       });
       setSentLink({ link: result.link, emailError: result.emailError });
+      // Counted for Admin → Platform Insights after the packet exists; a failed log never changes the outcome.
+      trackFeatureAction("PDF Fill & Sign", "packet_sent", { event_type: "doc_created" });
       await load();
       toast.success(
         result.emailed

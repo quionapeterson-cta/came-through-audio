@@ -2323,6 +2323,54 @@ export type Database = {
         }
         Relationships: []
       }
+      platform_activity: {
+        Row: {
+          created_at: string
+          device_type: string | null
+          event_type: string
+          id: string
+          module_name: string | null
+          page_path: string | null
+          product: string | null
+          referrer: string | null
+          session_id: string | null
+          source: string | null
+          tier: string | null
+          user_id: string | null
+          user_role: string | null
+        }
+        Insert: {
+          created_at?: string
+          device_type?: string | null
+          event_type: string
+          id?: string
+          module_name?: string | null
+          page_path?: string | null
+          product?: string | null
+          referrer?: string | null
+          session_id?: string | null
+          source?: string | null
+          tier?: string | null
+          user_id?: string | null
+          user_role?: string | null
+        }
+        Update: {
+          created_at?: string
+          device_type?: string | null
+          event_type?: string
+          id?: string
+          module_name?: string | null
+          page_path?: string | null
+          product?: string | null
+          referrer?: string | null
+          session_id?: string | null
+          source?: string | null
+          tier?: string | null
+          user_id?: string | null
+          user_role?: string | null
+        }
+        Relationships: []
+      }
       profiles: {
         Row: {
           artist_defaults: Json | null
@@ -3904,6 +3952,10 @@ export type Database = {
           _user_agent?: string
           _values: Json
         }
+        Returns: Json
+      }
+      platform_insights: {
+        Args: { _days?: number | null }
         Returns: Json
       }
       reopen_contract: { Args: { _contract_id: string }; Returns: undefined }

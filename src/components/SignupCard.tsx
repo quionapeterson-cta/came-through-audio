@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { passwordValid, rememberReturn } from "@/lib/password";
 import { sendPasswordResetEmail, sendSignupConfirmation } from "@/lib/auth-emails.functions";
 import { rememberLoginEmail } from "@/lib/login-memory";
+import { logPlatformActivity } from "@/lib/platform-activity";
 import { PasswordField } from "@/components/PasswordField";
 import {
   PLAN_INTENT_EVENT,
@@ -144,6 +145,15 @@ export function SignupCard({
             stageName: stageName.trim(),
             legalName: legalName.trim(),
           },
+        });
+        // Platform Insights (2026-12-06): the product this account arrived for and where it came from. Fire-and-forget,
+        // so a failed log can never stop the confirmation email or the checkout behind it.
+        const signupTier = intent ? (PRICE_TIER[intent] ?? "free") : "free";
+        void logPlatformActivity({
+          event_type: "signup",
+          product: TIER_LABEL[signupTier],
+          tier: signupTier,
+          source: inviteMode ? "invite" : intent ? "plan_card" : "signup_form",
         });
         // Sign in right here when the project lets us, so the plan's checkout opens in this same sitting. This project
         // does not: "Confirm email" is on and the provider refuses an unconfirmed address, so the inbox screen below is

@@ -2,6 +2,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { SITE_URL } from "@/lib/email-layout";
 import { trustedOrigin } from "@/lib/invite-limits";
 import { requestBadgeCheck } from "@/lib/badge-events";
+import { trackFeatureAction } from "@/lib/platform-activity";
 import type { BlockValues, TemplateBlock } from "@/lib/pdf-templates";
 
 /**
@@ -254,6 +255,8 @@ export async function saveContract(c: Contract): Promise<Contract> {
 export async function sendContract(id: string) {
   const { error } = await supabase.rpc("send_contract" as never, { _contract_id: id } as never);
   if (error) throw error;
+  // Counted for Admin → Platform Insights; a failed log never fails the send.
+  trackFeatureAction("Contracts & Blueprints", "contract_sent");
   requestBadgeCheck();
 }
 
@@ -367,6 +370,8 @@ export async function signContract(partyId: string, typedName: string) {
     { _party_id: partyId, _signature_name: typedName } as never,
   );
   if (error) throw error;
+  // Counted for Admin → Platform Insights; a failed log never turns a signed agreement into an error.
+  trackFeatureAction("Contracts & Blueprints", "contract_signed");
   requestBadgeCheck();
 }
 

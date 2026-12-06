@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { HelpChat } from "@/components/HelpChat";
 import { LaunchBanner } from "@/components/LaunchBanner";
+import { ActivityTracker } from "@/components/ActivityTracker";
 import { ConfirmHost } from "@/components/ConfirmHost";
 import { CheckoutHost } from "@/components/CheckoutHost";
 import {
@@ -253,6 +254,8 @@ function RootComponent() {
       <LaunchBanner />
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <Outlet />
+      {/* Counts one visit per page for Admin → Platform Insights; it renders nothing and never blocks a page. */}
+      <ActivityTracker />
       <Toaster />
       <ConfirmHost />
       <CheckoutHost />

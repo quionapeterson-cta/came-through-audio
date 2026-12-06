@@ -5,6 +5,7 @@ import {
   Building,
   Building2,
   CalendarDays,
+  ChartColumn,
   CreditCard,
   Dot,
   FileSignature,
@@ -62,7 +63,8 @@ const GROUPS: { key: string; label: string; hint: string; values: string[] }[] =
     key: "roster",
     label: "Roster & Revenue",
     hint: "Members, money and artwork",
-    values: ["reg", "splits", "purchases", "billing", "badges"],
+    // Platform Insights leads: it is the founder's read on who is arriving and which product they use.
+    values: ["insights", "reg", "splits", "purchases", "billing", "badges"],
   },
   {
     key: "legal",
@@ -121,6 +123,7 @@ const ICONS: Record<string, LucideIcon> = {
   support: LifeBuoy,
   scripts: MessagesSquare,
   accounts: UserCog,
+  insights: ChartColumn,
   reg: Building2,
   splits: FileSignature,
   purchases: Receipt,

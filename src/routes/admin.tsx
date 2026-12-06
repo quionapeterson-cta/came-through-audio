@@ -7,6 +7,8 @@ import { tabLabel } from "@/lib/admin-nav";
 import { Handbook } from "@/components/Handbook";
 import { PdfTools } from "@/components/PdfTools";
 import { LegalEditor } from "@/components/LegalEditor";
+import { PlatformInsightsPanel } from "@/components/PlatformInsightsPanel";
+import { TabViewTracker } from "@/components/ActivityTracker";
 import { AdminCalendar } from "@/components/AdminCalendar";
 import { MyRecognition } from "@/components/MyRecognition";
 import { useQuery } from "@tanstack/react-query";
@@ -334,6 +336,11 @@ function AdminPage() {
           <AdminSidebar tabs={tabs} active={current} onSelect={setActiveTab} access={access} />
           <main className="min-w-0 flex-1">
             <h1 className="text-2xl font-bold tracking-tight">{tabLabel(tabs, current)}</h1>
+            {/* Which Admin tab this account opened (Platform Insights). Silent, and skipped while no tab is shown. */}
+            <TabViewTracker
+              module={current ? tabLabel(tabs, current) : undefined}
+              role={access.role}
+            />
             {!isSuper && (
               <div className="mb-6 flex flex-wrap gap-2">
                 {access.departments.map((dep) => (
@@ -636,6 +643,12 @@ function AdminPage() {
                   {show("legal") && (
                     <TabsContent value="legal">
                       <LegalEditor />
+                    </TabsContent>
+                  )}
+                  {/* The founder's own read on traffic, sign-ups and product usage (2026-12-06). */}
+                  {show("insights") && (
+                    <TabsContent value="insights">
+                      <PlatformInsightsPanel />
                     </TabsContent>
                   )}
                 </Tabs>
