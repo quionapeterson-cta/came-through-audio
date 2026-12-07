@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import {
   AlertCircle,
   ArrowLeftRight,
+  Circle,
   Download,
+  Headphones,
   Loader2,
   Mic,
   Music,
@@ -43,7 +45,38 @@ import {
 } from "@/lib/journal";
 import { useCountIn } from "@/hooks/useCountIn";
 import type { DemoView } from "@/lib/journal-types";
-import { createPianoPlayer, type PianoPlayer } from "@/lib/piano-audio";
+import { renderPianoIdea } from "@/lib/piano-audio";
+import {
+  BLUETOOTH_LATENCY_MS,
+  BED_DEFAULT_VOLUME,
+  DEFAULTS,
+  ECHO_GUARD_KEY,
+  FX_PRESETS,
+  MAX_LATENCY_MS,
+  MAX_MIC_GAIN,
+  MAX_TRACK_VOLUME,
+  MIC_GAIN_KEY,
+  MIN_MIC_GAIN,
+  STEM_DEFAULT_VOLUME,
+  SYNC_OFFSET_KEY,
+  VOCAL_BITRATE,
+  buildStemChain,
+  buildVocalChain,
+  clampVolume,
+  decodeAudioUrl,
+  demoTakeName,
+  encodeWav,
+  normalizeLatencyMs,
+  normalizeMicGain,
+  pickVocalMimeType,
+  renderMix,
+  trackGain,
+  audibleTrackIds,
+  vocalConstraints,
+  type StemFx,
+  type MixTrack,
+  type VocalChain,
+} from "@/lib/demo-studio";
 
 type Draft = {
   blob: Blob;
@@ -51,28 +84,42 @@ type Draft = {
   durationSec: number;
   mimeType: string;
   extension: string;
+  offsetMs: number;
 };
 
-const ACCEPTED_MIME = ["audio/webm", "audio/mp4", "audio/ogg", "audio/mpeg"] as const;
+type Fader = { volume: number; muted: boolean; solo: boolean; fx: StemFx };
+
+const BED_ID = "bed";
 
 function extensionFor(mime: string): string {
+  if (mime.startsWith("audio/wav")) return "wav";
   if (mime.startsWith("audio/mp4")) return "m4a";
   if (mime.startsWith("audio/ogg")) return "ogg";
   if (mime.startsWith("audio/mpeg")) return "mp3";
   return "webm";
 }
 
-function pickMimeType(): string {
-  if (typeof MediaRecorder === "undefined") return "";
-  for (const mime of ACCEPTED_MIME) {
-    if (MediaRecorder.isTypeSupported(mime)) return mime;
-  }
-  return "";
+function clock(seconds: number): string {
+  const safe = Math.max(0, Math.floor(seconds));
+  return `${String(Math.floor(safe / 60)).padStart(2, "0")}:${String(safe % 60).padStart(2, "0")}`;
 }
 
-function clock(seconds: number): string {
-  const safe = Math.max(0, Math.round(seconds));
-  return `${String(Math.floor(safe / 60)).padStart(2, "0")}:${String(safe % 60).padStart(2, "0")}`;
+function readNumber(key: string, fallback: number, normalize: (value: unknown) => number): number {
+  if (typeof window === "undefined") return fallback;
+  try {
+    const raw = window.localStorage.getItem(key);
+    return raw === null ? fallback : normalize(Number(raw));
+  } catch {
+    return fallback;
+  }
+}
+
+function writeValue(key: string, value: string) {
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {
+    /* a blocked storage only means the next visit opens on the default */
+  }
 }
 
 /** The demo's metadata as stored in the page: the listen URLs are signed when the page is read, never saved. */
@@ -84,19 +131,23 @@ function storedDemo(demo: DemoView): SongDemo {
 }
 
 /**
- * The demo room for a song (founder, 2026-12-07): start from a beat or a looped piano idea, then stack up to twelve
- * recorded stems on top. A demo always has a bed — an instrumental or a recorded piano loop — before it can be recorded.
- * Stems live in the private memo bucket and the page keeps their keys, so co-writers and the producer the writer invited
- * hear the full idea with the words.
+ * The demo room for a song (founder, 2026-12-07): a bed (an uploaded instrumental or a looped piano idea) with up to
+ * twelve vocal stems over it, mixed like a small studio desk.
+ *
+ * Playback and recording run through one Web Audio graph, so the bed, the stems and the take that is being recorded
+ * share a clock: the transport scrubs them together, the faders and solo/mute are applied live, the latency offset
+ * lines the vocal up on the beat, and Export Full Demo renders the same mix offline instead of bouncing in real time.
  */
 export function JournalDemo({
   songId,
+  songTitle,
   demo,
   ideas,
   canEdit,
   onPersist,
 }: {
   songId: string;
+  songTitle: string;
   demo: DemoView;
   ideas: PianoIdea[];
   canEdit: boolean;
@@ -105,17 +156,38 @@ export function JournalDemo({
   const startUpload = useServerFn(createJournalMemoUpload);
   const startBeatUpload = useServerFn(createJournalBeatUpload);
 
-  const [recording, setRecording] = useState<null | "mic" | "loop">(null);
+  const [recording, setRecording] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const [draft, setDraft] = useState<Draft | null>(null);
-  const [draftKind, setDraftKind] = useState<"vocal" | "piano">("vocal");
   const [label, setLabel] = useState("");
   const [busy, setBusy] = useState(false);
   const [stage, setStage] = useState("");
   const [error, setError] = useState("");
-  const [bedPlaying, setBedPlaying] = useState(false);
   const [changing, setChanging] = useState(false);
   const [loopMinutes, setLoopMinutes] = useState(2);
+  const [playing, setPlaying] = useState(false);
+  const [position, setPosition] = useState(0);
+  const [length, setLength] = useState(0);
+  const [level, setLevel] = useState(0);
+  const [buffering, setBuffering] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [exportNote, setExportNote] = useState("");
+  const [calibrating, setCalibrating] = useState(false);
+  const [micGain, setMicGain] = useState(() =>
+    readNumber(MIC_GAIN_KEY, DEFAULTS.micGain, normalizeMicGain),
+  );
+  const [latencyMs, setLatencyMs] = useState(() =>
+    readNumber(SYNC_OFFSET_KEY, 0, normalizeLatencyMs),
+  );
+  const [echoGuard, setEchoGuard] = useState(() => {
+    if (typeof window === "undefined") return false;
+    try {
+      return window.localStorage.getItem(ECHO_GUARD_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+  const [faders, setFaders] = useState<Record<string, Fader>>({});
   const {
     beats: countIn,
     change: changeCountIn,
@@ -125,23 +197,35 @@ export function JournalDemo({
   } = useCountIn();
   const [ideaId, setIdeaId] = useState<string>(ideas[0]?.id ?? "");
 
+  const ctxRef = useRef<AudioContext | null>(null);
+  const masterRef = useRef<GainNode | null>(null);
+  const gainsRef = useRef<Map<string, GainNode>>(new Map());
+  const sourcesRef = useRef<AudioBufferSourceNode[]>([]);
+  const buffersRef = useRef<Map<string, AudioBuffer>>(new Map());
+  const loadRef = useRef<Map<string, Promise<AudioBuffer | null>>>(new Map());
+  const startAtRef = useRef(0);
+  const fromRef = useRef(0);
+  const clockRef = useRef<number | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
-  const streamRef = useRef<MediaStream | null>(null);
   const chunksRef = useRef<Blob[]>([]);
+  const streamRef = useRef<MediaStream | null>(null);
+  const chainRef = useRef<VocalChain | null>(null);
+  const meterRef = useRef<number | null>(null);
   const startedAtRef = useRef(0);
-  const timerRef = useRef<number | null>(null);
+  const elapsedTimerRef = useRef<number | null>(null);
   const draftRef = useRef<Draft | null>(null);
-  const playerRef = useRef<PianoPlayer | null>(null);
-  const loopTimerRef = useRef<number | null>(null);
-  const loopEndsAtRef = useRef(0);
-  const bedAudioRef = useRef<HTMLAudioElement | null>(null);
-  const stemAudioRef = useRef<Map<string, HTMLAudioElement>>(new Map());
+  const seekTimerRef = useRef<number | null>(null);
+  const recordingRef = useRef(false);
+  const latencyRef = useRef(latencyMs);
+  const micGainRef = useRef(micGain);
 
   draftRef.current = draft;
+  latencyRef.current = latencyMs;
+  micGainRef.current = micGain;
 
   const bed = demo.bed;
   const bedIdea = bed?.kind === "piano" ? ideas.find((idea) => idea.id === bed.ideaId) : undefined;
-  const stored = storedDemo(demo);
+  const stored = useMemo(() => storedDemo(demo), [demo]);
   const full = demo.stems.length >= MAX_DEMO_STEMS;
   const hasBed = !!bed;
 
@@ -149,95 +233,288 @@ export function JournalDemo({
     if (!ideaId && ideas[0]) setIdeaId(ideas[0].id);
   }, [ideaId, ideas]);
 
-  const player = useCallback((): PianoPlayer | null => {
-    if (!playerRef.current) playerRef.current = createPianoPlayer();
-    return playerRef.current;
-  }, []);
+  useEffect(() => {
+    writeValue(SYNC_OFFSET_KEY, String(latencyMs));
+  }, [latencyMs]);
+  useEffect(() => {
+    writeValue(MIC_GAIN_KEY, String(micGain));
+    chainRef.current?.setGain(micGain);
+  }, [micGain]);
+  useEffect(() => {
+    writeValue(ECHO_GUARD_KEY, echoGuard ? "1" : "0");
+  }, [echoGuard]);
 
-  const stopLoop = useCallback(() => {
-    if (loopTimerRef.current !== null) {
-      window.clearTimeout(loopTimerRef.current);
-      loopTimerRef.current = null;
-    }
-    loopEndsAtRef.current = 0;
-    playerRef.current?.stopAll();
-    setBedPlaying(false);
-  }, []);
-
-  const startLoop = useCallback(
-    (idea: PianoIdea, minutes: number) => {
-      const engine = player();
-      if (!engine) {
-        setError("This browser can't play the piano loop. Try Chrome or Safari.");
-        return;
-      }
-      stopLoop();
-      loopEndsAtRef.current = Date.now() + minutes * 60_000;
-      setBedPlaying(true);
-      const tick = () => {
-        if (!loopEndsAtRef.current || Date.now() >= loopEndsAtRef.current) {
-          stopLoop();
-          return;
-        }
-        const duration = engine.playIdea(idea.notes);
-        loopTimerRef.current = window.setTimeout(tick, Math.max(600, duration + 300));
-      };
-      tick();
-    },
-    [player, stopLoop],
+  const faderFor = useCallback(
+    (id: string, kind: "bed" | "vocal" | "piano"): Fader =>
+      faders[id] ?? {
+        volume: kind === "bed" ? BED_DEFAULT_VOLUME : STEM_DEFAULT_VOLUME,
+        muted: false,
+        solo: false,
+        fx: "raw",
+      },
+    [faders],
   );
 
-  const startBed = useCallback(() => {
-    if (!bed) return;
+  const setFader = useCallback(
+    (id: string, patch: Partial<Fader>, kind: "bed" | "vocal" | "piano") => {
+      setFaders((current) => ({
+        ...current,
+        [id]: {
+          ...(current[id] ?? {
+            volume: kind === "bed" ? BED_DEFAULT_VOLUME : STEM_DEFAULT_VOLUME,
+            muted: false,
+            solo: false,
+            fx: "raw" as StemFx,
+          }),
+          ...patch,
+        },
+      }));
+    },
+    [],
+  );
+
+  const ensureCtx = useCallback((): AudioContext => {
+    if (!ctxRef.current) {
+      const Ctor =
+        window.AudioContext ??
+        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      const ctx = new Ctor();
+      const master = ctx.createGain();
+      master.gain.value = 1;
+      master.connect(ctx.destination);
+      ctxRef.current = ctx;
+      masterRef.current = master;
+    }
+    return ctxRef.current;
+  }, []);
+
+  /** Every track's audio, decoded once and kept for the transport and the export. */
+  const loadTrack = useCallback(
+    (id: string, source: () => Promise<AudioBuffer | null>): Promise<AudioBuffer | null> => {
+      const cached = buffersRef.current.get(id);
+      if (cached) return Promise.resolve(cached);
+      const pending = loadRef.current.get(id);
+      if (pending) return pending;
+      const next = source()
+        .then((buffer) => {
+          if (buffer) buffersRef.current.set(id, buffer);
+          return buffer;
+        })
+        .catch(() => null)
+        .finally(() => loadRef.current.delete(id));
+      loadRef.current.set(id, next);
+      return next;
+    },
+    [],
+  );
+
+  const mixLength = useCallback((): number => {
+    const bedBuffer = buffersRef.current.get(BED_ID);
+    const bedPass = bedBuffer ? bedBuffer.duration : 0;
+    const stemEnd = demo.stems.reduce((end, stem) => {
+      const buffer = buffersRef.current.get(stem.id);
+      if (!buffer) return end;
+      return Math.max(end, buffer.duration - (stem.offsetMs ?? 0) / 1000);
+    }, 0);
+    return Math.max(1, demo.stems.length ? stemEnd : bedPass);
+  }, [demo.stems]);
+
+  const loadBed = useCallback(async (): Promise<AudioBuffer | null> => {
+    if (!bed) return null;
     if (bed.kind === "beat") {
-      const audio = bedAudioRef.current;
-      if (!audio) return;
-      audio.currentTime = 0;
-      void audio.play().catch(() => setError("The beat couldn't start playing."));
-      setBedPlaying(true);
-      return;
+      if (!demo.bedUrl) return null;
+      const ctx = ensureCtx();
+      return decodeAudioUrl(ctx, demo.bedUrl);
     }
-    if (!bedIdea) {
-      setError("That piano idea is no longer on this page. Pick another.");
-      return;
+    if (!bedIdea) return null;
+    // A short tail only: the bed loops, and a long ring-out would leave a hole at the loop point.
+    return renderPianoIdea(bedIdea.notes, { tailSec: 0.15 });
+  }, [bed, bedIdea, demo.bedUrl, ensureCtx]);
+
+  const loadAll = useCallback(async () => {
+    setBuffering(true);
+    try {
+      const tasks: { id: string; run: () => Promise<AudioBuffer | null> }[] = [];
+      if (bed) tasks.push({ id: BED_ID, run: loadBed });
+      for (const stem of demo.stems) {
+        if (!stem.url) continue;
+        tasks.push({
+          id: stem.id,
+          run: () => decodeAudioUrl(ensureCtx(), stem.url as string),
+        });
+      }
+      await Promise.all(tasks.map((task) => loadTrack(task.id, task.run)));
+      setLength(mixLength());
+    } finally {
+      setBuffering(false);
     }
-    startLoop(bedIdea, bed.loopMinutes);
-  }, [bed, bedIdea, startLoop]);
+  }, [bed, demo.stems, ensureCtx, loadBed, loadTrack, mixLength]);
 
-  const stopBed = useCallback(() => {
-    if (bed?.kind === "beat") bedAudioRef.current?.pause();
-    stopLoop();
-    setBedPlaying(false);
-  }, [bed, stopLoop]);
-
-  const playEverything = useCallback(() => {
-    startBed();
-    for (const audio of stemAudioRef.current.values()) {
-      audio.currentTime = 0;
-      void audio.play().catch(() => {});
+  const mixTracks = useCallback((): (MixTrack & { id: string })[] => {
+    const tracks: (MixTrack & { id: string })[] = [];
+    const bedBuffer = buffersRef.current.get(BED_ID);
+    if (bed && bedBuffer) {
+      const fader = faderFor(BED_ID, "bed");
+      tracks.push({
+        id: BED_ID,
+        buffer: bedBuffer,
+        volume: fader.volume,
+        muted: fader.muted,
+        solo: fader.solo,
+        offsetMs: 0,
+        loop: true,
+      });
     }
-  }, [startBed]);
+    for (const stem of demo.stems) {
+      const buffer = buffersRef.current.get(stem.id);
+      if (!buffer) continue;
+      const fader = faderFor(stem.id, stem.kind);
+      tracks.push({
+        id: stem.id,
+        buffer,
+        volume: fader.volume,
+        muted: fader.muted,
+        solo: fader.solo,
+        offsetMs: stem.offsetMs ?? 0,
+        fx: stem.kind === "vocal" ? fader.fx : undefined,
+      });
+    }
+    return tracks;
+  }, [bed, demo.stems, faderFor]);
 
-  const stopEverything = useCallback(() => {
-    stopBed();
-    for (const audio of stemAudioRef.current.values()) audio.pause();
-  }, [stopBed]);
-
-  const clearTimer = useCallback(() => {
-    if (timerRef.current !== null) {
-      window.clearInterval(timerRef.current);
-      timerRef.current = null;
+  const stopSources = useCallback(() => {
+    for (const source of sourcesRef.current) {
+      try {
+        source.stop();
+      } catch {
+        /* already stopped */
+      }
+      source.disconnect();
+    }
+    sourcesRef.current = [];
+    gainsRef.current.clear();
+    if (clockRef.current !== null) {
+      window.clearInterval(clockRef.current);
+      clockRef.current = null;
     }
   }, []);
 
-  const stopRecording = useCallback(() => {
-    if (!recording) return;
-    clearTimer();
-    // The bed was the floor of the take, so it stops with it; the writer starts it again when they want to hear it.
-    stopBed();
-    streamRef.current?.getTracks().forEach((track) => track.stop());
-    streamRef.current = null;
-    setRecording(null);
+  const stopTransport = useCallback(() => {
+    stopSources();
+    setPlaying(false);
+    setPosition(0);
+    fromRef.current = 0;
+  }, [stopSources]);
+
+  const playFrom = useCallback(
+    async (seconds: number) => {
+      const ctx = ensureCtx();
+      await ctx.resume().catch(() => {});
+      await loadAll();
+      const tracks = mixTracks();
+      if (!tracks.length) return;
+      stopSources();
+      setLength(mixLength());
+
+      const audible = audibleTrackIds(
+        tracks.map((track) => ({
+          id: track.id,
+          volume: track.volume,
+          muted: track.muted,
+          solo: track.solo,
+        })),
+      );
+      const startAt = ctx.currentTime + 0.06;
+      fromRef.current = seconds;
+      startAtRef.current = startAt;
+
+      for (const track of tracks) {
+        const skip = (track.offsetMs ?? 0) / 1000;
+        const offset = track.loop ? seconds % track.buffer.duration : seconds + skip;
+        if (!track.loop && offset >= track.buffer.duration) continue;
+
+        const source = ctx.createBufferSource();
+        source.buffer = track.buffer;
+        source.loop = !!track.loop;
+        const gain = ctx.createGain();
+        gain.gain.value = trackGain(track, audible);
+        const tail = track.fx ? buildStemChain(ctx, source, track.fx) : source;
+        tail.connect(gain);
+        gain.connect(masterRef.current ?? ctx.destination);
+        source.start(startAt, Math.min(offset, Math.max(0, track.buffer.duration - 0.01)));
+        sourcesRef.current.push(source);
+        gainsRef.current.set(track.id, gain);
+      }
+
+      setPlaying(true);
+      setPosition(seconds);
+      if (clockRef.current !== null) window.clearInterval(clockRef.current);
+      clockRef.current = window.setInterval(() => {
+        const at = ctx.currentTime - startAtRef.current + fromRef.current;
+        const total = mixLength();
+        setPosition(Math.min(total, Math.max(0, at)));
+        if (at >= total) {
+          stopSources();
+          setPlaying(false);
+        }
+      }, 100);
+    },
+    [ensureCtx, loadAll, mixLength, mixTracks, stopSources],
+  );
+
+  /** A fader moved while the mix is playing is applied to the running graph, so it never restarts the take. */
+  useEffect(() => {
+    if (!sourcesRef.current.length) return;
+    const ids = [BED_ID, ...demo.stems.map((stem) => stem.id)];
+    const audible = audibleTrackIds(
+      ids.map((id) => {
+        const stem = demo.stems.find((item) => item.id === id);
+        const fader = faderFor(id, id === BED_ID ? "bed" : (stem?.kind ?? "vocal"));
+        return { id, volume: fader.volume, muted: fader.muted, solo: fader.solo };
+      }),
+    );
+    for (const [id, gain] of gainsRef.current) {
+      const stem = demo.stems.find((item) => item.id === id);
+      const fader = faderFor(id, id === BED_ID ? "bed" : (stem?.kind ?? "vocal"));
+      const ctx = ctxRef.current;
+      if (!ctx) continue;
+      gain.gain.setTargetAtTime(
+        fader.muted || !audible.has(id) ? 0 : clampVolume(fader.volume),
+        ctx.currentTime,
+        0.02,
+      );
+    }
+  }, [demo.stems, faderFor, faders]);
+
+  /** The transport shows the real length the moment the room opens, so the scrub bar is never a 00:00 stub. */
+  useEffect(() => {
+    if (!hasBed) return;
+    void loadAll();
+  }, [hasBed, loadAll]);
+
+  /** Adding or removing a stem changes where the demo ends, so the transport's clock follows the page. */
+  useEffect(() => {
+    if (!buffersRef.current.size) return;
+    setLength(mixLength());
+  }, [demo.stems, mixLength]);
+
+  const seekTo = useCallback(
+    (seconds: number) => {
+      setPosition(seconds);
+      if (!playing) return;
+      // A scrub drag fires continuously; restart on the value the writer settles on, not on every pixel.
+      if (seekTimerRef.current !== null) window.clearTimeout(seekTimerRef.current);
+      seekTimerRef.current = window.setTimeout(() => void playFrom(seconds), 220);
+    },
+    [playFrom, playing],
+  );
+
+  const toggleTransport = useCallback(() => {
+    if (playing) stopTransport();
+    else void playFrom(position > 0 ? position : 0);
+  }, [playFrom, playing, position, stopTransport]);
+
+  const stopCapture = useCallback(() => {
     const recorder = recorderRef.current;
     if (recorder && recorder.state !== "inactive") {
       try {
@@ -247,96 +524,156 @@ export function JournalDemo({
       }
     }
     recorderRef.current = null;
-  }, [clearTimer, recording, stopBed]);
+    if (meterRef.current !== null) {
+      window.cancelAnimationFrame(meterRef.current);
+      meterRef.current = null;
+    }
+    chainRef.current?.disconnect();
+    chainRef.current = null;
+    streamRef.current?.getTracks().forEach((track) => track.stop());
+    streamRef.current = null;
+    if (elapsedTimerRef.current !== null) {
+      window.clearInterval(elapsedTimerRef.current);
+      elapsedTimerRef.current = null;
+    }
+    recordingRef.current = false;
+    setRecording(false);
+    setLevel(0);
+  }, []);
 
-  const beginRecording = useCallback(
-    async (source: "mic" | "loop") => {
-      setError("");
-      if (full) {
-        setError(`A demo keeps twelve stems. Delete one to record another.`);
+  const watchLevel = useCallback(() => {
+    const analyser = chainRef.current?.analyser;
+    if (!analyser) return;
+    const data = new Float32Array(analyser.fftSize);
+    const tick = () => {
+      if (!chainRef.current) return;
+      analyser.getFloatTimeDomainData(data);
+      let peak = 0;
+      for (let index = 0; index < data.length; index += 1)
+        peak = Math.max(peak, Math.abs(data[index] ?? 0));
+      setLevel(peak);
+      meterRef.current = window.requestAnimationFrame(tick);
+    };
+    meterRef.current = window.requestAnimationFrame(tick);
+  }, []);
+
+  const beginRecording = useCallback(async () => {
+    setError("");
+    if (full) {
+      setError("A demo keeps twelve stems. Delete one to record another.");
+      return;
+    }
+    if (typeof MediaRecorder === "undefined") {
+      setError("This browser can't record audio. Try Safari or Chrome.");
+      return;
+    }
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setError("This browser can't reach the microphone. Try Safari or Chrome.");
+      return;
+    }
+    // The count-in starts inside the tap, before the permission prompt: Safari only lets an AudioContext start from a
+    // user gesture, and a context built after the prompt stays suspended.
+    const count = beginCountIn();
+    let stream: MediaStream | null = null;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: vocalConstraints(echoGuard) });
+      streamRef.current = stream;
+      if (!(await count.finished)) {
+        stream.getTracks().forEach((track) => track.stop());
+        streamRef.current = null;
         return;
       }
-      if (typeof MediaRecorder === "undefined") {
-        setError("This browser can't record audio. Try Safari or Chrome.");
-        return;
-      }
+
+      // The bed and every saved stem start with the take, from the top, so the vocal lands on the arrangement.
+      await playFrom(0);
+
+      const ctx = ensureCtx();
+      await ctx.resume().catch(() => {});
+      const chain = buildVocalChain(ctx, stream, micGainRef.current);
+      chainRef.current = chain;
+
+      const mimeType = pickVocalMimeType();
+      let recorder: MediaRecorder;
       try {
-        // Started in the tap, before the microphone (or the engine) await: iOS refuses an AudioContext built after it.
-        const count = beginCountIn();
-        let stream: MediaStream;
-        if (source === "mic") {
-          if (!navigator.mediaDevices?.getUserMedia) {
-            setError("This browser can't reach the microphone. Try Safari or Chrome.");
-            return;
-          }
-          stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        } else {
-          const engine = player();
-          if (!engine) {
-            setError("This browser can't bounce the piano loop. Try Chrome or Safari.");
-            return;
-          }
-          stream = engine.stream();
-        }
-        streamRef.current = stream;
-        if (!(await count.finished)) {
-          stream.getTracks().forEach((track) => track.stop());
-          streamRef.current = null;
+        // 256 kbps: the browser's default is often 32–64 kbps, which is most of the thin, quiet sound.
+        recorder = new MediaRecorder(chain.stream, {
+          ...(mimeType ? { mimeType } : {}),
+          audioBitsPerSecond: VOCAL_BITRATE,
+        });
+      } catch {
+        recorder = mimeType
+          ? new MediaRecorder(chain.stream, { mimeType })
+          : new MediaRecorder(chain.stream);
+      }
+      recorderRef.current = recorder;
+      chunksRef.current = [];
+      recorder.ondataavailable = (event) => {
+        if (event.data.size > 0) chunksRef.current.push(event.data);
+      };
+      recorder.onstop = () => {
+        const type = recorder.mimeType || mimeType || "audio/webm";
+        const blob = new Blob(chunksRef.current, { type });
+        chunksRef.current = [];
+        const durationSec = Math.max(1, Math.round((Date.now() - startedAtRef.current) / 1000));
+        stopTransport();
+        if (blob.size > MAX_MEMO_BYTES) {
+          setError("That take is over 10 MB. Record a shorter one.");
           return;
         }
-        const mimeType = pickMimeType();
-        const recorder = mimeType
-          ? new MediaRecorder(stream, { mimeType })
-          : new MediaRecorder(stream);
-        recorderRef.current = recorder;
-        chunksRef.current = [];
-        recorder.ondataavailable = (event) => {
-          if (event.data.size > 0) chunksRef.current.push(event.data);
-        };
-        recorder.onstop = () => {
-          const type = recorder.mimeType || mimeType || "audio/webm";
-          const blob = new Blob(chunksRef.current, { type });
-          chunksRef.current = [];
-          const durationSec = Math.max(1, Math.round((Date.now() - startedAtRef.current) / 1000));
-          if (blob.size > MAX_MEMO_BYTES) {
-            setError("That take is over 10 MB. Record a shorter one.");
-            return;
-          }
-          setDraft({
-            blob,
-            url: URL.createObjectURL(blob),
-            durationSec,
-            mimeType: type,
-            extension: extensionFor(type),
-          });
-          setDraftKind(source === "loop" ? "piano" : "vocal");
-          setLabel(`Stem ${demo.stems.length + 1}`);
-          setElapsed(durationSec);
-        };
-        startedAtRef.current = Date.now();
-        recorder.start(250);
-        setElapsed(0);
-        setRecording(source);
-        timerRef.current = window.setInterval(() => {
-          setElapsed((Date.now() - startedAtRef.current) / 1000);
-        }, 200);
-        // Start the bed with the take, so the performance has something to sit on — a beat, and a piano loop too:
-        // it used to start only for a beat, so recording a vocal over a piano loop played nothing back.
-        startBed();
-        toast.success(source === "loop" ? "Bouncing the piano loop…" : "Recording a stem…");
-      } catch (err) {
-        streamRef.current?.getTracks().forEach((track) => track.stop());
-        streamRef.current = null;
-        const name = err instanceof DOMException ? err.name : "";
-        setError(
-          name === "NotAllowedError" || name === "SecurityError"
-            ? "Microphone access is blocked. Allow it in your browser settings, then try again."
+        setDraft({
+          blob,
+          url: URL.createObjectURL(blob),
+          durationSec,
+          mimeType: type,
+          extension: extensionFor(type),
+          // The head of the file holds the latency; the mixer skips it so the take sits on the beat (founder, 2026-12-07).
+          offsetMs: latencyRef.current,
+        });
+        setLabel(`Stem ${demo.stems.length + 1}`);
+        setElapsed(durationSec);
+      };
+
+      startedAtRef.current = Date.now();
+      recorder.start(250);
+      recordingRef.current = true;
+      setRecording(true);
+      setElapsed(0);
+      watchLevel();
+      elapsedTimerRef.current = window.setInterval(() => {
+        setElapsed((Date.now() - startedAtRef.current) / 1000);
+      }, 200);
+      toast.success("Recording a stem over your bed…");
+    } catch (err) {
+      stream?.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
+      count.cancel();
+      stopCapture();
+      const name = err instanceof DOMException ? err.name : "";
+      setError(
+        name === "NotAllowedError" || name === "SecurityError"
+          ? "Microphone access is blocked. Allow it in your browser settings, then try again."
+          : name === "OverconstrainedError"
+            ? "This microphone refused the studio settings. Try Speaker mode, or another microphone."
             : "The microphone couldn't start. Check that no other app is using it.",
-        );
-      }
-    },
-    [beginCountIn, demo.stems.length, full, player, startBed],
-  );
+      );
+    }
+  }, [
+    beginCountIn,
+    demo.stems.length,
+    echoGuard,
+    ensureCtx,
+    full,
+    playFrom,
+    stopCapture,
+    stopTransport,
+    watchLevel,
+  ]);
+
+  const stopRecording = useCallback(() => {
+    if (!recordingRef.current) return;
+    stopTransport();
+    stopCapture();
+  }, [stopCapture, stopTransport]);
 
   const discardDraft = useCallback(() => {
     if (draftRef.current) URL.revokeObjectURL(draftRef.current.url);
@@ -346,14 +683,16 @@ export function JournalDemo({
 
   useEffect(() => {
     return () => {
-      clearTimer();
-      stopLoop();
-      streamRef.current?.getTracks().forEach((track) => track.stop());
+      stopCapture();
+      stopSources();
+      if (seekTimerRef.current !== null) window.clearTimeout(seekTimerRef.current);
       if (draftRef.current) URL.revokeObjectURL(draftRef.current.url);
-      playerRef.current?.close();
-      playerRef.current = null;
+      void ctxRef.current?.close().catch(() => {});
+      ctxRef.current = null;
     };
-  }, [clearTimer, stopLoop]);
+    // The teardown runs once; the callbacks read refs only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const saveStem = async () => {
     const current = draft;
@@ -382,20 +721,19 @@ export function JournalDemo({
         });
       if (uploadError) throw new Error("The upload didn't finish. Try again.");
       setStage("Saving the stem…");
-      await onPersist({
-        ...stored,
-        stems: [
-          ...stored.stems,
-          {
-            id: `stem-${crypto.randomUUID()}`,
-            label: clean.slice(0, 60),
-            kind: draftKind,
-            key: target.path,
-            durationSec: current.durationSec,
-            createdAt: new Date().toISOString(),
-          },
-        ],
-      });
+      const stem = {
+        id: `stem-${crypto.randomUUID()}`,
+        label: clean.slice(0, 60),
+        kind: "vocal" as const,
+        key: target.path,
+        durationSec: current.durationSec,
+        createdAt: new Date().toISOString(),
+        offsetMs: current.offsetMs || undefined,
+      };
+      await onPersist({ ...stored, stems: [...stored.stems, stem] });
+      // Keep the take decoded, so the new stem plays with the rest without a second fetch.
+      const decoded = await decodeAudioUrl(ensureCtx(), current.url).catch(() => null);
+      if (decoded) buffersRef.current.set(stem.id, decoded);
       URL.revokeObjectURL(current.url);
       setDraft(null);
       setElapsed(0);
@@ -442,6 +780,7 @@ export function JournalDemo({
         ...stored,
         bed: { kind: "beat", label: file.name.slice(0, 120), key: target.path },
       });
+      buffersRef.current.delete(BED_ID);
       setChanging(false);
       toast.success(bed ? "Beat swapped in for this demo." : "Beat added to this entry.");
     } catch (err) {
@@ -470,6 +809,7 @@ export function JournalDemo({
           loopMinutes: Math.min(MAX_PIANO_LOOP_MINUTES, Math.max(1, loopMinutes)),
         },
       });
+      buffersRef.current.delete(BED_ID);
       setChanging(false);
       toast.success(
         bed ? "Piano loop swapped in for this demo." : "Piano loop set as the demo bed.",
@@ -484,9 +824,10 @@ export function JournalDemo({
   const removeBed = async () => {
     if (!bed) return;
     setBusy(true);
-    stopEverything();
+    stopTransport();
     try {
       await onPersist({ ...stored, bed: null });
+      buffersRef.current.delete(BED_ID);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Couldn't remove the bed. Try again.");
     } finally {
@@ -497,7 +838,8 @@ export function JournalDemo({
   const removeStem = async (id: string) => {
     setBusy(true);
     try {
-      stemAudioRef.current.get(id)?.pause();
+      stopTransport();
+      buffersRef.current.delete(id);
       await onPersist({ ...stored, stems: stored.stems.filter((stem) => stem.id !== id) });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Couldn't remove that stem. Try again.");
@@ -505,6 +847,72 @@ export function JournalDemo({
       setBusy(false);
     }
   };
+
+  /** Reads the delay this device reports for its own output; an acoustic beep test cannot be trusted in a browser tab. */
+  const calibrate = useCallback(async () => {
+    setCalibrating(true);
+    setError("");
+    try {
+      const ctx = ensureCtx();
+      await ctx.resume().catch(() => {});
+      const reported = ((ctx.outputLatency || 0) + (ctx.baseLatency || 0)) * 1000;
+      const next = normalizeLatencyMs(Math.round(reported / 5) * 5);
+      setLatencyMs(next);
+      // A short confirmation tone, so the writer hears the path they just measured.
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.frequency.value = 660;
+      gain.gain.setValueAtTime(0.0001, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.18, ctx.currentTime + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.16);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.2);
+      toast.success(
+        next > 0
+          ? `This device reports ${next} ms. Nudge it up if the take still sits late.`
+          : "This device reports no delay. On Bluetooth, use the 140 ms preset.",
+      );
+    } catch {
+      setError("Couldn't read the device's audio delay. Set the offset by ear.");
+    } finally {
+      setCalibrating(false);
+    }
+  }, [ensureCtx]);
+
+  /** Export Full Demo: the bed and every audible stem rendered offline, then written as a 16-bit 48 kHz WAV. */
+  const exportDemo = useCallback(async () => {
+    setError("");
+    setExportNote("");
+    setExporting(true);
+    try {
+      await loadAll();
+      const tracks = mixTracks();
+      if (!tracks.length)
+        throw new Error("Add a beat or a piano loop first — there's nothing to export.");
+      stopTransport();
+      const seconds = mixLength();
+      const rendered = await renderMix(tracks, seconds, 48000);
+      const blob = encodeWav(rendered);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `${demoTakeName(songTitle)}.wav`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
+      setExportNote(`Rendered ${clock(seconds)} of the demo as a 16-bit 48 kHz WAV.`);
+      toast.success("Full demo exported.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't export the demo. Try again.");
+    } finally {
+      setExporting(false);
+    }
+  }, [loadAll, mixLength, mixTracks, songTitle, stopTransport]);
+
+  const levelPercent = Math.min(100, Math.round(level * 140));
 
   return (
     <section className="rounded-2xl border border-border bg-card p-4 shadow-lg sm:p-5">
@@ -523,64 +931,104 @@ export function JournalDemo({
           </div>
         </div>
         {hasBed ? (
-          <div className="flex gap-1.5">
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={bedPlaying ? stopEverything : playEverything}
-            >
-              {bedPlaying ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
-              {bedPlaying ? "Stop" : "Play the idea"}
+          <div className="flex flex-wrap gap-1.5">
+            <Button size="sm" variant="outline" onClick={toggleTransport} disabled={buffering}>
+              {playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+              {playing ? "Stop" : "Play the idea"}
             </Button>
+            {canEdit ? (
+              <Button
+                size="sm"
+                onClick={() => void exportDemo()}
+                disabled={exporting || buffering || !hasBed}
+                className="bg-[#004AAD] text-white"
+              >
+                {exporting ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Download className="h-4 w-4" />
+                )}
+                {exporting ? "Rendering…" : "Export Full Demo"}
+              </Button>
+            ) : null}
           </div>
         ) : null}
       </div>
 
-      {/* The bed: a beat the member added, or one of their saved piano ideas looping for up to fifteen minutes. */}
+      {/* The one clock for the bed and every stem: scrub it and they all move together. */}
+      {hasBed ? (
+        <div className="mt-3 flex items-center gap-2">
+          <span className="w-10 shrink-0 text-right text-[11px] tabular-nums text-muted-foreground">
+            {clock(position)}
+          </span>
+          <input
+            type="range"
+            min={0}
+            max={Math.max(1, length)}
+            step={0.1}
+            value={Math.min(position, Math.max(1, length))}
+            onChange={(event) => seekTo(Number(event.target.value))}
+            aria-label="Demo position"
+            className="h-1.5 min-w-0 flex-1 cursor-pointer appearance-none rounded-full bg-muted accent-[#FFD700]"
+          />
+          <span className="w-10 shrink-0 text-[11px] tabular-nums text-muted-foreground">
+            {clock(length)}
+          </span>
+        </div>
+      ) : null}
+
+      {/* The bed: a beat the member added, or one of their saved piano ideas looping. */}
       {bed ? (
-        <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-[#FFD700]/30 bg-[#FFD700]/5 px-3 py-2.5">
-          <Music className="h-4 w-4 shrink-0 text-[#FFD700]" />
-          <div className="min-w-0 flex-1 basis-full sm:basis-0">
-            <p className="truncate text-sm font-semibold">{bed.label}</p>
-            <p className="text-[11px] text-muted-foreground">
-              {bed.kind === "beat"
-                ? "Beat · the demo sits on this instrumental"
-                : `Piano · loops for ${bed.loopMinutes} min`}
-            </p>
+        <div className="mt-3 rounded-xl border border-[#FFD700]/30 bg-[#FFD700]/5 px-3 py-2.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <Music className="h-4 w-4 shrink-0 text-[#FFD700]" />
+            <div className="min-w-0 flex-1 basis-full sm:basis-0">
+              <p className="truncate text-sm font-semibold">{bed.label}</p>
+              <p className="text-[11px] text-muted-foreground">
+                {bed.kind === "beat"
+                  ? "Beat · the demo sits on this instrumental"
+                  : `Piano · loops for ${bed.loopMinutes} min`}
+              </p>
+            </div>
+            {bed.kind === "beat" && demo.bedUrl ? (
+              <a
+                href={demo.bedUrl}
+                download={bed.label || "beat"}
+                className="inline-flex h-9 items-center gap-1 rounded-md border border-border px-2.5 text-sm hover:bg-muted/40"
+              >
+                <Download className="h-4 w-4" /> Beat
+              </a>
+            ) : null}
+            {canEdit ? (
+              <Button size="sm" variant="ghost" onClick={() => void removeBed()} disabled={busy}>
+                <X className="h-4 w-4" /> Remove
+              </Button>
+            ) : null}
           </div>
-          {bed.kind === "piano" && bedIdea ? (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => (bedPlaying ? stopBed() : startLoop(bedIdea, bed.loopMinutes))}
-            >
-              <Repeat className="h-4 w-4" /> {bedPlaying ? "Stop loop" : "Loop"}
-            </Button>
-          ) : null}
-          {bed.kind === "beat" && demo.bedUrl ? (
-            <a
-              href={demo.bedUrl}
-              download={`${bed.label || "beat"}`}
-              className="inline-flex h-9 items-center gap-1 rounded-md border border-border px-2.5 text-sm hover:bg-muted/40"
-            >
-              <Download className="h-4 w-4" /> Beat
-            </a>
-          ) : null}
-          {canEdit ? (
-            <Button size="sm" variant="ghost" onClick={() => void removeBed()} disabled={busy}>
-              <X className="h-4 w-4" /> Remove
-            </Button>
-          ) : null}
-          {bed.kind === "beat" && demo.bedUrl ? (
-            <audio
-              ref={bedAudioRef}
-              src={demo.bedUrl}
-              loop
-              onEnded={() => setBedPlaying(false)}
-              className="hidden"
-              preload="auto"
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-muted-foreground">
+              Bed
+            </span>
+            <input
+              type="range"
+              min={0}
+              max={MAX_TRACK_VOLUME}
+              step={0.01}
+              value={faderFor(BED_ID, "bed").volume}
+              onChange={(event) => setFader(BED_ID, { volume: Number(event.target.value) }, "bed")}
+              aria-label="Bed volume"
+              className="h-1.5 w-24 cursor-pointer appearance-none rounded-full bg-muted accent-[#FFD700]"
             />
-          ) : null}
+            <span className="w-9 text-[10px] tabular-nums text-muted-foreground">
+              {Math.round(faderFor(BED_ID, "bed").volume * 100)}%
+            </span>
+            <MixerButtons
+              fader={faderFor(BED_ID, "bed")}
+              label="Bed"
+              onMute={() => setFader(BED_ID, { muted: !faderFor(BED_ID, "bed").muted }, "bed")}
+              onSolo={() => setFader(BED_ID, { solo: !faderFor(BED_ID, "bed").solo }, "bed")}
+            />
+          </div>
         </div>
       ) : null}
 
@@ -610,7 +1058,7 @@ export function JournalDemo({
               <Upload className="h-3.5 w-3.5" /> Add a beat
             </span>
             <span className="text-[11px] text-muted-foreground">
-              An instrumental file, up to 10 MB. It downloads any time.
+              An instrumental file, up to 50 MB. It downloads any time.
             </span>
             <input
               type="file"
@@ -694,48 +1142,132 @@ export function JournalDemo({
         </p>
       ) : null}
 
-      {/* Stems: microphone takes, or the piano loop itself bounced to a stem. */}
+      {/* Record a stem: the bed and every saved stem play from 00:00 while the vocal is captured. */}
       {canEdit ? (
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          <Button
-            size="sm"
-            onClick={() => void beginRecording("mic")}
-            disabled={!hasBed || busy || !!draft || recording !== null || countDown > 0 || full}
-            className="bg-[#004AAD] text-white"
-          >
-            <Mic className="h-4 w-4" /> Record a stem
-          </Button>
-          {bed?.kind === "piano" ? (
+        <div className="mt-3 space-y-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              size="sm"
+              onClick={() => void beginRecording()}
+              disabled={!hasBed || busy || !!draft || recording || countDown > 0 || full}
+              className="bg-[#004AAD] text-white"
+            >
+              <Mic className="h-4 w-4" /> Record a stem
+            </Button>
+            <span
+              className="inline-flex items-center gap-1 rounded-full border border-[#FFD700]/40 bg-[#FFD700]/10 px-2 py-0.5 text-[10px] font-semibold text-[#FFD700]"
+              title="Headphones keep the bed out of the microphone, so the take sits clean on the beat."
+            >
+              <Headphones className="h-3 w-3" /> Headphones recommended
+            </span>
+            {recording ? (
+              <Button size="sm" variant="destructive" onClick={stopRecording}>
+                <Square className="h-4 w-4" /> Stop · {clock(elapsed)}
+              </Button>
+            ) : countDown > 0 ? (
+              <Button size="sm" variant="outline" onClick={cancelCountIn}>
+                Count-in · {countDown} · cancel
+              </Button>
+            ) : null}
+            <CountInBadge
+              value={countIn}
+              onChange={changeCountIn}
+              disabled={busy || !!draft || recording || countDown > 0}
+            />
+            {!hasBed ? (
+              <span className="text-[11px] text-muted-foreground">
+                A demo starts with an instrumental or a recorded piano loop. Set one first.
+              </span>
+            ) : null}
+          </div>
+
+          {/* The meter reads the processed signal, so the artist sees what the take will actually hold. */}
+          {recording ? (
+            <div className="flex items-center gap-2" aria-label="Vocal input level">
+              <span className="w-8 text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
+                Mic
+              </span>
+              <div className="relative h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-muted">
+                <div
+                  className={`h-full rounded-full transition-[width] duration-75 ${
+                    levelPercent > 92
+                      ? "bg-destructive"
+                      : levelPercent > 70
+                        ? "bg-[#FFD700]"
+                        : "bg-[#4D8CFF]"
+                  }`}
+                  style={{ width: `${levelPercent}%` }}
+                />
+              </div>
+              <span className="w-10 text-right text-[10px] tabular-nums text-muted-foreground">
+                {levelPercent}%
+              </span>
+            </div>
+          ) : null}
+
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-border/70 bg-background/40 px-2.5 py-2">
+            <label className="flex items-center gap-1.5 text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
+              Mic gain
+              <input
+                type="range"
+                min={MIN_MIC_GAIN}
+                max={MAX_MIC_GAIN}
+                step={0.1}
+                value={micGain}
+                onChange={(event) => setMicGain(Number(event.target.value))}
+                aria-label="Mic gain"
+                className="h-1.5 w-20 cursor-pointer appearance-none rounded-full bg-muted accent-[#4D8CFF]"
+              />
+              <span className="w-8 tabular-nums text-foreground">{micGain.toFixed(1)}×</span>
+            </label>
+
+            <Button
+              size="sm"
+              variant={echoGuard ? "default" : "outline"}
+              aria-pressed={echoGuard}
+              onClick={() => setEchoGuard(!echoGuard)}
+              className="h-7 px-2 text-[11px]"
+              title="Speaker mode turns on echo cancellation, so the beat playing through your speakers stays out of the take."
+            >
+              <Circle className="h-3 w-3" /> Speaker mode · echo guard
+            </Button>
+
+            <label className="flex items-center gap-1.5 text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
+              Sync
+              <input
+                type="range"
+                min={0}
+                max={MAX_LATENCY_MS}
+                step={5}
+                value={latencyMs}
+                onChange={(event) => setLatencyMs(normalizeLatencyMs(event.target.value))}
+                aria-label="Sync latency offset in milliseconds"
+                className="h-1.5 w-20 cursor-pointer appearance-none rounded-full bg-muted accent-[#FFD700]"
+              />
+              <span className="w-10 tabular-nums text-foreground">{latencyMs} ms</span>
+            </label>
             <Button
               size="sm"
               variant="outline"
-              onClick={() => void beginRecording("loop")}
-              disabled={busy || !!draft || recording !== null || countDown > 0 || full}
+              className="h-7 px-2 text-[11px]"
+              onClick={() => setLatencyMs(BLUETOOTH_LATENCY_MS)}
             >
-              <Repeat className="h-4 w-4" /> Bounce loop to a stem
+              Bluetooth
             </Button>
-          ) : null}
-          {recording ? (
-            <Button size="sm" variant="destructive" onClick={stopRecording}>
-              <Square className="h-4 w-4" /> Stop · {clock(elapsed)}
+            <Button
+              size="sm"
+              variant="ghost"
+              className="h-7 px-2 text-[11px]"
+              onClick={() => void calibrate()}
+              disabled={calibrating}
+            >
+              {calibrating ? <Loader2 className="h-3 w-3 animate-spin" /> : null} Auto-calibrate
             </Button>
-          ) : countDown > 0 ? (
-            <Button size="sm" variant="outline" onClick={cancelCountIn}>
-              Count-in · {countDown} · cancel
-            </Button>
-          ) : null}
-          <CountInBadge
-            value={countIn}
-            onChange={changeCountIn}
-            disabled={busy || !!draft || recording !== null || countDown > 0}
-          />
-          {!hasBed ? (
-            <span className="text-[11px] text-muted-foreground">
-              A demo starts with an instrumental or a recorded piano loop. Set one first.
-            </span>
-          ) : null}
+          </div>
         </div>
       ) : null}
+
+      {exportNote ? <p className="mt-2 text-[11px] text-muted-foreground">{exportNote}</p> : null}
 
       {draft ? (
         <div className="mt-3 rounded-xl border border-[#FFD700]/40 bg-[#FFD700]/5 p-3">
@@ -749,7 +1281,7 @@ export function JournalDemo({
                 id={`stem-label-${songId}`}
                 value={label}
                 onChange={(event) => setLabel(event.target.value.slice(0, 60))}
-                placeholder={draftKind === "piano" ? "Piano loop" : "Lead vocal"}
+                placeholder="Lead vocal"
                 disabled={busy}
                 className="h-8 text-xs"
               />
@@ -767,61 +1299,98 @@ export function JournalDemo({
 
       {demo.stems.length ? (
         <ul className="mt-3 space-y-1.5">
-          {demo.stems.map((stem) => (
-            <li
-              key={stem.id}
-              className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-background/50 px-2 py-1.5"
-            >
-              <span className="grid h-6 w-6 place-items-center rounded-full bg-[#004AAD]/20 text-[#4D8CFF]">
-                {stem.kind === "piano" ? (
-                  <Music className="h-3 w-3" />
-                ) : (
-                  <Mic className="h-3 w-3" />
-                )}
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-semibold">{stem.label}</p>
-                <p className="text-[10px] text-muted-foreground">
-                  {stem.kind === "piano" ? "Piano" : "Vocal"} · {clock(stem.durationSec)}
-                </p>
-              </div>
-              {stem.url ? (
-                <audio
-                  ref={(node) => {
-                    if (node) stemAudioRef.current.set(stem.id, node);
-                    else stemAudioRef.current.delete(stem.id);
-                  }}
-                  controls
-                  src={stem.url}
-                  className="h-8 w-full sm:w-56"
-                  preload="metadata"
-                />
-              ) : (
-                <span className="text-[11px] text-muted-foreground">No listen link</span>
-              )}
-              {stem.url ? (
-                <a
-                  href={stem.url}
-                  download={`${stem.label}.webm`}
-                  aria-label={`Download ${stem.label}`}
-                  className="grid h-7 w-7 place-items-center rounded-full text-muted-foreground hover:text-foreground"
-                >
-                  <Download className="h-4 w-4" />
-                </a>
-              ) : null}
-              {canEdit ? (
-                <button
-                  type="button"
-                  onClick={() => void removeStem(stem.id)}
-                  disabled={busy}
-                  aria-label={`Delete ${stem.label}`}
-                  className="grid h-7 w-7 place-items-center rounded-full text-muted-foreground hover:text-red-400"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
-              ) : null}
-            </li>
-          ))}
+          {demo.stems.map((stem) => {
+            const fader = faderFor(stem.id, stem.kind);
+            return (
+              <li
+                key={stem.id}
+                className="rounded-lg border border-border bg-background/50 px-2 py-1.5"
+              >
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="grid h-6 w-6 place-items-center rounded-full bg-[#004AAD]/20 text-[#4D8CFF]">
+                    {stem.kind === "piano" ? (
+                      <Music className="h-3 w-3" />
+                    ) : (
+                      <Mic className="h-3 w-3" />
+                    )}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-semibold">{stem.label}</p>
+                    <p className="text-[10px] text-muted-foreground">
+                      {stem.kind === "piano" ? "Piano" : "Vocal"} · {clock(stem.durationSec)}
+                      {stem.offsetMs ? ` · ${stem.offsetMs} ms sync` : ""}
+                    </p>
+                  </div>
+                  {stem.url ? (
+                    <a
+                      href={stem.url}
+                      download={`${stem.label}.${stem.key.split(".").pop() || "webm"}`}
+                      aria-label={`Download ${stem.label}`}
+                      className="grid h-7 w-7 place-items-center rounded-full text-muted-foreground hover:text-foreground"
+                    >
+                      <Download className="h-4 w-4" />
+                    </a>
+                  ) : null}
+                  {canEdit ? (
+                    <button
+                      type="button"
+                      onClick={() => void removeStem(stem.id)}
+                      disabled={busy}
+                      aria-label={`Delete ${stem.label}`}
+                      className="grid h-7 w-7 place-items-center rounded-full text-muted-foreground hover:text-red-400"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  ) : null}
+                </div>
+                <div className="mt-1.5 flex flex-wrap items-center gap-2 pl-8">
+                  <input
+                    type="range"
+                    min={0}
+                    max={MAX_TRACK_VOLUME}
+                    step={0.01}
+                    value={fader.volume}
+                    onChange={(event) =>
+                      setFader(stem.id, { volume: Number(event.target.value) }, stem.kind)
+                    }
+                    aria-label={`${stem.label} volume`}
+                    className="h-1.5 w-24 cursor-pointer appearance-none rounded-full bg-muted accent-[#4D8CFF]"
+                  />
+                  <span className="w-9 text-[10px] tabular-nums text-muted-foreground">
+                    {Math.round(fader.volume * 100)}%
+                  </span>
+                  <MixerButtons
+                    fader={fader}
+                    label={stem.label}
+                    onMute={() => setFader(stem.id, { muted: !fader.muted }, stem.kind)}
+                    onSolo={() => setFader(stem.id, { solo: !fader.solo }, stem.kind)}
+                  />
+                  {stem.kind === "vocal" ? (
+                    <Select
+                      value={fader.fx}
+                      onValueChange={(value) =>
+                        setFader(stem.id, { fx: value as StemFx }, stem.kind)
+                      }
+                    >
+                      <SelectTrigger
+                        className="h-6 w-[130px] gap-1 border-none bg-transparent px-1 text-[11px] text-muted-foreground hover:text-foreground"
+                        aria-label={`${stem.label} vocal FX`}
+                      >
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {FX_PRESETS.map((preset) => (
+                          <SelectItem key={preset.id} value={preset.id} className="text-xs">
+                            {preset.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  ) : null}
+                </div>
+              </li>
+            );
+          })}
         </ul>
       ) : (
         <p className="mt-3 text-xs text-muted-foreground">
@@ -836,5 +1405,50 @@ export function JournalDemo({
         </p>
       ) : null}
     </section>
+  );
+}
+
+function MixerButtons({
+  fader,
+  label,
+  onMute,
+  onSolo,
+}: {
+  fader: Fader;
+  label: string;
+  onMute: () => void;
+  onSolo: () => void;
+}) {
+  return (
+    <span className="flex items-center gap-1">
+      <button
+        type="button"
+        onClick={onMute}
+        aria-pressed={fader.muted}
+        aria-label={`Mute ${label}`}
+        title={`Mute ${label}`}
+        className={`grid h-6 w-6 place-items-center rounded text-[10px] font-black transition ${
+          fader.muted
+            ? "bg-destructive text-destructive-foreground"
+            : "bg-muted text-muted-foreground hover:text-foreground"
+        }`}
+      >
+        M
+      </button>
+      <button
+        type="button"
+        onClick={onSolo}
+        aria-pressed={fader.solo}
+        aria-label={`Solo ${label}`}
+        title={`Solo ${label}`}
+        className={`grid h-6 w-6 place-items-center rounded text-[10px] font-black transition ${
+          fader.solo
+            ? "bg-[#FFD700] text-black"
+            : "bg-muted text-muted-foreground hover:text-foreground"
+        }`}
+      >
+        S
+      </button>
+    </span>
   );
 }

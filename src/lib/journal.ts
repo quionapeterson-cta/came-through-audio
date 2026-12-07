@@ -235,6 +235,13 @@ export type DemoStem = {
   key: string;
   durationSec: number;
   createdAt: string;
+  /** The fader, 0–1.25 (125%). A vocal defaults to 1, the bed to 0.8 so the voice sits on top. */
+  volume?: number | undefined;
+  muted?: boolean | undefined;
+  /** The vocal stem's FX preset (`demo-studio.ts`); a piano stem has none. */
+  fx?: "raw" | "clean" | "warm" | "wide" | undefined;
+  /** Milliseconds of latency at the head of the file, trimmed so the take lands on the beat. */
+  offsetMs?: number | undefined;
 };
 
 export type SongDemo = { bed: DemoBed | null; stems: DemoStem[] };
@@ -279,6 +286,8 @@ export function normalizeDemo(value: unknown): SongDemo {
       if (!item || typeof item !== "object") continue;
       const s = item as Record<string, unknown>;
       if (typeof s["key"] !== "string" || !s["key"].trim()) continue;
+      const fx = s["fx"];
+      const offset = Number(s["offsetMs"]);
       stems.push({
         id: typeof s["id"] === "string" && s["id"] ? s["id"] : `stem-${crypto.randomUUID()}`,
         label:
@@ -292,6 +301,14 @@ export function normalizeDemo(value: unknown): SongDemo {
           typeof s["createdAt"] === "string" && s["createdAt"]
             ? s["createdAt"]
             : new Date().toISOString(),
+        volume: Number.isFinite(Number(s["volume"]))
+          ? Math.min(1.25, Math.max(0, Math.round(Number(s["volume"]) * 100) / 100))
+          : undefined,
+        muted: s["muted"] === true ? true : undefined,
+        fx: fx === "clean" || fx === "warm" || fx === "wide" || fx === "raw" ? fx : undefined,
+        offsetMs: Number.isFinite(offset)
+          ? Math.min(300, Math.max(0, Math.round(offset)))
+          : undefined,
       });
       if (stems.length >= MAX_DEMO_STEMS) break;
     }

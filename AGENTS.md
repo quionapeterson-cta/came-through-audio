@@ -136,13 +136,33 @@ Script"`), `SIGNATURE_CSS` for the screen, `SIGNATURE_FILE` for the `.ttf` a PDF
   hands every accepted co-writer and producer a short-lived signed URL, so they hear the whole idea. **The bed is swapped
   in place** (founder, 2026-12-07): with a bed set, an editor gets "Change the bed", which opens the same beat/piano
   chooser and replaces the bed on save — never make them Remove first, and never touch the stems, which stay on the page
-  through the swap. Stems are microphone takes or the loop bounced, recorded through `MediaRecorder` and stored beside
-  the words; a hollow-looking stem card means its signed URL did not come back. The save validator
+  through the swap. Stems are microphone takes recorded through `MediaRecorder` and stored beside the words; a
+  hollow-looking stem card means its signed URL did not come back. The save validator
   in `journal.functions.ts` must carry `demo` (a plain `z.object` strips it); the bucket's allowed MIME types must keep
   `audio/wav` and `audio/x-wav` or a WAV beat fails the signed upload with a bare 400.
+- **The demo room is a small studio desk, and its numbers live in `src/lib/demo-studio.ts`** (founder, 2026-12-07):
+  a take is captured dry — `vocalConstraints(false)` turns echo cancellation, noise suppression and auto gain **off**,
+  because the browser's call-processing chain is what made vocals thin and quiet — and it runs through the vocal chain
+  in `buildVocalChain`: input gain 1.8× (a *Mic gain* slider, 1–4×), an 85 Hz high-pass, a 3.5 kHz presence peak
+  (+2.5 dB, Q 1.2) and a compressor at −18 dB / 12 knee / ratio 4 / 3 ms / 150 ms. `MediaRecorder` records that
+  processed stream at 256 kbps (`VOCAL_BITRATE`), never the browser's 32–64 kbps default. **Speaker mode · echo guard**
+  is the one switch that turns `echoCancellation` back on, for a writer recording without headphones; the badge beside
+  *Record a stem* recommends headphones. Never record `getUserMedia({ audio: true })` here again.
+- **A take is aligned by its offset, and the export is offline** (founder, 2026-12-07): the *Sync* control sets 0–300 ms
+  (`MAX_LATENCY_MS`, with a 140 ms Bluetooth preset and *Auto-calibrate* reading the device's own reported output
+  latency), the chosen value is saved on the stem as `offsetMs`, and every playback and render starts that track that
+  many milliseconds in, so the vocal lands on the beat. **Export Full Demo** replaces the old real-time bounce: it
+  renders the bed and every audible stem through `OfflineAudioContext` (`renderMix`, honouring each fader, mute, solo,
+  latency offset and FX) and writes a 16-bit 48 kHz stereo WAV named after the song (`demoTakeName`). Never bounce in
+  real time, and never export the stems as separate files from this button.
+- **The mixer is per card: a 0–125% fader, M and S, and an FX preset on vocals** (founder, 2026-12-07): the bed opens at
+  80% (`BED_DEFAULT_VOLUME`) and stems at 100%, so the voice sits on top. `audibleTrackIds` owns solo/mute (a soloed
+  track silences the rest, and a muted solo silences everything) and `buildStemChain` owns the presets — Raw, Clean
+  Studio, Warm Rap/Vocal and Wide Chorus (delays plus a generated room in `reverbImpulse`). Faders apply to the running
+  graph; they are session state, not saved with the page. The take's `offsetMs` is the only mixer value that persists.
 - **A piano idea loops on request** (founder, 2026-12-07): the idea row carries a loop control and a shared 1–15 minute
-  choice. `JournalPiano` repeats its own engine, and the demo room repeats the bed through `piano-audio.ts`; both stop at
-  the chosen minute, and a bounce records the loop onto a stem so vocals stack over it.
+  choice. `JournalPiano` repeats its own engine, and the demo room renders its bed from `renderPianoIdea` (the same
+  voice, offline) so a loop can sit in the same mix as a beat and the vocals.
 - **The reference piano is a full 88 keys and it remembers what it hears** (founder, 2026-12-07): A0–C8
   (`pianoKeys()`), scrolling sideways and opening on middle C; the QWERTY letters stay on C3–B4. Record captures the
   notes played on the keys and the chord pads into a named idea that replays, and ideas are stored in the page's own

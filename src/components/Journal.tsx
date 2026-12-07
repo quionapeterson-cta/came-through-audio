@@ -1328,6 +1328,7 @@ function SongSheet({
 
       <JournalDemo
         songId={song.id}
+        songTitle={song.title}
         demo={page.demo}
         ideas={pianoIdeas}
         canEdit={page.canEdit}

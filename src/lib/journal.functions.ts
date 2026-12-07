@@ -330,6 +330,11 @@ export const saveJournalSong = createServerFn({ method: "POST" })
                     key: z.string().max(500),
                     durationSec: z.number().min(0).max(3600),
                     createdAt: z.string().max(40),
+                    // The studio strip keeps a take's head latency and fader with the stem (founder, 2026-12-07).
+                    volume: z.number().min(0).max(1.25).optional(),
+                    muted: z.boolean().optional(),
+                    fx: z.enum(["raw", "clean", "warm", "wide"]).optional(),
+                    offsetMs: z.number().min(0).max(300).optional(),
                   }),
                 )
                 .max(12),

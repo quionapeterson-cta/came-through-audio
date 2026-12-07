@@ -37,7 +37,7 @@ function frequencyOf(midi: number): number {
   return 440 * 2 ** ((midi - 69) / 12);
 }
 
-function reverbImpulse(ctx: AudioContext, seconds = 1.7): AudioBuffer {
+function reverbImpulse(ctx: BaseAudioContext, seconds = 1.7): AudioBuffer {
   const length = Math.max(1, Math.floor(ctx.sampleRate * seconds));
   const buffer = ctx.createBuffer(2, length, ctx.sampleRate);
   for (let channel = 0; channel < 2; channel += 1) {
@@ -47,6 +47,73 @@ function reverbImpulse(ctx: AudioContext, seconds = 1.7): AudioBuffer {
     }
   }
   return buffer;
+}
+
+/**
+ * The same piano voice, rendered to a buffer instead of played live (founder, 2026-12-07). The demo's bed is a looped
+ * idea, and a loop has to be an AudioBuffer to sit in the same mix as a beat and the vocal stems — for the live transport
+ * and for the offline Export Full Demo render, which cannot run a setTimeout clock.
+ */
+export async function renderPianoIdea(
+  notes: PianoNote[],
+  { sampleRate = 48000, tailSec = 1.6 }: { sampleRate?: number; tailSec?: number } = {},
+): Promise<AudioBuffer | null> {
+  if (!notes.length || typeof OfflineAudioContext === "undefined") return null;
+  const length = notes.reduce((end, note) => Math.max(end, note.at + note.dur), 0);
+  if (length <= 0) return null;
+  const seconds = (length + tailSec * 1000) / 1000;
+  const ctx = new OfflineAudioContext(2, Math.ceil(seconds * sampleRate), sampleRate);
+
+  const master = ctx.createGain();
+  master.gain.value = 0.24;
+  const glue = ctx.createDynamicsCompressor();
+  glue.threshold.value = -18;
+  glue.knee.value = 22;
+  glue.ratio.value = 3;
+  glue.attack.value = 0.004;
+  glue.release.value = 0.3;
+  const reverb = ctx.createConvolver();
+  reverb.buffer = reverbImpulse(ctx);
+  const wet = ctx.createGain();
+  wet.gain.value = 0.2;
+  master.connect(glue);
+  glue.connect(ctx.destination);
+  glue.connect(reverb);
+  reverb.connect(wet);
+  wet.connect(ctx.destination);
+
+  for (const note of notes) {
+    const at = note.at / 1000;
+    const frequency = frequencyOf(note.midi);
+    const gain = ctx.createGain();
+    const filter = ctx.createBiquadFilter();
+    filter.type = "lowpass";
+    filter.frequency.value = Math.min(12000, 1500 + frequency * 4.5);
+    filter.Q.value = 0.5;
+    gain.connect(filter);
+    filter.connect(master);
+
+    for (const partial of PARTIALS) {
+      const osc = ctx.createOscillator();
+      osc.type = "sine";
+      osc.frequency.value = frequency * partial.ratio;
+      osc.detune.value = partial.detune;
+      const partialGain = ctx.createGain();
+      partialGain.gain.value = partial.gain;
+      osc.connect(partialGain);
+      partialGain.connect(gain);
+      osc.start(at);
+      osc.stop(Math.min(seconds, at + note.dur / 1000 + 1.2));
+    }
+
+    const tail = Math.max(1.7, 5.4 - (note.midi - 21) / 26);
+    gain.gain.setValueAtTime(0.0001, at);
+    gain.gain.exponentialRampToValueAtTime(0.5, at + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.16, at + 0.55);
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + tail);
+  }
+
+  return ctx.startRendering();
 }
 
 export function createPianoPlayer(): PianoPlayer | null {
