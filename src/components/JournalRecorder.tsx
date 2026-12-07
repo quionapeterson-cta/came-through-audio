@@ -60,10 +60,13 @@ function defaultLabel(existing: number): string {
 export function JournalRecorder({
   songId,
   memos,
+  canEdit,
   onChanged,
 }: {
   songId: string;
   memos: MemoView[];
+  /** Only an editor records; every accepted co-writer still listens to what is there. */
+  canEdit: boolean;
   onChanged: () => void;
 }) {
   const startUpload = useServerFn(createJournalMemoUpload);
@@ -329,7 +332,8 @@ export function JournalRecorder({
         <button
           type="button"
           onClick={() => (recording ? stopRecording() : void startRecording())}
-          disabled={busy || !!draft}
+          disabled={!canEdit || busy || !!draft}
+          title={canEdit ? undefined : "Only a writer with edit access can record a memo."}
           aria-label={recording ? "Stop recording" : "Start recording a melody memo"}
           className={`grid h-10 w-10 shrink-0 place-items-center rounded-full border-2 transition ${
             recording

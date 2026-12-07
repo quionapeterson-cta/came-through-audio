@@ -155,6 +155,7 @@ export function JournalPiano({
   mode,
   genre,
   ideas,
+  canEdit,
   onRootChange,
   onModeChange,
   onGenreChange,
@@ -165,6 +166,8 @@ export function JournalPiano({
   mode: ScaleMode;
   genre: GenreVoicing;
   ideas: PianoIdea[];
+  /** A co-writer with view access listens and loops, but never records or saves an idea. */
+  canEdit: boolean;
   onRootChange: (value: RootNote) => void;
   onModeChange: (value: ScaleMode) => void;
   onGenreChange: (value: GenreVoicing) => void;
@@ -755,7 +758,11 @@ export function JournalPiano({
       {/* Ideas: the piano listens, the member names what they played, and the page keeps it with the lyrics. */}
       <div className="mt-3 rounded-xl border border-border bg-background/40 p-2">
         <div className="flex flex-wrap items-center gap-2">
-          {recording ? (
+          {!canEdit ? (
+            <span className="text-[11px] text-muted-foreground">
+              Listen and loop the saved ideas. Only a writer with edit access can add one.
+            </span>
+          ) : recording ? (
             <button
               type="button"
               onClick={stopRecording}
@@ -816,7 +823,7 @@ export function JournalPiano({
             <button
               type="button"
               onClick={() => void saveIdea()}
-              disabled={saving}
+              disabled={saving || !canEdit}
               className="flex items-center gap-1 rounded-full bg-[#004AAD] px-2.5 py-1 text-[11px] font-bold text-white disabled:opacity-50"
             >
               {saving ? <Loader2 className="h-3 w-3 animate-spin" /> : <Save className="h-3 w-3" />}
@@ -880,7 +887,8 @@ export function JournalPiano({
                     );
                   }}
                   aria-label={`Delete ${idea.name}`}
-                  className="grid h-5 w-5 place-items-center rounded-full text-muted-foreground hover:text-red-400"
+                  disabled={!canEdit}
+                  className="grid h-5 w-5 place-items-center rounded-full text-muted-foreground hover:text-red-400 disabled:opacity-30"
                 >
                   <Trash2 className="h-3 w-3" />
                 </button>

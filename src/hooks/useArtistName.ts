@@ -3,6 +3,16 @@ import type { User } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 
 /**
+ * A friendly account name: an email address is a sign-in detail, not a stage name, so it becomes a readable handle
+ * ("cowriter.check+17@…" → "Cowriter Check") instead of wrapping an email across a giant heading on a phone.
+ */
+export function friendlyName(value: string): string {
+  if (!value.includes("@")) return value;
+  const local = value.split("@")[0]?.split("+")[0]?.replace(/[._-]+/g, " ").trim();
+  return (local || "").replace(/\b[a-z]/g, (c) => c.toUpperCase()) || "Artist";
+}
+
+/**
  * The account's artist name, read the same way on every page: the saved artist name on the account (the database
  * enforces name-change limits, so it has the final say), then the name from setup, then legal name, then signup
  * details, then email.
@@ -32,13 +42,15 @@ export function useArtistName(user: User | null | undefined, setupName?: string 
     /** Artist name only (empty when none is set yet), for share cards and badges. */
     artist: pick(row?.stage_name, setupName, meta["stage_name"]),
     /** What to show as the account's name: the artist name, or legal name / email when there isn't one. */
-    display: pick(
-      row?.stage_name,
-      setupName,
-      row?.legal_name,
-      meta["stage_name"],
-      meta["legal_name"],
-      user?.email,
+    display: friendlyName(
+      pick(
+        row?.stage_name,
+        setupName,
+        row?.legal_name,
+        meta["stage_name"],
+        meta["legal_name"],
+        user?.email,
+      ),
     ),
   };
 }

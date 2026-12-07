@@ -1129,18 +1129,27 @@ function SongSheet({
             />
           </div>
           <div className="flex gap-2">
-            <Button
-              onClick={() => void save()}
-              disabled={!page.canEdit || saving}
-              className="bg-[#004AAD] text-white"
-            >
-              {saving ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <Check className="h-4 w-4" />
-              )}{" "}
-              Save page
-            </Button>
+            {page.canEdit ? (
+              <Button
+                onClick={() => void save()}
+                disabled={saving}
+                className="bg-[#004AAD] text-white"
+              >
+                {saving ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Check className="h-4 w-4" />
+                )}{" "}
+                Save page
+              </Button>
+            ) : (
+              <span
+                className="flex items-center rounded-md border px-2.5 py-1 text-[11px]"
+                style={{ color: theme.ink, borderColor: theme.stitch }}
+              >
+                Read-only · you can leave notes
+              </span>
+            )}
             {page.isOwner ? (
               <Button
                 variant="outline"
@@ -1160,7 +1169,12 @@ function SongSheet({
       </div>
 
       {/* A slim memo strip above the piano (founder, 2026-12-07: the recorder was too large to live in the sidebar). */}
-      <JournalRecorder songId={song.id} memos={page.memos} onChanged={() => void onRefresh()} />
+      <JournalRecorder
+        songId={song.id}
+        memos={page.memos}
+        canEdit={page.canEdit}
+        onChanged={() => void onRefresh()}
+      />
 
       <div className="relative z-20 -mx-1 rounded-2xl border border-border bg-background/95 p-2 shadow-lg backdrop-blur sm:sticky sm:top-0">
         <JournalPiano
@@ -1168,6 +1182,7 @@ function SongSheet({
           mode={mode}
           genre={genre}
           ideas={pianoIdeas}
+          canEdit={page.canEdit}
           onRootChange={(n) => {
             setKeyName(n);
           }}
@@ -1187,11 +1202,14 @@ function SongSheet({
       />
 
       <div className="grid gap-4 lg:grid-cols-[1fr_280px]">
-        <div className="relative space-y-4">
+        {/* min-w-0 on both columns: a truncated collaborator email is white-space:nowrap, whose min-content otherwise
+            widened the whole single-column grid past the phone screen and clipped the lyrics. */}
+        <div className="relative min-w-0 space-y-4">
           {/* The decals live on the lyric page itself, not in a box beside it (founder, 2026-12-07). */}
           <JournalStickerLayer
             overlay={false}
             emptyHint=""
+            readOnly={!page.canEdit}
             stickers={page.stickers.map((s) => ({
               id: s.id,
               stickerAsset: s.stickerAsset,
@@ -1266,7 +1284,7 @@ function SongSheet({
                     <span className="text-[11px] text-muted-foreground">
                       {lines.reduce((n, l) => n + l.syllables, 0)} syllables
                     </span>
-                    {lyrics.blocks.length > 1 ? (
+                    {page.canEdit && lyrics.blocks.length > 1 ? (
                       <Button
                         size="sm"
                         variant="ghost"
@@ -1300,7 +1318,7 @@ function SongSheet({
           })}
         </div>
 
-        <aside className="space-y-4">
+        <aside className="min-w-0 space-y-4">
           <div className={card}>
             <div className="flex items-center justify-between">
               <h4 className="flex items-center gap-2 font-bold">

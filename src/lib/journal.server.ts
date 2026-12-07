@@ -245,6 +245,22 @@ async function accountEmail(db: Db, userId: string): Promise<string> {
   return data.user?.email ?? "";
 }
 
+/**
+ * The name a default title is made from: the artist's own stage name, never an email and never the generic
+ * "A Came Through writer" a shared page falls back to (founder, 2026-12-07 co-writer pass: a brand-new account with no
+ * stage name opened a book called "A Came Through writer Hits").
+ */
+async function titleArtistName(db: Db, userId: string, passed?: string): Promise<string> {
+  const clean = passed?.trim() ?? "";
+  if (clean && !clean.includes("@") && clean !== "A Came Through writer") return clean;
+  const { data } = await db
+    .from("profiles")
+    .select("stage_name")
+    .eq("id", userId)
+    .maybeSingle();
+  return (data as { stage_name?: string | null } | null)?.stage_name?.trim() ?? "";
+}
+
 /** The one book a member has. The first visit creates it with the possessive title they can rename. */
 export async function ensureBook(
   db: Db,
@@ -257,21 +273,29 @@ export async function ensureBook(
     .eq("user_id", userId)
     .maybeSingle();
   if (existing) {
-    // A book made by the first build keeps its "…'s Songwriting Journal" title until it is renamed onto "<Artist> Hits".
+    // A book made by the first build keeps its "…'s Songwriting Journal" title until it is renamed onto "<Artist> Hits",
+    // and a book named after the generic writer fallback is repaired once.
     if (/^(My Songwriting Journal|.*(?:’|')s? Songwriting Journal)$/.test(existing.title)) {
       const fallback = artistName?.trim() || (await displayName(db, userId));
       if (existing.title === legacyJournalTitle(fallback)) {
-        const next = journalTitle(fallback);
+        const next = journalTitle(await titleArtistName(db, userId, artistName));
         const { error } = await db
           .from("journal_books")
           .update({ title: next })
           .eq("id", existing.id);
         if (!error) return { ...existing, title: next };
       }
+    } else if (existing.title === journalTitle("A Came Through writer")) {
+      const next = journalTitle(await titleArtistName(db, userId, artistName));
+      const { error } = await db
+        .from("journal_books")
+        .update({ title: next })
+        .eq("id", existing.id);
+      if (!error) return { ...existing, title: next };
     }
     return existing;
   }
-  const fallback = artistName?.trim() || (await displayName(db, userId));
+  const fallback = await titleArtistName(db, userId, artistName);
   const { data, error } = await db
     .from("journal_books")
     .insert({ user_id: userId, title: journalTitle(fallback), theme: JOURNAL_THEMES[0].id })

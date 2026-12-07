@@ -147,6 +147,20 @@ Script"`), `SIGNATURE_CSS` for the screen, `SIGNATURE_FILE` for the `.ttf` a PDF
   words and the progression together. The save validator in `journal.functions.ts` must carry `piano` — a plain
   `z.object` strips it and the idea is silently lost. The voice is synthesized (partials, lowpass, room reverb); there is
   no sample download, and the vocal memo strip sits above the piano, kept slim.
+- **A "comment only" co-writer is read-only everywhere on the page** (founder, 2026-12-07 co-writer pass): they read
+  the words, play the piano ideas, hear the bed and every stem, and leave margin notes — and the page never offers them
+  a pencil. `page.canEdit` (owner or `edit`) hides *Save page* (replaced by "Read-only · you can leave notes"), the
+  add-block and remove-block buttons, *Record idea* and the idea deletes, the voice-memo mic, the demo's record/bounce
+  and *Change the bed*, and the page sticker bar (`readOnly` on `JournalStickerLayer` keeps the decals visible but drops
+  the toolbar). The server checks are still the lock; a disabled control is only the honest face of that check.
+  An `edit` co-writer gets the whole editor, and saving a lyric line writes the owner's page.
+- **A long email in the writers list must not widen the page** (founder, 2026-12-07): the collaborator rows use
+  `truncate` (`white-space: nowrap`), whose min-content widened the single-column journal grid to ~472px on a 392px
+  phone and clipped the lyrics. Both columns of `grid lg:grid-cols-[1fr_280px]` keep `min-w-0`; any new grid holding a
+  truncated string needs the same.
+- **The free-start welcome never opens over the Journal** (founder, 2026-12-07): a member who arrives on
+  `?tab=journal` or a shared `entry=` has already picked a door, so `workspace.tsx` marks the welcome seen instead of
+  dropping it over the song they came to read. It still shows to a Free member who lands on a locked tab.
 - **A song is private until an invite is accepted.** An invite names one song, carries an email, a proposed share and a
   permission (`edit` or `comment`), and grants nothing until the invited account accepts it. Shares on a song must sum to
   100 or less. The owner and accepted co-writers can listen to shared memos and read margin notes; only `edit` lets a

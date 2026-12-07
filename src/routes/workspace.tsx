@@ -591,6 +591,18 @@ function Workspace() {
     }
     // Never stack it over the setup walkthrough or a seat welcome that is already asking for an answer.
     if (profileOpen || seatsOpen || seatWelcome) return;
+    // A member who opened their Journal or a shared song has already picked a door: the welcome must never drop over
+    // the work they are reading (founder, 2026-12-07, found with an invited co-writer on a shared page).
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("entry") || params.get("tab") === "journal") {
+      freeStartAsked.current = true;
+      try {
+        localStorage.setItem(`cta.freeStart.${user.id}`, "done");
+      } catch {
+        /* storage blocked: the prompt simply comes back next visit instead of failing */
+      }
+      return;
+    }
     freeStartAsked.current = true;
     let seen: string | null = null;
     try {

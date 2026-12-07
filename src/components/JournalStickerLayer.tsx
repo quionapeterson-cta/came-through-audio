@@ -49,6 +49,8 @@ export type JournalStickerLayerProps = {
   emptyHint?: string;
   /** On a cover a tap anywhere deselects; on a lyric page the words must stay clickable, so the bar's × does it. */
   overlay?: boolean;
+  /** A co-writer with view access sees the decals but gets no toolbar: they cannot place or move one. */
+  readOnly?: boolean;
 };
 
 const MIN_SCALE = 0.4;
@@ -108,6 +110,7 @@ export function JournalStickerLayer({
   onDelete,
   className,
   emptyHint = "Open the sticker drawer to place a crown or a milestone decal.",
+  readOnly = false,
   overlay = true,
 }: JournalStickerLayerProps) {
   const [live, setLive] = useState<Record<string, StickerView>>({});
@@ -467,8 +470,8 @@ export function JournalStickerLayer({
         />
       ) : null}
 
-      {placed.length === 0 && emptyHint ? (
-        <div className="pointer-events-none absolute inset-x-3 bottom-14 rounded-lg bg-black/55 px-3 py-2 text-center text-[11px] leading-snug text-white/75 backdrop-blur-sm">
+      {!readOnly && placed.length === 0 && emptyHint ? (
+        <div className="pointer-events-none absolute inset-x-6 bottom-20 mx-auto max-w-xs rounded-lg bg-black/60 px-3 py-2 text-center text-[11px] leading-snug text-white/85 backdrop-blur-sm">
           {emptyHint}
         </div>
       ) : null}
@@ -549,129 +552,131 @@ export function JournalStickerLayer({
         );
       })}
 
-      <div
-        ref={barRef}
-        className={cn(
-          "pointer-events-auto absolute z-40 flex items-center gap-1 rounded-full border border-white/15 bg-[#0b0b0b]/90 px-1.5 py-1.5 shadow-xl backdrop-blur",
-          bar ? "" : "bottom-2 right-2",
-        )}
-        style={bar ? { left: bar.x, top: bar.y } : undefined}
-      >
-        <span
-          role="button"
-          tabIndex={0}
-          aria-label="Move sticker bar"
-          title="Drag to move"
-          className="grid h-6 w-5 cursor-grab touch-none place-items-center rounded-full text-white/40 hover:text-white"
-          onPointerDown={beginBarDrag}
-          onPointerMove={moveBar}
-          onPointerUp={endBarDrag}
-          onPointerCancel={endBarDrag}
+      {!readOnly ? (
+        <div
+          ref={barRef}
+          className={cn(
+            "pointer-events-auto absolute z-40 flex items-center gap-1 rounded-full border border-white/15 bg-[#0b0b0b]/90 px-1.5 py-1.5 shadow-xl backdrop-blur",
+            bar ? "" : "bottom-2 right-2",
+          )}
+          style={bar ? { left: bar.x, top: bar.y } : undefined}
         >
-          <GripVertical className="h-3.5 w-3.5" />
-        </span>
-        {minimized ? (
-          <button
-            type="button"
-            aria-label="Expand sticker bar"
-            onClick={() => setMinimized(false)}
-            className="flex items-center gap-1 rounded-full bg-[#FFD700] px-2 py-0.5 text-[11px] font-bold text-[#0b0b0b]"
+          <span
+            role="button"
+            tabIndex={0}
+            aria-label="Move sticker bar"
+            title="Drag to move"
+            className="grid h-6 w-5 cursor-grab touch-none place-items-center rounded-full text-white/40 hover:text-white"
+            onPointerDown={beginBarDrag}
+            onPointerMove={moveBar}
+            onPointerUp={endBarDrag}
+            onPointerCancel={endBarDrag}
           >
-            <Sparkles className="h-3 w-3" /> {placed.length ? `${placed.length}` : "Stickers"}
-          </button>
-        ) : null}
-        {!minimized && selected ? (
-          <>
-            <span className="max-w-[7.5rem] truncate px-1 text-[11px] font-semibold text-white/80">
-              {journalSticker(selected.stickerAsset)?.title ?? "Sticker"}
-            </span>
-            <Button
+            <GripVertical className="h-3.5 w-3.5" />
+          </span>
+          {minimized ? (
+            <button
               type="button"
-              size="icon"
-              variant="ghost"
-              className="h-7 w-7 text-white/80 hover:text-white"
-              aria-label="Make sticker smaller"
-              onClick={() => nudge(selected, { scale: selected.scale - 0.1 })}
+              aria-label="Expand sticker bar"
+              onClick={() => setMinimized(false)}
+              className="flex items-center gap-1 rounded-full bg-[#FFD700] px-2 py-0.5 text-[11px] font-bold text-[#0b0b0b]"
             >
-              <Minus className="h-3.5 w-3.5" />
-            </Button>
-            <Button
-              type="button"
-              size="icon"
-              variant="ghost"
-              className="h-7 w-7 text-white/80 hover:text-white"
-              aria-label="Make sticker larger"
-              onClick={() => nudge(selected, { scale: selected.scale + 0.1 })}
-            >
-              <Plus className="h-3.5 w-3.5" />
-            </Button>
-            <Button
-              type="button"
-              size="icon"
-              variant="ghost"
-              className="h-7 w-7 text-white/80 hover:text-white"
-              aria-label="Rotate sticker left"
-              onClick={() => nudge(selected, { rotation: selected.rotation - 15 })}
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-            </Button>
-            <Button
-              type="button"
-              size="icon"
-              variant="ghost"
-              className="h-7 w-7 text-white/80 hover:text-white"
-              aria-label="Rotate sticker right"
-              onClick={() => nudge(selected, { rotation: selected.rotation + 15 })}
-            >
-              <RotateCw className="h-3.5 w-3.5" />
-            </Button>
-            <Button
-              type="button"
-              size="icon"
-              variant="ghost"
-              className="h-7 w-7 text-red-300 hover:text-red-200"
-              aria-label="Delete sticker"
-              onClick={() => setPendingDelete(selected)}
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-            </Button>
-            <Button
-              type="button"
-              size="icon"
-              variant="ghost"
-              className="h-7 w-7 text-white/70 hover:text-white"
-              aria-label="Deselect sticker"
-              onClick={() => setSelectedId(null)}
-            >
-              <X className="h-3.5 w-3.5" />
-            </Button>
-          </>
-        ) : null}
-        {!minimized ? (
-          <>
-            <Button
-              type="button"
-              size="sm"
-              className="h-7 gap-1 rounded-full bg-[#FFD700] px-2.5 text-[11px] font-bold text-[#0b0b0b] hover:bg-[#FFD700]/90"
-              onClick={() => setDrawerOpen(true)}
-            >
-              <Sparkles className="h-3.5 w-3.5" /> Stickers
-            </Button>
-            <Button
-              type="button"
-              size="icon"
-              variant="ghost"
-              className="h-7 w-7 text-white/60 hover:text-white"
-              aria-label="Minimize sticker bar"
-              onClick={() => setMinimized(true)}
-            >
-              <Minus className="h-3.5 w-3.5" />
-            </Button>
-          </>
-        ) : null}
-      </div>
+              <Sparkles className="h-3 w-3" /> {placed.length ? `${placed.length}` : "Stickers"}
+            </button>
+          ) : null}
+          {!minimized && selected ? (
+            <>
+              <span className="max-w-[7.5rem] truncate px-1 text-[11px] font-semibold text-white/80">
+                {journalSticker(selected.stickerAsset)?.title ?? "Sticker"}
+              </span>
+              <Button
+                type="button"
+                size="icon"
+                variant="ghost"
+                className="h-7 w-7 text-white/80 hover:text-white"
+                aria-label="Make sticker smaller"
+                onClick={() => nudge(selected, { scale: selected.scale - 0.1 })}
+              >
+                <Minus className="h-3.5 w-3.5" />
+              </Button>
+              <Button
+                type="button"
+                size="icon"
+                variant="ghost"
+                className="h-7 w-7 text-white/80 hover:text-white"
+                aria-label="Make sticker larger"
+                onClick={() => nudge(selected, { scale: selected.scale + 0.1 })}
+              >
+                <Plus className="h-3.5 w-3.5" />
+              </Button>
+              <Button
+                type="button"
+                size="icon"
+                variant="ghost"
+                className="h-7 w-7 text-white/80 hover:text-white"
+                aria-label="Rotate sticker left"
+                onClick={() => nudge(selected, { rotation: selected.rotation - 15 })}
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+              </Button>
+              <Button
+                type="button"
+                size="icon"
+                variant="ghost"
+                className="h-7 w-7 text-white/80 hover:text-white"
+                aria-label="Rotate sticker right"
+                onClick={() => nudge(selected, { rotation: selected.rotation + 15 })}
+              >
+                <RotateCw className="h-3.5 w-3.5" />
+              </Button>
+              <Button
+                type="button"
+                size="icon"
+                variant="ghost"
+                className="h-7 w-7 text-red-300 hover:text-red-200"
+                aria-label="Delete sticker"
+                onClick={() => setPendingDelete(selected)}
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </Button>
+              <Button
+                type="button"
+                size="icon"
+                variant="ghost"
+                className="h-7 w-7 text-white/70 hover:text-white"
+                aria-label="Deselect sticker"
+                onClick={() => setSelectedId(null)}
+              >
+                <X className="h-3.5 w-3.5" />
+              </Button>
+            </>
+          ) : null}
+          {!minimized ? (
+            <>
+              <Button
+                type="button"
+                size="sm"
+                className="h-7 gap-1 rounded-full bg-[#FFD700] px-2.5 text-[11px] font-bold text-[#0b0b0b] hover:bg-[#FFD700]/90"
+                onClick={() => setDrawerOpen(true)}
+              >
+                <Sparkles className="h-3.5 w-3.5" /> Stickers
+              </Button>
+              <Button
+                type="button"
+                size="icon"
+                variant="ghost"
+                className="h-7 w-7 text-white/60 hover:text-white"
+                aria-label="Minimize sticker bar"
+                onClick={() => setMinimized(true)}
+              >
+                <Minus className="h-3.5 w-3.5" />
+              </Button>
+            </>
+          ) : null}
+        </div>
+      ) : null}
 
-      <Dialog open={drawerOpen} onOpenChange={setDrawerOpen}>
+      <Dialog open={!readOnly && drawerOpen} onOpenChange={setDrawerOpen}>
         <DialogContent className="max-w-2xl border-white/15 bg-[#0b0b0b] text-white">
           <DialogHeader>
             <DialogTitle className="font-serif text-2xl">Sticker drawer</DialogTitle>
