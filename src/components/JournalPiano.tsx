@@ -560,6 +560,8 @@ export function JournalPiano({
                 const held = pressed.has(key.midi);
                 const active = activeNotes.has(key.midi);
                 const isRoot = key.midi % 12 === rootPc;
+                const noteName = noteNames[((key.midi % 12) + 12) % 12]!;
+                const octave = Math.floor(key.midi / 12) - 1;
                 return (
                   <button
                     key={key.midi}
@@ -597,14 +599,13 @@ export function JournalPiano({
                       </span>
                     ) : null}
                     {labelMode === "names" || isRoot ? (
-                      <span className="absolute inset-x-0 bottom-2 text-center text-[9px] font-bold text-[#0b0b0b]/70">
-                        {key.name.startsWith("C")
-                          ? key.name
-                          : noteNames[((key.midi % 12) + 12) % 12]}
-                      </span>
-                    ) : key.name.startsWith("C") ? (
-                      <span className="absolute inset-x-0 bottom-2 text-center text-[9px] font-bold text-[#0b0b0b]/70">
-                        {key.name}
+                      <span
+                        className={cn(
+                          "absolute inset-x-0 bottom-2 text-center font-bold",
+                          isRoot ? "text-[9.5px] text-[#0b0b0b]" : "text-[9px] text-[#0b0b0b]/70",
+                        )}
+                      >
+                        {isRoot ? `${noteName}${octave}` : noteName}
                       </span>
                     ) : null}
                   </button>
@@ -618,6 +619,8 @@ export function JournalPiano({
                 const held = pressed.has(key.midi);
                 const active = activeNotes.has(key.midi);
                 const isRoot = key.midi % 12 === rootPc;
+                const noteName = noteNames[((key.midi % 12) + 12) % 12]!;
+                const octave = Math.floor(key.midi / 12) - 1;
                 const before = whiteIndexById.get(key.midi - 1) ?? 0;
                 const left = before * WHITE_PX + WHITE_PX - BLACK_PX / 2;
                 return (
@@ -658,11 +661,16 @@ export function JournalPiano({
                     {labelMode === "names" || isRoot ? (
                       <span
                         className={cn(
-                          "absolute inset-x-0 bottom-3 text-center text-[7px] font-semibold",
-                          active ? "text-[#0b0b0b]" : "text-[#E5E4E2]/85",
+                          "absolute inset-x-0 bottom-2.5 text-center font-bold",
+                          isRoot ? "text-[7.5px] text-[#FFD700]" : "text-[7px]",
+                          active
+                            ? "text-[#0b0b0b]"
+                            : isRoot
+                              ? "text-[#FFD700]"
+                              : "text-[#E5E4E2]/85",
                         )}
                       >
-                        {noteNames[((key.midi % 12) + 12) % 12]}
+                        {isRoot ? `${noteName}${octave}` : noteName}
                       </span>
                     ) : null}
                   </button>

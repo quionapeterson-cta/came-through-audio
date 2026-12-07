@@ -117,6 +117,9 @@ describe("the key and chord engine", () => {
     expect(keyNoteNames("F", "Major")[10]).toBe("Bb");
     expect(keyNoteNames("G", "Natural Minor")[3]).toBe("Eb");
     expect(keyNoteNames("D", "Major")[1]).toBe("C#");
+    // A sharp root stays sharp, so the keybed never says Gb under a control that says F#.
+    expect(keyNoteNames("F#", "Major")[6]).toBe("F#");
+    expect(buildChordPads("F#", "Major", "Hip Hop")[0]!.name).toBe("F#");
   });
 
   it("moves the pads to the keybed's octave and keeps every note on the 88 keys", () => {

@@ -852,8 +852,13 @@ const BLACK = new Set([1, 3, 6, 8, 10]);
 const NOTE_LABEL = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 const FLAT_LABEL = ["C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"];
 
-/** A flat key is spelled with flats: G minor is Gm, A°, Bb, Cm, Dm, Eb, F, never A# or D#. */
+/**
+ * A flat key is spelled with flats: G minor is Gm, A°, Bb, Cm, Dm, Eb, F, never A# or D#.
+ * The root picker names every sharp root with a sharp (F#, not Gb), so those keys are spelled with sharps to match
+ * what the member chose — a keybed reading "F#" under a control that says F# never shows Gb beside it.
+ */
 function prefersFlats(root: RootNote, mode: ScaleMode): boolean {
+  if (root.includes("#")) return false;
   const pc = PITCH_CLASS[root] ?? 0;
   const minorish = [
     "Natural Minor",
