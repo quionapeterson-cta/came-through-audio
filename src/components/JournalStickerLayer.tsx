@@ -51,6 +51,10 @@ export type JournalStickerLayerProps = {
   overlay?: boolean;
   /** A co-writer with view access sees the decals but gets no toolbar: they cannot place or move one. */
   readOnly?: boolean;
+  /** The toolbar and drawer live outside the layer then, right under the cover colours (founder, 2026-12-07). */
+  hideBar?: boolean;
+  drawerOpen?: boolean;
+  onDrawerOpenChange?: (open: boolean) => void;
 };
 
 const MIN_SCALE = 0.4;
@@ -111,11 +115,16 @@ export function JournalStickerLayer({
   className,
   emptyHint = "Open the sticker drawer to place a crown or a milestone decal.",
   readOnly = false,
+  hideBar = false,
+  drawerOpen: drawerOpenProp,
+  onDrawerOpenChange,
   overlay = true,
 }: JournalStickerLayerProps) {
   const [live, setLive] = useState<Record<string, StickerView>>({});
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [drawerOpenState, setDrawerOpenState] = useState(false);
+  const drawerOpen = drawerOpenProp ?? drawerOpenState;
+  const setDrawerOpen = onDrawerOpenChange ?? setDrawerOpenState;
   const [search, setSearch] = useState("");
   const [pendingDelete, setPendingDelete] = useState<StickerView | null>(null);
   const [saving, setSaving] = useState(false);
@@ -470,7 +479,7 @@ export function JournalStickerLayer({
         />
       ) : null}
 
-      {!readOnly && placed.length === 0 && emptyHint ? (
+      {!readOnly && !hideBar && placed.length === 0 && emptyHint ? (
         <div className="pointer-events-none absolute inset-x-6 bottom-20 mx-auto max-w-xs rounded-lg bg-black/60 px-3 py-2 text-center text-[11px] leading-snug text-white/85 backdrop-blur-sm">
           {emptyHint}
         </div>
@@ -552,7 +561,7 @@ export function JournalStickerLayer({
         );
       })}
 
-      {!readOnly ? (
+      {!readOnly && !hideBar ? (
         <div
           ref={barRef}
           className={cn(

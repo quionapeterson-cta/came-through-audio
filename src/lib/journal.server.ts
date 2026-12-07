@@ -10,6 +10,7 @@ import type {
   ProducerDeal,
   ProducerDealMessage,
 } from "./journal-types";
+import { beatShareUrl, beatSlugFrom } from "./beat-links";
 import {
   BEAT_PLATFORM_FEE_BPS,
   BEAT_TIER_LABELS,
@@ -189,6 +190,11 @@ export type BeatView = {
   isPublished: boolean;
   isMine: boolean;
   createdAt: string;
+  /** Its own public address and art (20261207210000_public-beats.sql). */
+  slug: string;
+  shareUrl: string;
+  coverUrl: string | null;
+  isPublic: boolean;
 };
 
 export type OrderView = {
@@ -253,11 +259,7 @@ async function accountEmail(db: Db, userId: string): Promise<string> {
 async function titleArtistName(db: Db, userId: string, passed?: string): Promise<string> {
   const clean = passed?.trim() ?? "";
   if (clean && !clean.includes("@") && clean !== "A Came Through writer") return clean;
-  const { data } = await db
-    .from("profiles")
-    .select("stage_name")
-    .eq("id", userId)
-    .maybeSingle();
+  const { data } = await db.from("profiles").select("stage_name").eq("id", userId).maybeSingle();
   return (data as { stage_name?: string | null } | null)?.stage_name?.trim() ?? "";
 }
 
@@ -1315,6 +1317,12 @@ async function beatView(db: Db, userId: string, row: ProducerBeat): Promise<Beat
     isPublished: row.is_published,
     isMine: row.producer_id === userId,
     createdAt: row.created_at,
+    slug: row.public_slug ?? "",
+    shareUrl: row.public_slug ? beatShareUrl(row.public_slug) : "",
+    coverUrl: row.cover_r2_key
+      ? await signed(db, "producer-beats", row.cover_r2_key, ONE_HOUR * 12)
+      : null,
+    isPublic: !!row.is_public,
   };
 }
 
@@ -1345,6 +1353,9 @@ export async function saveBeat(
     exclusiveCents: number;
     requireBuyerProIpi: boolean;
     isPublished: boolean;
+    /** Optional cover art, already uploaded to the producer bucket under the owner's own folder. */
+    coverKey?: string | undefined;
+    isPublic?: boolean | undefined;
   },
 ) {
   const payload = {
@@ -1360,9 +1371,13 @@ export async function saveBeat(
     exclusive_price_cents: Math.max(0, Math.round(input.exclusiveCents)),
     require_buyer_pro_ipi: input.requireBuyerProIpi,
     is_published: input.isPublished,
+    ...(input.isPublic === undefined ? {} : { is_public: input.isPublic }),
+    ...(input.coverKey === undefined ? {} : { cover_r2_key: input.coverKey }),
   };
   if (input.previewKey && !input.previewKey.startsWith(`${userId}/`))
     throw new Error("That preview isn't in your folder.");
+  if (input.coverKey && !input.coverKey.startsWith(`${userId}/`))
+    throw new Error("That cover isn't in your folder.");
   if (input.id) {
     const { error } = await db
       .from("producer_beats")
@@ -1372,9 +1387,60 @@ export async function saveBeat(
     if (error) throw new Error("Couldn't save that beat. Try again.");
     return { id: input.id };
   }
-  const { data, error } = await db.from("producer_beats").insert(payload).select("id").single();
+  // The slug is made once, when the beat is listed; a link already pasted into a DM survives a title edit.
+  const { data, error } = await db
+    .from("producer_beats")
+    .insert({ ...payload, public_slug: beatSlugFrom(input.title, crypto.randomUUID()) })
+    .select("id, public_slug")
+    .single();
   if (error || !data) throw new Error("Couldn't list that beat. Try again.");
-  return { id: data.id as string };
+  return { id: data.id as string, slug: data.public_slug as string };
+}
+
+/** Publishing one beat to its own page, without touching the rest of the listing. */
+export async function setBeatVisibility(db: Db, userId: string, id: string, isPublic: boolean) {
+  const { data, error } = await db
+    .from("producer_beats")
+    .update({ is_public: isPublic })
+    .eq("id", id)
+    .eq("producer_id", userId)
+    .select("public_slug")
+    .single();
+  if (error || !data) throw new Error("Couldn't change that beat's visibility.");
+  return { slug: data.public_slug as string, isPublic };
+}
+
+/**
+ * Everything a signed-out visitor may see of a beat, and nothing else: its own page only, only when the producer has
+ * published it *and* made it public. Keys never leave the server; the audio and cover arrive as short-lived links.
+ */
+export async function publicBeat(db: Db, slug: string) {
+  const { data } = await db
+    .from("producer_beats")
+    .select("*")
+    .eq("public_slug", slug)
+    .maybeSingle();
+  const row = data as ProducerBeat | null;
+  if (!row || !row.is_published || !row.is_public) return null;
+  return {
+    id: row.id,
+    slug: row.public_slug ?? slug,
+    title: row.title,
+    producerName: await displayName(db, row.producer_id),
+    musicalKey: row.musical_key,
+    bpm: row.bpm,
+    genre: row.genre,
+    taggedPreview: row.tagged_preview,
+    nonExclusiveCents: row.non_exclusive_price_cents,
+    trackoutCents: row.trackout_price_cents,
+    exclusiveCents: row.exclusive_price_cents,
+    previewUrl: row.preview_r2_key
+      ? await signed(db, "producer-beats", row.preview_r2_key, ONE_HOUR * 12)
+      : null,
+    coverUrl: row.cover_r2_key
+      ? await signed(db, "producer-beats", row.cover_r2_key, ONE_HOUR * 12)
+      : null,
+  };
 }
 
 export async function deleteBeat(db: Db, userId: string, id: string) {

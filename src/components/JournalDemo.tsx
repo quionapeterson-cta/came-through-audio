@@ -29,18 +29,19 @@ import {
 } from "@/components/ui/select";
 import { supabase } from "@/integrations/supabase/client";
 import { CountInBadge } from "@/components/CountInBadge";
-import { createJournalMemoUpload } from "@/lib/journal.functions";
+import { createJournalBeatUpload, createJournalMemoUpload } from "@/lib/journal.functions";
 import {
   BEAT_FILE_ACCEPT,
   BEAT_FILE_EXTENSION,
   JOURNAL_MEMO_BUCKET,
+  MAX_BEAT_BYTES,
   MAX_DEMO_STEMS,
   MAX_MEMO_BYTES,
   MAX_PIANO_LOOP_MINUTES,
   type PianoIdea,
   type SongDemo,
 } from "@/lib/journal";
-import { playCountIn, readCountIn, writeCountIn, type CountInChoice } from "@/lib/count-in";
+import { useCountIn } from "@/hooks/useCountIn";
 import type { DemoView } from "@/lib/journal-types";
 import { createPianoPlayer, type PianoPlayer } from "@/lib/piano-audio";
 
@@ -102,6 +103,7 @@ export function JournalDemo({
   onPersist: (next: SongDemo) => Promise<void>;
 }) {
   const startUpload = useServerFn(createJournalMemoUpload);
+  const startBeatUpload = useServerFn(createJournalBeatUpload);
 
   const [recording, setRecording] = useState<null | "mic" | "loop">(null);
   const [elapsed, setElapsed] = useState(0);
@@ -114,20 +116,13 @@ export function JournalDemo({
   const [bedPlaying, setBedPlaying] = useState(false);
   const [changing, setChanging] = useState(false);
   const [loopMinutes, setLoopMinutes] = useState(2);
-  const [countIn, setCountIn] = useState<CountInChoice>(() => readCountIn());
-  const [countDown, setCountDown] = useState(0);
-  const countAbortRef = useRef<AbortController | null>(null);
-
-  const changeCountIn = useCallback((next: CountInChoice) => {
-    setCountIn(next);
-    writeCountIn(next);
-  }, []);
-
-  const cancelCountIn = useCallback(() => {
-    countAbortRef.current?.abort();
-    countAbortRef.current = null;
-    setCountDown(0);
-  }, []);
+  const {
+    beats: countIn,
+    change: changeCountIn,
+    countDown,
+    begin: beginCountIn,
+    cancel: cancelCountIn,
+  } = useCountIn();
   const [ideaId, setIdeaId] = useState<string>(ideas[0]?.id ?? "");
 
   const recorderRef = useRef<MediaRecorder | null>(null);
@@ -266,6 +261,8 @@ export function JournalDemo({
         return;
       }
       try {
+        // Started in the tap, before the microphone (or the engine) await: iOS refuses an AudioContext built after it.
+        const count = beginCountIn();
         let stream: MediaStream;
         if (source === "mic") {
           if (!navigator.mediaDevices?.getUserMedia) {
@@ -282,21 +279,10 @@ export function JournalDemo({
           stream = engine.stream();
         }
         streamRef.current = stream;
-        // Count-in before the take, with the mic already open (founder, 2026-12-07), so nobody misses the first bar.
-        if (countIn > 0) {
-          const controller = new AbortController();
-          countAbortRef.current = controller;
-          const finished = await playCountIn(countIn, {
-            onBeat: setCountDown,
-            signal: controller.signal,
-          });
-          countAbortRef.current = null;
-          setCountDown(0);
-          if (!finished) {
-            stream.getTracks().forEach((track) => track.stop());
-            streamRef.current = null;
-            return;
-          }
+        if (!(await count.finished)) {
+          stream.getTracks().forEach((track) => track.stop());
+          streamRef.current = null;
+          return;
         }
         const mimeType = pickMimeType();
         const recorder = mimeType
@@ -349,7 +335,7 @@ export function JournalDemo({
         );
       }
     },
-    [countIn, demo.stems.length, full, player, startBed],
+    [beginCountIn, demo.stems.length, full, player, startBed],
   );
 
   const discardDraft = useCallback(() => {
@@ -360,7 +346,6 @@ export function JournalDemo({
 
   useEffect(() => {
     return () => {
-      countAbortRef.current?.abort();
       clearTimer();
       stopLoop();
       streamRef.current?.getTracks().forEach((track) => track.stop());
@@ -430,14 +415,16 @@ export function JournalDemo({
       setError(`“${file.name}” isn't audio we can store. Add an MP3, WAV, M4A, FLAC or OGG.`);
       return;
     }
-    if (file.size > MAX_MEMO_BYTES) {
-      setError("That beat is over 10 MB. Use a shorter instrumental.");
+    if (file.size > MAX_BEAT_BYTES) {
+      setError(
+        `“${file.name}” is ${(file.size / 1024 / 1024).toFixed(1)} MB. A beat can be up to 50 MB — bounce a shorter cut.`,
+      );
       return;
     }
     setBusy(true);
     try {
       setStage("Uploading the beat…");
-      const target = await startUpload({
+      const target = await startBeatUpload({
         data: {
           songId,
           name: `beat-${Date.now()}-${file.name}`,
@@ -632,8 +619,13 @@ export function JournalDemo({
               disabled={busy}
               onChange={(event) => {
                 const file = event.target.files?.[0];
-                event.target.value = "";
-                if (file) void uploadBeat(file);
+                if (!file) return;
+                // The File is read after an upload starts, never after clearing the input: Safari drops a blob whose
+                // input was reset in the same tick (founder, 2026-12-07: "won't upload from the picker").
+                window.setTimeout(() => {
+                  event.target.value = "";
+                }, 0);
+                void uploadBeat(file);
               }}
             />
           </label>

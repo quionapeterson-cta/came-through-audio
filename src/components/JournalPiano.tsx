@@ -22,7 +22,7 @@ import {
 } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { CountInBadge } from "@/components/CountInBadge";
-import { playCountIn, readCountIn, writeCountIn, type CountInChoice } from "@/lib/count-in";
+import { useCountIn } from "@/hooks/useCountIn";
 import { cn } from "@/lib/utils";
 import {
   GENRE_VOICINGS,
@@ -186,16 +186,13 @@ export function JournalPiano({
   const [recording, setRecording] = useState(false);
   const [recordMs, setRecordMs] = useState(0);
   const [draft, setDraft] = useState<PianoNote[] | null>(null);
-  const [countIn, setCountIn] = useState<CountInChoice>(() => readCountIn());
-  const [countDown, setCountDown] = useState(0);
-  const countAbortRef = useRef<AbortController | null>(null);
-
-  const changeCountIn = useCallback((next: CountInChoice) => {
-    setCountIn(next);
-    writeCountIn(next);
-  }, []);
-
-  useEffect(() => () => countAbortRef.current?.abort(), []);
+  const {
+    beats: countIn,
+    change: changeCountIn,
+    countDown,
+    begin: beginCountIn,
+    cancel: cancelCountIn,
+  } = useCountIn();
   const [name, setName] = useState("");
   const [saving, setSaving] = useState(false);
   const [playingId, setPlayingId] = useState<string | null>(null);
@@ -446,25 +443,10 @@ export function JournalPiano({
   /** Count-in first (founder, 2026-12-07): the clicks go out, then the take catches whatever follows the one. */
   const startRecording = useCallback(async () => {
     if (recordingRef.current || countDown > 0) return;
-    if (countIn > 0) {
-      const controller = new AbortController();
-      countAbortRef.current = controller;
-      const finished = await playCountIn(countIn, {
-        onBeat: setCountDown,
-        signal: controller.signal,
-      });
-      countAbortRef.current = null;
-      setCountDown(0);
-      if (!finished) return;
-    }
+    const count = beginCountIn();
+    if (!(await count.finished)) return;
     beginCapture();
-  }, [beginCapture, countDown, countIn]);
-
-  const cancelCountIn = useCallback(() => {
-    countAbortRef.current?.abort();
-    countAbortRef.current = null;
-    setCountDown(0);
-  }, []);
+  }, [beginCapture, beginCountIn, countDown]);
 
   const playIdea = useCallback(
     (idea: PianoIdea) => {

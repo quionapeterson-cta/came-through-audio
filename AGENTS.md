@@ -147,6 +147,29 @@ Script"`), `SIGNATURE_CSS` for the screen, `SIGNATURE_FILE` for the `.ttf` a PDF
   words and the progression together. The save validator in `journal.functions.ts` must carry `piano` — a plain
   `z.object` strips it and the idea is silently lost. The voice is synthesized (partials, lowpass, room reverb); there is
   no sample download, and the vocal memo strip sits above the piano, kept slim.
+- **The count-in starts inside the tap, from one shared hook** (founder, 2026-12-07, fixing silent clicks in Safari and on
+  iOS): `useCountIn` (`src/hooks/useCountIn.ts`) is the only count-in the piano idea, the voice memo and the demo stems
+  use. `begin()` is called synchronously in the click, before any `await` — Safari only lets an AudioContext start from
+  a user gesture, and a context built after the microphone permission stays suspended. The caller awaits `finished`
+  after the mic or engine work; `cancel()` aborts before capture. Never create the audio graph in `playCountIn` after an
+  await, and never copy the count-in block into a fourth recorder.
+- **A beat uploads at up to 50 MB, and the picker names MP3 and WAV** (founder, 2026-12-07): `MAX_BEAT_BYTES` with
+  `createJournalBeatUpload` (the memo upload keeps its 10 MB cap), and the `journal-memos` bucket's own limit is 50 MB
+  (`20261207200000_journal-beat-uploads.sql`, applied 2026-12-07) — a three-minute WAV is ~30 MB, and storage refused it
+  with a bare 400. The file input reads the `File` before clearing its value (Safari drops a blob whose input was reset
+  in the same tick).
+- **The journal names itself above the book, and the title sits at the top of the cover** (founder, 2026-12-07):
+  "Came Through Audio · Songwriter's Journal" is a line above the cover card, the book title is the first thing on the
+  cover (no tagline under it), *New song* is a single round **+**, and the book title + *Index* label open the index
+  section below. The cover colour picker is a `<label>` wrapping the real colour input (a hidden input clicked from
+  script does not open the system picker in every browser). The sticker drawer is a row under the colour swatches
+  (`JournalStickerLayer` gets `hideBar` + a controlled `drawerOpen`), so nothing floats over the journal.
+- **Every beat can have its own public page** (founder, 2026-12-07): `producer_beats.public_slug` is made once at listing
+  (`beatSlugFrom`) and never regenerated, `cover_r2_key` holds its art in the private `producer-beats` bucket, and
+  `is_public` is the producer's switch. `/beat/$slug` is signed-out (`getPublicBeat`, no auth middleware, service-role
+  read) and shows only a beat that is **both** `is_published` and `is_public`; it exposes the signed preview and cover
+  links, the three prices and a sign-in CTA — never a storage key or the store around it. The share link is
+  `SITE_URL/beat/<slug>` (`beatShareUrl`), shown on the producer's own card with a copy button.
 - **Every recording tool counts in, and the count-in is one small pill** (founder, 2026-12-07): four clicks, two clicks
   or off, cycled with one tap (`CountInBadge`) and remembered in `cta.countIn`; the clicks and the visual 4-3-2-1 come
   from `playCountIn` in `src/lib/count-in.ts`, so the demo stems, the voice memos and the piano idea all start on the

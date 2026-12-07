@@ -144,6 +144,10 @@ export type ProducerBeat = {
   exclusive_price_cents: number;
   require_buyer_pro_ipi: boolean;
   is_published: boolean;
+  /** Its own public address (added by 20261207210000_public-beats.sql); optional so older rows still type-check. */
+  public_slug?: string | null;
+  cover_r2_key?: string | null;
+  is_public?: boolean | null;
   created_at: string;
 };
 export type BeatOrder = {

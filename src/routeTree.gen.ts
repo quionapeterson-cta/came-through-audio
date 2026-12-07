@@ -36,6 +36,7 @@ import { Route as AdminPartyEmailsRouteImport } from './routes/admin_.party-emai
 import { Route as AdminStaffRouteImport } from './routes/admin_.staff'
 import { Route as AuthCallbackRouteImport } from './routes/auth.callback'
 import { Route as AuthVerifyRouteImport } from './routes/auth.verify'
+import { Route as BeatSlugRouteImport } from './routes/beat.$slug'
 import { Route as ContractPartyIdRouteImport } from './routes/contract.$partyId'
 import { Route as DevFillRouteImport } from './routes/dev.fill'
 import { Route as DevSkyRouteImport } from './routes/dev.sky'
@@ -195,6 +196,11 @@ const AuthCallbackRoute = AuthCallbackRouteImport.update({
 const AuthVerifyRoute = AuthVerifyRouteImport.update({
   id: '/auth/verify',
   path: '/auth/verify',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BeatSlugRoute = BeatSlugRouteImport.update({
+  id: '/beat/$slug',
+  path: '/beat/$slug',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ContractPartyIdRoute = ContractPartyIdRouteImport.update({
@@ -358,6 +364,7 @@ export interface FileRoutesByFullPath {
   '/admin/staff': typeof AdminStaffRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/auth/verify': typeof AuthVerifyRoute
+  '/beat/$slug': typeof BeatSlugRoute
   '/contract/$partyId': typeof ContractPartyIdRoute
   '/dev/fill': typeof DevFillRoute
   '/dev/sky': typeof DevSkyRoute
@@ -412,6 +419,7 @@ export interface FileRoutesByTo {
   '/admin/staff': typeof AdminStaffRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/auth/verify': typeof AuthVerifyRoute
+  '/beat/$slug': typeof BeatSlugRoute
   '/contract/$partyId': typeof ContractPartyIdRoute
   '/dev/fill': typeof DevFillRoute
   '/dev/sky': typeof DevSkyRoute
@@ -467,6 +475,7 @@ export interface FileRoutesById {
   '/admin_/staff': typeof AdminStaffRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/auth/verify': typeof AuthVerifyRoute
+  '/beat/$slug': typeof BeatSlugRoute
   '/contract/$partyId': typeof ContractPartyIdRoute
   '/dev/fill': typeof DevFillRoute
   '/dev/sky': typeof DevSkyRoute
@@ -523,6 +532,7 @@ export interface FileRouteTypes {
     | '/admin/staff'
     | '/auth/callback'
     | '/auth/verify'
+    | '/beat/$slug'
     | '/contract/$partyId'
     | '/dev/fill'
     | '/dev/sky'
@@ -577,6 +587,7 @@ export interface FileRouteTypes {
     | '/admin/staff'
     | '/auth/callback'
     | '/auth/verify'
+    | '/beat/$slug'
     | '/contract/$partyId'
     | '/dev/fill'
     | '/dev/sky'
@@ -631,6 +642,7 @@ export interface FileRouteTypes {
     | '/admin_/staff'
     | '/auth/callback'
     | '/auth/verify'
+    | '/beat/$slug'
     | '/contract/$partyId'
     | '/dev/fill'
     | '/dev/sky'
@@ -686,6 +698,7 @@ export interface RootRouteChildren {
   AdminStaffRoute: typeof AdminStaffRoute
   AuthCallbackRoute: typeof AuthCallbackRoute
   AuthVerifyRoute: typeof AuthVerifyRoute
+  BeatSlugRoute: typeof BeatSlugRoute
   ContractPartyIdRoute: typeof ContractPartyIdRoute
   DevFillRoute: typeof DevFillRoute
   DevSkyRoute: typeof DevSkyRoute
@@ -904,6 +917,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthVerifyRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/beat/$slug': {
+      id: '/beat/$slug'
+      path: '/beat/$slug'
+      fullPath: '/beat/$slug'
+      preLoaderRoute: typeof BeatSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/contract/$partyId': {
       id: '/contract/$partyId'
       path: '/contract/$partyId'
@@ -1110,6 +1130,7 @@ const rootRouteChildren: RootRouteChildren = {
   AdminStaffRoute: AdminStaffRoute,
   AuthCallbackRoute: AuthCallbackRoute,
   AuthVerifyRoute: AuthVerifyRoute,
+  BeatSlugRoute: BeatSlugRoute,
   ContractPartyIdRoute: ContractPartyIdRoute,
   DevFillRoute: DevFillRoute,
   DevSkyRoute: DevSkyRoute,

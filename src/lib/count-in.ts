@@ -5,6 +5,10 @@
  * offers four clicks (or two) before the take begins. The clicks are synthesized here, once, and the choice is a small
  * remembered preference (`cta.countIn`), never a new setting screen. The visual count rides on the same clock, so a
  * browser that blocks the click audio still shows the beats.
+ *
+ * `startCountIn` must be called synchronously inside the tap that starts the take: Safari and iOS only let an
+ * AudioContext start from a user gesture, and a context created after an `await` (the microphone permission, say) stays
+ * suspended, so the clicks are silent. The promise it returns can be awaited as late as the caller likes.
  */
 export type CountInChoice = 0 | 2 | 4;
 
@@ -66,32 +70,37 @@ export type CountInOptions = {
   /** Called with 4, 3, 2, 1 and then 0 once the last click has sounded. */
   onBeat?: (remaining: number) => void;
   bpm?: number;
-  signal?: AbortSignal;
+};
+
+/** A running count-in: await `finished` (true = start the take), or `cancel` it. */
+export type CountInRun = {
+  finished: Promise<boolean>;
+  cancel: () => void;
 };
 
 /**
- * Clicks the count-in and resolves true when the take should start, or false if it was cancelled or aborted.
- * The context is opened here and closed at the end, so a count-in never leaves a second audio graph behind.
+ * Starts the count-in immediately, in the current tap. Returns at once; the caller awaits `finished` whenever it is
+ * ready, so a microphone permission prompt in between never costs the clicks.
  */
-export async function playCountIn(
+export function startCountIn(
   beats: CountInChoice,
-  { onBeat, bpm = COUNT_IN_BPM, signal }: CountInOptions = {},
-): Promise<boolean> {
-  if (beats <= 0) return true;
-  if (signal?.aborted) return false;
+  { onBeat, bpm = COUNT_IN_BPM }: CountInOptions = {},
+): CountInRun {
+  if (beats <= 0) return { finished: Promise.resolve(true), cancel: () => {} };
 
   const beatMs = Math.round(60_000 / bpm);
+  let ctx: AudioContext | null = null;
   const Ctor =
     typeof window === "undefined"
       ? undefined
       : (window.AudioContext ??
         (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext);
 
-  let ctx: AudioContext | null = null;
   try {
     if (Ctor) {
       ctx = new Ctor();
-      if (ctx.state === "suspended") await ctx.resume().catch(() => {});
+      // Called from the tap, never after an await: this is what makes the clicks audible in Safari and on iOS.
+      void ctx.resume().catch(() => {});
       const base = ctx.currentTime + 0.06;
       for (let index = 0; index < beats; index += 1) {
         const at = base + (index * beatMs) / 1000;
@@ -110,26 +119,50 @@ export async function playCountIn(
       }
     }
   } catch {
-    /* the visual count still runs without a click */
+    ctx = null;
   }
 
   const timers: number[] = [];
-  for (let index = 0; index < beats; index += 1) {
-    timers.push(window.setTimeout(() => onBeat?.(beats - index), index * beatMs));
-  }
+  let settled = false;
+  let resolveFinished: (start: boolean) => void = () => {};
 
-  const finished = await new Promise<boolean>((resolve) => {
-    const done = window.setTimeout(() => resolve(true), beats * beatMs);
-    if (!signal) return;
-    const onAbort = () => {
-      window.clearTimeout(done);
-      resolve(false);
-    };
-    signal.addEventListener("abort", onAbort, { once: true });
+  const close = () => {
+    for (const timer of timers) window.clearTimeout(timer);
+    timers.length = 0;
+    if (ctx && ctx.state !== "closed") void ctx.close().catch(() => {});
+    ctx = null;
+  };
+
+  const finish = (start: boolean) => {
+    if (settled) return;
+    settled = true;
+    close();
+    onBeat?.(0);
+    resolveFinished(start);
+  };
+
+  const finished = new Promise<boolean>((resolve) => {
+    resolveFinished = resolve;
+    for (let index = 0; index < beats; index += 1) {
+      timers.push(window.setTimeout(() => onBeat?.(beats - index), index * beatMs));
+    }
+    timers.push(window.setTimeout(() => finish(true), beats * beatMs));
   });
 
-  for (const timer of timers) window.clearTimeout(timer);
-  onBeat?.(0);
-  if (ctx && ctx.state !== "closed") void ctx.close().catch(() => {});
-  return finished && !signal?.aborted;
+  return { finished, cancel: () => finish(false) };
+}
+
+/** Convenience wrapper for a caller that can await: true when the take should start. */
+export async function playCountIn(
+  beats: CountInChoice,
+  options: CountInOptions & { signal?: AbortSignal } = {},
+): Promise<boolean> {
+  if (beats <= 0) return true;
+  if (options.signal?.aborted) return false;
+  const run = startCountIn(beats, options);
+  const onAbort = () => run.cancel();
+  options.signal?.addEventListener("abort", onAbort, { once: true });
+  const start = await run.finished;
+  options.signal?.removeEventListener("abort", onAbort);
+  return start && !options.signal?.aborted;
 }

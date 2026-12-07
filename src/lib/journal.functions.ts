@@ -13,6 +13,7 @@ import {
   BEAT_PLATFORM_FEE_BPS,
   GENRE_VOICINGS,
   JOURNAL_MEMO_BUCKET,
+  MAX_BEAT_BYTES,
   MAX_MEMO_BYTES,
   PRODUCER_BEAT_BUCKET,
   SCALE_MODES,
@@ -46,6 +47,7 @@ import {
   markDealFunded,
   markOrderPaid,
   openOrder,
+  publicBeat,
   readCover,
   readDeal,
   readPage,
@@ -55,6 +57,7 @@ import {
   requireSong,
   saveBeat,
   saveSong,
+  setBeatVisibility,
   saveSticker,
   setReminder,
   setTheme,
@@ -498,6 +501,34 @@ export const createJournalMemoUpload = createServerFn({ method: "POST" })
     return { path, token: signed.token };
   });
 
+export const createJournalBeatUpload = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) =>
+    z
+      .object({
+        songId: uuid,
+        name: z.string().trim().min(1).max(200),
+        size: z.number().int().positive().max(MAX_BEAT_BYTES),
+        type: z.string().trim().max(120),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data, context }): Promise<{ path: string; token: string }> => {
+    const client = await db();
+    await requireSong(client, context.userId, data.songId, "edit");
+    const audio =
+      /^audio\//i.test(data.type) ||
+      /\.(mp3|wav|m4a|ogg|webm|aac|flac|aiff?|opus)$/i.test(data.name);
+    if (!audio) throw new Error("Add an audio file for the beat.");
+    const safe = data.name.replace(/[^a-zA-Z0-9._-]+/g, "-").slice(-80) || "beat.mp3";
+    const path = `${context.userId}/${data.songId}/${crypto.randomUUID()}-${safe}`;
+    const { data: signed, error } = await client.storage
+      .from(JOURNAL_MEMO_BUCKET)
+      .createSignedUploadUrl(path);
+    if (error || !signed) throw new Error("Couldn't start the beat upload. Try again.");
+    return { path, token: signed.token };
+  });
+
 export const addJournalVoiceMemo = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: unknown) =>
@@ -828,12 +859,56 @@ const beatInput = z.object({
   exclusiveCents: z.number().int().min(0).max(10_000_000),
   requireBuyerProIpi: z.boolean().default(true),
   isPublished: z.boolean().default(true),
+  coverKey: z.string().trim().max(500).default(""),
+  isPublic: z.boolean().default(false),
 });
 
 export const saveProducerBeat = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: unknown) => beatInput.parse(d))
   .handler(async ({ data, context }) => saveBeat(await db(), context.userId, data));
+
+/** A cover image for one beat: uploaded straight to the owner's own folder in the producer bucket. */
+export const createBeatCoverUpload = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) =>
+    z
+      .object({
+        name: z.string().trim().min(1).max(200),
+        size: z
+          .number()
+          .int()
+          .positive()
+          .max(8 * 1024 * 1024),
+        type: z.string().trim().max(120),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data, context }): Promise<{ path: string; token: string }> => {
+    const client = await db();
+    if (!/^image\//i.test(data.type))
+      throw new Error("Cover art has to be a JPG, PNG or WebP image.");
+    const safe = data.name.replace(/[^a-zA-Z0-9._-]+/g, "-").slice(-80) || "cover.jpg";
+    const path = `${context.userId}/covers/${crypto.randomUUID()}-${safe}`;
+    const { data: signed, error } = await client.storage
+      .from(PRODUCER_BEAT_BUCKET)
+      .createSignedUploadUrl(path);
+    if (error || !signed) throw new Error("Couldn't start the cover upload. Try again.");
+    return { path, token: signed.token };
+  });
+
+/** A producer publishes one beat to its own public page (or takes it down again). */
+export const setProducerBeatPublic = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ id: uuid, isPublic: z.boolean() }).parse(d))
+  .handler(async ({ data, context }) =>
+    setBeatVisibility(await db(), context.userId, data.id, data.isPublic),
+  );
+
+/** Public: one beat's page, read without an account. Returns null when it is not published and public. */
+export const getPublicBeat = createServerFn({ method: "GET" })
+  .inputValidator((d: unknown) => z.object({ slug: z.string().trim().min(1).max(120) }).parse(d))
+  .handler(async ({ data }) => publicBeat(await db(), data.slug));
 
 export const deleteProducerBeat = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])

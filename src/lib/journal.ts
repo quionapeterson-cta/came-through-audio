@@ -9,6 +9,8 @@
 export const JOURNAL_MEMO_BUCKET = "journal-memos";
 export const PRODUCER_BEAT_BUCKET = "producer-beats";
 export const MAX_MEMO_BYTES = 10 * 1024 * 1024;
+/** A beat is a whole instrumental: a three-minute WAV is ~30 MB, so the beat upload has its own ceiling. */
+export const MAX_BEAT_BYTES = 50 * 1024 * 1024;
 export const MAX_MEMOS_PER_SONG = 3;
 export const MAX_MEMO_SECONDS = 600;
 /** A share is a percentage of the composition, so the writers together can never exceed it. */

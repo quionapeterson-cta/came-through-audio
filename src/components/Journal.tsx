@@ -9,6 +9,7 @@ import {
   Copy,
   DollarSign,
   FileMusic,
+  Globe,
   Headphones,
   History,
   Loader2,
@@ -77,6 +78,7 @@ import {
   buyProducerBeat,
   confirmBeatOrder,
   confirmDealPayment,
+  createBeatCoverUpload,
   createBeatPreviewUpload,
   createDealStemUpload,
   createJournalSong,
@@ -98,6 +100,7 @@ import {
   saveJournalSong,
   saveJournalSticker,
   saveProducerBeat,
+  setProducerBeatPublic,
   sendProducerDealAction,
   setJournalReminder,
   setJournalTheme,
@@ -378,6 +381,7 @@ function Cover({
   const [savingSticker, setSavingSticker] = useState(false);
   const [customCover, setCustomCover] = useState<string | null>(null);
   const [savedCovers, setSavedCovers] = useState<string[]>([]);
+  const [stickerDrawer, setStickerDrawer] = useState(false);
   const colorInput = useRef<HTMLInputElement>(null);
   const fnStickerDelete = useServerFn(deleteJournalSticker);
   const saveSticker = useServerFn(saveJournalSticker);
@@ -442,6 +446,10 @@ function Cover({
 
   return (
     <div className="space-y-6">
+      {/* The journal names itself above the book, not on it (founder, 2026-12-07). */}
+      <p className="text-center text-[10px] font-bold uppercase tracking-[0.35em] text-muted-foreground">
+        Came Through Audio · Songwriter’s Journal
+      </p>
       <div
         className="relative min-h-[440px] overflow-hidden rounded-[28px] border-2 p-6 pb-24 shadow-2xl sm:min-h-[560px] sm:p-10"
         style={{
@@ -489,14 +497,11 @@ function Cover({
             await fnStickerDelete({ data: { id } });
             await onStickerSaved();
           }}
+          hideBar
+          drawerOpen={stickerDrawer}
+          onDrawerOpenChange={setStickerDrawer}
         />
         <div className="relative z-10 mx-auto max-w-2xl text-center">
-          <p
-            className="text-[10px] font-bold uppercase tracking-[0.35em] opacity-70"
-            style={{ color: theme.accent }}
-          >
-            Came Through Audio · Songwriter’s Journal
-          </p>
           {editing ? (
             <div className="mx-auto mt-3 flex max-w-xl gap-2">
               <Input
@@ -522,7 +527,7 @@ function Cover({
             </div>
           ) : (
             <h2
-              className="mt-3 flex items-center justify-center gap-2 text-2xl font-black leading-tight sm:text-4xl"
+              className="flex flex-wrap items-center justify-center gap-2 text-2xl font-black leading-tight sm:text-4xl"
               style={{ color: theme.ink }}
             >
               {title}
@@ -536,16 +541,15 @@ function Cover({
               </button>
             </h2>
           )}
-          <p className="mt-3 text-sm opacity-75">
-            Ideas, hooks and drafts — written before the paperwork, kept as evidence after it.
-          </p>
           {/* Two even buttons on a phone, side by side from sm up (founder, 2026-12-07: aligned, not wrapped). */}
-          <div className="mx-auto mt-5 flex w-full max-w-sm flex-col items-stretch justify-center gap-2 sm:max-w-none sm:flex-row sm:items-center">
+          <div className="mx-auto mt-5 flex w-full max-w-sm flex-col items-center justify-center gap-2 sm:max-w-none sm:flex-row">
             <Button
               onClick={() => void onNewSong()}
-              className="w-full justify-center bg-[#004AAD] text-white hover:bg-[#004AAD]/90 sm:w-auto"
+              aria-label="New song"
+              title="New song"
+              className="mx-auto h-11 w-11 shrink-0 justify-center rounded-full bg-[#004AAD] p-0 text-white hover:bg-[#004AAD]/90 sm:mx-0"
             >
-              <Plus className="h-4 w-4" /> New song
+              <Plus className="h-5 w-5" />
             </Button>
             <a href="#journal-toc" className="block sm:inline-block">
               <Button
@@ -609,29 +613,48 @@ function Cover({
               />
             );
           })}
-          <button
-            type="button"
+          {/* A label around the colour input: a label opens the system picker on every browser, a hidden input does not. */}
+          <label
             title="Pick your own cover colour"
             aria-label="Pick your own cover colour"
-            onClick={() => colorInput.current?.click()}
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-dashed border-border text-muted-foreground transition hover:scale-105 hover:text-foreground"
+            className="relative flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-full border border-dashed border-border text-muted-foreground transition hover:scale-105 hover:text-foreground"
           >
             <Plus className="h-3.5 w-3.5" />
-          </button>
-          <input
-            ref={colorInput}
-            type="color"
-            value={customCover ?? "#004AAD"}
-            aria-label="Custom cover colour"
-            className="sr-only"
-            onChange={(event) => void applyCustom(event.target.value)}
-          />
+            <input
+              ref={colorInput}
+              type="color"
+              value={customCover ?? "#004AAD"}
+              aria-label="Custom cover colour"
+              className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+              onChange={(event) => void applyCustom(event.target.value)}
+            />
+          </label>
         </div>
         <span className="hidden shrink-0 text-[11px] text-muted-foreground sm:inline">
           {theme.label} · saved to your account
         </span>
       </div>
 
+      {/* The sticker drawer sits under the colours, so the journal itself stays in view (founder, 2026-12-07). */}
+      <div className="flex items-center justify-between gap-2 rounded-2xl border border-border bg-card/60 px-3 py-2">
+        <span className="text-[11px] font-bold uppercase tracking-[0.18em] text-muted-foreground">
+          Decorate
+        </span>
+        <button
+          type="button"
+          onClick={() => setStickerDrawer(true)}
+          className="inline-flex h-7 items-center gap-1.5 rounded-full bg-[#FFD700] px-3 text-[11px] font-bold text-[#0b0b0b] transition hover:bg-[#FFD700]/90"
+        >
+          <Sparkles className="h-3.5 w-3.5" /> Stickers
+        </button>
+      </div>
+
+      <div className="flex flex-wrap items-baseline justify-between gap-2 px-1">
+        <h3 className="text-lg font-bold">{title}</h3>
+        <span className="text-[10px] font-bold uppercase tracking-[0.3em] text-muted-foreground">
+          Index
+        </span>
+      </div>
       <div id="journal-toc" className={card}>
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="inline-flex rounded-lg bg-muted p-1">
@@ -2449,7 +2472,9 @@ function DealRoom({
 function BeatHub({ userId }: { userId: string }) {
   const fn = useServerFn(listBeatStore);
   const fnDelete = useServerFn(deleteProducerBeat);
+  const fnPublic = useServerFn(setProducerBeatPublic);
   const [beats, setBeats] = useState<BeatView[]>([]);
+  const [busyId, setBusyId] = useState<string | null>(null);
   const [orders, setOrders] = useState<OrderView[]>([]);
   const [buy, setBuy] = useState<BeatView | null>(null);
   const [listing, setListing] = useState(false);
@@ -2463,6 +2488,29 @@ function BeatHub({ userId }: { userId: string }) {
       toast.error(e instanceof Error ? e.message : "Couldn't load the store."),
     );
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** One tap publishes a beat to its own page; the link is the same one it always has. */
+  const togglePublic = async (beat: BeatView) => {
+    setBusyId(beat.id);
+    try {
+      await fnPublic({ data: { id: beat.id, isPublic: !beat.isPublic } });
+      await load();
+      toast.success(beat.isPublic ? "That beat's public page is off." : "Its own page is live.");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Couldn't change that.");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const copyShareLink = async (url: string) => {
+    try {
+      await navigator.clipboard.writeText(url);
+      toast.success("Link copied.");
+    } catch {
+      toast.error(`Copy this link: ${url}`);
+    }
+  };
   return (
     <div className="space-y-4">
       {beats.some((b) => b.isMine) ? <PayoutCard /> : null}
@@ -2484,58 +2532,89 @@ function BeatHub({ userId }: { userId: string }) {
       ) : (
         <div className="grid gap-3 md:grid-cols-2">
           {beats.map((b) => (
-            <div key={b.id} className="rounded-xl border border-border bg-card p-4">
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <p className="font-semibold">{b.title}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {b.producerName} ·{" "}
-                    {[b.musicalKey, b.bpm ? `${b.bpm} BPM` : "", b.genre]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </p>
-                </div>
-                {b.taggedPreview ? (
-                  <span className="rounded-full border border-border px-2 py-0.5 text-[10px]">
-                    Tagged
-                  </span>
-                ) : null}
-              </div>
-              {b.previewUrl ? (
-                <audio controls src={b.previewUrl} className="mt-3 h-9 w-full" />
-              ) : (
-                <p className="mt-3 text-xs text-muted-foreground">No preview uploaded.</p>
-              )}
-              <div className="mt-3 flex flex-wrap gap-2 text-xs">
-                <span className="rounded-full border border-border px-2 py-0.5">
-                  Lease {formatCents(b.nonExclusiveCents)}
-                </span>
-                <span className="rounded-full border border-border px-2 py-0.5">
-                  Trackout {formatCents(b.trackoutCents)}
-                </span>
-                <span className="rounded-full border border-border px-2 py-0.5">
-                  Exclusive {formatCents(b.exclusiveCents)}
-                </span>
-              </div>
-              <div className="mt-3 flex gap-2">
-                {b.isMine ? (
-                  <>
-                    <span className="text-xs text-muted-foreground">
-                      Your listing{!b.isPublished ? " · hidden" : ""}
+            <div key={b.id} className="overflow-hidden rounded-xl border border-border bg-card">
+              {b.coverUrl ? (
+                <img
+                  src={b.coverUrl}
+                  alt=""
+                  loading="lazy"
+                  className="aspect-[16/9] w-full object-cover"
+                />
+              ) : null}
+              <div className="p-4">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="font-semibold">{b.title}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {b.producerName} ·{" "}
+                      {[b.musicalKey, b.bpm ? `${b.bpm} BPM` : "", b.genre]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </p>
+                  </div>
+                  {b.taggedPreview ? (
+                    <span className="rounded-full border border-border px-2 py-0.5 text-[10px]">
+                      Tagged
                     </span>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => void fnDelete({ data: { id: b.id } }).then(load)}
-                    >
-                      <Trash2 className="h-3 w-3" />
-                    </Button>
-                  </>
+                  ) : null}
+                </div>
+                {b.previewUrl ? (
+                  <audio controls src={b.previewUrl} className="mt-3 h-9 w-full" />
                 ) : (
-                  <Button size="sm" onClick={() => setBuy(b)}>
-                    Buy a license
-                  </Button>
+                  <p className="mt-3 text-xs text-muted-foreground">No preview uploaded.</p>
                 )}
+                <div className="mt-3 flex flex-wrap gap-2 text-xs">
+                  <span className="rounded-full border border-border px-2 py-0.5">
+                    Lease {formatCents(b.nonExclusiveCents)}
+                  </span>
+                  <span className="rounded-full border border-border px-2 py-0.5">
+                    Trackout {formatCents(b.trackoutCents)}
+                  </span>
+                  <span className="rounded-full border border-border px-2 py-0.5">
+                    Exclusive {formatCents(b.exclusiveCents)}
+                  </span>
+                </div>
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  {b.isMine ? (
+                    <>
+                      <span className="text-xs text-muted-foreground">
+                        Your listing{!b.isPublished ? " · hidden" : ""}
+                      </span>
+                      <Button
+                        size="sm"
+                        variant={b.isPublic ? "default" : "outline"}
+                        disabled={busyId === b.id}
+                        onClick={() => void togglePublic(b)}
+                      >
+                        <Globe className="h-3 w-3" />{" "}
+                        {b.isPublic ? "Public page on" : "Make public"}
+                      </Button>
+                      {b.isPublic && b.shareUrl ? (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => void copyShareLink(b.shareUrl)}
+                        >
+                          <Copy className="h-3 w-3" /> Copy link
+                        </Button>
+                      ) : null}
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => void fnDelete({ data: { id: b.id } }).then(load)}
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </Button>
+                    </>
+                  ) : (
+                    <Button size="sm" onClick={() => setBuy(b)}>
+                      Buy a license
+                    </Button>
+                  )}
+                </div>
+                {b.isMine && b.isPublic && b.shareUrl ? (
+                  <p className="mt-2 truncate text-[11px] text-muted-foreground">{b.shareUrl}</p>
+                ) : null}
               </div>
             </div>
           ))}
@@ -2684,6 +2763,9 @@ function ListBeatDialog({
   const [busy, setBusy] = useState(false);
   // A producer can sell a master already in My Catalog instead of uploading a second copy by hand.
   const [source, setSource] = useState<"upload" | "catalog">("upload");
+  const [coverFile, setCoverFile] = useState<File | null>(null);
+  const [isPublic, setIsPublic] = useState(true);
+  const fnCover = useServerFn(createBeatCoverUpload);
   const [catalogId, setCatalogId] = useState("");
   const [masters, setMasters] = useState<CatalogTrack[]>([]);
   const [loadingMasters, setLoadingMasters] = useState(true);
@@ -2819,7 +2901,26 @@ function ListBeatDialog({
               </>
             )}
           </div>
+          <div className="space-y-1">
+            <Label>Cover art (optional)</Label>
+            <Input
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              onChange={(e) => setCoverFile(e.target.files?.[0] ?? null)}
+            />
+            <p className="text-[11px] text-muted-foreground">
+              JPG, PNG or WebP. It is the picture on the beat's own page.
+            </p>
+          </div>
           <div className="space-y-1 text-sm">
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={isPublic}
+                onChange={(e) => setIsPublic(e.target.checked)}
+              />{" "}
+              Give this beat its own public page
+            </label>
             <label className="flex items-center gap-2">
               <input
                 type="checkbox"
@@ -2873,6 +2974,23 @@ function ListBeatDialog({
                     contentType: type,
                   });
                 if (error) throw new Error("The preview didn't finish uploading. Try again.");
+                let coverKey = "";
+                if (coverFile) {
+                  const cover = await fnCover({
+                    data: {
+                      name: coverFile.name,
+                      size: coverFile.size,
+                      type: coverFile.type || "image/jpeg",
+                    },
+                  });
+                  const { error: coverError } = await supabase.storage
+                    .from(PRODUCER_BEAT_BUCKET)
+                    .uploadToSignedUrl(cover.path, cover.token, coverFile, {
+                      contentType: coverFile.type || "image/jpeg",
+                    });
+                  if (coverError) throw new Error("The cover didn't finish uploading. Try again.");
+                  coverKey = cover.path;
+                }
                 await fnSave({
                   data: {
                     title,
@@ -2886,6 +3004,8 @@ function ListBeatDialog({
                     exclusiveCents: Math.round(Number(exclusive || 0) * 100),
                     requireBuyerProIpi: requiresIpi,
                     isPublished: true,
+                    coverKey,
+                    isPublic,
                   },
                 });
                 await onListed();

@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { CountInBadge } from "@/components/CountInBadge";
-import { playCountIn, readCountIn, writeCountIn, type CountInChoice } from "@/lib/count-in";
+import { useCountIn } from "@/hooks/useCountIn";
 import { supabase } from "@/integrations/supabase/client";
 import { addJournalVoiceMemo, createJournalMemoUpload } from "@/lib/journal.functions";
 import { JOURNAL_MEMO_BUCKET, MAX_MEMO_BYTES } from "@/lib/journal";
@@ -75,14 +75,13 @@ export function JournalRecorder({
   const addMemo = useServerFn(addJournalVoiceMemo);
 
   const [recording, setRecording] = useState(false);
-  const [countIn, setCountIn] = useState<CountInChoice>(() => readCountIn());
-  const [countDown, setCountDown] = useState(0);
-  const countAbortRef = useRef<AbortController | null>(null);
-
-  const changeCountIn = useCallback((next: CountInChoice) => {
-    setCountIn(next);
-    writeCountIn(next);
-  }, []);
+  const {
+    beats: countIn,
+    change: changeCountIn,
+    countDown,
+    begin: beginCountIn,
+    cancel: cancelCountIn,
+  } = useCountIn();
   const [elapsed, setElapsed] = useState(0);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [label, setLabel] = useState(() => defaultLabel(memos.length));
@@ -205,22 +204,14 @@ export function JournalRecorder({
       return;
     }
     try {
+      // Started inside the tap, before the microphone await: Safari only lets an AudioContext start from a gesture, so
+      // the clicks would otherwise be silent there (founder, 2026-12-07).
+      const count = beginCountIn();
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       streamRef.current = stream;
-      // The mic is open, so the count-in happens before the first capture — a writer hears four clicks, then comes in.
-      if (countIn > 0) {
-        const controller = new AbortController();
-        countAbortRef.current = controller;
-        const finished = await playCountIn(countIn, {
-          onBeat: setCountDown,
-          signal: controller.signal,
-        });
-        countAbortRef.current = null;
-        setCountDown(0);
-        if (!finished) {
-          stopTracks();
-          return;
-        }
+      if (!(await count.finished)) {
+        stopTracks();
+        return;
       }
       const mimeType = pickMimeType();
       const recorder = mimeType
@@ -284,12 +275,10 @@ export function JournalRecorder({
           : "The microphone couldn't start. Check that no other app is using it.",
       );
     }
-  }, [memos.length, countIn, drawWaveform, stopTracks, closeAudio]);
+  }, [memos.length, beginCountIn, drawWaveform, stopTracks, closeAudio]);
 
   useEffect(() => {
     return () => {
-      countAbortRef.current?.abort();
-      countAbortRef.current = null;
       clearTimer();
       closeAudio();
       stopTracks();
@@ -360,7 +349,7 @@ export function JournalRecorder({
           type="button"
           onClick={() => {
             if (countDown > 0) {
-              countAbortRef.current?.abort();
+              cancelCountIn();
               return;
             }
             if (recording) stopRecording();
