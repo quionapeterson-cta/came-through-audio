@@ -17,6 +17,7 @@ import {
   ShieldCheck,
   Building2,
   FileSignature,
+  Headphones,
   Receipt,
   Users,
   ArrowLeft,
@@ -298,6 +299,17 @@ function AdminPage() {
               <Badge variant="outline" className="border-ink-border text-ink-foreground">
                 {formatStaffRoleLabel(access.role)}
               </Badge>
+              {/* The A&R room is its own route, so the queue has a clean page for a daily session (2026-12-07). */}
+              <Button
+                asChild
+                variant="ghost"
+                className="text-ink-muted hover:bg-ink-border hover:text-ink-foreground"
+              >
+                <Link to="/admin/ar-swipe">
+                  <Headphones className="h-4 w-4" />
+                  A&amp;R Swipe
+                </Link>
+              </Button>
               {access.canManageStaff && (
                 <Button
                   asChild

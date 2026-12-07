@@ -6,3 +6,5 @@ pnpm-lock.yaml
 package-lock.json
 bun.lock
 routeTree.gen.ts
+# Generator output: keep its own semicolon-free shape so a format pass never rewrites 7,000 lines.
+src/integrations/supabase/types.ts

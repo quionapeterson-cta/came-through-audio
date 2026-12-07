@@ -1018,3 +1018,23 @@ rules keep it consistent as features are added.
 - **Fixed bottom controls keep clear of the home indicator**: `--safe-area-bottom` / `.safe-bottom` come from
   `env(safe-area-inset-bottom)` and are applied to the help bubble and every bottom sheet. `viewport-fit=cover` in the
   root viewport meta is what makes those insets resolve.
+
+## SoundCloud Submissions & the A&R Queue (always follow)
+
+- **The queue is the only demo inbox** (founder, 2026-12-07): `/contact-us` is the corporate door for partnerships, press
+  and general inquiries, and its fourth card sends artists to `/soundcloud-submission` instead of opening the corporate
+  form. Never offer a demo by email, and never let the corporate form stand in for the queue.
+- **Fifty tracks a week, two a week from one artist** (founder, 2026-12-07): three filled weeks in a row move every artist
+  to one a week until a week does not fill. The numbers and the Monday 7:00 AM company-clock reset live in
+  `src/lib/soundcloud.ts`; the form closes when the counter hits 50 and returns on its own. Both caps are checked again
+  server-side before an upload URL is issued, so the page is never the enforcement.
+- **Each track is heard twice** (founder, 2026-12-07): a staff member votes once per pass, and three positive votes approve
+  a track for the SoundCloud playlist. The week's most-approved approved track is the Artist Spotlight pick; a super
+  admin or the Marketing department's lead publishes it from `/admin/ar-swipe` with their own blurb and the official
+  playlist link (`canPublishArtistSpotlight`), and the homepage section stays absent until they do. Never auto-publish a
+  pick, and never widen publishing to every staff member who can vote.
+- **MP3s stay private** (founder, 2026-12-07): the browser uploads straight to the private `soundcloud-submissions`
+  bucket with a signed URL the server issues for the artist's own folder, and playback uses a short-lived signed link.
+  The file never travels through a server function's payload, and no bucket is made public for a player.
+- **The official playlist link arrives later**: keep `SOUNDCLOUD_PLAYLIST_URL` empty until the founder provides it, and
+  let the page say it is coming rather than inventing an address.

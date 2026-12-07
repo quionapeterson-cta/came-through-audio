@@ -100,6 +100,8 @@ const REVIEW_PAGES = new Set([
   "/plans",
   "/contact",
   "/contact-us",
+  // The SoundCloud queue is reached from Contact Us, so it stays open while the preview gate is on.
+  "/soundcloud-submission",
   "/terms-of-service",
   "/terms-and-conditions",
   "/privacy-policy",

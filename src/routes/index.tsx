@@ -56,6 +56,7 @@ import { DEFAULT_SOCIALS } from "@/lib/social";
 import { SocialLinks } from "@/components/SocialLinks";
 import { BrandLockup } from "@/components/BrandLockup";
 import { TestimonialCard } from "@/components/TestimonialCard";
+import { WeeklyArtistSpotlight } from "@/components/WeeklyArtistSpotlight";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -1106,6 +1107,9 @@ function Landing() {
           </div>
         </div>
       </section>
+
+      {/* Published by an admin from the A&R queue; absent until a week's pick is ready (founder, 2026-12-07). */}
+      <WeeklyArtistSpotlight />
 
       <section id="plans" className="scroll-mt-4 bg-background py-20">
         <div className="mx-auto max-w-6xl px-4 sm:px-6">

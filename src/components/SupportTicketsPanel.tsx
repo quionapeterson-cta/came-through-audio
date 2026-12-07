@@ -180,7 +180,9 @@ export function SupportTicketsPanel({
             <span className="min-w-0">
               <span className="block font-semibold">{t.subject}</span>
               <span className="block text-sm text-muted-foreground">
-                {t.name} · {t.email} · {new Date(t.created_at).toLocaleString()}
+                {t.name}
+                {t.company ? ` · ${t.company}` : ""} · {t.email} ·{" "}
+                {new Date(t.created_at).toLocaleString()}
               </span>
             </span>
             <span className="flex flex-wrap items-center gap-2">

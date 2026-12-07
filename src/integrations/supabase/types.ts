@@ -2947,6 +2947,121 @@ export type Database = {
         }
         Relationships: []
       }
+      soundcloud_spotlights: {
+        Row: {
+          editorial_blurb: string
+          id: string
+          playlist_url: string | null
+          published_at: string
+          published_by: string | null
+          submission_id: string
+          week_start: string
+        }
+        ComputedFields: never
+        Insert: {
+          editorial_blurb: string
+          id?: string
+          playlist_url?: string | null
+          published_at?: string
+          published_by?: string | null
+          submission_id: string
+          week_start: string
+        }
+        Update: {
+          editorial_blurb?: string
+          id?: string
+          playlist_url?: string | null
+          published_at?: string
+          published_by?: string | null
+          submission_id?: string
+          week_start?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "soundcloud_spotlights_submission_id_fkey"
+            columns: ["submission_id"]
+            isOneToOne: false
+            referencedRelation: "soundcloud_submissions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      soundcloud_submissions: {
+        Row: {
+          approved_at: string | null
+          artist_name: string
+          created_at: string
+          genre: string
+          id: string
+          mp3_path: string
+          perpetual_playlist_agreement: boolean
+          track_title: string
+          user_id: string
+          week_start: string
+        }
+        ComputedFields: never
+        Insert: {
+          approved_at?: string | null
+          artist_name: string
+          created_at?: string
+          genre: string
+          id?: string
+          mp3_path: string
+          perpetual_playlist_agreement?: boolean
+          track_title: string
+          user_id: string
+          week_start: string
+        }
+        Update: {
+          approved_at?: string | null
+          artist_name?: string
+          created_at?: string
+          genre?: string
+          id?: string
+          mp3_path?: string
+          perpetual_playlist_agreement?: boolean
+          track_title?: string
+          user_id?: string
+          week_start?: string
+        }
+        Relationships: []
+      }
+      soundcloud_votes: {
+        Row: {
+          created_at: string
+          id: string
+          round: number
+          submission_id: string
+          vote: string
+          voter_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          round: number
+          submission_id: string
+          vote: string
+          voter_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          round?: number
+          submission_id?: string
+          vote?: string
+          voter_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "soundcloud_votes_submission_id_fkey"
+            columns: ["submission_id"]
+            isOneToOne: false
+            referencedRelation: "soundcloud_submissions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       split_sheets: {
         Row: {
           artist_name: string | null
@@ -3443,6 +3558,7 @@ export type Database = {
         Row: {
           category: string
           channel: string
+          company: string | null
           created_at: string
           email: string
           escalated_founder: boolean
@@ -3463,6 +3579,7 @@ export type Database = {
         Insert: {
           category?: string
           channel?: string
+          company?: string | null
           created_at?: string
           email: string
           escalated_founder?: boolean
@@ -3482,6 +3599,7 @@ export type Database = {
         Update: {
           category?: string
           channel?: string
+          company?: string | null
           created_at?: string
           email?: string
           escalated_founder?: boolean

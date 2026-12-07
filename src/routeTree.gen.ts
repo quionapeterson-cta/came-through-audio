@@ -24,12 +24,14 @@ import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as RefundPolicyRouteImport } from './routes/refund-policy'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as SendUsAFileRouteImport } from './routes/send-us-a-file'
+import { Route as SoundcloudSubmissionRouteImport } from './routes/soundcloud-submission'
 import { Route as TermsAndConditionsRouteImport } from './routes/terms-and-conditions'
 import { Route as TermsOfServiceRouteImport } from './routes/terms-of-service'
 import { Route as TreatmentPlanRouteImport } from './routes/treatment-plan'
 import { Route as UnlockRouteImport } from './routes/unlock'
 import { Route as VerifiedRouteImport } from './routes/verified'
 import { Route as WorkspaceRouteImport } from './routes/workspace'
+import { Route as AdminArSwipeRouteImport } from './routes/admin_.ar-swipe'
 import { Route as AdminPartyEmailsRouteImport } from './routes/admin_.party-emails'
 import { Route as AdminStaffRouteImport } from './routes/admin_.staff'
 import { Route as AuthCallbackRouteImport } from './routes/auth.callback'
@@ -133,6 +135,11 @@ const SendUsAFileRoute = SendUsAFileRouteImport.update({
   path: '/send-us-a-file',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SoundcloudSubmissionRoute = SoundcloudSubmissionRouteImport.update({
+  id: '/soundcloud-submission',
+  path: '/soundcloud-submission',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const TermsAndConditionsRoute = TermsAndConditionsRouteImport.update({
   id: '/terms-and-conditions',
   path: '/terms-and-conditions',
@@ -161,6 +168,11 @@ const VerifiedRoute = VerifiedRouteImport.update({
 const WorkspaceRoute = WorkspaceRouteImport.update({
   id: '/workspace',
   path: '/workspace',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminArSwipeRoute = AdminArSwipeRouteImport.update({
+  id: '/admin_/ar-swipe',
+  path: '/admin/ar-swipe',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AdminPartyEmailsRoute = AdminPartyEmailsRouteImport.update({
@@ -322,12 +334,14 @@ export interface FileRoutesByFullPath {
   '/refund-policy': typeof RefundPolicyRoute
   '/reset-password': typeof ResetPasswordRoute
   '/send-us-a-file': typeof SendUsAFileRoute
+  '/soundcloud-submission': typeof SoundcloudSubmissionRoute
   '/terms-and-conditions': typeof TermsAndConditionsRoute
   '/terms-of-service': typeof TermsOfServiceRoute
   '/treatment-plan': typeof TreatmentPlanRoute
   '/unlock': typeof UnlockRoute
   '/verified': typeof VerifiedRoute
   '/workspace': typeof WorkspaceRoute
+  '/admin/ar-swipe': typeof AdminArSwipeRoute
   '/admin/party-emails': typeof AdminPartyEmailsRoute
   '/admin/staff': typeof AdminStaffRoute
   '/auth/callback': typeof AuthCallbackRoute
@@ -372,12 +386,14 @@ export interface FileRoutesByTo {
   '/refund-policy': typeof RefundPolicyRoute
   '/reset-password': typeof ResetPasswordRoute
   '/send-us-a-file': typeof SendUsAFileRoute
+  '/soundcloud-submission': typeof SoundcloudSubmissionRoute
   '/terms-and-conditions': typeof TermsAndConditionsRoute
   '/terms-of-service': typeof TermsOfServiceRoute
   '/treatment-plan': typeof TreatmentPlanRoute
   '/unlock': typeof UnlockRoute
   '/verified': typeof VerifiedRoute
   '/workspace': typeof WorkspaceRoute
+  '/admin/ar-swipe': typeof AdminArSwipeRoute
   '/admin/party-emails': typeof AdminPartyEmailsRoute
   '/admin/staff': typeof AdminStaffRoute
   '/auth/callback': typeof AuthCallbackRoute
@@ -423,12 +439,14 @@ export interface FileRoutesById {
   '/refund-policy': typeof RefundPolicyRoute
   '/reset-password': typeof ResetPasswordRoute
   '/send-us-a-file': typeof SendUsAFileRoute
+  '/soundcloud-submission': typeof SoundcloudSubmissionRoute
   '/terms-and-conditions': typeof TermsAndConditionsRoute
   '/terms-of-service': typeof TermsOfServiceRoute
   '/treatment-plan': typeof TreatmentPlanRoute
   '/unlock': typeof UnlockRoute
   '/verified': typeof VerifiedRoute
   '/workspace': typeof WorkspaceRoute
+  '/admin_/ar-swipe': typeof AdminArSwipeRoute
   '/admin_/party-emails': typeof AdminPartyEmailsRoute
   '/admin_/staff': typeof AdminStaffRoute
   '/auth/callback': typeof AuthCallbackRoute
@@ -475,12 +493,14 @@ export interface FileRouteTypes {
     | '/refund-policy'
     | '/reset-password'
     | '/send-us-a-file'
+    | '/soundcloud-submission'
     | '/terms-and-conditions'
     | '/terms-of-service'
     | '/treatment-plan'
     | '/unlock'
     | '/verified'
     | '/workspace'
+    | '/admin/ar-swipe'
     | '/admin/party-emails'
     | '/admin/staff'
     | '/auth/callback'
@@ -525,12 +545,14 @@ export interface FileRouteTypes {
     | '/refund-policy'
     | '/reset-password'
     | '/send-us-a-file'
+    | '/soundcloud-submission'
     | '/terms-and-conditions'
     | '/terms-of-service'
     | '/treatment-plan'
     | '/unlock'
     | '/verified'
     | '/workspace'
+    | '/admin/ar-swipe'
     | '/admin/party-emails'
     | '/admin/staff'
     | '/auth/callback'
@@ -575,12 +597,14 @@ export interface FileRouteTypes {
     | '/refund-policy'
     | '/reset-password'
     | '/send-us-a-file'
+    | '/soundcloud-submission'
     | '/terms-and-conditions'
     | '/terms-of-service'
     | '/treatment-plan'
     | '/unlock'
     | '/verified'
     | '/workspace'
+    | '/admin_/ar-swipe'
     | '/admin_/party-emails'
     | '/admin_/staff'
     | '/auth/callback'
@@ -626,12 +650,14 @@ export interface RootRouteChildren {
   RefundPolicyRoute: typeof RefundPolicyRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   SendUsAFileRoute: typeof SendUsAFileRoute
+  SoundcloudSubmissionRoute: typeof SoundcloudSubmissionRoute
   TermsAndConditionsRoute: typeof TermsAndConditionsRoute
   TermsOfServiceRoute: typeof TermsOfServiceRoute
   TreatmentPlanRoute: typeof TreatmentPlanRoute
   UnlockRoute: typeof UnlockRoute
   VerifiedRoute: typeof VerifiedRoute
   WorkspaceRoute: typeof WorkspaceRoute
+  AdminArSwipeRoute: typeof AdminArSwipeRoute
   AdminPartyEmailsRoute: typeof AdminPartyEmailsRoute
   AdminStaffRoute: typeof AdminStaffRoute
   AuthCallbackRoute: typeof AuthCallbackRoute
@@ -768,6 +794,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SendUsAFileRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/soundcloud-submission': {
+      id: '/soundcloud-submission'
+      path: '/soundcloud-submission'
+      fullPath: '/soundcloud-submission'
+      preLoaderRoute: typeof SoundcloudSubmissionRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/terms-and-conditions': {
       id: '/terms-and-conditions'
       path: '/terms-and-conditions'
@@ -808,6 +841,13 @@ declare module '@tanstack/react-router' {
       path: '/workspace'
       fullPath: '/workspace'
       preLoaderRoute: typeof WorkspaceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin_/ar-swipe': {
+      id: '/admin_/ar-swipe'
+      path: '/admin/ar-swipe'
+      fullPath: '/admin/ar-swipe'
+      preLoaderRoute: typeof AdminArSwipeRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/admin_/party-emails': {
@@ -1018,12 +1058,14 @@ const rootRouteChildren: RootRouteChildren = {
   RefundPolicyRoute: RefundPolicyRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   SendUsAFileRoute: SendUsAFileRoute,
+  SoundcloudSubmissionRoute: SoundcloudSubmissionRoute,
   TermsAndConditionsRoute: TermsAndConditionsRoute,
   TermsOfServiceRoute: TermsOfServiceRoute,
   TreatmentPlanRoute: TreatmentPlanRoute,
   UnlockRoute: UnlockRoute,
   VerifiedRoute: VerifiedRoute,
   WorkspaceRoute: WorkspaceRoute,
+  AdminArSwipeRoute: AdminArSwipeRoute,
   AdminPartyEmailsRoute: AdminPartyEmailsRoute,
   AdminStaffRoute: AdminStaffRoute,
   AuthCallbackRoute: AuthCallbackRoute,

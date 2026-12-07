@@ -26,6 +26,8 @@ export { TICKET_STATUSES };
 const ticketSchema = z.object({
   kind: z.enum(["contact", "support"]),
   name: z.string().trim().min(1, "Enter your name").max(100),
+  // Contact Us asks a company for a corporate inquiry; a support ticket leaves it out.
+  company: z.string().trim().max(120).optional(),
   email: z.string().trim().email("Enter a valid email").max(255),
   category: z.enum(TICKET_CATEGORIES),
   subject: z.string().trim().min(1, "Add a subject").max(150),
@@ -70,6 +72,7 @@ async function storeTicket(data: TicketInput & { userId?: string }) {
     .insert({
       kind: data.kind,
       name: data.name,
+      company: data.company?.trim() || null,
       email: data.email,
       category: data.category,
       subject: data.subject,
@@ -87,7 +90,9 @@ async function storeTicket(data: TicketInput & { userId?: string }) {
     const html = emailLayout(
       `<p style="font-size:12px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:#004AAD;margin:0">New ${label}</p>
 <h1 style="font-size:22px;margin:8px 0 16px">${escapeHtml(data.subject)}</h1>
-<p style="font-size:14px;margin:0"><b>From:</b> ${escapeHtml(data.name)} (${escapeHtml(data.email)})<br/><b>Category:</b> ${escapeHtml(data.category)}</p>
+<p style="font-size:14px;margin:0"><b>From:</b> ${escapeHtml(data.name)} (${escapeHtml(data.email)})${
+        data.company ? `<br/><b>Company:</b> ${escapeHtml(data.company)}` : ""
+      }<br/><b>Category:</b> ${escapeHtml(data.category)}</p>
 <p style="font-size:15px;line-height:1.6;white-space:pre-wrap">${escapeHtml(data.message)}</p>`,
       {
         hideAddress: true,

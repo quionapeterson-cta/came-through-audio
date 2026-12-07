@@ -109,6 +109,8 @@ export type TicketRecord = {
   kind: string;
   name: string;
   email: string;
+  /** The company a corporate Contact Us inquiry came from; absent on a member's support ticket. */
+  company?: string | null;
   category: string;
   subject: string;
   message: string;

@@ -3,6 +3,7 @@ import {
   DEPARTMENTS,
   canReceivePackets,
   canSendPackets,
+  canPublishArtistSpotlight,
   canViewDepartmentPlans,
   canWorkPackets,
   normalizeDepartments,
@@ -286,6 +287,26 @@ describe("visibleTabs", () => {
     expect(tabs("department_lead", ["support"])).toContain("holiday");
     expect(tabs("employee", ["support"])).not.toContain("holiday");
     expect(tabs("employee", ["support"])).not.toContain("purchases");
+  });
+});
+
+describe("canPublishArtistSpotlight", () => {
+  it("keeps the Weekly Artist Spotlight to a super admin and the Marketing lead", () => {
+    expect(canPublishArtistSpotlight(null)).toBe(false);
+    expect(
+      canPublishArtistSpotlight(resolveAccess([{ role: "employee", departments: ["marketing"] }])),
+    ).toBe(false);
+    expect(
+      canPublishArtistSpotlight(
+        resolveAccess([{ role: "department_lead", departments: ["marketing"] }]),
+      ),
+    ).toBe(true);
+    expect(
+      canPublishArtistSpotlight(
+        resolveAccess([{ role: "department_lead", departments: ["branding"] }]),
+      ),
+    ).toBe(false);
+    expect(canPublishArtistSpotlight(resolveAccess([{ role: "super_admin" }]))).toBe(true);
   });
 });
 

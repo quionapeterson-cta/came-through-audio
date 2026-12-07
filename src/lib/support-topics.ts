@@ -82,6 +82,7 @@ export const TICKET_TOPICS = [
       "A question before I sign up",
       "Press, partnership or licensing",
       "Feedback or a feature request",
+      "A general company inquiry",
     ],
   },
 ] as const;

@@ -218,6 +218,17 @@ export function canWorkPackets(access: StaffAccess | null | undefined): boolean 
 }
 
 /**
+ * Who publishes the Weekly Artist Spotlight (founder, 2026-12-07): a super admin, or the Marketing department's lead.
+ * The pick becomes the homepage's public face for a week, so it sits with the seat that answers for the homepage rather
+ * than every staff member who can vote. `publishWeeklySpotlight` asks the same rule server-side.
+ */
+export function canPublishArtistSpotlight(access: StaffAccess | null | undefined): boolean {
+  if (!access) return false;
+  if (access.role === "super_admin") return true;
+  return access.role === "department_lead" && access.departments.includes("marketing");
+}
+
+/**
  * Task Bank → Plans (Phase 4 item 9) are the super admin's alone (founder, 2026-11-21). A plan is its department's
  * scorecard: the quarter's targets and the goals behind them, so it sits with Legal and Company Contracts rather than
  * with the department that carries it out. Staff keep their Task Bank, and a plan's milestones stay ordinary tasks.
