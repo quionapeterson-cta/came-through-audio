@@ -289,6 +289,26 @@ export function MyQueue({
   );
   const grouped = { working: columns.working, waiting: columns.waiting, completed };
 
+  /**
+   * A ticked step has to move the bar under the hand that ticked it (founder, 2026-12-07: a tick saved to the database
+   * but never reached the screen, so a step looked impossible to complete). The change lands in the cache at once, then
+   * the server hears it; a refusal refetches the truth and says why.
+   */
+  const toggleStepDone = async (s: TaskStep) => {
+    const done = !s.doneAt;
+    const at = done ? new Date().toISOString() : null;
+    qc.setQueryData<TaskStep[]>(["my-steps"], (rows) =>
+      (rows ?? []).map((r) => (r.id === s.id ? { ...r, doneAt: at } : r)),
+    );
+    try {
+      await tick({ data: { id: s.id, done } });
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Couldn't update that step.");
+    } finally {
+      await qc.invalidateQueries({ queryKey: ["my-steps"] });
+    }
+  };
+
   const stepRow = (s: TaskStep) => {
     const mine = s.lock === "open";
     return (
@@ -304,7 +324,7 @@ export function MyQueue({
           aria-label={s.title}
           checked={!!s.doneAt}
           disabled={!canCheckStep({ ownerId: me, me })}
-          onChange={() => void tick({ data: { id: s.id, done: !s.doneAt } })}
+          onChange={() => void toggleStepDone(s)}
           className="mt-0.5 h-4 w-4 shrink-0 accent-primary"
         />
         {editing?.id === s.id ? (
