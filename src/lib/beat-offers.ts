@@ -69,6 +69,31 @@ export function checkOffer(input: {
   return { ok: true, amountCents, message };
 }
 
+/**
+ * What happens when a producer accepts an offer (founder, 2026-12-07). With a saved card the acceptance charges it
+ * off-session; a card that needs the buyer present, or no card at all, falls back to sending the buyer a checkout link.
+ * A successful charge is the only path that says paid — a decline, an authentication request or an API error never does.
+ */
+export type ChargeOutcome = "succeeded" | "authentication_required" | "declined" | "failed";
+export type OfferSettlement = "paid" | "needs_payment";
+
+export function offerSettlement(charge: ChargeOutcome | "no_card"): OfferSettlement {
+  return charge === "succeeded" ? "paid" : "needs_payment";
+}
+
+/** Stripe's failure codes that mean "the buyer has to finish this", read into the four outcomes above. */
+export function chargeOutcome(stripeCode: string | null | undefined): ChargeOutcome {
+  if (!stripeCode) return "failed";
+  if (stripeCode === "authentication_required") return "authentication_required";
+  if (
+    stripeCode === "card_declined" ||
+    stripeCode === "expired_card" ||
+    stripeCode === "incorrect_cvc"
+  )
+    return "declined";
+  return "failed";
+}
+
 /** What the producer's list calls an offer, and what the buyer's list calls the same row. */
 export function offerStatusLabel(status: BeatOfferStatus): string {
   if (status === "accepted") return "Accepted · waiting for payment";

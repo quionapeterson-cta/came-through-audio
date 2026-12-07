@@ -2734,16 +2734,23 @@ function BeatHub({ userId, focusBeatId }: { userId: string; focusBeatId?: string
     }
   };
 
-  /** Accepting takes the producer straight to Stripe; the order stays unpaid until the buyer pays there. */
+  /**
+   * Accepting charges the buyer's saved card; the producer stays on this page either way (founder, 2026-12-07). A card
+   * that could not be charged hands the buyer a checkout link by email — it is never the producer's link to open.
+   */
   const acceptOffer = async (id: string) => {
     setOfferBusy(id);
     try {
-      const { url } = await fnAcceptOffer({ data: { id } });
-      toast.success("Offer accepted. The buyer is being sent to checkout now.");
+      const result = await fnAcceptOffer({ data: { id } });
+      toast.success(
+        result.status === "paid"
+          ? "Offer accepted and paid. The buyer has the licence and a receipt."
+          : "Offer accepted. The buyer has been emailed a secure payment link.",
+      );
       await load();
-      window.location.assign(url);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Couldn't accept that offer.");
+    } finally {
       setOfferBusy(null);
     }
   };

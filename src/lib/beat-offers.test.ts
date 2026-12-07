@@ -3,7 +3,9 @@ import {
   MAX_OFFER_MESSAGE,
   MIN_OFFER_CENTS,
   canTransitionOffer,
+  chargeOutcome,
   checkOffer,
+  offerSettlement,
   offerStatusLabel,
   offeredTierPrice,
 } from "./beat-offers";
@@ -75,5 +77,20 @@ describe("beat offers", () => {
   it("labels a status for both sides", () => {
     expect(offerStatusLabel("pending")).toContain("producer");
     expect(offerStatusLabel("accepted")).toContain("payment");
+  });
+
+  it("only a succeeded charge says paid", () => {
+    expect(offerSettlement("succeeded")).toBe("paid");
+    expect(offerSettlement("authentication_required")).toBe("needs_payment");
+    expect(offerSettlement("declined")).toBe("needs_payment");
+    expect(offerSettlement("failed")).toBe("needs_payment");
+    expect(offerSettlement("no_card")).toBe("needs_payment");
+  });
+
+  it("reads a Stripe failure as a buyer-visible outcome", () => {
+    expect(chargeOutcome("authentication_required")).toBe("authentication_required");
+    expect(chargeOutcome("card_declined")).toBe("declined");
+    expect(chargeOutcome("expired_card")).toBe("declined");
+    expect(chargeOutcome(undefined)).toBe("failed");
   });
 });

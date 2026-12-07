@@ -170,12 +170,32 @@ export type BeatOrder = {
   /** Set when the buyer's files became available and the licence email went out. */
   delivered_at?: string | null;
   license_email_sent_at?: string | null;
+  /** The accepted offer this order came from (20261207233000_beat-offers.sql), if any. */
+  offer_id?: string | null;
   platform_fee_bps: number;
   payout_status: string;
   stripe_transfer_id: string | null;
   paid_out_at: string | null;
   payout_error: string | null;
   created_at: string;
+};
+
+/** A buyer's price for one licence, answered by the producer (20261207233000_beat-offers.sql). */
+export type BeatOffer = {
+  id: string;
+  beat_id: string;
+  buyer_id: string;
+  producer_id: string;
+  license_tier: string;
+  amount_cents: number;
+  buyer_legal_name: string;
+  buyer_pro: string;
+  buyer_ipi: string;
+  message: string;
+  status: string;
+  stripe_session_id: string | null;
+  created_at: string;
+  responded_at: string | null;
 };
 
 /** The one connected account a producer is paid through (Stripe Express). */
@@ -197,12 +217,21 @@ export type JournalTables = {
   journal_voice_memos: Row<JournalVoiceMemo>;
   journal_stickers: Row<JournalStickerRow>;
   journal_collaborators: FullRow<JournalCollaborator>;
+  beat_offers: FullRow<BeatOffer>;
   journal_comments: Row<JournalComment>;
   producer_deals: FullRow<ProducerDeal>;
   producer_deal_messages: FullRow<ProducerDealMessage>;
   producer_beats: Row<ProducerBeat>;
   beat_orders: FullRow<BeatOrder>;
   producer_payout_accounts: Row<ProducerPayoutAccount>;
+  buyer_cards: Row<{
+    user_id: string;
+    stripe_customer_id: string;
+    payment_method_id: string | null;
+    brand: string | null;
+    last4: string | null;
+    updated_at: string;
+  }>;
 };
 
 /** The generated Database with the journal tables folded in, so `.from("journal_books")` is typed. */

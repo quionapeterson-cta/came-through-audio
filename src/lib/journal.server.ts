@@ -1724,6 +1724,60 @@ export async function listBuyerBeatOffers(db: Db, userId: string) {
   return withBeatTitles(db, (data ?? []) as BeatOffer[]);
 }
 
+/**
+ * The card saved for beat offers (20261207234500_buyer-cards.sql). Only Stripe ids and card display details live here;
+ * the buyer can read their row, and only the server writes it. A saved card is what lets an accepted offer be charged
+ * while the buyer is away.
+ */
+export async function readBuyerCard(db: Db, userId: string) {
+  const { data } = await db.from("buyer_cards").select("*").eq("user_id", userId).maybeSingle();
+  return data as {
+    user_id: string;
+    stripe_customer_id: string;
+    payment_method_id: string | null;
+    brand: string | null;
+    last4: string | null;
+  } | null;
+}
+
+export async function ensureBuyerCardCustomer(db: Db, userId: string, customerId: string) {
+  const { error } = await db
+    .from("buyer_cards")
+    .upsert({ user_id: userId, stripe_customer_id: customerId }, { onConflict: "user_id" });
+  if (error) throw new Error("Couldn't save that payment setup. Try again.");
+}
+
+/** The setup session's webhook has the customer id, not the member: the row is found by the Stripe customer it stored. */
+export async function saveBuyerCardMethod(
+  db: Db,
+  customerId: string,
+  paymentMethodId: string,
+  brand: string,
+  last4: string,
+) {
+  const { error } = await db
+    .from("buyer_cards")
+    .update({
+      payment_method_id: paymentMethodId,
+      brand,
+      last4,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("stripe_customer_id", customerId);
+  if (error) throw new Error("Couldn't save that card to the account.");
+}
+
+/** The one order an accepted offer opens, found by the offer so a retry never opens a second one. */
+export async function orderForOffer(db: Db, offerId: string, buyerId: string) {
+  const { data } = await db
+    .from("beat_orders")
+    .select("*")
+    .eq("offer_id", offerId)
+    .eq("buyer_id", buyerId)
+    .maybeSingle();
+  return (data as BeatOrder | null) ?? null;
+}
+
 async function withBeatTitles(db: Db, offers: BeatOffer[]) {
   const ids = [...new Set(offers.map((o) => o.beat_id))];
   if (!ids.length) return offers.map((offer) => ({ ...offer, beatTitle: "Beat" }));

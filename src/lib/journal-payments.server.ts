@@ -11,7 +11,57 @@
 import type Stripe from "stripe";
 import type { Db } from "./journal.server";
 
+/**
+ * The setup session's webhook half: Stripe has attached a card to the buyer's customer, so record its display details.
+ * A failure must not fail the whole webhook (other checkouts ride the same event) — it is logged and the buyer can try
+ * again from the offer form.
+ */
+async function saveCardFromSetupSession(session: Stripe.Checkout.Session) {
+  try {
+    const setupIntentId =
+      typeof session.setup_intent === "string"
+        ? session.setup_intent
+        : (session.setup_intent?.id ?? "");
+    const customerId =
+      typeof session.customer === "string" ? session.customer : (session.customer?.id ?? "");
+    if (!setupIntentId || !customerId) return;
+    const [{ createStripeClient }, { getPaymentsEnvironment }, { saveBuyerCardMethod }] =
+      await Promise.all([
+        import("@/lib/stripe.server"),
+        import("@/lib/payments-env"),
+        import("./journal.server"),
+      ]);
+    const stripe = createStripeClient(getPaymentsEnvironment());
+    const intent = await stripe.setupIntents.retrieve(setupIntentId);
+    const paymentMethodId =
+      typeof intent.payment_method === "string"
+        ? intent.payment_method
+        : (intent.payment_method?.id ?? "");
+    if (!paymentMethodId) return;
+    const method = await stripe.paymentMethods.retrieve(paymentMethodId);
+    const card = method.card;
+    if (!card) return;
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    await saveBuyerCardMethod(
+      supabaseAdmin as unknown as Db,
+      customerId,
+      paymentMethodId,
+      card.brand,
+      card.last4,
+    );
+  } catch (error) {
+    console.error("Saving the card from a setup session failed", error);
+  }
+}
+
 export async function journalCheckoutCompleted(session: Stripe.Checkout.Session): Promise<boolean> {
+  // A card-on-file session (founder, 2026-12-07): the buyer saved a card before making a beat offer. Nothing is charged
+  // here; the setup intent's payment method is stored so an accepted offer can be charged later.
+  if (session.mode === "setup") {
+    await saveCardFromSetupSession(session);
+    return true;
+  }
+
   const kind = session.metadata?.["kind"];
   if (kind !== "journal_deal" && kind !== "beat_order") return false;
 

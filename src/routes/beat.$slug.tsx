@@ -29,11 +29,16 @@ import { formatCents, type BeatTier } from "@/lib/journal";
 import { BEAT_LEASE_TERMS, beatTierOffers } from "@/lib/beat-lease-terms";
 import { MIN_OFFER_CENTS, offerStatusLabel, type BeatOfferStatus } from "@/lib/beat-offers";
 import {
+  cardOnFile,
   getPublicBeat,
   listOffersIMade,
   offerBeatLicense,
+  payAcceptedOffer,
+  startCardSetup,
   withdrawBeatLicenseOffer,
 } from "@/lib/journal.functions";
+
+type CardOnFile = { brand: string | null; last4: string | null };
 
 type Beat = NonNullable<Awaited<ReturnType<typeof getPublicBeat>>>;
 
@@ -112,6 +117,28 @@ function PublicBeatPage() {
   const [myOffers, setMyOffers] = useState<OfferRow[]>([]);
   const fnMine = useServerFn(listOffersIMade);
   const fnWithdraw = useServerFn(withdrawBeatLicenseOffer);
+  const fnCard = useServerFn(cardOnFile);
+  const fnPay = useServerFn(payAcceptedOffer);
+  // A card is saved before an offer (founder, 2026-12-07): the acceptance charges it, so the offer form waits for one.
+  const [card, setCard] = useState<CardOnFile | null>(null);
+  const loadCard = async () => {
+    if (!user) return setCard(null);
+    try {
+      setCard(await fnCard());
+    } catch {
+      setCard(null);
+    }
+  };
+  useEffect(() => {
+    void loadCard();
+    // Returning from Stripe's setup checkout lands with ?card=saved; the row exists by then.
+    if (new URLSearchParams(window.location.search).get("card") === "saved") {
+      toast.success("Card saved. You can make an offer now.");
+      const url = new URL(window.location.href);
+      url.searchParams.delete("card");
+      window.history.replaceState({}, "", url.toString());
+    }
+  }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const loadMyOffers = async () => {
     if (!user || !beat) return setMyOffers([]);
     try {
@@ -132,6 +159,17 @@ function PublicBeatPage() {
       await loadMyOffers();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Couldn't withdraw that offer.");
+    }
+  };
+
+  const payOffer = async (offerId: string) => {
+    try {
+      const result = await fnPay({ data: { offerId } });
+      if (result.paid)
+        toast.success("That offer is already paid — the downloads are in your journal.");
+      else if (result.url) window.location.assign(result.url);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Couldn't open that payment.");
     }
   };
 
@@ -289,6 +327,14 @@ function PublicBeatPage() {
                             >
                               Withdraw
                             </button>
+                          ) : offer.status === "accepted" ? (
+                            <button
+                              type="button"
+                              className="font-semibold text-[#FFD700] underline underline-offset-2"
+                              onClick={() => void payOffer(offer.id)}
+                            >
+                              Pay now
+                            </button>
                           ) : null}
                         </li>
                       ))}
@@ -312,6 +358,7 @@ function PublicBeatPage() {
           <MakeOfferDialog
             beat={beat}
             offers={offers}
+            card={card}
             open={offerOpen}
             onClose={() => setOfferOpen(false)}
             onMade={async () => {
@@ -352,12 +399,14 @@ type OfferRow = {
 function MakeOfferDialog({
   beat,
   offers,
+  card,
   open,
   onClose,
   onMade,
 }: {
   beat: Beat;
   offers: ReturnType<typeof beatTierOffers>;
+  card: CardOnFile | null;
   open: boolean;
   onClose: () => void;
   onMade: () => Promise<void>;
@@ -373,7 +422,24 @@ function MakeOfferDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const fnSetup = useServerFn(startCardSetup);
+  const addCard = async () => {
+    setError(null);
+    setBusy(true);
+    try {
+      const { url } = await fnSetup();
+      window.location.assign(url);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Couldn't open card setup.");
+      setBusy(false);
+    }
+  };
+
   const submit = () => {
+    if (!card) {
+      setError("Add a card first — acceptance charges it automatically.");
+      return;
+    }
     const dollars = Number(amount);
     const cents = Math.round(dollars * 100);
     if (!Number.isFinite(dollars) || cents < MIN_OFFER_CENTS) {
@@ -419,7 +485,8 @@ function MakeOfferDialog({
           </DialogTitle>
           <DialogDescription className="text-left text-[#E5E4E2]/70">
             Name the price you want to pay for one license. {beat.producerName} accepts or declines
-            it; nothing is charged unless they accept and you finish checkout.
+            it; if they accept, the card on file is charged and the beat unlocks at once. If the
+            card needs you, they email you a secure link to finish.
           </DialogDescription>
         </DialogHeader>
 
@@ -486,6 +553,31 @@ function MakeOfferDialog({
               className="mt-1 border-white/15 bg-[#0b0b0b] text-[#E5E4E2]"
             />
           </div>
+          {card ? (
+            <p className="rounded-lg border border-white/10 px-3 py-2 text-xs text-[#E5E4E2]/70">
+              Card on file: {card.brand ?? "Card"} •••• {card.last4 ?? "----"} — an accepted offer
+              charges it straight away.
+            </p>
+          ) : (
+            <div className="rounded-lg border border-[#FFD700]/30 bg-[#FFD700]/5 p-3">
+              <p className="text-xs text-[#E5E4E2]/80">
+                Add a card before you make an offer. If {beat.producerName} accepts, the card is
+                charged at your offer and the beat unlocks immediately.
+              </p>
+              <Button
+                className="mt-2 w-full bg-[#FFD700] text-black hover:bg-[#FFD700]/90"
+                disabled={busy}
+                onClick={() => void addCard()}
+              >
+                {busy ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <DollarSign className="h-4 w-4" />
+                )}{" "}
+                Add a card
+              </Button>
+            </div>
+          )}
           {error ? (
             <p role="alert" className="text-sm text-red-400">
               {error}
@@ -493,7 +585,7 @@ function MakeOfferDialog({
           ) : null}
           <Button
             className="w-full bg-[#004AAD] text-white hover:bg-[#004AAD]/90"
-            disabled={busy || !available.length}
+            disabled={busy || !available.length || !card}
             onClick={submit}
           >
             {busy ? (

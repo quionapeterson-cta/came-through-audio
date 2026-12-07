@@ -25,6 +25,7 @@ import {
 } from "@/lib/journal";
 import type { Db } from "@/lib/journal.server";
 import { BEAT_FILE_MAX_BYTES, beatFileKind, beatFileTypeAllowed } from "@/lib/beat-delivery";
+import { chargeOutcome, offerSettlement, type ChargeOutcome } from "@/lib/beat-offers";
 import {
   acceptBeatOffer,
   acceptDeal,
@@ -57,6 +58,10 @@ import {
   openOrder,
   publicBeat,
   readCover,
+  readBuyerCard,
+  ensureBuyerCardCustomer,
+  orderForOffer,
+  recordOrderPaid,
   readDeal,
   readPage,
   recordStems,
@@ -1144,6 +1149,13 @@ export const offerBeatLicense = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     const client = await db();
+    // A card is saved before an offer is sent (founder, 2026-12-07): acceptance charges it straight away, so an offer
+    // from an account with no card would leave the producer holding an acceptance nobody can collect.
+    const card = await readBuyerCard(client, context.userId);
+    if (!card?.payment_method_id)
+      throw new Error(
+        "Add a card before you make an offer — the producer's acceptance charges it and delivers the beat.",
+      );
     const offer = await createBeatOffer(client, context.userId, {
       beatId: data.beatId,
       tier: data.tier as BeatTier,
@@ -1157,8 +1169,10 @@ export const offerBeatLicense = createServerFn({ method: "POST" })
   });
 
 /**
- * The producer takes the offer: the offer is claimed once, and the buyer gets the ordinary beat Checkout at the amount
- * they named. The order is unpaid until Stripe says otherwise, and the files wait for that payment like any other.
+ * The producer takes the offer (founder, 2026-12-07). The buyer's saved card is charged at the offered amount straight
+ * away, so the licence lands without a second step; when the card needs the buyer present, or there is no card, the
+ * buyer gets the checkout link by email instead and the producer never leaves the page. A charge alone can mark the
+ * order paid — the amount always comes from the offer row.
  */
 export const acceptBeatLicenseOffer = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -1170,23 +1184,156 @@ export const acceptBeatLicenseOffer = createServerFn({ method: "POST" })
     if (!beat.is_published) throw new Error("That beat isn't for sale anymore.");
     if (beat.require_buyer_pro_ipi && (!offer.buyer_pro.trim() || !offer.buyer_ipi.trim()))
       throw new Error("That buyer hasn't given a PRO and IPI yet.");
-    const order = await openOrder(client, offer.buyer_id, {
-      beat,
-      tier: offer.license_tier as BeatTier,
-      amountCents: offer.amount_cents,
-      legalName: offer.buyer_legal_name,
-      pro: offer.buyer_pro,
-      ipi: offer.buyer_ipi,
-      offerId: offer.id,
+    const order =
+      (await orderForOffer(client, offer.id, offer.buyer_id)) ??
+      (await openOrder(client, offer.buyer_id, {
+        beat,
+        tier: offer.license_tier as BeatTier,
+        amountCents: offer.amount_cents,
+        legalName: offer.buyer_legal_name,
+        pro: offer.buyer_pro,
+        ipi: offer.buyer_ipi,
+        offerId: offer.id,
+      }));
+
+    const card = await readBuyerCard(client, offer.buyer_id);
+    let charge: ChargeOutcome | "no_card" = "no_card";
+    let paymentIntentId = "";
+    if (card?.payment_method_id) {
+      try {
+        const stripe = await stripeForCheckout();
+        const intent = await stripe.paymentIntents.create(
+          {
+            amount: order.amount_cents,
+            currency: "usd",
+            customer: card.stripe_customer_id,
+            payment_method: card.payment_method_id,
+            off_session: true,
+            confirm: true,
+            description: `Came Through Audio beat license · ${beat.title}`,
+            metadata: {
+              kind: "beat_order",
+              orderId: order.id,
+              beatId: beat.id,
+              userId: offer.buyer_id,
+            },
+          },
+          { idempotencyKey: `beat-offer-${offer.id}` },
+        );
+        paymentIntentId = intent.id;
+        charge =
+          intent.status === "succeeded"
+            ? "succeeded"
+            : chargeOutcome(intent.last_payment_error?.code ?? null);
+      } catch (error) {
+        // A decline is an answer, not a crash: the buyer finishes on a checkout link instead.
+        charge = chargeOutcome((error as { code?: string }).code ?? null);
+        if (charge === "failed")
+          console.error("Off-session charge for an accepted offer failed", error);
+      }
+    }
+
+    const settlement = offerSettlement(charge);
+    if (settlement === "paid") {
+      await recordOrderPaid(client, order.id, paymentIntentId, `offer:${offer.id}`);
+      try {
+        const { releaseOrderPayout } = await import("@/lib/payouts.server");
+        await releaseOrderPayout(client, order.id);
+      } catch (error) {
+        console.error(`Accepted offer ${offer.id} was paid but its producer payout failed:`, error);
+      }
+    }
+
+    // Either way the buyer hears: a receipt with the downloads, or the link that finishes the payment.
+    let checkoutUrl: string | null = null;
+    if (settlement === "needs_payment")
+      checkoutUrl = (
+        await beatCheckout({
+          beat,
+          tier: offer.license_tier as BeatTier,
+          amountCents: offer.amount_cents,
+          buyerId: offer.buyer_id,
+          orderId: order.id,
+          offerId: offer.id,
+        })
+      ).url;
+    const { sendBeatOfferAcceptedEmail } = await import("@/lib/beat-delivery.server");
+    await sendBeatOfferAcceptedEmail(client, offer.id, {
+      checkoutUrl,
+      paid: settlement === "paid",
     });
-    return beatCheckout({
+    return { status: settlement, orderId: order.id };
+  });
+
+/** The buyer starts saving a card: Stripe's setup checkout returns to the journal with `card=saved`. */
+export const startCardSetup = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const client = await db();
+    const stripe = await stripeForCheckout();
+    let card = await readBuyerCard(client, context.userId);
+    if (!card) {
+      const { data: buyer } = await context.supabase.auth.getUser();
+      const customer = await stripe.customers.create(
+        {
+          ...(buyer.user?.email ? { email: buyer.user.email } : {}),
+          metadata: { userId: context.userId, kind: "beat_buyer" },
+        },
+        { idempotencyKey: `beat-customer-${context.userId}` },
+      );
+      await ensureBuyerCardCustomer(client, context.userId, customer.id);
+      card = await readBuyerCard(client, context.userId);
+    }
+    const base = await origin();
+    const session = await stripe.checkout.sessions.create({
+      mode: "setup",
+      customer: card!.stripe_customer_id,
+      success_url: `${base}/workspace?tab=journal&journal=beats&card=saved`,
+      cancel_url: `${base}/workspace?tab=journal&journal=beats`,
+      metadata: { kind: "card_setup", userId: context.userId },
+    });
+    if (!session.url) throw new Error("Stripe didn't return a card setup link.");
+    return { url: session.url };
+  });
+
+/** What the offer form checks before it lets a buyer send one. */
+export const cardOnFile = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const card = await readBuyerCard(await db(), context.userId);
+    if (!card?.payment_method_id) return null;
+    return { brand: card.brand, last4: card.last4 };
+  });
+
+/** An accepted offer the card could not finish: a fresh checkout link for its buyer, who alone can open it. */
+export const payAcceptedOffer = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ offerId: uuid }).parse(d))
+  .handler(async ({ data, context }) => {
+    const client = await db();
+    const { data: offerRow } = await client
+      .from("beat_offers")
+      .select("*")
+      .eq("id", data.offerId)
+      .maybeSingle();
+    if (!offerRow || offerRow.buyer_id !== context.userId)
+      throw new Error("That offer belongs to another buyer.");
+    if (offerRow.status !== "accepted")
+      throw new Error("The producer hasn't accepted that offer yet.");
+    const order = await orderForOffer(client, data.offerId, context.userId);
+    if (!order)
+      throw new Error("That offer has no order yet — ask the producer to accept it again.");
+    if (order.paid_at) return { paid: true as const, url: null };
+    const beat = await getBeat(client, order.beat_id);
+    const session = await beatCheckout({
       beat,
-      tier: offer.license_tier as BeatTier,
-      amountCents: offer.amount_cents,
-      buyerId: offer.buyer_id,
+      tier: order.license_tier as BeatTier,
+      amountCents: order.amount_cents,
+      buyerId: context.userId,
       orderId: order.id,
-      offerId: offer.id,
+      offerId: order.offer_id ?? undefined,
     });
+    return { paid: false as const, url: session.url };
   });
 
 export const declineBeatLicenseOffer = createServerFn({ method: "POST" })
