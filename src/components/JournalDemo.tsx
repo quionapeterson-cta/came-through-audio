@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import {
   AlertCircle,
   ArrowLeftRight,
+  ChevronDown,
   Circle,
   Download,
   Headphones,
@@ -12,6 +13,7 @@ import {
   Pause,
   Play,
   Repeat,
+  SlidersHorizontal,
   Square,
   Trash2,
   Upload,
@@ -71,6 +73,7 @@ import {
   pickVocalMimeType,
   renderMix,
   trackGain,
+  waveformPeaks,
   audibleTrackIds,
   vocalConstraints,
   type StemFx,
@@ -180,6 +183,9 @@ export function JournalDemo({
   const [exporting, setExporting] = useState(false);
   const [exportNote, setExportNote] = useState("");
   const [draftPulse, setDraftPulse] = useState(false);
+  const [rackOpen, setRackOpen] = useState(false);
+  /** Lane pictures, taken once each buffer arrives: the studio strips draw the take itself. */
+  const [peaks, setPeaks] = useState<Record<string, number[]>>({});
   const [calibrating, setCalibrating] = useState(false);
   const [micGain, setMicGain] = useState(() =>
     readNumber(MIC_GAIN_KEY, DEFAULTS.micGain, normalizeMicGain),
@@ -317,6 +323,19 @@ export function JournalDemo({
     [],
   );
 
+  const refreshPeaks = useCallback(() => {
+    setPeaks((current) => {
+      const next = { ...current };
+      let changed = false;
+      for (const [id, buffer] of buffersRef.current) {
+        if (next[id]) continue;
+        next[id] = waveformPeaks(buffer);
+        changed = true;
+      }
+      return changed ? next : current;
+    });
+  }, []);
+
   const mixLength = useCallback((): number => {
     const bedBuffer = buffersRef.current.get(BED_ID);
     const bedPass = bedBuffer ? bedBuffer.duration : 0;
@@ -358,10 +377,11 @@ export function JournalDemo({
       }
       await Promise.all(tasks.map((task) => loadTrack(task.id, task.run)));
       setLength(mixLength());
+      refreshPeaks();
     } finally {
       setBuffering(false);
     }
-  }, [bed, demo.stems, draft, ensureCtx, loadBed, loadTrack, mixLength]);
+  }, [bed, demo.stems, draft, ensureCtx, loadBed, loadTrack, mixLength, refreshPeaks]);
 
   const mixTracks = useCallback((): (MixTrack & { id: string })[] => {
     const tracks: (MixTrack & { id: string })[] = [];
@@ -682,6 +702,7 @@ export function JournalDemo({
             if (!buffer) return;
             buffersRef.current.set(PENDING_ID, buffer);
             setLength(mixLength());
+            refreshPeaks();
           })
           .catch(() => {});
         // A soft pulse on Save stem: the take is not in the stem list until the artist saves it.
@@ -725,6 +746,7 @@ export function JournalDemo({
     loadAll,
     mixLength,
     playFrom,
+    refreshPeaks,
     unlockAudio,
     stopCapture,
     stopTransport,
@@ -801,6 +823,7 @@ export function JournalDemo({
       // Keep the take decoded, so the new stem plays with the rest without a second fetch.
       const decoded = await decodeAudioUrl(ensureCtx(), current.url).catch(() => null);
       if (decoded) buffersRef.current.set(stem.id, decoded);
+      refreshPeaks();
       buffersRef.current.delete(PENDING_ID);
       URL.revokeObjectURL(current.url);
       setDraft(null);
@@ -984,51 +1007,193 @@ export function JournalDemo({
 
   const levelPercent = Math.min(100, Math.round(level * 140));
 
+  /** The playhead, as a percentage of the one clock the bed and every lane share. */
+  const laneProgress = length > 0 ? Math.max(0, Math.min(100, (position / length) * 100)) : 0;
+  const laneLive = playing || recording;
+
   return (
-    <section className="rounded-2xl border border-border bg-card p-4 shadow-lg sm:p-5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <span className="grid h-8 w-8 place-items-center rounded-full bg-[#FFD700]/15 text-[#FFD700]">
+    <section
+      className="relative overflow-hidden rounded-[26px] border p-4 sm:p-5"
+      style={{
+        backgroundColor: "rgba(15, 17, 22, 0.78)",
+        backdropFilter: "blur(16px)",
+        WebkitBackdropFilter: "blur(16px)",
+        borderColor: "rgba(229, 228, 226, 0.14)",
+        boxShadow: "0 8px 32px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.08)",
+      }}
+    >
+      {/* Backlit studio glow, sitting behind the glass and never in the way of a control. */}
+      <span
+        aria-hidden
+        className="pointer-events-none absolute -right-12 -top-16 h-44 w-44 rounded-full blur-3xl"
+        style={{ background: "radial-gradient(circle, rgba(212,175,55,0.18), transparent 70%)" }}
+      />
+      <span
+        aria-hidden
+        className="pointer-events-none absolute -bottom-24 -left-16 h-56 w-56 rounded-full blur-3xl"
+        style={{ background: "radial-gradient(circle, rgba(77,140,255,0.14), transparent 70%)" }}
+      />
+
+      <div className="relative flex flex-wrap items-start justify-between gap-3">
+        <div className="flex items-center gap-2.5">
+          <span className="grid h-9 w-9 place-items-center rounded-xl border border-[#E5E4E2]/15 bg-white/5 text-[#D4AF37] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]">
             <Waves className="h-4 w-4" />
           </span>
           <div>
-            <h3 className="text-sm font-bold tracking-wide">Demo</h3>
-            <p className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
-              {hasBed
-                ? `${demo.stems.length} of ${MAX_DEMO_STEMS} stems over your bed${draft ? " · 1 take ready to save" : ""}`
-                : "Start with a beat or a piano loop"}
+            <p className="text-[9px] font-semibold uppercase tracking-[0.3em] text-[#E5E4E2]/50">
+              Pocket Studio Session
             </p>
-          </div>
-        </div>
-        {hasBed ? (
-          <div className="flex flex-wrap gap-1.5">
-            <Button size="sm" variant="outline" onClick={toggleTransport} disabled={buffering}>
-              {playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
-              {playing ? "Stop" : "Play the idea"}
-            </Button>
-            {canEdit ? (
-              <Button
-                size="sm"
-                onClick={() => void exportDemo()}
-                disabled={exporting || buffering || !hasBed}
-                className="bg-[#004AAD] text-white"
-              >
-                {exporting ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <Download className="h-4 w-4" />
-                )}
-                {exporting ? "Rendering…" : "Export Full Demo"}
-              </Button>
+            <h3 className="text-base font-semibold tracking-wide text-white">Demo</h3>
+            {!hasBed ? (
+              <p className="text-[10px] uppercase tracking-[0.18em] text-white/40">
+                Start with a beat or a piano loop
+              </p>
             ) : null}
           </div>
-        ) : null}
+        </div>
+
+        <div className="flex flex-col items-start gap-2 sm:items-end">
+          {recording ? (
+            <span
+              className="inline-flex animate-pulse items-center gap-2 rounded-full border border-[#ef4444]/60 bg-[#ef4444]/15 px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.16em] text-[#fecaca]"
+              style={{ boxShadow: "0 0 20px rgba(239, 68, 68, 0.55)" }}
+            >
+              <span className="h-1.5 w-1.5 rounded-full bg-[#ef4444] shadow-[0_0_10px_#ef4444]" />
+              On air · Recording
+            </span>
+          ) : countDown > 0 ? (
+            <span
+              className="inline-flex items-center gap-2 rounded-full border border-[#D4AF37]/60 bg-[#D4AF37]/15 px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.16em] text-[#F2E3A1]"
+              style={{ boxShadow: "0 0 20px rgba(212, 175, 55, 0.4)" }}
+            >
+              <span className="animate-pulse font-mono text-sm font-black tabular-nums text-[#FFD700] [text-shadow:0_0_12px_rgba(255,215,0,0.8)]">
+                {countDown}
+              </span>
+              Count-in · Get ready
+            </span>
+          ) : (
+            <span
+              className="inline-flex items-center gap-2 rounded-full border border-[#D4AF37]/35 bg-[#D4AF37]/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.16em] text-[#E7D8A0]"
+              style={{ boxShadow: "0 0 14px rgba(212, 175, 55, 0.18)" }}
+            >
+              <span className="h-1.5 w-1.5 rounded-full bg-[#D4AF37] shadow-[0_0_8px_rgba(212,175,55,0.9)]" />
+              Standby · Ready to track
+            </span>
+          )}
+
+          <div className="flex w-full flex-wrap items-center gap-x-2 gap-y-0.5 rounded-xl border border-white/10 bg-black/30 px-2.5 py-1 font-mono text-[11px] tabular-nums text-white/85 sm:w-auto sm:gap-2.5">
+            <span className="whitespace-nowrap">
+              {clock(hasBed ? position : 0)} / {clock(length)}
+            </span>
+            <span className="hidden h-3 w-px bg-white/15 sm:block" />
+            <span className="whitespace-nowrap text-white/55">
+              {demo.stems.length} OF {MAX_DEMO_STEMS} TRACKS
+            </span>
+            {draft ? <span className="whitespace-nowrap text-[#D4AF37]">· TAKE READY</span> : null}
+          </div>
+          {/* A backlit segment meter under the ON AIR badge, its tip glowing as the voice climbs. */}
+          {recording ? (
+            <div
+              className="flex w-full items-center gap-[3px] sm:w-44"
+              aria-label="Vocal input level"
+            >
+              {Array.from({ length: 22 }, (_, index) => {
+                const count = Math.round((levelPercent / 100) * 22);
+                const lit = index < count;
+                return (
+                  <span
+                    key={index}
+                    className={`h-2 flex-1 rounded-sm ${lit ? "bg-[#ef4444]" : "bg-white/10"}`}
+                    style={
+                      lit && index === count - 1
+                        ? {
+                            backgroundColor: "#fca5a5",
+                            boxShadow: "0 0 10px rgba(239, 68, 68, 0.9)",
+                          }
+                        : undefined
+                    }
+                  />
+                );
+              })}
+            </div>
+          ) : null}
+        </div>
       </div>
+
+      {hasBed ? (
+        <div className="relative mt-3 flex flex-wrap items-center gap-2">
+          <Button
+            size="sm"
+            onClick={toggleTransport}
+            disabled={buffering}
+            className="h-9 rounded-full border border-[#004AAD]/40 bg-white/95 px-3.5 font-semibold text-[#004AAD] shadow-[0_0_14px_rgba(77,140,255,0.35)] hover:bg-white"
+          >
+            {playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+            {playing ? "Stop" : "Play the idea"}
+          </Button>
+          {canEdit ? (
+            <Button
+              size="sm"
+              onClick={() => void beginRecording()}
+              disabled={!hasBed || busy || !!draft || recording || countDown > 0 || full}
+              className="h-9 rounded-full border border-[#004AAD]/40 bg-white/95 px-3.5 font-semibold text-[#004AAD] shadow-[0_0_14px_rgba(77,140,255,0.35)] hover:bg-white disabled:bg-white/15 disabled:text-white/40 disabled:opacity-100 disabled:shadow-none"
+            >
+              <Mic className="h-4 w-4" /> Record a stem
+            </Button>
+          ) : null}
+          {recording ? (
+            <Button
+              size="sm"
+              variant="destructive"
+              onClick={stopRecording}
+              className="h-9 rounded-full shadow-[0_0_18px_rgba(239,68,68,0.45)]"
+            >
+              <Square className="h-4 w-4" /> Stop · {clock(elapsed)}
+            </Button>
+          ) : countDown > 0 ? (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={cancelCountIn}
+              className="h-9 rounded-full border-[#D4AF37]/50 text-[#E7D8A0] hover:bg-[#D4AF37]/10"
+            >
+              Count-in · {countDown} · cancel
+            </Button>
+          ) : null}
+          {canEdit ? (
+            <Button
+              size="sm"
+              onClick={() => void exportDemo()}
+              disabled={exporting || buffering || !hasBed}
+              className="h-9 rounded-full border border-[#4D8CFF]/60 bg-white/5 px-3.5 font-semibold text-white shadow-[0_0_14px_rgba(77,140,255,0.25)] hover:bg-white/10"
+            >
+              {exporting ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Download className="h-4 w-4" />
+              )}
+              {exporting ? "Rendering…" : "Export Full Demo"}
+            </Button>
+          ) : null}
+          <span
+            className="inline-flex items-center gap-1 rounded-full border border-[#D4AF37]/30 bg-[#D4AF37]/5 px-2 py-0.5 text-[10px] font-semibold text-[#E7D8A0]"
+            title="Headphones keep the bed out of the microphone, so the take sits clean on the beat."
+          >
+            <Headphones className="h-3 w-3" /> Headphones
+          </span>
+          <CountInBadge
+            value={countIn}
+            onChange={changeCountIn}
+            disabled={busy || !!draft || recording || countDown > 0}
+            className="h-7 gap-1 border-white/20 bg-white/10 px-2 text-white/70"
+          />
+        </div>
+      ) : null}
 
       {/* The one clock for the bed and every stem: scrub it and they all move together. */}
       {hasBed ? (
-        <div className="mt-3 flex items-center gap-2">
-          <span className="w-10 shrink-0 text-right text-[11px] tabular-nums text-muted-foreground">
+        <div className="relative mt-3 flex items-center gap-2">
+          <span className="w-10 shrink-0 text-right font-mono text-[11px] tabular-nums text-white/60">
             {clock(position)}
           </span>
           <input
@@ -1039,9 +1204,9 @@ export function JournalDemo({
             value={Math.min(position, Math.max(1, length))}
             onChange={(event) => seekTo(Number(event.target.value))}
             aria-label="Demo position"
-            className="h-1.5 min-w-0 flex-1 cursor-pointer appearance-none rounded-full bg-muted accent-[#FFD700]"
+            className="h-1.5 min-w-0 flex-1 cursor-pointer appearance-none rounded-full bg-white/10 accent-[#D4AF37]"
           />
-          <span className="w-10 shrink-0 text-[11px] tabular-nums text-muted-foreground">
+          <span className="w-10 shrink-0 font-mono text-[11px] tabular-nums text-white/60">
             {clock(length)}
           </span>
         </div>
@@ -1049,15 +1214,24 @@ export function JournalDemo({
 
       {/* The bed: a beat the member added, or one of their saved piano ideas looping. */}
       {bed ? (
-        <div className="mt-3 rounded-xl border border-[#FFD700]/30 bg-[#FFD700]/5 px-3 py-2.5">
+        <div
+          className="relative mt-3 overflow-hidden rounded-2xl border px-3 py-2.5"
+          style={{
+            backgroundColor: "rgba(255, 255, 255, 0.04)",
+            backdropFilter: "blur(10px)",
+            WebkitBackdropFilter: "blur(10px)",
+            borderColor: "rgba(212, 175, 55, 0.28)",
+            boxShadow: "0 0 18px rgba(212, 175, 55, 0.14), inset 0 1px 0 rgba(255,255,255,0.06)",
+          }}
+        >
           <div className="flex flex-wrap items-center gap-2">
-            <Music className="h-4 w-4 shrink-0 text-[#FFD700]" />
-            <div className="min-w-0 flex-1 basis-full sm:basis-0">
-              <p className="truncate text-sm font-semibold">{bed.label}</p>
-              <p className="text-[11px] text-muted-foreground">
+            <Music className="h-4 w-4 shrink-0 text-[#D4AF37]" />
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-semibold text-white">{bed.label}</p>
+              <p className="text-[11px] text-white/50">
                 {bed.kind === "beat"
-                  ? "Beat · the demo sits on this instrumental"
-                  : `Piano · loops for ${bed.loopMinutes} min`}
+                  ? "Bed · the demo sits on this instrumental"
+                  : `Piano bed · loops for ${bed.loopMinutes} min`}
               </p>
             </div>
             {bed.kind === "beat" && demo.bedUrl ? (
@@ -1070,13 +1244,21 @@ export function JournalDemo({
               </a>
             ) : null}
             {canEdit ? (
-              <Button size="sm" variant="ghost" onClick={() => void removeBed()} disabled={busy}>
-                <X className="h-4 w-4" /> Remove
-              </Button>
+              <button
+                type="button"
+                onClick={() => void removeBed()}
+                disabled={busy}
+                aria-label="Remove the bed"
+                title="Remove the bed"
+                className="grid h-6 w-6 place-items-center rounded-full border border-white/10 bg-white/5 text-white/50 transition hover:text-white disabled:opacity-40"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
             ) : null}
           </div>
+          <LaneWave peaks={peaks[BED_ID]} tone="gold" live={laneLive} progress={laneProgress} />
           <div className="mt-2 flex flex-wrap items-center gap-2">
-            <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-muted-foreground">
+            <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-white/45">
               Bed
             </span>
             <input
@@ -1087,9 +1269,9 @@ export function JournalDemo({
               value={faderFor(BED_ID, "bed").volume}
               onChange={(event) => setFader(BED_ID, { volume: Number(event.target.value) }, "bed")}
               aria-label="Bed volume"
-              className="h-1.5 w-24 cursor-pointer appearance-none rounded-full bg-muted accent-[#FFD700]"
+              className="h-1.5 w-24 cursor-pointer appearance-none rounded-full bg-white/10 accent-[#D4AF37] sm:w-32"
             />
-            <span className="w-9 text-[10px] tabular-nums text-muted-foreground">
+            <span className="w-9 font-mono text-[10px] tabular-nums text-white/55">
               {Math.round(faderFor(BED_ID, "bed").volume * 100)}%
             </span>
             <MixerButtons
@@ -1110,6 +1292,7 @@ export function JournalDemo({
             variant="outline"
             aria-expanded={changing}
             onClick={() => setChanging(!changing)}
+            className="h-8 rounded-full border-white/12 bg-white/5 text-white/70 hover:bg-white/10 hover:text-white"
           >
             <ArrowLeftRight className="h-4 w-4" /> {changing ? "Keep this bed" : "Change the bed"}
           </Button>
@@ -1122,8 +1305,14 @@ export function JournalDemo({
       ) : null}
 
       {canEdit && (!bed || changing) ? (
-        <div className="mt-3 grid gap-2 rounded-xl border border-dashed border-border p-3 sm:grid-cols-2">
-          <label className="flex cursor-pointer flex-col gap-1 rounded-lg border border-border bg-background/40 p-2.5 text-sm hover:border-[#FFD700]/60">
+        <div
+          className="mt-3 grid gap-2 rounded-2xl border border-dashed p-3 sm:grid-cols-2"
+          style={{
+            borderColor: "rgba(229, 228, 226, 0.16)",
+            backgroundColor: "rgba(11, 11, 11, 0.35)",
+          }}
+        >
+          <label className="flex cursor-pointer flex-col gap-1 rounded-xl border border-white/10 bg-white/[0.04] p-2.5 text-sm text-white/80 hover:border-[#D4AF37]/60">
             <span className="flex items-center gap-1.5 font-semibold">
               <Upload className="h-3.5 w-3.5" /> Add a beat
             </span>
@@ -1147,7 +1336,7 @@ export function JournalDemo({
               }}
             />
           </label>
-          <div className="flex flex-col gap-1 rounded-lg border border-border bg-background/40 p-2.5">
+          <div className="flex flex-col gap-1 rounded-xl border border-white/10 bg-white/[0.04] p-2.5">
             <span className="flex items-center gap-1.5 text-sm font-semibold">
               <Repeat className="h-3.5 w-3.5" /> Use a piano loop
             </span>
@@ -1186,7 +1375,7 @@ export function JournalDemo({
                 />
                 <Button
                   size="sm"
-                  className="h-8"
+                  className="h-8 rounded-full bg-white/95 font-semibold text-[#004AAD] hover:bg-white"
                   onClick={() => void applyPianoBed()}
                   disabled={busy}
                 >
@@ -1206,7 +1395,7 @@ export function JournalDemo({
       ) : null}
 
       {!bed && !canEdit ? (
-        <p className="mt-3 rounded-xl border border-dashed border-border p-3 text-sm text-muted-foreground">
+        <p className="mt-3 rounded-xl border border-dashed border-white/15 bg-black/20 p-3 text-sm text-white/50">
           The writer hasn't started the demo yet. Once they set a beat or a piano loop, their stems
           appear here.
         </p>
@@ -1214,143 +1403,200 @@ export function JournalDemo({
 
       {/* Record a stem: the bed and every saved stem play from 00:00 while the vocal is captured. */}
       {canEdit ? (
-        <div className="mt-3 space-y-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              size="sm"
-              onClick={() => void beginRecording()}
-              disabled={!hasBed || busy || !!draft || recording || countDown > 0 || full}
-              className="bg-[#004AAD] text-white"
-            >
-              <Mic className="h-4 w-4" /> Record a stem
-            </Button>
-            <span
-              className="inline-flex items-center gap-1 rounded-full border border-[#FFD700]/40 bg-[#FFD700]/10 px-2 py-0.5 text-[10px] font-semibold text-[#FFD700]"
-              title="Headphones keep the bed out of the microphone, so the take sits clean on the beat."
-            >
-              <Headphones className="h-3 w-3" /> Headphones recommended
-            </span>
-            {recording ? (
-              <Button size="sm" variant="destructive" onClick={stopRecording}>
-                <Square className="h-4 w-4" /> Stop · {clock(elapsed)}
-              </Button>
-            ) : countDown > 0 ? (
-              <Button size="sm" variant="outline" onClick={cancelCountIn}>
-                Count-in · {countDown} · cancel
-              </Button>
-            ) : null}
-            <CountInBadge
-              value={countIn}
-              onChange={changeCountIn}
-              disabled={busy || !!draft || recording || countDown > 0}
-            />
-            {!hasBed ? (
-              <span className="text-[11px] text-muted-foreground">
-                A demo starts with an instrumental or a recorded piano loop. Set one first.
-              </span>
-            ) : null}
-          </div>
+        <div
+          className="relative mt-3 overflow-hidden rounded-2xl border"
+          style={{
+            backgroundColor: "rgba(11, 11, 11, 0.65)",
+            backdropFilter: "blur(12px)",
+            WebkitBackdropFilter: "blur(12px)",
+            borderColor: "rgba(229, 228, 226, 0.12)",
+            boxShadow: "inset 0 1px 0 rgba(255,255,255,0.06)",
+          }}
+        >
+          {/* Metallic corner accents, so the drawer reads as a rack unit and not a card. */}
+          <span
+            aria-hidden
+            className="pointer-events-none absolute left-1.5 top-1.5 h-2.5 w-2.5 rounded-tl border-l border-t border-[#E5E4E2]/40"
+          />
+          <span
+            aria-hidden
+            className="pointer-events-none absolute right-1.5 top-1.5 h-2.5 w-2.5 rounded-tr border-r border-t border-[#E5E4E2]/40"
+          />
+          <span
+            aria-hidden
+            className="pointer-events-none absolute bottom-1.5 left-1.5 h-2.5 w-2.5 rounded-bl border-b border-l border-[#E5E4E2]/40"
+          />
+          <span
+            aria-hidden
+            className="pointer-events-none absolute bottom-1.5 right-1.5 h-2.5 w-2.5 rounded-br border-b border-r border-[#E5E4E2]/40"
+          />
 
-          {/* The meter reads the processed signal, so the artist sees what the take will actually hold. */}
-          {recording ? (
-            <div className="flex items-center gap-2" aria-label="Vocal input level">
-              <span className="w-8 text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
-                Mic
-              </span>
-              <div className="relative h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-muted">
-                <div
-                  className={`h-full rounded-full transition-[width] duration-75 ${
-                    levelPercent > 92
-                      ? "bg-destructive"
-                      : levelPercent > 70
-                        ? "bg-[#FFD700]"
-                        : "bg-[#4D8CFF]"
-                  }`}
-                  style={{ width: `${levelPercent}%` }}
-                />
-              </div>
-              <span className="w-10 text-right text-[10px] tabular-nums text-muted-foreground">
-                {levelPercent}%
-              </span>
-            </div>
+          <button
+            type="button"
+            onClick={() => setRackOpen(!rackOpen)}
+            aria-expanded={rackOpen}
+            className="flex w-full flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-left"
+          >
+            <span className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.18em] text-white/60">
+              <SlidersHorizontal className="h-3.5 w-3.5 text-[#E5E4E2]/70" /> Booth &amp; Mic Rack
+            </span>
+            <span className="flex items-center gap-2 font-mono text-[10px] tabular-nums text-white/55">
+              <span>{micGain.toFixed(1)}×</span>
+              <span className="h-3 w-px bg-white/15" />
+              <span>{latencyMs} MS</span>
+              <span className="h-3 w-px bg-white/15" />
+              <span>{echoGuard ? "SPK" : "STUDIO"}</span>
+              <ChevronDown
+                className={`h-3.5 w-3.5 transition-transform ${rackOpen ? "rotate-180" : ""}`}
+              />
+            </span>
+          </button>
+
+          {!hasBed && canEdit ? (
+            <p className="border-t border-[#E5E4E2]/10 px-3 py-2 text-[11px] text-white/45">
+              A demo starts with an instrumental or a recorded piano loop. Set one first.
+            </p>
           ) : null}
 
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-border/70 bg-background/40 px-2.5 py-2">
-            <label className="flex items-center gap-1.5 text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
-              Mic gain
-              <input
-                type="range"
-                min={MIN_MIC_GAIN}
-                max={MAX_MIC_GAIN}
-                step={0.1}
-                value={micGain}
-                onChange={(event) => setMicGain(Number(event.target.value))}
-                aria-label="Mic gain"
-                className="h-1.5 w-20 cursor-pointer appearance-none rounded-full bg-muted accent-[#4D8CFF]"
-              />
-              <span className="w-8 tabular-nums text-foreground">{micGain.toFixed(1)}×</span>
-            </label>
+          <div className="space-y-2 border-t border-[#E5E4E2]/10 px-3 py-2.5" hidden={!rackOpen}>
+            {/* The meter reads the processed signal, so the artist sees what the take will actually hold. */}
+            {recording ? (
+              <div className="flex items-center gap-2" aria-label="Vocal input level">
+                <span className="w-8 text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
+                  Mic
+                </span>
+                <div className="relative h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-muted">
+                  <div
+                    className={`h-full rounded-full transition-[width] duration-75 ${
+                      levelPercent > 92
+                        ? "bg-destructive"
+                        : levelPercent > 70
+                          ? "bg-[#FFD700]"
+                          : "bg-[#4D8CFF]"
+                    }`}
+                    style={{ width: `${levelPercent}%` }}
+                  />
+                </div>
+                <span className="w-10 text-right font-mono text-[10px] tabular-nums text-[#E5E4E2]/70">
+                  {levelPercent}%
+                </span>
+              </div>
+            ) : null}
 
-            <Button
-              size="sm"
-              variant={echoGuard ? "default" : "outline"}
-              aria-pressed={echoGuard}
-              onClick={() => setEchoGuard(!echoGuard)}
-              className="h-7 px-2 text-[11px]"
-              title="Speaker mode turns on echo cancellation, so the beat playing through your speakers stays out of the take."
-            >
-              <Circle className="h-3 w-3" /> Speaker mode · echo guard
-            </Button>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-[#E5E4E2]/10 bg-white/[0.03] px-2.5 py-2">
+              <label className="flex items-center gap-1.5 text-[10px] uppercase tracking-[0.14em] text-white/50">
+                Mic gain
+                <input
+                  type="range"
+                  min={MIN_MIC_GAIN}
+                  max={MAX_MIC_GAIN}
+                  step={0.1}
+                  value={micGain}
+                  onChange={(event) => setMicGain(Number(event.target.value))}
+                  aria-label="Mic gain"
+                  className="h-1.5 w-20 cursor-pointer appearance-none rounded-full bg-white/10 accent-[#E5E4E2]"
+                />
+                <span className="w-10 font-mono tabular-nums text-[#E5E4E2] [text-shadow:0_0_8px_rgba(229,228,226,0.35)]">
+                  {micGain.toFixed(1)}×
+                </span>
+              </label>
 
-            <label className="flex items-center gap-1.5 text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
-              Sync
-              <input
-                type="range"
-                min={0}
-                max={MAX_LATENCY_MS}
-                step={5}
-                value={latencyMs}
-                onChange={(event) => setLatencyMs(normalizeLatencyMs(event.target.value))}
-                aria-label="Sync latency offset in milliseconds"
-                className="h-1.5 w-20 cursor-pointer appearance-none rounded-full bg-muted accent-[#FFD700]"
-              />
-              <span className="w-10 tabular-nums text-foreground">{latencyMs} ms</span>
-            </label>
-            <Button
-              size="sm"
-              variant="outline"
-              className="h-7 px-2 text-[11px]"
-              onClick={() => setLatencyMs(BLUETOOTH_LATENCY_MS)}
-            >
-              Bluetooth
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              className="h-7 px-2 text-[11px]"
-              onClick={() => void calibrate()}
-              disabled={calibrating}
-            >
-              {calibrating ? <Loader2 className="h-3 w-3 animate-spin" /> : null} Auto-calibrate
-            </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                aria-pressed={echoGuard}
+                onClick={() => setEchoGuard(!echoGuard)}
+                className={`h-7 rounded-full px-2.5 text-[11px] ${
+                  echoGuard
+                    ? "border-[#4D8CFF]/60 bg-white/95 font-semibold text-[#004AAD] shadow-[0_0_14px_rgba(77,140,255,0.35)]"
+                    : "border-white/12 bg-white/5 text-white/65 hover:text-white"
+                }`}
+                title="Speaker mode turns on echo cancellation, so the beat playing through your speakers stays out of the take."
+              >
+                <Circle className="h-3 w-3" /> Speaker mode · echo guard
+              </Button>
+
+              <label className="flex items-center gap-1.5 text-[10px] uppercase tracking-[0.14em] text-white/50">
+                Sync
+                <input
+                  type="range"
+                  min={0}
+                  max={MAX_LATENCY_MS}
+                  step={5}
+                  value={latencyMs}
+                  onChange={(event) => setLatencyMs(normalizeLatencyMs(event.target.value))}
+                  aria-label="Sync latency offset in milliseconds"
+                  className="h-1.5 w-20 cursor-pointer appearance-none rounded-full bg-muted accent-[#FFD700]"
+                />
+                <span className="w-14 font-mono tabular-nums text-[#E5E4E2] [text-shadow:0_0_8px_rgba(229,228,226,0.35)]">
+                  {latencyMs} MS
+                </span>
+              </label>
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-7 rounded-full border-white/12 bg-white/5 px-2 text-[11px] text-white/65 hover:bg-white/10 hover:text-white"
+                onClick={() => setLatencyMs(BLUETOOTH_LATENCY_MS)}
+              >
+                Bluetooth
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="h-7 rounded-full px-2 text-[11px] text-white/55 hover:bg-white/5 hover:text-white"
+                onClick={() => void calibrate()}
+                disabled={calibrating}
+              >
+                {calibrating ? <Loader2 className="h-3 w-3 animate-spin" /> : null} Auto-calibrate
+              </Button>
+            </div>
           </div>
         </div>
       ) : null}
 
-      {exportNote ? <p className="mt-2 text-[11px] text-muted-foreground">{exportNote}</p> : null}
+      {exportNote ? <p className="mt-2 font-mono text-[11px] text-white/45">{exportNote}</p> : null}
 
       {draft ? (
-        <div className="mt-3 rounded-xl border border-[#FFD700]/40 bg-[#FFD700]/5 p-3">
-          {/* The take plays over the bed, not on its own: the artist hears the vocal in the arrangement before saving. */}
-          <div className="flex flex-wrap items-center gap-2">
-            <Button size="sm" variant="outline" onClick={toggleTransport} disabled={buffering}>
+        <div
+          className="relative mt-3 overflow-hidden rounded-2xl border px-3 py-2.5"
+          style={{
+            backgroundColor: "rgba(255, 255, 255, 0.04)",
+            backdropFilter: "blur(10px)",
+            WebkitBackdropFilter: "blur(10px)",
+            borderColor: "rgba(229, 228, 226, 0.18)",
+            boxShadow: "0 0 18px rgba(77, 140, 255, 0.12), inset 0 1px 0 rgba(255,255,255,0.06)",
+          }}
+        >
+          <div className="flex items-center gap-2">
+            <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-white/90 text-[#004AAD]">
+              <Mic className="h-3 w-3" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-semibold text-white">New take · not saved yet</p>
+              <p className="truncate whitespace-nowrap font-mono text-[10px] tabular-nums text-white/45">
+                {clock(draft.durationSec)}
+                {draft.offsetMs ? ` · ${draft.offsetMs} MS` : " · no sync"}
+              </p>
+            </div>
+          </div>
+          <LaneWave
+            peaks={peaks[PENDING_ID]}
+            tone="white"
+            live={laneLive}
+            progress={laneProgress}
+          />
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={toggleTransport}
+              disabled={buffering}
+              className="h-8 rounded-full border-white/15 bg-white/5 text-white hover:bg-white/10"
+            >
               {playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
               {playing ? "Stop" : "Play take over the bed"}
             </Button>
-            <span className="text-[10px] text-muted-foreground">
-              {clock(draft.durationSec)} ·{" "}
-              {draft.offsetMs ? `${draft.offsetMs} ms sync` : "no sync offset"}
-            </span>
+            <span className="text-[10px] text-white/35">Hear it with the bed before saving.</span>
           </div>
           <div className="mt-2 flex flex-wrap items-end gap-2">
             <div className="min-w-0 flex-1">
@@ -1372,14 +1618,20 @@ export function JournalDemo({
               disabled={busy || !label.trim()}
               className={
                 draftPulse
-                  ? "animate-pulse ring-2 ring-[#FFD700]/70 shadow-[0_0_14px_rgba(255,215,0,0.35)]"
-                  : undefined
+                  ? "h-8 animate-pulse rounded-full border border-[#4D8CFF]/50 bg-white/95 font-semibold text-[#004AAD] ring-2 ring-[#D4AF37]/70 shadow-[0_0_16px_rgba(212,175,55,0.45)]"
+                  : "h-8 rounded-full bg-white/95 font-semibold text-[#004AAD] hover:bg-white"
               }
             >
               {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
               {busy ? stage || "Saving…" : "Save stem"}
             </Button>
-            <Button size="sm" variant="ghost" onClick={discardDraft} disabled={busy}>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={discardDraft}
+              disabled={busy}
+              className="h-8 rounded-full text-white/55 hover:bg-white/5 hover:text-white"
+            >
               Discard
             </Button>
           </div>
@@ -1393,10 +1645,17 @@ export function JournalDemo({
             return (
               <li
                 key={stem.id}
-                className="rounded-lg border border-border bg-background/50 px-2 py-1.5"
+                className="relative overflow-hidden rounded-2xl border px-3 py-2.5"
+                style={{
+                  backgroundColor: "rgba(255, 255, 255, 0.04)",
+                  backdropFilter: "blur(10px)",
+                  WebkitBackdropFilter: "blur(10px)",
+                  borderColor: "rgba(229, 228, 226, 0.12)",
+                  boxShadow: "inset 0 1px 0 rgba(255,255,255,0.05)",
+                }}
               >
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="grid h-6 w-6 place-items-center rounded-full bg-[#004AAD]/20 text-[#4D8CFF]">
+                  <span className="grid h-6 w-6 place-items-center rounded-full bg-white/90 text-[#004AAD]">
                     {stem.kind === "piano" ? (
                       <Music className="h-3 w-3" />
                     ) : (
@@ -1404,8 +1663,8 @@ export function JournalDemo({
                     )}
                   </span>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold">{stem.label}</p>
-                    <p className="text-[10px] text-muted-foreground">
+                    <p className="truncate text-sm font-semibold text-white">{stem.label}</p>
+                    <p className="truncate whitespace-nowrap font-mono text-[10px] tabular-nums text-white/45">
                       {stem.kind === "piano" ? "Piano" : "Vocal"} · {clock(stem.durationSec)}
                       {stem.offsetMs ? ` · ${stem.offsetMs} ms sync` : ""}
                     </p>
@@ -1426,13 +1685,19 @@ export function JournalDemo({
                       onClick={() => void removeStem(stem.id)}
                       disabled={busy}
                       aria-label={`Delete ${stem.label}`}
-                      className="grid h-7 w-7 place-items-center rounded-full text-muted-foreground hover:text-red-400"
+                      className="grid h-7 w-7 place-items-center rounded-full text-white/45 hover:bg-white/5 hover:text-[#fca5a5]"
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>
                   ) : null}
                 </div>
-                <div className="mt-1.5 flex flex-wrap items-center gap-2 pl-8">
+                <LaneWave
+                  peaks={peaks[stem.id]}
+                  tone="white"
+                  live={laneLive}
+                  progress={laneProgress}
+                />
+                <div className="mt-2 flex flex-wrap items-center gap-2 pl-8">
                   <input
                     type="range"
                     min={0}
@@ -1443,9 +1708,9 @@ export function JournalDemo({
                       setFader(stem.id, { volume: Number(event.target.value) }, stem.kind)
                     }
                     aria-label={`${stem.label} volume`}
-                    className="h-1.5 w-24 cursor-pointer appearance-none rounded-full bg-muted accent-[#4D8CFF]"
+                    className="h-1.5 w-24 cursor-pointer appearance-none rounded-full bg-white/10 accent-[#E5E4E2] sm:w-32"
                   />
-                  <span className="w-9 text-[10px] tabular-nums text-muted-foreground">
+                  <span className="w-9 font-mono text-[10px] tabular-nums text-white/55">
                     {Math.round(fader.volume * 100)}%
                   </span>
                   <MixerButtons
@@ -1462,7 +1727,11 @@ export function JournalDemo({
                       }
                     >
                       <SelectTrigger
-                        className="h-6 w-[130px] gap-1 border-none bg-transparent px-1 text-[11px] text-muted-foreground hover:text-foreground"
+                        className={`h-6 w-[134px] gap-1 rounded-full border px-2 text-[10px] font-semibold transition ${
+                          fader.fx !== "raw"
+                            ? "border-[#4D8CFF]/60 bg-white/95 text-[#004AAD] shadow-[0_0_14px_rgba(77,140,255,0.35)]"
+                            : "border-white/10 bg-white/5 text-white/60 hover:text-white"
+                        }`}
                         aria-label={`${stem.label} vocal FX`}
                       >
                         <SelectValue />
@@ -1482,14 +1751,14 @@ export function JournalDemo({
           })}
         </ul>
       ) : (
-        <p className="mt-3 text-xs text-muted-foreground">
+        <p className="mt-3 text-xs text-white/40">
           Stems you record here stay private to the song: every accepted co-writer, and the producer
           you invite, hears them with the words.
         </p>
       )}
 
       {error ? (
-        <p className="mt-3 flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+        <p className="mt-3 flex items-start gap-2 rounded-xl border border-[#ef4444]/40 bg-[#ef4444]/10 px-3 py-2 text-sm text-[#fca5a5]">
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /> {error}
         </p>
       ) : null}
@@ -1516,10 +1785,10 @@ function MixerButtons({
         aria-pressed={fader.muted}
         aria-label={`Mute ${label}`}
         title={`Mute ${label}`}
-        className={`grid h-6 w-6 place-items-center rounded text-[10px] font-black transition ${
+        className={`grid h-6 w-6 place-items-center rounded-md border text-[10px] font-black transition ${
           fader.muted
-            ? "bg-destructive text-destructive-foreground"
-            : "bg-muted text-muted-foreground hover:text-foreground"
+            ? "border-[#ef4444]/70 bg-[#ef4444]/20 text-[#fca5a5] shadow-[0_0_12px_rgba(239,68,68,0.4)]"
+            : "border-white/10 bg-white/5 text-white/50 hover:text-white"
         }`}
       >
         M
@@ -1530,14 +1799,96 @@ function MixerButtons({
         aria-pressed={fader.solo}
         aria-label={`Solo ${label}`}
         title={`Solo ${label}`}
-        className={`grid h-6 w-6 place-items-center rounded text-[10px] font-black transition ${
+        className={`grid h-6 w-6 place-items-center rounded-md border text-[10px] font-black transition ${
           fader.solo
-            ? "bg-[#FFD700] text-black"
-            : "bg-muted text-muted-foreground hover:text-foreground"
+            ? "border-[#D4AF37]/80 bg-[#D4AF37]/20 text-[#F2E3A1] shadow-[0_0_12px_rgba(212,175,55,0.45)]"
+            : "border-white/10 bg-white/5 text-white/50 hover:text-white"
         }`}
       >
         S
       </button>
     </span>
+  );
+}
+
+/** A flat fallback picture while a lane's buffer is still being decoded. */
+const DEFAULT_WAVE = Array.from({ length: 64 }, (_, index) => {
+  const value = 0.34 + 0.2 * Math.sin(index / 2.7) + 0.12 * Math.cos(index / 5.3);
+  return Math.max(0.12, Math.min(1, value));
+});
+
+/**
+ * A studio lane's waveform strip, with the one playhead laser every lane shares. It is a picture of the decoded
+ * buffer, never a second audio path: playback, recording and the export stay exactly as they were.
+ */
+function LaneWave({
+  peaks,
+  tone,
+  live,
+  progress,
+}: {
+  peaks?: number[] | undefined;
+  tone: "gold" | "white";
+  live: boolean;
+  progress: number;
+}) {
+  const bars = peaks && peaks.length > 2 ? peaks : DEFAULT_WAVE;
+  const gradientId = `wave-${useId().replace(/[:]/g, "")}`;
+  return (
+    <div className="relative mt-2 h-9 overflow-hidden rounded-lg border border-white/5 bg-black/45">
+      <svg
+        aria-hidden
+        className="absolute inset-0 h-full w-full"
+        viewBox={`0 0 ${bars.length * 2} 100`}
+        preserveAspectRatio="none"
+        style={{
+          filter:
+            tone === "gold"
+              ? "drop-shadow(0 0 2px rgba(212, 175, 55, 0.5))"
+              : "drop-shadow(0 0 2px rgba(255, 255, 255, 0.4))",
+        }}
+      >
+        <defs>
+          <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+            {tone === "gold" ? (
+              <>
+                <stop offset="0%" stopColor="#E5E4E2" />
+                <stop offset="100%" stopColor="#D4AF37" />
+              </>
+            ) : (
+              <>
+                <stop offset="0%" stopColor="#FFFFFF" />
+                <stop offset="100%" stopColor="rgba(255,255,255,0.45)" />
+              </>
+            )}
+          </linearGradient>
+        </defs>
+        {bars.map((value, index) => {
+          const height = Math.round(Math.max(0.1, Math.min(1, value)) * 88);
+          return (
+            <rect
+              key={index}
+              x={index * 2 + 0.35}
+              y={(100 - height) / 2}
+              width={1.3}
+              height={height}
+              rx={0.45}
+              fill={`url(#${gradientId})`}
+              opacity={live ? 0.95 : 0.72}
+            />
+          );
+        })}
+      </svg>
+      {live ? (
+        <span
+          aria-hidden
+          className="absolute inset-y-0 w-px bg-white"
+          style={{
+            left: `${Math.max(0, Math.min(99.6, progress))}%`,
+            boxShadow: "0 0 10px #FFFFFF",
+          }}
+        />
+      ) : null}
+    </div>
   );
 }

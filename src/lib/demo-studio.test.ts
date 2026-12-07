@@ -11,6 +11,7 @@ import {
   trackGain,
   vocalConstraints,
   wavBytes,
+  waveformPeaks,
   DEFAULTS,
 } from "./demo-studio";
 
@@ -120,5 +121,33 @@ describe("the exported demo", () => {
     expect(view.getUint16(22, true)).toBe(2);
     expect(view.getUint32(24, true)).toBe(48000);
     expect(view.getUint16(34, true)).toBe(16);
+  });
+});
+
+describe("the studio lane waveform", () => {
+  const buffer = (samples: number[]) => ({
+    length: samples.length,
+    getChannelData: () => Float32Array.from(samples),
+  });
+
+  it("draws a loud slice tall and a quiet slice short", () => {
+    const peaks = waveformPeaks(buffer([0.9, 0.9, 0.9, 0.9, 0.02, 0.02, 0.02, 0.02]), 2);
+    expect(peaks).toHaveLength(2);
+    expect(peaks[0]).toBe(1);
+    expect(peaks[1]!).toBeGreaterThan(0.05);
+    expect(peaks[1]!).toBeLessThan(0.2);
+  });
+
+  it("keeps a slice visible rather than drawing a zero-height bar", () => {
+    for (const value of waveformPeaks(buffer(new Array(144).fill(0)), 72)) {
+      expect(value).toBeGreaterThanOrEqual(0.08);
+      expect(value).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it("always fills the lane with the number of bars asked for", () => {
+    const samples = new Array(1000).fill(0).map((_, index) => Math.sin(index / 9));
+    expect(waveformPeaks(buffer(samples), 36)).toHaveLength(36);
+    expect(waveformPeaks(buffer(samples))).toHaveLength(72);
   });
 });

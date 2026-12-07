@@ -356,6 +356,31 @@ export async function renderMix(
   return ctx.startRendering();
 }
 
+/**
+ * A lane's waveform picture: the loudness of each slice of the take, normalised so the strip fills its lane.
+ * It draws the Studio lane previews only — no audio path reads it, and a buffer that is not there yet draws flat.
+ */
+export function waveformPeaks(
+  buffer: Pick<AudioBuffer, "length" | "getChannelData">,
+  buckets = 72,
+): number[] {
+  const data = buffer.getChannelData(0);
+  const step = Math.max(1, Math.floor(data.length / buckets));
+  const raw: number[] = [];
+  for (let bucket = 0; bucket < buckets; bucket += 1) {
+    const start = bucket * step;
+    const end = Math.min(data.length, start + step);
+    let sum = 0;
+    for (let index = start; index < end; index += 1) {
+      const sample = data[index] ?? 0;
+      sum += sample * sample;
+    }
+    raw.push(end > start ? Math.sqrt(sum / (end - start)) : 0);
+  }
+  const loudest = Math.max(...raw, 0);
+  return raw.map((value) => (loudest > 0 ? Math.max(0.08, Math.min(1, value / loudest)) : 0.08));
+}
+
 /** A 16-bit PCM WAV at the buffer's own sample rate, which for a render is 48 kHz stereo. */
 export function encodeWav(buffer: AudioBuffer): Blob {
   return new Blob([wavBytes(buffer)], { type: "audio/wav" });

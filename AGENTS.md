@@ -140,6 +140,14 @@ Script"`), `SIGNATURE_CSS` for the screen, `SIGNATURE_FILE` for the `.ttf` a PDF
   hollow-looking stem card means its signed URL did not come back. The save validator
   in `journal.functions.ts` must carry `demo` (a plain `z.object` strips it); the bucket's allowed MIME types must keep
   `audio/wav` and `audio/x-wav` or a WAV beat fails the signed upload with a bare 400.
+- **The demo room is the Pocket Studio Session console** (founder, 2026-12-07): layered smoked glass
+  (`rgba(15,17,22,0.78)` with a 16px blur, a Platinum hairline at 14% and the inset top highlight), a gold-rimmed bed
+  lane, a deeper `rgba(11,11,11,0.65)` Booth & Mic Rack drawer with metallic corner accents, and the rack's status LED —
+  gold *Standby · ready to track*, a pulsing gold *Count-in · get ready* and a red glowing *On air · recording* with a
+  segment meter. Rack settings fold into that drawer, summarized as `1.8× · 140 MS · STUDIO`. Lane waveforms are
+  `waveformPeaks` of the decoded buffer drawn as one SVG strip with a single white playhead; that strip only reads
+  `buffersRef`, so playback, sync offsets, the export and the memo bucket stay exactly as they were. Interactive pills
+  are frosted white with Cobalt text; cobalt is never painted as a fill on the black console.
 - **The demo room is a small studio desk, and its numbers live in `src/lib/demo-studio.ts`** (founder, 2026-12-07):
   a take is captured dry — `vocalConstraints(false)` turns echo cancellation, noise suppression and auto gain **off**,
   because the browser's call-processing chain is what made vocals thin and quiet — and it runs through the vocal chain
