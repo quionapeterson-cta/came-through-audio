@@ -24,6 +24,6 @@ export const BEAT_KEYS = ["C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", 
 /** The default prices a new listing starts with (founder, 2026-12-07), in dollars for the form's text fields. */
 export const BEAT_PRICE_DEFAULTS = {
   lease: "14.99",
-  trackout: "29.99",
+  trackout: "99.99",
   exclusive: "250",
 } as const;

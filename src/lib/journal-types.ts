@@ -138,6 +138,10 @@ export type ProducerBeat = {
   bpm: number | null;
   genre: string;
   preview_r2_key: string;
+  /** What a licence delivers (20261207230000_beat-file-delivery.sql). Never sent to the browser. */
+  master_mp3_key?: string | null;
+  master_wav_key?: string | null;
+  trackout_zip_key?: string | null;
   tagged_preview: boolean;
   non_exclusive_price_cents: number;
   trackout_price_cents: number;
@@ -163,6 +167,9 @@ export type BeatOrder = {
   stripe_payment_intent_id: string | null;
   stripe_session_id: string | null;
   paid_at: string | null;
+  /** Set when the buyer's files became available and the licence email went out. */
+  delivered_at?: string | null;
+  license_email_sent_at?: string | null;
   platform_fee_bps: number;
   payout_status: string;
   stripe_transfer_id: string | null;

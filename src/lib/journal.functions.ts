@@ -24,6 +24,7 @@ import {
   type BeatTier,
 } from "@/lib/journal";
 import type { Db } from "@/lib/journal.server";
+import { BEAT_FILE_MAX_BYTES, beatFileKind, beatFileTypeAllowed } from "@/lib/beat-delivery";
 import {
   acceptDeal,
   acceptJournalInviteToken,
@@ -34,6 +35,7 @@ import {
   createJournalInvite,
   createSong,
   dealByToken,
+  clearBeatFile,
   deleteBeat,
   deleteMemo,
   deleteSong,
@@ -41,6 +43,7 @@ import {
   displayName,
   getBeat,
   inviteByToken,
+  listBeatDownloads,
   listBeats,
   listDeals,
   listOrders,
@@ -57,6 +60,7 @@ import {
   updateCollaboratorShare,
   requireSong,
   saveBeat,
+  saveBeatFile,
   saveSong,
   setBeatVisibility,
   saveSticker,
@@ -876,12 +880,82 @@ const beatInput = z.object({
   isPublished: z.boolean().default(true),
   coverKey: z.string().trim().max(500).default(""),
   isPublic: z.boolean().default(false),
+  masterMp3Key: z.string().trim().max(500).default(""),
+  masterWavKey: z.string().trim().max(500).default(""),
+  trackoutZipKey: z.string().trim().max(500).default(""),
 });
 
 export const saveProducerBeat = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: unknown) => beatInput.parse(d))
   .handler(async ({ data, context }) => saveBeat(await db(), context.userId, data));
+
+/**
+ * A file a licence delivers: the producer uploads it straight to their own folder in the private producer bucket, and
+ * only a paid order ever gets a signed link to it. The kind is a closed set, and its size and type are checked here
+ * before storage sees the request.
+ */
+export const createBeatFileUpload = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) =>
+    z
+      .object({
+        beatId: uuid,
+        kind: z.enum(["mp3", "wav", "trackout"]),
+        name: z.string().trim().min(1).max(200),
+        size: z.number().int().positive(),
+        type: z.string().trim().max(120),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data, context }): Promise<{ path: string; token: string }> => {
+    const client = await db();
+    const beat = await getBeat(client, data.beatId);
+    if (beat.producer_id !== context.userId) throw new Error("That beat isn't yours to change.");
+    const kind = beatFileKind(data.kind);
+    if (!kind) throw new Error("That file kind isn't supported.");
+    if (data.size > BEAT_FILE_MAX_BYTES[kind])
+      throw new Error("That file is larger than this upload can take.");
+    if (!beatFileTypeAllowed(kind, data.type))
+      throw new Error("Upload an MP3, a WAV or a ZIP of the trackout stems.");
+    const safe = data.name.replace(/[^a-zA-Z0-9._-]+/g, "-").slice(-80) || `${kind}.bin`;
+    const path = `${context.userId}/beats/${data.beatId}/${crypto.randomUUID()}-${safe}`;
+    const { data: signed, error } = await client.storage
+      .from(PRODUCER_BEAT_BUCKET)
+      .createSignedUploadUrl(path);
+    if (error || !signed) throw new Error("Couldn't start that upload. Try again.");
+    return { path, token: signed.token };
+  });
+
+/** Record an uploaded deliverable on the beat. The key must sit under this beat's own folder. */
+export const saveBeatFileKey = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) =>
+    z
+      .object({
+        beatId: uuid,
+        kind: z.enum(["mp3", "wav", "trackout"]),
+        key: z.string().trim().min(1).max(500),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data, context }) => saveBeatFile(await db(), context.userId, data));
+
+/** Take one deliverable off a listing; the rest stay as they are. */
+export const removeBeatFile = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) =>
+    z.object({ beatId: uuid, kind: z.enum(["mp3", "wav", "trackout"]) }).parse(d),
+  )
+  .handler(async ({ data, context }) => clearBeatFile(await db(), context.userId, data));
+
+/** The paid order's own downloads, as fresh short-lived links. */
+export const getBeatDownloads = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ orderId: uuid }).parse(d))
+  .handler(async ({ data, context }) =>
+    listBeatDownloads(await db(), context.userId, data.orderId),
+  );
 
 /** A cover image for one beat: uploaded straight to the owner's own folder in the producer bucket. */
 export const createBeatCoverUpload = createServerFn({ method: "POST" })

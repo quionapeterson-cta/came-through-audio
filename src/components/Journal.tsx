@@ -83,6 +83,9 @@ import {
   confirmBeatOrder,
   confirmDealPayment,
   createBeatCoverUpload,
+  createBeatFileUpload,
+  getBeatDownloads,
+  saveBeatFileKey,
   createBeatPreviewUpload,
   createDealStemUpload,
   createJournalSong,
@@ -2858,6 +2861,7 @@ function BeatHub({ userId, focusBeatId }: { userId: string; focusBeatId?: string
                     ? ` · ${o.payoutStatus === "paid" ? "paid out" : "payout pending"}`
                     : ""}
                 </span>
+                {o.buyerIsMe && o.paidAt ? <BeatDownloadsButton orderId={o.id} /> : null}
               </li>
             ))}
           </ul>
@@ -2885,6 +2889,59 @@ function BeatHub({ userId, focusBeatId }: { userId: string; focusBeatId?: string
       ) : null}
       {userId ? null : null}
     </div>
+  );
+}
+
+/**
+ * A paid order's files, as short-lived links the server signs only for its buyer (founder, 2026-12-07). Nothing is
+ * fetched until the buyer asks, so opening the journal never signs a dozen storage URLs.
+ */
+function BeatDownloadsButton({ orderId }: { orderId: string }) {
+  const fn = useServerFn(getBeatDownloads);
+  const [files, setFiles] = useState<
+    { kind: string; label: string; detail: string; url: string }[] | null
+  >(null);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  return (
+    <span className="flex flex-wrap items-center gap-2">
+      <Button
+        size="sm"
+        variant="outline"
+        disabled={busy}
+        onClick={() => {
+          setBusy(true);
+          void fn({ data: { orderId } })
+            .then((r) => {
+              setFiles(r.files);
+              setNote(
+                r.files.length
+                  ? null
+                  : "The producer hasn't uploaded the files for this licence yet.",
+              );
+            })
+            .catch((e) =>
+              toast.error(e instanceof Error ? e.message : "Couldn't load the downloads."),
+            )
+            .finally(() => setBusy(false));
+        }}
+      >
+        {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null} Download
+      </Button>
+      {files?.map((f) => (
+        <a
+          key={f.kind}
+          href={f.url}
+          target="_blank"
+          rel="noreferrer"
+          title={f.detail}
+          className="text-xs font-semibold text-primary underline decoration-primary/40 underline-offset-2"
+        >
+          {f.label}
+        </a>
+      ))}
+      {note ? <span className="text-[11px] text-muted-foreground">{note}</span> : null}
+    </span>
   );
 }
 
@@ -2997,9 +3054,8 @@ function ListBeatDialog({
   const [lease, setLease] = useState<string>(
     beat ? dollars(beat.nonExclusiveCents) : BEAT_PRICE_DEFAULTS.lease,
   );
-  const [trackout, setTrackout] = useState<string>(
-    beat ? dollars(beat.trackoutCents) : BEAT_PRICE_DEFAULTS.trackout,
-  );
+  // $99 is the founder's trackout default for a producer who uploads trackouts (2026-12-07).
+  const [trackout, setTrackout] = useState<string>(beat ? dollars(beat.trackoutCents) : "99.99");
   const [exclusive, setExclusive] = useState<string>(
     beat ? dollars(beat.exclusiveCents) : BEAT_PRICE_DEFAULTS.exclusive,
   );
@@ -3012,6 +3068,12 @@ function ListBeatDialog({
   const [coverFile, setCoverFile] = useState<File | null>(null);
   const [isPublic, setIsPublic] = useState(beat?.isPublic ?? true);
   const fnCover = useServerFn(createBeatCoverUpload);
+  const fnFileUpload = useServerFn(createBeatFileUpload);
+  const fnFileSave = useServerFn(saveBeatFileKey);
+  // The files a licence delivers. They go up after the listing itself exists, because the upload path is the beat's.
+  const [masterMp3, setMasterMp3] = useState<File | null>(null);
+  const [masterWav, setMasterWav] = useState<File | null>(null);
+  const [trackoutZip, setTrackoutZip] = useState<File | null>(null);
   const [catalogId, setCatalogId] = useState("");
   const [masters, setMasters] = useState<CatalogTrack[]>([]);
   const [loadingMasters, setLoadingMasters] = useState(true);
@@ -3180,6 +3242,60 @@ function ListBeatDialog({
               The preview audio stays as it is. Only a new cover, picked below, is uploaded.
             </p>
           )}
+          <div className="space-y-2 rounded-lg border border-border p-2.5">
+            <Label>What a licence delivers</Label>
+            <p className="text-[11px] text-muted-foreground">
+              A lease delivers the MP3. Trackout and exclusive deliver the MP3, the WAV and the
+              trackout ZIP. Buyers get them from their paid order, never before.
+            </p>
+            {(
+              [
+                {
+                  key: "mp3",
+                  label: "Master MP3",
+                  file: masterMp3,
+                  set: setMasterMp3,
+                  accept: "audio/mpeg,.mp3",
+                  has: beat?.hasMp3,
+                },
+                {
+                  key: "wav",
+                  label: "Master WAV",
+                  file: masterWav,
+                  set: setMasterWav,
+                  accept: "audio/wav,audio/x-wav,.wav",
+                  has: beat?.hasWav,
+                },
+                {
+                  key: "trackout",
+                  label: "Trackouts (ZIP)",
+                  file: trackoutZip,
+                  set: setTrackoutZip,
+                  accept: "application/zip,.zip",
+                  has: beat?.hasTrackout,
+                },
+              ] as const
+            ).map((row) => (
+              <div key={row.key} className="space-y-1">
+                <div className="flex items-center justify-between gap-2 text-[11px]">
+                  <span className="font-semibold">{row.label}</span>
+                  <span className="text-muted-foreground">
+                    {row.has ? "Uploaded" : "Not uploaded yet"}
+                  </span>
+                </div>
+                <Input
+                  type="file"
+                  aria-label={row.label}
+                  accept={row.accept}
+                  onChange={(e) => row.set(e.target.files?.[0] ?? null)}
+                />
+              </div>
+            ))}
+            <p className="text-[11px] text-muted-foreground">
+              MP3 or WAV up to 200 MB, the trackout ZIP up to 500 MB. Leave one empty to keep the
+              file already on the beat.
+            </p>
+          </div>
           <div className="space-y-1">
             <Label>Cover art (optional)</Label>
             <Input
@@ -3278,7 +3394,7 @@ function ListBeatDialog({
                   if (coverError) throw new Error("The cover didn't finish uploading. Try again.");
                   coverKey = cover.path;
                 }
-                await fnSave({
+                const saved = await fnSave({
                   data: {
                     ...(editing && beat ? { id: beat.id } : {}),
                     title,
@@ -3296,6 +3412,38 @@ function ListBeatDialog({
                     isPublic,
                   },
                 });
+                const uploadDeliverable = async (
+                  kind: "mp3" | "wav" | "trackout",
+                  chosen: File | null,
+                ) => {
+                  if (!chosen) return;
+                  const fallback =
+                    kind === "trackout"
+                      ? "application/zip"
+                      : kind === "wav"
+                        ? "audio/wav"
+                        : "audio/mpeg";
+                  const target = await fnFileUpload({
+                    data: {
+                      beatId: saved.id,
+                      kind,
+                      name: chosen.name,
+                      size: chosen.size,
+                      type: chosen.type || fallback,
+                    },
+                  });
+                  const { error } = await supabase.storage
+                    .from(PRODUCER_BEAT_BUCKET)
+                    .uploadToSignedUrl(target.path, target.token, chosen, {
+                      contentType: chosen.type || fallback,
+                    });
+                  if (error)
+                    throw new Error("A deliverable file didn't finish uploading. Try again.");
+                  await fnFileSave({ data: { beatId: saved.id, kind, key: target.path } });
+                };
+                await uploadDeliverable("mp3", masterMp3);
+                await uploadDeliverable("wav", masterWav);
+                await uploadDeliverable("trackout", trackoutZip);
                 await onListed();
                 toast.success(editing ? "Beat updated." : "Beat listed.");
               })().catch((e) => {

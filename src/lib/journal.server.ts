@@ -12,6 +12,12 @@ import type {
 } from "./journal-types";
 import { beatShareUrl, beatSlugFrom } from "./beat-links";
 import {
+  BEAT_FILES,
+  beatDownloadFiles,
+  beatFileKeyAllowed,
+  type BeatFileKind,
+} from "./beat-delivery";
+import {
   BEAT_PLATFORM_FEE_BPS,
   BEAT_TIER_LABELS,
   JOURNAL_MEMO_BUCKET,
@@ -196,6 +202,10 @@ export type BeatView = {
   shareUrl: string;
   coverUrl: string | null;
   isPublic: boolean;
+  /** What a buyer would actually receive. Booleans only: the keys stay on the server. */
+  hasMp3: boolean;
+  hasWav: boolean;
+  hasTrackout: boolean;
 };
 
 export type OrderView = {
@@ -1366,6 +1376,9 @@ async function beatView(db: Db, userId: string, row: ProducerBeat): Promise<Beat
       ? await signed(db, "producer-beats", row.cover_r2_key, ONE_HOUR * 12)
       : null,
     isPublic: !!row.is_public,
+    hasMp3: !!row.master_mp3_key,
+    hasWav: !!row.master_wav_key,
+    hasTrackout: !!row.trackout_zip_key,
   };
 }
 
@@ -1399,6 +1412,10 @@ export async function saveBeat(
     /** Optional cover art, already uploaded to the producer bucket under the owner's own folder. */
     coverKey?: string | undefined;
     isPublic?: boolean | undefined;
+    /** The files a licence delivers, uploaded ahead of time (20261207230000_beat-file-delivery.sql). */
+    masterMp3Key?: string | undefined;
+    masterWavKey?: string | undefined;
+    trackoutZipKey?: string | undefined;
   },
 ) {
   const payload = {
@@ -1418,11 +1435,18 @@ export async function saveBeat(
     is_published: input.isPublished,
     ...(input.isPublic === undefined ? {} : { is_public: input.isPublic }),
     ...(input.coverKey === undefined ? {} : { cover_r2_key: input.coverKey }),
+    // Omitted means "keep what is stored": an edit of the title or a price never wipes a delivered file.
+    ...(input.masterMp3Key ? { master_mp3_key: input.masterMp3Key } : {}),
+    ...(input.masterWavKey ? { master_wav_key: input.masterWavKey } : {}),
+    ...(input.trackoutZipKey ? { trackout_zip_key: input.trackoutZipKey } : {}),
   };
   if (input.previewKey && !input.previewKey.startsWith(`${userId}/`))
     throw new Error("That preview isn't in your folder.");
   if (input.coverKey && !input.coverKey.startsWith(`${userId}/`))
     throw new Error("That cover isn't in your folder.");
+  for (const key of [input.masterMp3Key, input.masterWavKey, input.trackoutZipKey]) {
+    if (key && !key.startsWith(`${userId}/`)) throw new Error("That file isn't in your folder.");
+  }
   if (input.id) {
     const { error } = await db
       .from("producer_beats")
@@ -1612,6 +1636,10 @@ export async function recordOrderPaid(
     .eq("id", orderId);
   if (error)
     throw new Error("The payment went through but the order couldn't record it. Contact support.");
+  // The buyer hears once, from here: both the webhook and the checkout-return path record through this function, and the
+  // email claims its own timestamp so a retry cannot send a second copy. It never throws, so payment recording stands.
+  const { sendBeatLicenseEmail } = await import("./beat-delivery.server");
+  await sendBeatLicenseEmail(db, orderId);
   return { paid: true as const };
 }
 
@@ -1642,6 +1670,100 @@ export async function listOrders(db: Db, userId: string): Promise<OrderView[]> {
     payoutStatus: r.payout_status ?? "unpaid",
     paidOutAt: r.paid_out_at ?? null,
   }));
+}
+
+function beatFileUpdate(kind: BeatFileKind, key: string) {
+  if (kind === "mp3") return { master_mp3_key: key };
+  if (kind === "wav") return { master_wav_key: key };
+  return { trackout_zip_key: key };
+}
+
+/** A file the producer uploaded as what a licence delivers: only the owner may point a beat at it. */
+export async function saveBeatFile(
+  db: Db,
+  userId: string,
+  input: { beatId: string; kind: BeatFileKind; key: string },
+) {
+  if (!beatFileKeyAllowed(input.key, userId, input.beatId))
+    throw new Error("That file isn't in this beat's folder.");
+  const { data: beat } = await db
+    .from("producer_beats")
+    .select("id, producer_id")
+    .eq("id", input.beatId)
+    .maybeSingle();
+  if (!beat || beat.producer_id !== userId) throw new Error("That beat isn't yours to change.");
+  const { error } = await db
+    .from("producer_beats")
+    .update(beatFileUpdate(input.kind, input.key))
+    .eq("id", input.beatId)
+    .eq("producer_id", userId);
+  if (error) throw new Error("Couldn't save that file. Try again.");
+  return { kind: input.kind };
+}
+
+/** Removing one deliverable leaves the rest of the listing intact. */
+export async function clearBeatFile(
+  db: Db,
+  userId: string,
+  input: { beatId: string; kind: BeatFileKind },
+) {
+  const { error } = await db
+    .from("producer_beats")
+    .update(beatFileUpdate(input.kind, ""))
+    .eq("id", input.beatId)
+    .eq("producer_id", userId);
+  if (error) throw new Error("Couldn't remove that file. Try again.");
+  return { kind: input.kind };
+}
+
+export type BeatDownloadView = {
+  orderId: string;
+  beatTitle: string;
+  tier: string;
+  files: { kind: BeatFileKind; label: string; detail: string; url: string }[];
+};
+
+/**
+ * The files one paid order can download. The order's buyer is the only caller, its tier decides which files, and the
+ * links are short-lived signed URLs minted here — the storage keys never reach the browser.
+ */
+export async function listBeatDownloads(
+  db: Db,
+  userId: string,
+  orderId: string,
+): Promise<BeatDownloadView> {
+  const { data: orderRow } = await db
+    .from("beat_orders")
+    .select("*")
+    .eq("id", orderId)
+    .maybeSingle();
+  const order = orderRow as BeatOrder | null;
+  if (!order) throw new Error("That order doesn't exist.");
+  if (order.buyer_id !== userId) throw new Error("That order belongs to another buyer.");
+  if (!order.paid_at) throw new Error("That order hasn't been paid yet.");
+
+  const { data: beatRow } = await db
+    .from("producer_beats")
+    .select("*")
+    .eq("id", order.beat_id)
+    .maybeSingle();
+  const beat = beatRow as ProducerBeat | null;
+  if (!beat) throw new Error("That beat is no longer listed.");
+
+  const files: BeatDownloadView["files"] = [];
+  for (const kind of beatDownloadFiles(order.license_tier)) {
+    const def = BEAT_FILES[kind];
+    const key = beat[def.column];
+    if (!key) continue;
+    const url = await signed(db, "producer-beats", key, ONE_HOUR);
+    if (url) files.push({ kind, label: def.label, detail: def.detail, url });
+  }
+  return {
+    orderId: order.id,
+    beatTitle: beat.title,
+    tier: order.license_tier,
+    files,
+  };
 }
 
 export function beatTierLabel(tier: string): string {
