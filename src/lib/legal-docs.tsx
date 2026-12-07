@@ -117,15 +117,17 @@ export const TERMS: LegalDoc = {
       heading: "7. No Legal, Financial or Tax Advice",
       body: (
         <p>
-          Came Through Audio is a record label that signs producers, not artists (Karma Came is
-          the only producer signed today, and more producer slots will be announced on the
-          homepage), and it offers label services to independent artists. Using the Service doesn't
-          sign you to the label or create a recording, publishing or management agreement. Came Through Audio is not a law firm, accountant, financial adviser, publisher,
-          collection society or distributor. Contract blueprints, the Contract Generator, guides,
-          cheat sheets, the FAQ, Royalty Health scores and reports, converters and calculators are
-          general information and tools. Using them doesn't create an attorney-client or any other
-          professional relationship. Talk to a qualified music attorney, accountant or adviser about
-          your situation before you rely on them.
+          Came Through Audio is a record label that signs producers, not artists (Karma Came is the
+          only producer signed today, and more producer slots will be announced on the homepage),
+          and it offers label services to independent artists. Using the Service doesn't sign you to
+          the label or create a recording, publishing or management agreement. Came Through Audio is
+          not a law firm, accountant, financial adviser, publisher, collection society or
+          distributor. Contract blueprints and other templates, split sheets, the Contract
+          Generator, guides, cheat sheets, the FAQ, Royalty Health scores, checks and reports, AI
+          Protection certificates, converters, calculators and every other tool, diagnostic and
+          template in the Service are general information and tools. Using them doesn't create an
+          attorney-client or any other professional relationship. Talk to a qualified music
+          attorney, accountant or adviser about your situation before you rely on them.
         </p>
       ),
     },
@@ -241,10 +243,10 @@ export const TERMS: LegalDoc = {
       heading: "15. Indemnification",
       body: (
         <p>
-          To the extent the law allows, you agree to defend and hold harmless Came Through Audio,
-          LLC and its owners, team and providers from claims, losses and costs (including reasonable
-          legal fees) that come from your content, the information you provide, your agreements with
-          other people, your branding materials or your breach of these terms.
+          TO THE EXTENT THE LAW ALLOWS, YOU AGREE TO DEFEND AND HOLD HARMLESS CAME THROUGH AUDIO,
+          LLC AND ITS OWNERS, TEAM AND PROVIDERS FROM CLAIMS, LOSSES AND COSTS (INCLUDING REASONABLE
+          LEGAL FEES) THAT COME FROM YOUR CONTENT, THE INFORMATION YOU PROVIDE, YOUR AGREEMENTS WITH
+          OTHER PEOPLE, YOUR BRANDING MATERIALS OR YOUR BREACH OF THESE TERMS.
         </p>
       ),
     },
@@ -253,12 +255,12 @@ export const TERMS: LegalDoc = {
       body: (
         <p>
           We work to keep the Service reliable, but we do not guarantee it will be uninterrupted or
-          error-free. To the fullest extent permitted by law, the Service is provided "as is"
-          without implied warranties, and our total liability is limited to the fees you paid in the
-          12 months before the claim. To the fullest extent permitted by law, Came Through Audio is
-          not liable for lost or uncollected royalties, lost profits or opportunities, rejected or
-          delayed registrations, lost data, or any indirect, incidental, special or consequential
-          damages, even if we were told they were possible. Nothing limits liability for fraud,
+          error-free. TO THE FULLEST EXTENT PERMITTED BY LAW, THE SERVICE IS PROVIDED "AS IS"
+          WITHOUT IMPLIED WARRANTIES, AND OUR TOTAL LIABILITY IS LIMITED TO THE FEES YOU PAID IN THE
+          12 MONTHS BEFORE THE CLAIM. TO THE FULLEST EXTENT PERMITTED BY LAW, CAME THROUGH AUDIO IS
+          NOT LIABLE FOR LOST OR UNCOLLECTED ROYALTIES, LOST PROFITS OR OPPORTUNITIES, REJECTED OR
+          DELAYED REGISTRATIONS, LOST DATA, OR ANY INDIRECT, INCIDENTAL, SPECIAL OR CONSEQUENTIAL
+          DAMAGES, EVEN IF WE WERE TOLD THEY WERE POSSIBLE. Nothing limits liability for fraud,
           death, or personal injury where the law does not allow it.
         </p>
       ),
@@ -309,12 +311,35 @@ export const TERMS: LegalDoc = {
     {
       heading: "20. Badges, Awards and Share Cards",
       body: (
-        <p>
-          Badges, awards, status eagles and share cards celebrate your progress in the Service. They
-          have no cash value, aren't transferable and aren't a payment, prize or reward. Earning one
-          doesn't confirm any registration, ownership or rights, and we may change, rename or retire
-          badge artwork and the conditions for earning them at any time.
-        </p>
+        <>
+          <p>
+            Badges, awards, status eagles and share cards celebrate your progress in the Service.
+            They have no cash value, aren't transferable and aren't a payment, prize or reward.
+            Earning one doesn't confirm any registration, ownership or rights, and we may change,
+            rename or retire badge artwork and the conditions for earning them at any time.
+          </p>
+          <p>
+            Badge, award, status eagle and share card descriptions are written to encourage you, and
+            they are not literal statements of fact or promises of payment. Words like "everyone
+            gets paid", "collecting", "in line for", "on file" or "registered" describe the step the
+            badge records — a split sheet every collaborator signed, a match found in an agency's
+            files, a check you ran — and never a payment we make, collect, guarantee or owe. Earning
+            one doesn't create a right to royalties, a registration or any payment, and nothing in a
+            badge, award, status eagle, share card or its description is a promise that money
+            exists, has been collected or will be paid.
+          </p>
+          <p>
+            Came Through Audio is not a law firm, accounting firm or financial adviser, and nothing
+            in a badge, award, status eagle, share card or its description is legal, financial or
+            tax advice. The same goes for every other tool, diagnostic and template in the Service:
+            a Royalty Health Check, a health report, an AI Protection certificate, a split sheet or
+            contract template, or a converter or calculator (see section 7; certificates are also
+            covered by section 11). TO THE FULLEST EXTENT PERMITTED BY LAW, CAME THROUGH AUDIO
+            ACCEPTS NO LIABILITY FOR ANY LOSS, DAMAGE, COST OR CLAIM OF ANY KIND, INCLUDING LOST OR
+            UNCOLLECTED ROYALTIES, ARISING FROM ANY OF THEM OR FROM THE WORDING OF ONE, OR FROM YOUR
+            RELIANCE ON IT. Section 16 applies.
+          </p>
+        </>
       ),
     },
     {
