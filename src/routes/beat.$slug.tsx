@@ -1,6 +1,8 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { useState } from "react";
 import { Headphones, Loader2, Music, Tag } from "lucide-react";
 import { BrandLogo } from "@/components/BrandLogo";
+import { BeatLeaseTermsDialog } from "@/components/BeatLeaseTerms";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/useAuth";
 import {
@@ -11,7 +13,8 @@ import {
   beatShareTitle,
   beatShareUrlFor,
 } from "@/lib/beat-preview";
-import { formatCents } from "@/lib/journal";
+import { formatCents, type BeatTier } from "@/lib/journal";
+import { BEAT_LEASE_TERMS, beatTierOffers } from "@/lib/beat-lease-terms";
 import { getPublicBeat } from "@/lib/journal.functions";
 
 type Beat = NonNullable<Awaited<ReturnType<typeof getPublicBeat>>>;
@@ -84,8 +87,12 @@ function PublicBeatPage() {
   const { slug } = Route.useParams();
   const { beat } = Route.useLoaderData();
   const { user, loading } = useAuth();
+  // Which lease's terms are open, so a buyer can read what they are paying for before signing in (founder, 2026-12-07).
+  const [termsTier, setTermsTier] = useState<BeatTier | null>(null);
 
   const next = `/beat/${encodeURIComponent(slug)}`;
+  const offers = beat ? beatTierOffers(beat) : [];
+  const openTerms = offers.find((offer) => offer.tier === termsTier) ?? null;
   const meta = beat
     ? [beat.musicalKey, beat.bpm ? `${beat.bpm} BPM` : "", beat.genre].filter(Boolean).join(" · ")
     : "";
@@ -150,22 +157,47 @@ function PublicBeatPage() {
                 ) : null}
               </div>
 
+              {/* Every lease is a button that opens its terms. An available one is gold and says so; a tier the
+                  producer did not price (or priced under the checkout's $1 floor) is greyed out, never "$0.00". */}
               <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-3">
-                {[
-                  { label: "Lease", cents: beat.nonExclusiveCents },
-                  { label: "Trackout", cents: beat.trackoutCents },
-                  { label: "Exclusive", cents: beat.exclusiveCents },
-                ].map((tier) => (
-                  <div
-                    key={tier.label}
-                    className="rounded-xl border border-white/10 px-3 py-2 text-center"
-                  >
-                    <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#E5E4E2]/50">
-                      {tier.label}
-                    </p>
-                    <p className="text-lg font-black text-[#FFD700]">{formatCents(tier.cents)}</p>
-                  </div>
-                ))}
+                {offers.map((offer) => {
+                  const terms = BEAT_LEASE_TERMS[offer.tier];
+                  return (
+                    <button
+                      key={offer.tier}
+                      type="button"
+                      disabled={!offer.available}
+                      aria-haspopup="dialog"
+                      aria-label={
+                        offer.available
+                          ? `${terms.name} — ${formatCents(offer.cents!)} — see the lease terms`
+                          : `${terms.name} — unavailable`
+                      }
+                      onClick={() => offer.available && setTermsTier(offer.tier)}
+                      className={
+                        offer.available
+                          ? "rounded-xl border border-[#FFD700]/50 bg-[#FFD700]/[0.07] px-3 py-2 text-center transition hover:border-[#FFD700] hover:bg-[#FFD700]/[0.14] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FFD700]"
+                          : "cursor-not-allowed rounded-xl border border-dashed border-white/10 px-3 py-2 text-center opacity-45"
+                      }
+                    >
+                      <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#E5E4E2]/50">
+                        {terms.name.replace(" lease", "")}
+                      </p>
+                      <p className="text-lg font-black text-[#FFD700]">
+                        {offer.available ? formatCents(offer.cents!) : "—"}
+                      </p>
+                      <p
+                        className={
+                          offer.available
+                            ? "mt-0.5 text-[10px] font-semibold text-[#FFD700]"
+                            : "mt-0.5 text-[10px] font-semibold text-[#E5E4E2]/50"
+                        }
+                      >
+                        {offer.available ? "Available · terms" : "Not offered"}
+                      </p>
+                    </button>
+                  );
+                })}
               </div>
 
               {loading ? (
@@ -185,7 +217,7 @@ function PublicBeatPage() {
               ) : (
                 <Link to="/login" search={{ next }} className="mt-5 block">
                   <Button className="w-full bg-[#004AAD] text-white hover:bg-[#004AAD]/90">
-                    Sign in to license this beat
+                    Create a free account to license this beat
                   </Button>
                 </Link>
               )}
@@ -195,6 +227,17 @@ function PublicBeatPage() {
             </div>
           </div>
         )}
+        {beat ? (
+          <BeatLeaseTermsDialog
+            terms={openTerms ? BEAT_LEASE_TERMS[openTerms.tier] : null}
+            priceCents={openTerms?.cents ?? 0}
+            beatTitle={beat.title}
+            beatId={beat.id}
+            signedIn={!!user}
+            next={next}
+            onClose={() => setTermsTier(null)}
+          />
+        ) : null}
       </div>
     </main>
   );

@@ -25,6 +25,7 @@ import { Route as RefundPolicyRouteImport } from './routes/refund-policy'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as SendUsAFileRouteImport } from './routes/send-us-a-file'
 import { Route as SoundcloudSubmissionRouteImport } from './routes/soundcloud-submission'
+import { Route as StoreRouteImport } from './routes/store'
 import { Route as TermsAndConditionsRouteImport } from './routes/terms-and-conditions'
 import { Route as TermsOfServiceRouteImport } from './routes/terms-of-service'
 import { Route as TreatmentPlanRouteImport } from './routes/treatment-plan'
@@ -142,6 +143,11 @@ const SendUsAFileRoute = SendUsAFileRouteImport.update({
 const SoundcloudSubmissionRoute = SoundcloudSubmissionRouteImport.update({
   id: '/soundcloud-submission',
   path: '/soundcloud-submission',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const StoreRoute = StoreRouteImport.update({
+  id: '/store',
+  path: '/store',
   getParentRoute: () => rootRouteImport,
 } as any)
 const TermsAndConditionsRoute = TermsAndConditionsRouteImport.update({
@@ -359,6 +365,7 @@ export interface FileRoutesByFullPath {
   '/reset-password': typeof ResetPasswordRoute
   '/send-us-a-file': typeof SendUsAFileRoute
   '/soundcloud-submission': typeof SoundcloudSubmissionRoute
+  '/store': typeof StoreRoute
   '/terms-and-conditions': typeof TermsAndConditionsRoute
   '/terms-of-service': typeof TermsOfServiceRoute
   '/treatment-plan': typeof TreatmentPlanRoute
@@ -415,6 +422,7 @@ export interface FileRoutesByTo {
   '/reset-password': typeof ResetPasswordRoute
   '/send-us-a-file': typeof SendUsAFileRoute
   '/soundcloud-submission': typeof SoundcloudSubmissionRoute
+  '/store': typeof StoreRoute
   '/terms-and-conditions': typeof TermsAndConditionsRoute
   '/terms-of-service': typeof TermsOfServiceRoute
   '/treatment-plan': typeof TreatmentPlanRoute
@@ -472,6 +480,7 @@ export interface FileRoutesById {
   '/reset-password': typeof ResetPasswordRoute
   '/send-us-a-file': typeof SendUsAFileRoute
   '/soundcloud-submission': typeof SoundcloudSubmissionRoute
+  '/store': typeof StoreRoute
   '/terms-and-conditions': typeof TermsAndConditionsRoute
   '/terms-of-service': typeof TermsOfServiceRoute
   '/treatment-plan': typeof TreatmentPlanRoute
@@ -530,6 +539,7 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/send-us-a-file'
     | '/soundcloud-submission'
+    | '/store'
     | '/terms-and-conditions'
     | '/terms-of-service'
     | '/treatment-plan'
@@ -586,6 +596,7 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/send-us-a-file'
     | '/soundcloud-submission'
+    | '/store'
     | '/terms-and-conditions'
     | '/terms-of-service'
     | '/treatment-plan'
@@ -642,6 +653,7 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/send-us-a-file'
     | '/soundcloud-submission'
+    | '/store'
     | '/terms-and-conditions'
     | '/terms-of-service'
     | '/treatment-plan'
@@ -699,6 +711,7 @@ export interface RootRouteChildren {
   ResetPasswordRoute: typeof ResetPasswordRoute
   SendUsAFileRoute: typeof SendUsAFileRoute
   SoundcloudSubmissionRoute: typeof SoundcloudSubmissionRoute
+  StoreRoute: typeof StoreRoute
   TermsAndConditionsRoute: typeof TermsAndConditionsRoute
   TermsOfServiceRoute: typeof TermsOfServiceRoute
   TreatmentPlanRoute: typeof TreatmentPlanRoute
@@ -850,6 +863,13 @@ declare module '@tanstack/react-router' {
       path: '/soundcloud-submission'
       fullPath: '/soundcloud-submission'
       preLoaderRoute: typeof SoundcloudSubmissionRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/store': {
+      id: '/store'
+      path: '/store'
+      fullPath: '/store'
+      preLoaderRoute: typeof StoreRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/terms-and-conditions': {
@@ -1150,6 +1170,7 @@ const rootRouteChildren: RootRouteChildren = {
   ResetPasswordRoute: ResetPasswordRoute,
   SendUsAFileRoute: SendUsAFileRoute,
   SoundcloudSubmissionRoute: SoundcloudSubmissionRoute,
+  StoreRoute: StoreRoute,
   TermsAndConditionsRoute: TermsAndConditionsRoute,
   TermsOfServiceRoute: TermsOfServiceRoute,
   TreatmentPlanRoute: TreatmentPlanRoute,

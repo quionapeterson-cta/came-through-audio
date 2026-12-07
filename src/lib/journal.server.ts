@@ -1407,7 +1407,9 @@ export async function saveBeat(
     musical_key: input.musicalKey.trim().slice(0, 20),
     bpm: input.bpm,
     genre: input.genre.trim().slice(0, 60),
-    preview_r2_key: input.previewKey,
+    // A metadata edit (a new price, a key, a genre) carries no file, so it must never write an empty key over the
+    // audio the beat already has (founder, 2026-12-07): only a real upload replaces the preview.
+    ...(input.previewKey || !input.id ? { preview_r2_key: input.previewKey } : {}),
     tagged_preview: input.taggedPreview,
     non_exclusive_price_cents: Math.max(0, Math.round(input.nonExclusiveCents)),
     trackout_price_cents: Math.max(0, Math.round(input.trackoutCents)),
@@ -1484,6 +1486,53 @@ export async function publicBeat(db: Db, slug: string) {
       ? await signed(db, "producer-beats", row.cover_r2_key, ONE_HOUR * 12)
       : null,
   };
+}
+
+/**
+ * Every beat one shelf can show (founder, 2026-12-07): only rows a producer has both published and made public, newest
+ * first. Covers point at our own `/beat/<slug>/cover` route rather than a signed link, so a store page never leaves an
+ * expired picture behind, and no preview audio or storage key is handed to a signed-out browser.
+ */
+export async function listPublicBeats(db: Db, limit = 200) {
+  const { data } = await db
+    .from("producer_beats")
+    .select("*")
+    .eq("is_published", true)
+    .eq("is_public", true)
+    .order("created_at", { ascending: false })
+    .limit(limit);
+  const rows = (data ?? []) as ProducerBeat[];
+  const out: {
+    id: string;
+    slug: string;
+    title: string;
+    producerName: string;
+    musicalKey: string;
+    bpm: number | null;
+    genre: string;
+    coverUrl: string | null;
+    nonExclusiveCents: number;
+    trackoutCents: number;
+    exclusiveCents: number;
+  }[] = [];
+  for (const row of rows) {
+    const slug = row.public_slug?.trim();
+    if (!slug) continue;
+    out.push({
+      id: row.id,
+      slug,
+      title: row.title,
+      producerName: await displayName(db, row.producer_id),
+      musicalKey: row.musical_key,
+      bpm: row.bpm,
+      genre: row.genre,
+      coverUrl: row.cover_r2_key ? `/beat/${encodeURIComponent(slug)}/cover` : null,
+      nonExclusiveCents: row.non_exclusive_price_cents,
+      trackoutCents: row.trackout_price_cents,
+      exclusiveCents: row.exclusive_price_cents,
+    });
+  }
+  return out;
 }
 
 export async function deleteBeat(db: Db, userId: string, id: string) {

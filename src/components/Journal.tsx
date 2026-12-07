@@ -131,6 +131,7 @@ import {
   normalizeCoverArt,
   type CoverArtGroupId,
 } from "@/lib/journal-cover-art";
+import { BEAT_GENRES, BEAT_KEYS, BEAT_PRICE_DEFAULTS } from "@/lib/beat-form";
 import { PAYOUT_STATE } from "@/lib/payouts";
 import type { PayoutSummary } from "@/lib/payouts.server";
 
@@ -2657,6 +2658,8 @@ function BeatHub({ userId, focusBeatId }: { userId: string; focusBeatId?: string
   const [orders, setOrders] = useState<OrderView[]>([]);
   const [buy, setBuy] = useState<BeatView | null>(null);
   const [listing, setListing] = useState(false);
+  // Editing an existing listing reuses the same form, prefilled (founder, 2026-12-07).
+  const [editing, setEditing] = useState<BeatView | null>(null);
   const load = async () => {
     const data = await fn();
     setBeats(data.beats);
@@ -2786,6 +2789,9 @@ function BeatHub({ userId, focusBeatId }: { userId: string; focusBeatId?: string
                       <span className="text-xs text-muted-foreground">
                         Your listing{!b.isPublished ? " · hidden" : ""}
                       </span>
+                      <Button size="sm" variant="outline" onClick={() => setEditing(b)}>
+                        <Pencil className="h-3 w-3" /> Edit
+                      </Button>
                       <Button
                         size="sm"
                         variant={b.isPublic ? "default" : "outline"}
@@ -2819,7 +2825,15 @@ function BeatHub({ userId, focusBeatId }: { userId: string; focusBeatId?: string
                   )}
                 </div>
                 {b.isMine && b.isPublic && b.shareUrl ? (
-                  <p className="mt-2 truncate text-[11px] text-muted-foreground">{b.shareUrl}</p>
+                  // The full store link itself, clickable (founder, 2026-12-07): copy it, or open the buyer's page.
+                  <a
+                    href={b.shareUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="mt-2 block truncate text-[11px] text-primary underline underline-offset-2"
+                  >
+                    Open the full store page · {b.shareUrl}
+                  </a>
                 ) : null}
               </div>
             </div>
@@ -2855,6 +2869,16 @@ function BeatHub({ userId, focusBeatId }: { userId: string; focusBeatId?: string
           onClose={() => setListing(false)}
           onListed={async () => {
             setListing(false);
+            await load();
+          }}
+        />
+      ) : null}
+      {editing ? (
+        <ListBeatDialog
+          beat={editing}
+          onClose={() => setEditing(null)}
+          onListed={async () => {
+            setEditing(null);
             await load();
           }}
         />
@@ -2947,30 +2971,46 @@ function BuyBeatDialog({ beat, onClose }: { beat: BeatView; onClose: () => void 
   );
 }
 
+const dollars = (cents: number | undefined) => ((cents ?? 0) / 100).toFixed(2);
+
 function ListBeatDialog({
+  beat,
   onClose,
   onListed,
 }: {
+  /** The listing being edited; absent for a new beat. */
+  beat?: BeatView;
   onClose: () => void;
   onListed: () => Promise<void>;
 }) {
+  const editing = !!beat;
+  // "C minor" and "" both land on a key the dropdown can show.
+  const storedKey = (beat?.musicalKey ?? "C").trim().split(/\s+/)[0] ?? "C";
   const fnUpload = useServerFn(createBeatPreviewUpload);
   const fnSave = useServerFn(saveProducerBeat);
-  const [title, setTitle] = useState("");
-  const [key, setKey] = useState("C");
-  const [bpm, setBpm] = useState("");
-  const [genre, setGenre] = useState("");
-  const [lease, setLease] = useState("29.99");
-  const [trackout, setTrackout] = useState("99.99");
-  const [exclusive, setExclusive] = useState("499");
-  const [tagged, setTagged] = useState(true);
-  const [requiresIpi, setRequiresIpi] = useState(true);
+  const [title, setTitle] = useState(beat?.title ?? "");
+  const [key, setKey] = useState<string>(
+    BEAT_KEYS.includes(storedKey as (typeof BEAT_KEYS)[number]) ? storedKey : "C",
+  );
+  const [bpm, setBpm] = useState(beat?.bpm ? String(beat.bpm) : "");
+  const [genre, setGenre] = useState(beat?.genre ?? "");
+  const [lease, setLease] = useState<string>(
+    beat ? dollars(beat.nonExclusiveCents) : BEAT_PRICE_DEFAULTS.lease,
+  );
+  const [trackout, setTrackout] = useState<string>(
+    beat ? dollars(beat.trackoutCents) : BEAT_PRICE_DEFAULTS.trackout,
+  );
+  const [exclusive, setExclusive] = useState<string>(
+    beat ? dollars(beat.exclusiveCents) : BEAT_PRICE_DEFAULTS.exclusive,
+  );
+  const [tagged, setTagged] = useState(beat?.taggedPreview ?? true);
+  const [requiresIpi, setRequiresIpi] = useState(beat?.requireBuyerProIpi ?? true);
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   // A producer can sell a master already in My Catalog instead of uploading a second copy by hand.
   const [source, setSource] = useState<"upload" | "catalog">("upload");
   const [coverFile, setCoverFile] = useState<File | null>(null);
-  const [isPublic, setIsPublic] = useState(true);
+  const [isPublic, setIsPublic] = useState(beat?.isPublic ?? true);
   const fnCover = useServerFn(createBeatCoverUpload);
   const [catalogId, setCatalogId] = useState("");
   const [masters, setMasters] = useState<CatalogTrack[]>([]);
@@ -2996,9 +3036,11 @@ function ListBeatDialog({
     <Dialog open onOpenChange={(v) => !v && onClose()}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>List a beat</DialogTitle>
+          <DialogTitle>{editing ? "Edit this beat" : "List a beat"}</DialogTitle>
           <DialogDescription>
-            Preview audio stays private; buyers hear a signed stream, never a download.
+            {editing
+              ? "Change the words, the prices or the page. The preview audio stays as it is."
+              : "Preview audio stays private; buyers hear a signed stream, never a download."}
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
@@ -3009,7 +3051,19 @@ function ListBeatDialog({
           <div className="grid grid-cols-3 gap-2">
             <div>
               <Label>Key</Label>
-              <Input value={key} onChange={(e) => setKey(e.target.value)} />
+              {/* The twelve written keys, not a free-typed spelling (founder, 2026-12-07). */}
+              <select
+                aria-label="Key"
+                className={field}
+                value={key}
+                onChange={(e) => setKey(e.target.value)}
+              >
+                {BEAT_KEYS.map((note) => (
+                  <option key={note} value={note}>
+                    {note}
+                  </option>
+                ))}
+              </select>
             </div>
             <div>
               <Label>BPM</Label>
@@ -3021,7 +3075,19 @@ function ListBeatDialog({
             </div>
             <div>
               <Label>Genre</Label>
-              <Input value={genre} onChange={(e) => setGenre(e.target.value)} />
+              {/* A suggestion list under a text input: pick one, or type a genre the list does not name. */}
+              <Input
+                aria-label="Genre"
+                list="beat-genres"
+                value={genre}
+                onChange={(e) => setGenre(e.target.value)}
+                placeholder="Hip Hop"
+              />
+              <datalist id="beat-genres">
+                {BEAT_GENRES.map((g) => (
+                  <option key={g} value={g} />
+                ))}
+              </datalist>
             </div>
           </div>
           <div className="grid grid-cols-3 gap-2">
@@ -3046,67 +3112,74 @@ function ListBeatDialog({
               />
             </div>
           </div>
-          <div className="space-y-2 rounded-lg border border-border p-2.5">
-            <div className="flex flex-wrap gap-2">
-              <Button
-                type="button"
-                size="sm"
-                variant={source === "upload" ? "default" : "outline"}
-                aria-pressed={source === "upload"}
-                onClick={() => setSource("upload")}
-              >
-                Upload a file
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant={source === "catalog" ? "default" : "outline"}
-                aria-pressed={source === "catalog"}
-                disabled={loadingMasters || masters.length === 0}
-                onClick={() => setSource("catalog")}
-              >
-                Use a catalog instrumental
-              </Button>
-            </div>
-            {source === "upload" ? (
-              <Input
-                type="file"
-                accept={BEAT_FILE_ACCEPT}
-                onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-              />
-            ) : masters.length === 0 ? (
-              <p className="text-[11px] text-muted-foreground">
-                No song in My Catalog has a master file yet. Add one under Embed Metadata, then list
-                it here.
-              </p>
-            ) : (
-              <>
-                <select
-                  className="flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  aria-label="Catalog instrumental"
-                  value={catalogId}
-                  onChange={(e) => {
-                    const id = e.target.value;
-                    setCatalogId(id);
-                    const track = masters.find((t) => t.id === id);
-                    if (track && !title.trim()) setTitle(track.title);
-                  }}
+          {!editing ? (
+            <div className="space-y-2 rounded-lg border border-border p-2.5">
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={source === "upload" ? "default" : "outline"}
+                  aria-pressed={source === "upload"}
+                  onClick={() => setSource("upload")}
                 >
-                  <option value="">Pick an instrumental from My Catalog</option>
-                  {masters.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.title || "Untitled"}
-                      {t.metadata.instrumental ? " · instrumental" : ""}
-                      {t.artist ? ` · ${t.artist}` : ""}
-                    </option>
-                  ))}
-                </select>
+                  Upload a file
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={source === "catalog" ? "default" : "outline"}
+                  aria-pressed={source === "catalog"}
+                  disabled={loadingMasters || masters.length === 0}
+                  onClick={() => setSource("catalog")}
+                >
+                  Use a catalog instrumental
+                </Button>
+              </div>
+              {source === "upload" ? (
+                <Input
+                  type="file"
+                  accept={BEAT_FILE_ACCEPT}
+                  onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+                />
+              ) : masters.length === 0 ? (
                 <p className="text-[11px] text-muted-foreground">
-                  Its master is copied into your beat store preview. The catalog entry is untouched.
+                  No song in My Catalog has a master file yet. Add one under Embed Metadata, then
+                  list it here.
                 </p>
-              </>
-            )}
-          </div>
+              ) : (
+                <>
+                  <select
+                    className="flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    aria-label="Catalog instrumental"
+                    value={catalogId}
+                    onChange={(e) => {
+                      const id = e.target.value;
+                      setCatalogId(id);
+                      const track = masters.find((t) => t.id === id);
+                      if (track && !title.trim()) setTitle(track.title);
+                    }}
+                  >
+                    <option value="">Pick an instrumental from My Catalog</option>
+                    {masters.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.title || "Untitled"}
+                        {t.metadata.instrumental ? " · instrumental" : ""}
+                        {t.artist ? ` · ${t.artist}` : ""}
+                      </option>
+                    ))}
+                  </select>
+                  <p className="text-[11px] text-muted-foreground">
+                    Its master is copied into your beat store preview. The catalog entry is
+                    untouched.
+                  </p>
+                </>
+              )}
+            </div>
+          ) : (
+            <p className="rounded-lg border border-border p-2.5 text-[11px] text-muted-foreground">
+              The preview audio stays as it is. Only a new cover, picked below, is uploaded.
+            </p>
+          )}
           <div className="space-y-1">
             <Label>Cover art (optional)</Label>
             <Input
@@ -3116,6 +3189,7 @@ function ListBeatDialog({
             />
             <p className="text-[11px] text-muted-foreground">
               JPG, PNG or WebP. It is the picture on the beat's own page.
+              {editing ? " Leave it empty to keep the current cover." : ""}
             </p>
           </div>
           <div className="space-y-1 text-sm">
@@ -3146,41 +3220,48 @@ function ListBeatDialog({
           </div>
           <Button
             className="w-full"
-            disabled={busy || !title.trim() || (source === "upload" ? !file : !fromCatalog)}
+            disabled={
+              busy || !title.trim() || (!editing && (source === "upload" ? !file : !fromCatalog))
+            }
             onClick={() => {
               setBusy(true);
               void (async () => {
-                let audio: Blob;
-                let name: string;
-                let type: string;
-                if (source === "catalog") {
-                  if (!fromCatalog?.metadata.audioPath)
-                    throw new Error("Pick an instrumental from My Catalog.");
-                  const { data, error: readError } = await supabase.storage
-                    .from(CATALOG_BUCKET)
-                    .download(fromCatalog.metadata.audioPath);
-                  if (readError || !data)
-                    throw new Error("That master couldn't be read. Try again in a moment.");
-                  const ext = fromCatalog.metadata.audioPath.split(".").pop() || "mp3";
-                  audio = data;
-                  name = `${fromCatalog.title || "beat"}.${ext}`;
-                  type = data.type || (ext === "wav" ? "audio/wav" : "audio/mpeg");
-                } else {
-                  if (!file) return;
-                  audio = file;
-                  name = file.name;
-                  type = file.type || "audio/mpeg";
-                }
-                const target = await fnUpload({
-                  data: { name, size: audio.size, type },
-                });
-                const { error } = await supabase.storage
-                  .from(PRODUCER_BEAT_BUCKET)
-                  .uploadToSignedUrl(target.path, target.token, audio, {
-                    contentType: type,
+                // An edit keeps the stored preview: the server leaves preview_r2_key alone when it is empty.
+                let previewKey = "";
+                if (!editing) {
+                  let audio: Blob;
+                  let name: string;
+                  let type: string;
+                  if (source === "catalog") {
+                    if (!fromCatalog?.metadata.audioPath)
+                      throw new Error("Pick an instrumental from My Catalog.");
+                    const { data, error: readError } = await supabase.storage
+                      .from(CATALOG_BUCKET)
+                      .download(fromCatalog.metadata.audioPath);
+                    if (readError || !data)
+                      throw new Error("That master couldn't be read. Try again in a moment.");
+                    const ext = fromCatalog.metadata.audioPath.split(".").pop() || "mp3";
+                    audio = data;
+                    name = `${fromCatalog.title || "beat"}.${ext}`;
+                    type = data.type || (ext === "wav" ? "audio/wav" : "audio/mpeg");
+                  } else {
+                    if (!file) return;
+                    audio = file;
+                    name = file.name;
+                    type = file.type || "audio/mpeg";
+                  }
+                  const target = await fnUpload({
+                    data: { name, size: audio.size, type },
                   });
-                if (error) throw new Error("The preview didn't finish uploading. Try again.");
-                let coverKey = "";
+                  const { error } = await supabase.storage
+                    .from(PRODUCER_BEAT_BUCKET)
+                    .uploadToSignedUrl(target.path, target.token, audio, {
+                      contentType: type,
+                    });
+                  if (error) throw new Error("The preview didn't finish uploading. Try again.");
+                  previewKey = target.path;
+                }
+                let coverKey: string | undefined;
                 if (coverFile) {
                   const cover = await fnCover({
                     data: {
@@ -3199,31 +3280,44 @@ function ListBeatDialog({
                 }
                 await fnSave({
                   data: {
+                    ...(editing && beat ? { id: beat.id } : {}),
                     title,
                     musicalKey: key,
                     bpm: bpm ? Number(bpm) : null,
                     genre,
-                    previewKey: target.path,
+                    previewKey,
                     taggedPreview: tagged,
                     nonExclusiveCents: Math.round(Number(lease || 0) * 100),
                     trackoutCents: Math.round(Number(trackout || 0) * 100),
                     exclusiveCents: Math.round(Number(exclusive || 0) * 100),
                     requireBuyerProIpi: requiresIpi,
                     isPublished: true,
-                    coverKey,
+                    ...(coverKey ? { coverKey } : {}),
                     isPublic,
                   },
                 });
                 await onListed();
-                toast.success("Beat listed.");
+                toast.success(editing ? "Beat updated." : "Beat listed.");
               })().catch((e) => {
-                toast.error(e instanceof Error ? e.message : "Couldn't list the beat.");
+                toast.error(
+                  e instanceof Error
+                    ? e.message
+                    : editing
+                      ? "Couldn't save the beat."
+                      : "Couldn't list the beat.",
+                );
                 setBusy(false);
               });
             }}
           >
-            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}{" "}
-            List the beat
+            {busy ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : editing ? (
+              <Check className="h-4 w-4" />
+            ) : (
+              <Upload className="h-4 w-4" />
+            )}{" "}
+            {editing ? "Save changes" : "List the beat"}
           </Button>
         </div>
       </DialogContent>
