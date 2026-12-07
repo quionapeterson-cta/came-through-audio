@@ -47,9 +47,8 @@ export function PlatformInsightsPanel() {
   const insights = useQuery({
     queryKey: ["platform-insights", range],
     queryFn: async (): Promise<InsightsPayload> => {
-      const { data, error } = await supabase.rpc("platform_insights", {
-        _days: rangeDays(range),
-      });
+      const days = rangeDays(range);
+      const { data, error } = await supabase.rpc("platform_insights", days === null ? {} : { _days: days });
       if (error) throw new Error(error.message);
       return data as unknown as InsightsPayload;
     },

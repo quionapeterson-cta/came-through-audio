@@ -1228,7 +1228,7 @@ export async function addDealMessage(
   const isSongwriter = row.songwriter_id === userId;
   const producer = row.producer_id === userId;
 
-  const patch: Partial<ProducerDeal> = {};
+  const patch: Partial<Pick<ProducerDeal, "current_offer_cents" | "license_type" | "proposed_by_id" | "status">> = {};
   if (action === "counter_offer") {
     if (!["pending", "countered"].includes(row.status))
       throw new Error("The offer stage is over; this room can no longer be countered.");
