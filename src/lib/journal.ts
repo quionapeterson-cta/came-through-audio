@@ -117,6 +117,26 @@ export function normalizeCoverHex(value: unknown): string | null {
   return /^#[0-9a-fA-F]{6}$/.test(trimmed) ? trimmed.toUpperCase() : null;
 }
 
+/**
+ * The three saved cover swatches (founder, 2026-12-07): one per colour, in order, at most three. An older save could
+ * hold the same hex twice, and drawing it twice was the "same colour picked twice" the row kept showing.
+ */
+export function savedCoverSwatches(values: unknown[]): string[] {
+  const out: string[] = [];
+  for (const value of values) {
+    const hex = normalizeCoverHex(value);
+    if (hex && !out.includes(hex)) out.push(hex);
+  }
+  return out.slice(0, 3);
+}
+
+/** A newly picked colour takes the first slot and the same colour never appears twice. */
+export function nextCoverSwatches(current: string[], picked: string): string[] {
+  const hex = normalizeCoverHex(picked);
+  if (!hex) return savedCoverSwatches(current);
+  return savedCoverSwatches([hex, ...current.filter((color) => color !== hex)]);
+}
+
 function coverRgb(hex: string): [number, number, number] {
   return [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16)) as [number, number, number];
 }

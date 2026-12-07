@@ -58,6 +58,8 @@ import {
   journalCoverFromHex,
   journalTheme,
   normalizeCoverHex,
+  nextCoverSwatches,
+  savedCoverSwatches,
   weekdayIndexFromStored,
   newBlock,
   normalizeLyrics,
@@ -415,11 +417,9 @@ function Cover({
       if (!alive) return;
       const meta = (data.user?.user_metadata ?? {}) as Record<string, unknown>;
       setCustomCover(normalizeCoverHex(meta["journal_cover_custom"]));
+      // One swatch per colour (founder, 2026-12-07): an older save could hold the same hex twice, and the row drew both.
       const saved = Array.isArray(meta["journal_cover_saved"])
-        ? meta["journal_cover_saved"]
-            .map((value) => normalizeCoverHex(value))
-            .filter((value): value is string => !!value)
-            .slice(0, 3)
+        ? savedCoverSwatches(meta["journal_cover_saved"])
         : [];
       setSavedCovers(saved);
       const art = normalizeCoverArt(meta["journal_cover_art"]);
@@ -470,10 +470,9 @@ function Cover({
   };
 
   const saveCustom = async (hex: string) => {
-    // A colour already in the row keeps its place; a new one takes the first slot and the oldest falls away.
-    const next = savedRef.current.includes(hex)
-      ? savedRef.current
-      : [hex, ...savedRef.current.filter((color) => color !== hex)].slice(0, 3);
+    // A colour already in the row keeps its place; a new one takes the first slot and the oldest falls away. The whole
+    // list is de-duplicated, so a repeated pick can never store the same swatch twice.
+    const next = nextCoverSwatches(savedRef.current, hex);
     setSavedCovers(next);
     savedRef.current = next;
     const { error } = await supabase.auth.updateUser({
@@ -643,25 +642,28 @@ function Cover({
               />
             );
           })}
-          {savedCovers.map((hex) => {
-            const active = customCover === hex;
-            return (
-              <button
-                key={hex}
-                type="button"
-                title={`Saved colour ${hex}`}
-                aria-label={`Saved cover colour ${hex}`}
-                aria-pressed={active}
-                onClick={() => void applyCustom(hex)}
-                className="h-7 w-7 shrink-0 rounded-full border transition hover:scale-105"
-                style={{
-                  background: hex,
-                  borderColor: active ? "#FFD700" : "var(--border)",
-                  boxShadow: active ? "0 0 0 2px rgba(255,215,0,0.5)" : undefined,
-                }}
-              />
-            );
-          })}
+          {savedCovers
+            // A colour a preset already shows is drawn once, as that preset: two identical circles said nothing.
+            .filter((hex) => !JOURNAL_THEMES.some((preset) => preset.cover.toUpperCase() === hex))
+            .map((hex) => {
+              const active = customCover === hex;
+              return (
+                <button
+                  key={hex}
+                  type="button"
+                  title={`Saved colour ${hex}`}
+                  aria-label={`Saved cover colour ${hex}`}
+                  aria-pressed={active}
+                  onClick={() => void applyCustom(hex)}
+                  className="h-7 w-7 shrink-0 rounded-full border transition hover:scale-105"
+                  style={{
+                    background: hex,
+                    borderColor: active ? "#FFD700" : "var(--border)",
+                    boxShadow: active ? "0 0 0 2px rgba(255,215,0,0.5)" : undefined,
+                  }}
+                />
+              );
+            })}
           {/* A label around the colour input: a label opens the system picker on every browser, a hidden input does not. */}
           <label
             title="Pick your own cover colour"

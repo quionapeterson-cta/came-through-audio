@@ -27,6 +27,8 @@ import {
   coverLuminance,
   journalCoverFromHex,
   normalizeCoverHex,
+  nextCoverSwatches,
+  savedCoverSwatches,
   WEEKDAY_CIRCLES,
   weekdayLetterFromIndex,
   WEEKDAY_NAMES,
@@ -251,6 +253,23 @@ describe("a cover in your own colour", () => {
     expect(normalizeCoverHex("#abc")).toBeNull();
     expect(normalizeCoverHex("red")).toBeNull();
     expect(normalizeCoverHex(null)).toBeNull();
+  });
+
+  it("keeps one saved swatch per colour, newest pick first, three at most", () => {
+    // The same colour saved twice is one swatch, whatever its letter case (founder, 2026-12-07).
+    expect(savedCoverSwatches(["#aabbcc", "#AABBCC", "#112233"])).toEqual(["#AABBCC", "#112233"]);
+    expect(savedCoverSwatches(["#111111", "#222222", "#333333", "#444444"])).toEqual([
+      "#111111",
+      "#222222",
+      "#333333",
+    ]);
+    expect(savedCoverSwatches(["red", null, "#abcdef"])).toEqual(["#ABCDEF"]);
+    expect(nextCoverSwatches(["#AABBCC"], "#aabbcc")).toEqual(["#AABBCC"]);
+    expect(nextCoverSwatches(["#AABBCC", "#112233"], "#445566")).toEqual([
+      "#445566",
+      "#AABBCC",
+      "#112233",
+    ]);
   });
 
   it("keeps the ink readable on a light and on a dark cover", () => {
