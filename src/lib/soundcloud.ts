@@ -21,8 +21,8 @@ export const VOTE_ROUNDS = [1, 2] as const;
 /** 25 MB is a long MP3 and well inside the project's storage limit. */
 export const MAX_MP3_BYTES = 25 * 1024 * 1024;
 export const MP3_TYPES = ["audio/mpeg", "audio/mp3", "audio/mpeg3", "audio/x-mpeg-3"] as const;
-/** The official playlist link arrives from the founder later; until then the page says it is coming. */
-export const SOUNDCLOUD_PLAYLIST_URL = "";
+/** The founder's official playlist (given 2026-12-07): shown to staff on the A&R page and to artists on the submission page. */
+export const SOUNDCLOUD_PLAYLIST_URL = "https://on.soundcloud.com/7M34cz2VoUVvhZhXC5";
 
 export const FOCUS_GENRES = [
   "Hip-Hop / Rap",

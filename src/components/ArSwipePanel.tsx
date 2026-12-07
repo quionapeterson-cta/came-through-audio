@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import {
   Check,
+  ExternalLink,
   Headphones,
   Loader2,
   Music,
@@ -110,6 +111,15 @@ export function ArSwipePanel({ canPublish }: { canPublish: boolean }) {
             <span className="rounded-full border border-border px-3 py-1 font-semibold">
               {progress}% swiped
             </span>
+            {/* Where the approved tracks actually live, so the team can open the playlist the session feeds. */}
+            <a
+              href={SOUNDCLOUD_PLAYLIST_URL}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 font-semibold text-primary underline-offset-2 hover:underline"
+            >
+              <ExternalLink className="h-4 w-4" /> Official playlist
+            </a>
           </div>
         </div>
         <div className="mt-4 h-2 overflow-hidden rounded-full bg-muted">
