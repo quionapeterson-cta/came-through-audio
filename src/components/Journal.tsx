@@ -47,6 +47,7 @@ import {
   JOURNAL_THEMES,
   PRODUCER_BEAT_BUCKET,
   ROOT_NOTES,
+  normalizeRoot,
   SCALE_MODES,
   SONG_STATUSES,
   WEEKDAY_CIRCLES,
@@ -979,7 +980,9 @@ function SongSheet({
   const theme = journalTheme(song.theme);
   const [title, setTitle] = useState(song.title);
   const [status, setStatus] = useState(song.status);
-  const [keyName, setKeyName] = useState(song.musicalKey.split(" ")[0] ?? "C");
+  const [keyName, setKeyName] = useState<RootNote>(() =>
+    normalizeRoot(song.musicalKey.split(" ")[0]),
+  );
   const [mode, setMode] = useState<ScaleMode>(
     (SCALE_MODES.find((m) => song.musicalKey.includes(m)) ?? "Major") as ScaleMode,
   );
@@ -1020,7 +1023,7 @@ function SongSheet({
   useEffect(() => {
     setTitle(song.title);
     setStatus(song.status);
-    setKeyName(song.musicalKey.split(" ")[0] ?? "C");
+    setKeyName(normalizeRoot(song.musicalKey.split(" ")[0]));
     setMode((SCALE_MODES.find((m) => song.musicalKey.includes(m)) ?? "Major") as ScaleMode);
     setBpm(song.bpm ? String(song.bpm) : "");
     setDateStamp(song.dateStamp);
@@ -1085,7 +1088,7 @@ function SongSheet({
         current.blocks.length > 1 ? current.blocks.filter((b) => b.id !== id) : current.blocks,
     }));
 
-  const root = (ROOT_NOTES.includes(keyName as RootNote) ? keyName : "C") as RootNote;
+  const root = normalizeRoot(keyName);
   const rhymes = useMemo(
     () =>
       rhymesFor(
@@ -1224,7 +1227,7 @@ function SongSheet({
             <div className="mt-1 flex gap-2">
               <select
                 value={keyName}
-                onChange={(e) => setKeyName(e.target.value)}
+                onChange={(e) => setKeyName(normalizeRoot(e.target.value))}
                 disabled={!page.canEdit}
                 className="h-9 rounded-md border px-2 text-sm"
                 style={{ borderColor: theme.stitch, background: "transparent", color: theme.ink }}

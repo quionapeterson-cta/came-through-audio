@@ -8,6 +8,7 @@ import {
   isInKey,
   journalTitle,
   keyNoteNames,
+  normalizeRoot,
   keySignature,
   rootPitchClass,
   transposeChordPads,
@@ -119,7 +120,38 @@ describe("the key and chord engine", () => {
     expect(keyNoteNames("D", "Major")[1]).toBe("C#");
     // A sharp root stays sharp, so the keybed never says Gb under a control that says F#.
     expect(keyNoteNames("F#", "Major")[6]).toBe("F#");
-    expect(buildChordPads("F#", "Major", "Hip Hop")[0]!.name).toBe("F#");
+    // The key is spelled by degree: F# major's seventh is E#, and C# major's seventh is B#.
+    expect(keyNoteNames("F#", "Major")[5]).toBe("E#");
+    expect(keyNoteNames("F#", "Major")[11]).toBe("B");
+    expect(keyNoteNames("C#", "Major")[0]).toBe("B#");
+    expect(buildChordPads("F#", "Major", "Hip Hop").map((p) => p.name)).toEqual([
+      "F#",
+      "G#m",
+      "A#m",
+      "B",
+      "C#",
+      "D#m",
+      "E#°",
+    ]);
+  });
+
+  it("names the twelve keys the way they are written", () => {
+    expect(normalizeRoot("D#")).toBe("Eb");
+    expect(normalizeRoot("G#")).toBe("Ab");
+    expect(normalizeRoot("A#")).toBe("Bb");
+    expect(normalizeRoot("Db")).toBe("C#");
+    expect(normalizeRoot("Bb")).toBe("Bb");
+    expect(normalizeRoot("")).toBe("C");
+    expect(buildChordPads("Eb", "Major", "Hip Hop").map((p) => p.name)).toEqual([
+      "Eb",
+      "Fm",
+      "Gm",
+      "Ab",
+      "Bb",
+      "Cm",
+      "D°",
+    ]);
+    expect(keyNoteNames("Eb", "Major")[8]).toBe("Ab");
   });
 
   it("moves the pads to the keybed's octave and keeps every note on the 88 keys", () => {

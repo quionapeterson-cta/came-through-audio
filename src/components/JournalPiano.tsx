@@ -567,7 +567,7 @@ export function JournalPiano({
                     key={key.midi}
                     type="button"
                     data-midi={key.midi}
-                    aria-label={`${key.name}${isRoot ? ", root" : ""}${inKey ? ", in key" : ""}`}
+                    aria-label={`${noteName}${octave}${isRoot ? ", root" : ""}${inKey ? ", in key" : ""}`}
                     aria-pressed={held}
                     style={{ width: WHITE_PX }}
                     onPointerDown={(event) => {
@@ -627,7 +627,7 @@ export function JournalPiano({
                   <button
                     key={key.midi}
                     type="button"
-                    aria-label={`${key.name}${isRoot ? ", root" : ""}${inKey ? ", in key" : ""}`}
+                    aria-label={`${noteName}${octave}${isRoot ? ", root" : ""}${inKey ? ", in key" : ""}`}
                     aria-pressed={held}
                     style={{ left, width: BLACK_PX }}
                     onPointerDown={(event) => {

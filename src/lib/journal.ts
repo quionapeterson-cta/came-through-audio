@@ -763,18 +763,19 @@ export function rhymesFor(
 
 // ------------------------------------------------------------------ music theory
 
+/** The twelve key names a writer picks, spelled the way those keys are written: Eb, Ab and Bb, not D#, G# and A#. */
 export const ROOT_NOTES = [
   "C",
   "C#",
   "D",
-  "D#",
+  "Eb",
   "E",
   "F",
   "F#",
   "G",
-  "G#",
+  "Ab",
   "A",
-  "A#",
+  "Bb",
   "B",
 ] as const;
 export type RootNote = (typeof ROOT_NOTES)[number];
@@ -826,16 +827,24 @@ const SCALE_INTERVALS: Record<ScaleMode, number[]> = {
 const PITCH_CLASS: Record<string, number> = {
   C: 0,
   "C#": 1,
+  Db: 1,
   D: 2,
   "D#": 3,
+  Eb: 3,
   E: 4,
+  Fb: 4,
+  "E#": 5,
   F: 5,
   "F#": 6,
+  Gb: 6,
   G: 7,
   "G#": 8,
+  Ab: 8,
   A: 9,
   "A#": 10,
+  Bb: 10,
   B: 11,
+  Cb: 11,
 };
 
 /** The seven pitch classes a key uses, as semitones above the root. */
@@ -849,16 +858,38 @@ export function isInKey(midi: number, root: RootNote, mode: ScaleMode): boolean 
 }
 
 const BLACK = new Set([1, 3, 6, 8, 10]);
+const LETTERS = ["C", "D", "E", "F", "G", "A", "B"] as const;
+const LETTER_PCS = [0, 2, 4, 5, 7, 9, 11];
+
+/**
+ * The key's seven notes, spelled by degree: F# major's seventh is E# and its fourth is B#, never F and C, and
+ * Gb major's fourth is Cb. Every chord pad and key label takes its name from here, so a key is written the way it is
+ * named.
+ */
+function scaleSpelling(root: RootNote, mode: ScaleMode): Map<number, string> {
+  const rootIndex = LETTERS.indexOf(root[0]?.toUpperCase() as (typeof LETTERS)[number]);
+  const base = PITCH_CLASS[root] ?? 0;
+  const spelled = new Map<number, string>();
+  if (rootIndex < 0) return spelled;
+  SCALE_INTERVALS[mode].forEach((step, degree) => {
+    const letterIndex = (rootIndex + degree) % 7;
+    const natural = LETTER_PCS[letterIndex]!;
+    const pc = (base + step) % 12;
+    let diff = (pc - natural + 12) % 12;
+    if (diff > 6) diff -= 12;
+    const mark = diff > 0 ? "#".repeat(diff) : "b".repeat(-diff);
+    spelled.set(pc, `${LETTERS[letterIndex]}${mark}`);
+  });
+  return spelled;
+}
 const NOTE_LABEL = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 const FLAT_LABEL = ["C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"];
 
 /**
- * A flat key is spelled with flats: G minor is Gm, A°, Bb, Cm, Dm, Eb, F, never A# or D#.
- * The root picker names every sharp root with a sharp (F#, not Gb), so those keys are spelled with sharps to match
- * what the member chose — a keybed reading "F#" under a control that says F# never shows Gb beside it.
+ * A flat key is spelled with flats: G minor is Gm, A°, Bb, Cm, Dm, Eb, F, never A# or D#. This picks the spelling for
+ * the notes outside the key; the key's own seven notes come from `scaleSpelling`, by degree.
  */
 function prefersFlats(root: RootNote, mode: ScaleMode): boolean {
-  if (root.includes("#")) return false;
   const pc = PITCH_CLASS[root] ?? 0;
   const minorish = [
     "Natural Minor",
@@ -885,9 +916,31 @@ export function rootPitchClass(root: RootNote): number {
   return PITCH_CLASS[root] ?? 0;
 }
 
-/** Note names as the chosen key spells them: flats for flat keys, sharps otherwise. */
+/** Note names as the chosen key spells them: its seven notes by degree, the rest by the key's sharp/flat preference. */
 export function keyNoteNames(root: RootNote, mode: ScaleMode): string[] {
-  return prefersFlats(root, mode) ? FLAT_LABEL : NOTE_LABEL;
+  const names = [...(prefersFlats(root, mode) ? FLAT_LABEL : NOTE_LABEL)];
+  for (const [pc, name] of scaleSpelling(root, mode)) names[pc] = name;
+  return names;
+}
+
+/** Old pages saved D#, G# and A# before the picker named those keys Eb, Ab and Bb. */
+const ROOT_ALIASES: Record<string, RootNote> = {
+  "D#": "Eb",
+  "G#": "Ab",
+  "A#": "Bb",
+  Db: "C#",
+  Gb: "F#",
+  Cb: "B",
+  Fb: "E",
+  "E#": "F",
+  "B#": "C",
+};
+
+/** The picked key as a known root, mapping a legacy sharp name onto its flat equivalent and anything else to C. */
+export function normalizeRoot(value: string | null | undefined): RootNote {
+  const raw = (value ?? "").trim();
+  if ((ROOT_NOTES as readonly string[]).includes(raw)) return raw as RootNote;
+  return ROOT_ALIASES[raw] ?? "C";
 }
 
 /**
@@ -975,7 +1028,7 @@ export function buildChordPads(
 ): ChordPad[] {
   const steps = SCALE_INTERVALS[mode];
   const rootPc = PITCH_CLASS[root] ?? 0;
-  const labels = prefersFlats(root, mode) ? FLAT_LABEL : NOTE_LABEL;
+  const labels = keyNoteNames(root, mode);
   const seventh = SEVENTH_GENRES.has(genre);
   const bass = BASS_GENRES.has(genre);
   const pads: ChordPad[] = [];

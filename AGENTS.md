@@ -191,9 +191,12 @@ Script"`), `SIGNATURE_CSS` for the screen, `SIGNATURE_FILE` for the `.ttf` a PDF
   2026-12-07): pad chords and played ideas fill their keys gold through `activeNotes`, so the progression is visible under
   the hands. **Key labels are a choice** (founder, 2026-12-07): *Root only* is the default and names the chosen root with
   its octave on every root key (D1…D7 in D major), never C on every octave; *Note names* names every key as the key spells
-  it (`keyNoteNames` — Bb in F major, C# in D major). A sharp root is spelled with sharps in the labels and the chord pads
-  too, so an F# major panel never says F# in one place and Gb in another; natural roots keep the classical flats (F major
-  reads Bb). **A piano
+  it (`keyNoteNames` — Bb in F major, C# in D major), and the chord pads take their names from that same array, so the
+  pads and the keys always agree. **A key is spelled by degree** (founder, 2026-12-07): `scaleSpelling` names the seven
+  notes on their own letters, so F# major's seventh is E# and C# major's seventh is B# — its pads read E#° and B#°, not
+  F° and C°. The root picker offers the twelve keys as they are written (Eb, Ab, Bb, never D#, G# or A#), `normalizeRoot`
+  maps an old page's sharp name onto its flat equivalent on load, and every spelling the speller can produce has a
+  `PITCH_CLASS` entry. **A piano
   loop stops for real**: the visible *Stop loop* pill (and the row toggle) clears the loop timer, cancels every pending
   note start in `ideaTimersRef` and silences the player, so a stop is not just "no next pass". Record captures the
   notes played on the keys and the chord pads into a named idea that replays, and ideas are stored in the page's own
