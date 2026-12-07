@@ -65,6 +65,25 @@ import {
  */
 const WHITE_PX = 26;
 const BLACK_PX = 16;
+// Phones get wider keys so the 7px names on a 16px black key can grow with them (founder, 2026-12-07: the
+// root and note labels were unreadable at 390px). From 640px up the keybed is byte-for-byte the desktop one.
+const PHONE_WHITE_PX = 34;
+const PHONE_BLACK_PX = 22;
+
+function useCompactKeybed(): boolean {
+  const [compact, setCompact] = useState(false);
+
+  useEffect(() => {
+    const mql = window.matchMedia?.("(max-width: 639px)");
+    if (!mql) return;
+    const sync = () => setCompact(mql.matches);
+    sync();
+    mql.addEventListener("change", sync);
+    return () => mql.removeEventListener("change", sync);
+  }, []);
+
+  return compact;
+}
 
 const KEYS = pianoKeys();
 
@@ -145,6 +164,9 @@ export function JournalPiano({
   const noteNames = useMemo(() => keyNoteNames(root, mode), [root, mode]);
   const whites = useMemo(() => KEYS.filter((key) => !key.black), []);
   const blacks = useMemo(() => KEYS.filter((key) => key.black), []);
+  const compactKeybed = useCompactKeybed();
+  const whitePx = compactKeybed ? PHONE_WHITE_PX : WHITE_PX;
+  const blackPx = compactKeybed ? PHONE_BLACK_PX : BLACK_PX;
   const whiteIndexById = useMemo(
     () => new Map(whites.map((key, index) => [key.midi, index])),
     [whites],
@@ -424,8 +446,8 @@ export function JournalPiano({
     if (!scroller) return;
     const center = whiteIndexById.get(PIANO_MIDDLE_C);
     if (center === undefined) return;
-    scroller.scrollLeft = Math.max(0, center * WHITE_PX - (scroller.clientWidth - WHITE_PX) / 2);
-  }, [whiteIndexById]);
+    scroller.scrollLeft = Math.max(0, center * whitePx - (scroller.clientWidth - whitePx) / 2);
+  }, [whiteIndexById, whitePx]);
 
   // One cleanup for the whole suite: pending chord releases and the shared piano itself.
   useEffect(() => {
@@ -445,7 +467,7 @@ export function JournalPiano({
   }, []);
 
   const shiftOctave = (direction: 1 | -1) => {
-    scrollRef.current?.scrollBy({ left: direction * WHITE_PX * 7, behavior: "smooth" });
+    scrollRef.current?.scrollBy({ left: direction * whitePx * 7, behavior: "smooth" });
   };
 
   return (
@@ -540,7 +562,7 @@ export function JournalPiano({
             const el = scrollRef.current;
             if (!el) return;
             // The octave in the middle of the keybed is the one the pads play in.
-            const index = Math.floor((el.scrollLeft + el.clientWidth / 2) / WHITE_PX);
+            const index = Math.floor((el.scrollLeft + el.clientWidth / 2) / whitePx);
             const key = whites[Math.max(0, Math.min(whites.length - 1, index))]!;
             const octave = Math.floor(key.midi / 12) - 1;
             setViewOctave((current) => (current === octave ? current : octave));
@@ -549,7 +571,7 @@ export function JournalPiano({
         >
           <div
             className="relative select-none"
-            style={{ width: whites.length * WHITE_PX }}
+            style={{ width: whites.length * whitePx }}
             onContextMenu={(event) => event.preventDefault()}
             role="group"
             aria-label={`Piano in ${root} ${mode}, A0 to C8`}
@@ -569,7 +591,7 @@ export function JournalPiano({
                     data-midi={key.midi}
                     aria-label={`${noteName}${octave}${isRoot ? ", root" : ""}${inKey ? ", in key" : ""}`}
                     aria-pressed={held}
-                    style={{ width: WHITE_PX }}
+                    style={{ width: whitePx }}
                     onPointerDown={(event) => {
                       if (event.pointerType !== "touch") event.preventDefault();
                       event.currentTarget.setPointerCapture?.(event.pointerId);
@@ -602,7 +624,9 @@ export function JournalPiano({
                       <span
                         className={cn(
                           "absolute inset-x-0 bottom-2 text-center font-bold",
-                          isRoot ? "text-[9.5px] text-[#0b0b0b]" : "text-[9px] text-[#0b0b0b]/70",
+                          isRoot
+                            ? "text-[9.5px] text-[#0b0b0b] max-sm:text-[11px]"
+                            : "text-[9px] text-[#0b0b0b]/70 max-sm:text-[10.5px]",
                         )}
                       >
                         {isRoot ? `${noteName}${octave}` : noteName}
@@ -622,14 +646,14 @@ export function JournalPiano({
                 const noteName = noteNames[((key.midi % 12) + 12) % 12]!;
                 const octave = Math.floor(key.midi / 12) - 1;
                 const before = whiteIndexById.get(key.midi - 1) ?? 0;
-                const left = before * WHITE_PX + WHITE_PX - BLACK_PX / 2;
+                const left = before * whitePx + whitePx - blackPx / 2;
                 return (
                   <button
                     key={key.midi}
                     type="button"
                     aria-label={`${noteName}${octave}${isRoot ? ", root" : ""}${inKey ? ", in key" : ""}`}
                     aria-pressed={held}
-                    style={{ left, width: BLACK_PX }}
+                    style={{ left, width: blackPx }}
                     onPointerDown={(event) => {
                       if (event.pointerType !== "touch") event.preventDefault();
                       event.currentTarget.setPointerCapture?.(event.pointerId);
@@ -662,7 +686,9 @@ export function JournalPiano({
                       <span
                         className={cn(
                           "absolute inset-x-0 bottom-2.5 text-center font-bold",
-                          isRoot ? "text-[7.5px] text-[#FFD700]" : "text-[7px]",
+                          isRoot
+                            ? "text-[7.5px] text-[#FFD700] max-sm:text-[9.5px]"
+                            : "text-[7px] max-sm:text-[9px]",
                           active
                             ? "text-[#0b0b0b]"
                             : isRoot
