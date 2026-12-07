@@ -28,8 +28,11 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { supabase } from "@/integrations/supabase/client";
+import { CountInBadge } from "@/components/CountInBadge";
 import { createJournalMemoUpload } from "@/lib/journal.functions";
 import {
+  BEAT_FILE_ACCEPT,
+  BEAT_FILE_EXTENSION,
   JOURNAL_MEMO_BUCKET,
   MAX_DEMO_STEMS,
   MAX_MEMO_BYTES,
@@ -37,6 +40,7 @@ import {
   type PianoIdea,
   type SongDemo,
 } from "@/lib/journal";
+import { playCountIn, readCountIn, writeCountIn, type CountInChoice } from "@/lib/count-in";
 import type { DemoView } from "@/lib/journal-types";
 import { createPianoPlayer, type PianoPlayer } from "@/lib/piano-audio";
 
@@ -110,6 +114,20 @@ export function JournalDemo({
   const [bedPlaying, setBedPlaying] = useState(false);
   const [changing, setChanging] = useState(false);
   const [loopMinutes, setLoopMinutes] = useState(2);
+  const [countIn, setCountIn] = useState<CountInChoice>(() => readCountIn());
+  const [countDown, setCountDown] = useState(0);
+  const countAbortRef = useRef<AbortController | null>(null);
+
+  const changeCountIn = useCallback((next: CountInChoice) => {
+    setCountIn(next);
+    writeCountIn(next);
+  }, []);
+
+  const cancelCountIn = useCallback(() => {
+    countAbortRef.current?.abort();
+    countAbortRef.current = null;
+    setCountDown(0);
+  }, []);
   const [ideaId, setIdeaId] = useState<string>(ideas[0]?.id ?? "");
 
   const recorderRef = useRef<MediaRecorder | null>(null);
@@ -220,7 +238,8 @@ export function JournalDemo({
   const stopRecording = useCallback(() => {
     if (!recording) return;
     clearTimer();
-    if (recording === "loop") stopLoop();
+    // The bed was the floor of the take, so it stops with it; the writer starts it again when they want to hear it.
+    stopBed();
     streamRef.current?.getTracks().forEach((track) => track.stop());
     streamRef.current = null;
     setRecording(null);
@@ -233,7 +252,7 @@ export function JournalDemo({
       }
     }
     recorderRef.current = null;
-  }, [clearTimer, recording, stopLoop]);
+  }, [clearTimer, recording, stopBed]);
 
   const beginRecording = useCallback(
     async (source: "mic" | "loop") => {
@@ -263,6 +282,22 @@ export function JournalDemo({
           stream = engine.stream();
         }
         streamRef.current = stream;
+        // Count-in before the take, with the mic already open (founder, 2026-12-07), so nobody misses the first bar.
+        if (countIn > 0) {
+          const controller = new AbortController();
+          countAbortRef.current = controller;
+          const finished = await playCountIn(countIn, {
+            onBeat: setCountDown,
+            signal: controller.signal,
+          });
+          countAbortRef.current = null;
+          setCountDown(0);
+          if (!finished) {
+            stream.getTracks().forEach((track) => track.stop());
+            streamRef.current = null;
+            return;
+          }
+        }
         const mimeType = pickMimeType();
         const recorder = mimeType
           ? new MediaRecorder(stream, { mimeType })
@@ -299,9 +334,9 @@ export function JournalDemo({
         timerRef.current = window.setInterval(() => {
           setElapsed((Date.now() - startedAtRef.current) / 1000);
         }, 200);
-        // Start the bed with the take, so the performance has something to sit on.
-        if (source === "loop") startBed();
-        else if (bed?.kind === "beat") startBed();
+        // Start the bed with the take, so the performance has something to sit on — a beat, and a piano loop too:
+        // it used to start only for a beat, so recording a vocal over a piano loop played nothing back.
+        startBed();
         toast.success(source === "loop" ? "Bouncing the piano loop…" : "Recording a stem…");
       } catch (err) {
         streamRef.current?.getTracks().forEach((track) => track.stop());
@@ -314,7 +349,7 @@ export function JournalDemo({
         );
       }
     },
-    [bed, demo.stems.length, full, player, startBed],
+    [countIn, demo.stems.length, full, player, startBed],
   );
 
   const discardDraft = useCallback(() => {
@@ -325,6 +360,7 @@ export function JournalDemo({
 
   useEffect(() => {
     return () => {
+      countAbortRef.current?.abort();
       clearTimer();
       stopLoop();
       streamRef.current?.getTracks().forEach((track) => track.stop());
@@ -389,8 +425,9 @@ export function JournalDemo({
 
   const uploadBeat = async (file: File) => {
     setError("");
-    if (!/^audio\//i.test(file.type) && !/\.(mp3|wav|m4a|ogg|webm|aac|flac)$/i.test(file.name)) {
-      setError("Add an audio file for the beat.");
+    const looksAudio = /^audio\//i.test(file.type) || BEAT_FILE_EXTENSION.test(file.name);
+    if (!looksAudio) {
+      setError(`“${file.name}” isn't audio we can store. Add an MP3, WAV, M4A, FLAC or OGG.`);
       return;
     }
     if (file.size > MAX_MEMO_BYTES) {
@@ -590,7 +627,7 @@ export function JournalDemo({
             </span>
             <input
               type="file"
-              accept="audio/*"
+              accept={BEAT_FILE_ACCEPT}
               className="sr-only"
               disabled={busy}
               onChange={(event) => {
@@ -671,7 +708,7 @@ export function JournalDemo({
           <Button
             size="sm"
             onClick={() => void beginRecording("mic")}
-            disabled={!hasBed || busy || !!draft || recording !== null || full}
+            disabled={!hasBed || busy || !!draft || recording !== null || countDown > 0 || full}
             className="bg-[#004AAD] text-white"
           >
             <Mic className="h-4 w-4" /> Record a stem
@@ -681,7 +718,7 @@ export function JournalDemo({
               size="sm"
               variant="outline"
               onClick={() => void beginRecording("loop")}
-              disabled={busy || !!draft || recording !== null || full}
+              disabled={busy || !!draft || recording !== null || countDown > 0 || full}
             >
               <Repeat className="h-4 w-4" /> Bounce loop to a stem
             </Button>
@@ -690,7 +727,16 @@ export function JournalDemo({
             <Button size="sm" variant="destructive" onClick={stopRecording}>
               <Square className="h-4 w-4" /> Stop · {clock(elapsed)}
             </Button>
+          ) : countDown > 0 ? (
+            <Button size="sm" variant="outline" onClick={cancelCountIn}>
+              Count-in · {countDown} · cancel
+            </Button>
           ) : null}
+          <CountInBadge
+            value={countIn}
+            onChange={changeCountIn}
+            disabled={busy || !!draft || recording !== null || countDown > 0}
+          />
           {!hasBed ? (
             <span className="text-[11px] text-muted-foreground">
               A demo starts with an instrumental or a recorded piano loop. Set one first.

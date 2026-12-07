@@ -147,6 +147,21 @@ Script"`), `SIGNATURE_CSS` for the screen, `SIGNATURE_FILE` for the `.ttf` a PDF
   words and the progression together. The save validator in `journal.functions.ts` must carry `piano` — a plain
   `z.object` strips it and the idea is silently lost. The voice is synthesized (partials, lowpass, room reverb); there is
   no sample download, and the vocal memo strip sits above the piano, kept slim.
+- **Every recording tool counts in, and the count-in is one small pill** (founder, 2026-12-07): four clicks, two clicks
+  or off, cycled with one tap (`CountInBadge`) and remembered in `cta.countIn`; the clicks and the visual 4-3-2-1 come
+  from `playCountIn` in `src/lib/count-in.ts`, so the demo stems, the voice memos and the piano idea all start on the
+  same clock and a take never catches the breath before it. The capture starts after the last click; cancelling the count
+  stops the take before it begins and closes the mic.
+- **A beat picker names MP3 by extension as well as by type** (founder, 2026-12-07): `accept="audio/*"` greyed an MP3 out
+  in the founder's picker, so the "Add a beat" and "List a beat" inputs use `BEAT_FILE_ACCEPT` and validate with
+  `BEAT_FILE_EXTENSION` (both in `src/lib/journal.ts`). The private `journal-memos` bucket accepts the matching types —
+  `audio/mp3`, `audio/x-mpeg`, `audio/flac`, `audio/aiff`, `audio/opus` and the WAV aliases — added by
+  `20261207190000_journal-memo-more-audio-types.sql` (applied 2026-12-07), because a type the bucket refuses fails the
+  signed upload with a bare 400.
+- **The demo bed starts with every take, and it stops with the take** (founder, 2026-12-07): recording a vocal stem over
+  a *piano loop* used to play nothing, because only a `beat` bed was started; `beginRecording` now calls `startBed()` for
+  any bed, and `stopRecording` calls `stopBed()` so the take ends in silence. The bed is the floor of the performance —
+  never mute or skip it while a stem records.
 - **A "comment only" co-writer is read-only everywhere on the page** (founder, 2026-12-07 co-writer pass): they read
   the words, play the piano ideas, hear the bed and every stem, and leave margin notes — and the page never offers them
   a pencil. `page.canEdit` (owner or `edit`) hides *Save page* (replaced by "Read-only · you can leave notes"), the

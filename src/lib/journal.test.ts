@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  BEAT_FILE_ACCEPT,
+  BEAT_FILE_EXTENSION,
   buildChordPads,
   countSyllables,
   formatCents,
@@ -268,5 +270,30 @@ describe("a journal's demo", () => {
   it("reads an empty or malformed demo as no demo", () => {
     expect(normalizeDemo(null)).toEqual({ bed: null, stems: [] });
     expect(normalizeDemo({ bed: { kind: "beat" }, stems: "x" })).toEqual({ bed: null, stems: [] });
+  });
+});
+
+describe("beat files", () => {
+  it("names an MP3 by extension as well as by type, so a picker can offer it", () => {
+    // An `audio/*` filter greys an MP3 out in several system pickers (founder, 2026-12-07).
+    expect(BEAT_FILE_ACCEPT).toContain(".mp3");
+    expect(BEAT_FILE_ACCEPT).toContain("audio/*");
+    expect(BEAT_FILE_EXTENSION.test("beat.mp3")).toBe(true);
+  });
+
+  it("accepts the files a beat arrives as", () => {
+    for (const name of [
+      "a.mp3",
+      "a.wav",
+      "a.m4a",
+      "a.aiff",
+      "a.flac",
+      "a.ogg",
+      "a.opus",
+      "a.webm",
+    ]) {
+      expect(BEAT_FILE_EXTENSION.test(name)).toBe(true);
+    }
+    expect(BEAT_FILE_EXTENSION.test("lyrics.pdf")).toBe(false);
   });
 });

@@ -21,6 +21,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
+import { CountInBadge } from "@/components/CountInBadge";
+import { playCountIn, readCountIn, writeCountIn, type CountInChoice } from "@/lib/count-in";
 import { cn } from "@/lib/utils";
 import {
   GENRE_VOICINGS,
@@ -184,6 +186,16 @@ export function JournalPiano({
   const [recording, setRecording] = useState(false);
   const [recordMs, setRecordMs] = useState(0);
   const [draft, setDraft] = useState<PianoNote[] | null>(null);
+  const [countIn, setCountIn] = useState<CountInChoice>(() => readCountIn());
+  const [countDown, setCountDown] = useState(0);
+  const countAbortRef = useRef<AbortController | null>(null);
+
+  const changeCountIn = useCallback((next: CountInChoice) => {
+    setCountIn(next);
+    writeCountIn(next);
+  }, []);
+
+  useEffect(() => () => countAbortRef.current?.abort(), []);
   const [name, setName] = useState("");
   const [saving, setSaving] = useState(false);
   const [playingId, setPlayingId] = useState<string | null>(null);
@@ -418,7 +430,7 @@ export function JournalPiano({
     );
   }, [ideas.length]);
 
-  const startRecording = useCallback(() => {
+  const beginCapture = useCallback(() => {
     setDraft(null);
     draftRef.current = [];
     heldRef.current.clear();
@@ -429,6 +441,29 @@ export function JournalPiano({
     timerRef.current = window.setInterval(() => {
       setRecordMs(Date.now() - startAtRef.current);
     }, 100);
+  }, []);
+
+  /** Count-in first (founder, 2026-12-07): the clicks go out, then the take catches whatever follows the one. */
+  const startRecording = useCallback(async () => {
+    if (recordingRef.current || countDown > 0) return;
+    if (countIn > 0) {
+      const controller = new AbortController();
+      countAbortRef.current = controller;
+      const finished = await playCountIn(countIn, {
+        onBeat: setCountDown,
+        signal: controller.signal,
+      });
+      countAbortRef.current = null;
+      setCountDown(0);
+      if (!finished) return;
+    }
+    beginCapture();
+  }, [beginCapture, countDown, countIn]);
+
+  const cancelCountIn = useCallback(() => {
+    countAbortRef.current?.abort();
+    countAbortRef.current = null;
+    setCountDown(0);
   }, []);
 
   const playIdea = useCallback(
@@ -770,19 +805,35 @@ export function JournalPiano({
             >
               <Square className="h-3 w-3 fill-current" /> Stop · {clock(recordMs)}
             </button>
+          ) : countDown > 0 ? (
+            <button
+              type="button"
+              onClick={cancelCountIn}
+              className="flex items-center gap-1.5 rounded-full border border-[#FFD700] bg-[#FFD700]/15 px-2.5 py-1.5 text-[11px] font-bold text-[#FFD700]"
+            >
+              <span className="grid h-4 w-4 place-items-center rounded-full bg-[#FFD700] text-[10px] font-black tabular-nums text-black">
+                {countDown}
+              </span>
+              Count-in · tap to cancel
+            </button>
           ) : (
             <button
               type="button"
-              onClick={startRecording}
+              onClick={() => void startRecording()}
               className="flex items-center gap-1.5 rounded-full border border-[#FFD700]/60 bg-[#FFD700]/10 px-2.5 py-1.5 text-[11px] font-bold text-[#FFD700] hover:bg-[#FFD700]/20"
             >
               <Circle className="h-3 w-3 fill-current" /> Record idea
             </button>
           )}
+          {canEdit && !recording && countDown === 0 ? (
+            <CountInBadge value={countIn} onChange={changeCountIn} />
+          ) : null}
           <span className="text-[10px] text-muted-foreground">
             {recording
               ? "Play a progression — it is being caught"
-              : `${ideas.length} saved on this page`}
+              : countDown > 0
+                ? "Come in on 1"
+                : `${ideas.length} saved on this page`}
           </span>
           <span className="ml-auto flex items-center gap-1 text-[10px] text-muted-foreground">
             <Repeat className="h-3 w-3" /> Loop

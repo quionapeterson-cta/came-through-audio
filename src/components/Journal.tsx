@@ -51,6 +51,7 @@ import {
   WEEKDAY_CIRCLES,
   WEEKDAY_NAMES,
   beatPrice,
+  BEAT_FILE_ACCEPT,
   formatCents,
   journalCoverFromHex,
   journalTheme,
@@ -2782,7 +2783,7 @@ function ListBeatDialog({
             {source === "upload" ? (
               <Input
                 type="file"
-                accept="audio/*"
+                accept={BEAT_FILE_ACCEPT}
                 onChange={(e) => setFile(e.target.files?.[0] ?? null)}
               />
             ) : masters.length === 0 ? (

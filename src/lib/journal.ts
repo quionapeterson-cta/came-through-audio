@@ -210,6 +210,15 @@ export type PianoIdea = { id: string; name: string; notes: PianoNote[]; createdA
 export const MAX_PIANO_IDEAS = 12;
 export const MAX_PIANO_NOTES = 160;
 /** A demo is a beat (or a looped piano idea) with up to twelve recorded stems over it. */
+/**
+ * The beat picker names extensions *and* `audio/*` (founder, 2026-12-07): an `audio/*` filter greys an MP3 out in
+ * several system file pickers, so the list spells out every type a demo can store. The bucket accepts the same names.
+ */
+export const BEAT_FILE_ACCEPT = ".mp3,.m4a,.aac,.wav,.aiff,.aif,.flac,.ogg,.opus,.webm,audio/*";
+
+/** A file is audio by its MIME type or, when the picker gives none, by its extension. */
+export const BEAT_FILE_EXTENSION = /\.(mp3|m4a|aac|wav|aiff?|flac|ogg|opus|webm)$/i;
+
 export const MAX_DEMO_STEMS = 12;
 export const MAX_PIANO_LOOP_MINUTES = 15;
 

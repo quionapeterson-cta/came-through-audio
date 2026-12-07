@@ -4,6 +4,8 @@ import { AlertCircle, Loader2, Mic, RotateCcw, Square, Upload, Waves } from "luc
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { CountInBadge } from "@/components/CountInBadge";
+import { playCountIn, readCountIn, writeCountIn, type CountInChoice } from "@/lib/count-in";
 import { supabase } from "@/integrations/supabase/client";
 import { addJournalVoiceMemo, createJournalMemoUpload } from "@/lib/journal.functions";
 import { JOURNAL_MEMO_BUCKET, MAX_MEMO_BYTES } from "@/lib/journal";
@@ -73,6 +75,14 @@ export function JournalRecorder({
   const addMemo = useServerFn(addJournalVoiceMemo);
 
   const [recording, setRecording] = useState(false);
+  const [countIn, setCountIn] = useState<CountInChoice>(() => readCountIn());
+  const [countDown, setCountDown] = useState(0);
+  const countAbortRef = useRef<AbortController | null>(null);
+
+  const changeCountIn = useCallback((next: CountInChoice) => {
+    setCountIn(next);
+    writeCountIn(next);
+  }, []);
   const [elapsed, setElapsed] = useState(0);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [label, setLabel] = useState(() => defaultLabel(memos.length));
@@ -197,6 +207,21 @@ export function JournalRecorder({
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       streamRef.current = stream;
+      // The mic is open, so the count-in happens before the first capture — a writer hears four clicks, then comes in.
+      if (countIn > 0) {
+        const controller = new AbortController();
+        countAbortRef.current = controller;
+        const finished = await playCountIn(countIn, {
+          onBeat: setCountDown,
+          signal: controller.signal,
+        });
+        countAbortRef.current = null;
+        setCountDown(0);
+        if (!finished) {
+          stopTracks();
+          return;
+        }
+      }
       const mimeType = pickMimeType();
       const recorder = mimeType
         ? new MediaRecorder(stream, { mimeType })
@@ -259,10 +284,12 @@ export function JournalRecorder({
           : "The microphone couldn't start. Check that no other app is using it.",
       );
     }
-  }, [memos.length, drawWaveform, stopTracks, closeAudio]);
+  }, [memos.length, countIn, drawWaveform, stopTracks, closeAudio]);
 
   useEffect(() => {
     return () => {
+      countAbortRef.current?.abort();
+      countAbortRef.current = null;
       clearTimer();
       closeAudio();
       stopTracks();
@@ -331,7 +358,14 @@ export function JournalRecorder({
       <div className="flex items-center gap-3">
         <button
           type="button"
-          onClick={() => (recording ? stopRecording() : void startRecording())}
+          onClick={() => {
+            if (countDown > 0) {
+              countAbortRef.current?.abort();
+              return;
+            }
+            if (recording) stopRecording();
+            else void startRecording();
+          }}
           disabled={!canEdit || busy || !!draft}
           title={canEdit ? undefined : "Only a writer with edit access can record a memo."}
           aria-label={recording ? "Stop recording" : "Start recording a melody memo"}
@@ -351,9 +385,11 @@ export function JournalRecorder({
               <span className={recording ? "font-bold text-[#FFD700]" : "truncate"}>
                 {recording
                   ? `Recording · ${clock(elapsed)}`
-                  : draft
-                    ? `Recorded · ${clock(elapsed)}`
-                    : "Voice memos — tap to capture the idea before it goes"}
+                  : countDown > 0
+                    ? `Count-in · ${countDown}`
+                    : draft
+                      ? `Recorded · ${clock(elapsed)}`
+                      : "Voice memos — tap to capture the idea before it goes"}
               </span>
             </span>
             <span className="flex shrink-0 items-center gap-2">
@@ -361,6 +397,9 @@ export function JournalRecorder({
                 <span className="flex items-center gap-1 text-red-400">
                   <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-red-500" /> live
                 </span>
+              ) : null}
+              {canEdit && !recording ? (
+                <CountInBadge value={countIn} onChange={changeCountIn} disabled={!!draft || busy} />
               ) : null}
               <span>{memos.length} of 3</span>
             </span>
