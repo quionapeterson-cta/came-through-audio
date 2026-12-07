@@ -317,6 +317,11 @@ function Repeatable({
         {list.map((b) => {
           const unit = METRIC_UNIT[b.metric] ?? ["", ""];
           const many = (n: number) => (n === 1 ? unit[0] : unit[1]);
+          // An every-time badge earns again with each one, so it never reads "every 1 single covers".
+          const cadence =
+            b.every === 1
+              ? `First at ${b.goal} ${many(b.goal)}, then again with each one`
+              : `First at ${b.goal} ${many(b.goal)}, then every ${b.every} ${many(b.every!)} after that`;
           return (
             <li
               key={b.id}
@@ -325,9 +330,7 @@ function Repeatable({
               <Thumb badge={b} src={art[b.id]} onPeek={onPeek} />
               <div className="min-w-0 flex-1">
                 <div className="truncate font-semibold">{b.title}</div>
-                <div className="text-xs text-muted-foreground">
-                  First at {b.goal} {many(b.goal)}, then every {b.every} {many(b.every!)} after that
-                </div>
+                <div className="text-xs text-muted-foreground">{cadence}</div>
                 <div className="text-xs text-muted-foreground">
                   Earned by {earned[b.id] ?? 0} {(earned[b.id] ?? 0) === 1 ? "user" : "users"}
                 </div>

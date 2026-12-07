@@ -150,6 +150,49 @@ export const METRIC_UNIT: Record<string, [string, string]> = {
   platinumPress: ["scheduled release", "scheduled releases"],
   hiResSingleArt: ["3000×3000 single cover", "3000×3000 single covers"],
   hiResAlbumArt: ["3000×3000 album cover", "3000×3000 album covers"],
+  // The counts the badges read but the first list never named, so every badge's progress line says what it counts
+  // instead of printing a bare number (BadgeSwitchboard) or falling back to "next step" (PrestigeBadgeCapsule).
+  welcomed: ["profile", "profiles"],
+  masterCrowns: ["master crown", "master crowns"],
+  vocalSongs: ["song with a vocal credit", "songs with a vocal credit"],
+  collaboratorSigned: ["collaborator signature", "collaborator signatures"],
+  splitsCreated: ["split sheet", "split sheets"],
+  signedSplits3: ["3-way signed split sheet", "3-way signed split sheets"],
+  signedSplits4: ["4-way signed split sheet", "4-way signed split sheets"],
+  signaturesReceived: ["signature", "signatures"],
+  contractsDrafted: ["draft contract", "draft contracts"],
+  contractsSent: ["contract out for signature", "contracts out for signature"],
+  blueprintReads: ["blueprint read", "blueprint reads"],
+  selfProduced: ["self-produced song", "self-produced songs"],
+  chainOfTitle: ["sealed song", "sealed songs"],
+  fullBandSongs: ["song with 3+ performers", "songs with 3+ performers"],
+  readyReleases: ["Registration Ready release", "Registration Ready releases"],
+  catalogComplete: ["complete catalog", "complete catalogs"],
+  memberYears: ["year", "years"],
+  fullEps: ["full EP", "full EPs"],
+  fullAlbums: ["full album", "full albums"],
+  healthCheckMonths: ["health check month", "health check months"],
+  hiphopSigned: ["signed hip-hop song", "signed hip-hop songs"],
+  hiphopReleases: ["Registration Ready hip-hop release", "Registration Ready hip-hop releases"],
+  marathonNights: ["night with 5 songs", "nights with 5 songs"],
+  midnightNights: ["late-night save", "late-night saves"],
+  quietMornings: ["early-morning save", "early-morning saves"],
+  "instrument:vocals": ["vocal credit", "vocal credits"],
+  "instrument:steel_pan": ["steel pan credit", "steel pan credits"],
+  "instrument:ukulele": ["ukulele credit", "ukulele credits"],
+  "instrument:electric_guitar": ["electric guitar credit", "electric guitar credits"],
+  "instrument:acoustic_guitar": ["guitar credit", "guitar credits"],
+  "instrument:piano": ["piano credit", "piano credits"],
+  "instrument:drums": ["drum credit", "drum credits"],
+  "instrument:trumpet": ["trumpet credit", "trumpet credits"],
+  "instrument:saxophone": ["saxophone credit", "saxophone credits"],
+  "instrument:violin": ["violin credit", "violin credits"],
+  "instrument:cello": ["cello credit", "cello credits"],
+  "instrument:banjo": ["banjo credit", "banjo credits"],
+  "instrument:clarinet": ["clarinet credit", "clarinet credits"],
+  "instrument:trombone": ["trombone credit", "trombone credits"],
+  "instrument:harp": ["harp credit", "harp credits"],
+  "instrument:xylophone": ["xylophone credit", "xylophone credits"],
 };
 
 /** How many times a badge has been earned at this count: once at `goal`, then once per `every` beyond it. */
@@ -518,7 +561,7 @@ const CORE: BadgeDef[] = [
     description:
       "Twelve singles or three EPs of cover art, finished and on file. Every 12 single covers and every 3 EP covers earns this again.",
     popup: "Cover star! Your cover art is stacking up.",
-    repeatPopup: "Cover star! {nth} times over.",
+    repeatPopup: "Cover star again: your {nth} round of cover art.",
   },
   {
     id: "cover_star_20",
@@ -596,7 +639,7 @@ const CORE: BadgeDef[] = [
     every: 1,
     src: `${A}/CTA_gold_standard_512.webp`,
     description:
-      "A 3000×3000 cover on an EP or album: the size the stores ask for, on file without a warning. Every EP or album at that size earns this again.",
+      "A 3000×3000 cover on an EP or album: the size the stores ask for. Every EP or album at that size earns this again.",
     popup: "Gold standard! Your cover is 3000×3000.",
     repeatPopup: "Gold standard! {nth} release at 3000×3000.",
   },
@@ -646,7 +689,8 @@ const CORE: BadgeDef[] = [
     src: `${S}/came_double_trophy_gold.png`,
     description:
       "Ten songs with nothing missing. You came up and you came through: you're not hoping the money finds you, you're making sure it does.",
-    popup: "Doubled up! 10 more songs ready to collect.",
+    popup: "Doubled up! 10 songs ready to collect.",
+    repeatPopup: "Doubled up again: your {nth} batch of 10 ready songs.",
   },
   {
     id: "key_holder",
@@ -677,9 +721,9 @@ const CORE: BadgeDef[] = [
     src: `${S}/time_witness.png`,
     rotation: ["shield_up", "sound_sealed", "key_keeper"],
     description:
-      "The clock saw it. You have proof these files existed on this date, sealed where nobody can change it. AI Slayer comes with every certificate; Time Witness comes back every 10 protected songs.",
-    popup: "Witnessed! Another song protected and timestamped.",
-    repeatPopup: "Witnessed! {nth} times over: 10 more songs timestamped.",
+      "Ten songs protected in the AI Protection Hub. AI Slayer comes with every certificate; Time Witness comes back every 10 protected songs.",
+    popup: "Witnessed! 10 songs are protected in the hub.",
+    repeatPopup: "Witnessed again: your {nth} batch of 10 protected songs.",
   },
   // Every completed AI Protection certificate (founder, 2026-11-06). Its art is in the bucket (founder, 2026-11-07) and the
   // repo keeps a 512px copy too (founder, 2026-11-07), so the tile still shows wherever the bucket isn't configured.
@@ -697,7 +741,7 @@ const CORE: BadgeDef[] = [
       "Protecting a song saves a short proof of it — a screen recording of your session or a lyric draft — then fingerprints it and stamps the date on Bitcoin. Nobody can claim it's theirs later, and it needs no registration.",
     src: `${S}/ai_slayer.png`,
     description:
-      "Certificate on file, timestamped and yours. Your proof travels with the song, and every certificate you complete earns this again.",
+      "Certificate on file, and it's yours. Your proof travels with the song, and every certificate you complete earns this again.",
     popup: "AI slayer! Your certificate is on file.",
     repeatPopup: "AI slayer! Your {nth} protected song is on file.",
   },
@@ -746,7 +790,7 @@ const CORE: BadgeDef[] = [
     every: 25,
     src: `${S}/key_holder.png`,
     description:
-      "Twenty five songs with proof of when they were made. You hold the keys to your catalog, and the receipts to back it up.",
+      "Twenty-five songs with a certificate on file. You hold the keys to your catalog, and the certificates to back it up.",
     popup: "Key Keeper! 25 songs protected.",
   },
   {
@@ -754,7 +798,7 @@ const CORE: BadgeDef[] = [
     title: "Paper Ready",
     collection: "core",
     tier: "standard",
-    milestone: "Download your first agency export, then every 10 more",
+    milestone: "Download your first agency export, then one more for every 10 exports",
     action: "Download an agency export",
     metric: "agencyExports",
     goal: 1,
@@ -949,16 +993,16 @@ const CORE: BadgeDef[] = [
     title: "Fully Matched",
     collection: "health",
     tier: "standard",
-    milestone: "Every Royalty Health Report where every song is 100% healthy",
-    action: "Get a 100% healthy report",
+    milestone: "A whole-catalog Royalty Health Report at 100%, once each month",
+    action: "Run a clean whole-catalog report",
     metric: "healthyReports",
     goal: 1,
     every: 1,
     src: `${H}/royalty-health-fully-matched.webp`,
     description:
-      "Every song on the report matched to a society, a work and a payday. Nothing left unclaimed. Each report that comes back fully healthy earns this again.",
+      "Every song on the report healthy and nothing left unclaimed. A clean whole-catalog report earns this once a month, and each new month can earn it again.",
     popup: "Fully matched! Every song on the report is 100% healthy.",
-    repeatPopup: "Fully matched again: your {nth} clean report.",
+    repeatPopup: "Fully matched again: your {nth} clean month.",
   },
   // The Royalty Health set the founder uploaded on 2026-11-29. The files arrived under each other's names, so every
   // `src` below is the picture whose own words name that badge — never "tidy" a filename into the badge it is, because
@@ -1485,7 +1529,8 @@ const SPLITS: BadgeDef[] = [
     src: `${SP}/high_five.png`,
     description:
       "Someone put their name next to yours. Getting a music business agreement signed is an accomplishment, every single time.",
-    popup: "High five! You Came Through: another signature is on file.",
+    popup: "High five! A signature is on file.",
+    repeatPopup: "High five! Your {nth} signature is on file.",
   },
 ];
 
@@ -1867,7 +1912,7 @@ const LIVE_STEPS = [
     title: (l: string) => `${l} Credit`,
     action: (l: string) => `Credit a ${l.toLowerCase()} part`,
     description: (l: string) =>
-      `Every ${l.toLowerCase()} part deserves a name. Each ${l.toLowerCase()} credit is how session musicians get paid and get hired again, and every 5 credits earn this badge again.`,
+      `Every ${l.toLowerCase()} part deserves a name. Each ${l.toLowerCase()} credit puts the player on the record, and every 5 credits earns this badge again.`,
     popup: (l: string) => `${l} credited! The player got their name on the record.`,
   },
   {
@@ -1925,7 +1970,7 @@ const LIVE: BadgeDef[] = [
     goal: 25,
     src: `${P}/live_musicians/session_hero.webp`,
     description:
-      "Twenty-five players credited in your catalog. Every session you run puts a name on the record.",
+      "Twenty-five performer credits in your catalog. Every session you run puts a name on the record.",
     popup: "MEGA! 25 performer credits. Session hero.",
   },
   {
@@ -2123,8 +2168,9 @@ const SPIRITUAL: BadgeDef[] = [
     every: 1,
     src: `${SR}/positive_vibes.png`,
     description:
-      "Another song spreading light in your catalog. Every spiritual track you add earns this again.",
-    popup: "Positive vibes! Another track logged.",
+      "A song spreading light in your catalog. Every spiritual track you add earns this again.",
+    popup: "Positive vibes! Your first spiritual track is logged.",
+    repeatPopup: "Positive vibes! Your {nth} spiritual track is logged.",
   },
   {
     id: "authentic",
@@ -2150,8 +2196,9 @@ const SPIRITUAL: BadgeDef[] = [
     goal: 5,
     every: 5,
     src: `${SR}/encourager.png`,
-    description: "Five more songs lifting people up. Your music is somebody's answer.",
-    popup: "Encourager! 5 more tracks.",
+    description: "Five songs lifting people up. Your music is somebody's answer.",
+    popup: "Encourager! 5 tracks lifting people up.",
+    repeatPopup: "Encourager again: your {nth} set of 5 tracks.",
   },
   {
     id: "self_love",

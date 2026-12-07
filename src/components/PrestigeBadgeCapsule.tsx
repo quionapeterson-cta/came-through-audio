@@ -61,7 +61,8 @@ const progressLabel = (s: BadgeState) => {
   if (cap) return cap;
   const goal = Math.max(1, nextEarningAt(s.badge, s.count, !!s.earned));
   const unit = METRIC_UNIT[s.badge.metric];
-  return unit ? `${goal} ${unit[1]} to go` : "next step";
+  // One thing left says "1 song", never "1 songs" (the badge counts use their own singular/plural pair).
+  return unit ? `${goal} ${goal === 1 ? unit[0] : unit[1]} to go` : "next step";
 };
 
 /**
