@@ -1,0 +1,2517 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useServerFn } from "@tanstack/react-start";
+import { toast } from "sonner";
+import {
+  ArrowLeft,
+  BookOpen,
+  Check,
+  ChevronRight,
+  Copy,
+  Crown,
+  DollarSign,
+  FileMusic,
+  Headphones,
+  History,
+  Loader2,
+  Lock,
+  Mail,
+  Music,
+  Pencil,
+  Plus,
+  Search,
+  Sparkles,
+  Star,
+  StickyNote,
+  Trash2,
+  Upload,
+  Users,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Label } from "@/components/ui/label";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { supabase } from "@/integrations/supabase/client";
+import { useWorkspaceReminders } from "@/hooks/useWorkspaceReminders";
+import { loadOnboarding } from "@/lib/artist-profile";
+import {
+  BLOCK_TYPES,
+  GENRE_VOICINGS,
+  JOURNAL_THEMES,
+  PRODUCER_BEAT_BUCKET,
+  ROOT_NOTES,
+  SCALE_MODES,
+  SONG_STATUSES,
+  beatPrice,
+  formatCents,
+  journalTheme,
+  newBlock,
+  normalizeLyrics,
+  rhymesFor,
+  syllableLines,
+  type BeatTier,
+  type GenreVoicing,
+  type LyricBlock,
+  type LyricsDoc,
+  type RootNote,
+  type ScaleMode,
+} from "@/lib/journal";
+import {
+  acceptJournalInvite,
+  acceptProducerDealInvite,
+  addJournalComment,
+  buyProducerBeat,
+  confirmBeatOrder,
+  confirmDealPayment,
+  createBeatPreviewUpload,
+  createDealStemUpload,
+  createJournalSong,
+  deleteJournalSong,
+  deleteJournalSticker,
+  deleteProducerBeat,
+  getJournalCover,
+  getJournalPage,
+  inviteJournalCollaborator,
+  journalSplitSheet,
+  listBeatStore,
+  listProducerDeals,
+  recordDealStems,
+  removeJournalCollaborator,
+  renameJournalBook,
+  saveJournalSong,
+  saveJournalSticker,
+  saveProducerBeat,
+  sendProducerDealAction,
+  setJournalReminder,
+  setJournalTheme,
+  startDealCheckout,
+  startProducerDeal,
+  type BeatView,
+  type CoverView,
+  type DealView,
+  type OrderView,
+  type SongPage,
+  type SongSummary,
+} from "@/lib/journal.functions";
+import { JournalPiano } from "@/components/JournalPiano";
+import { JournalRecorder } from "@/components/JournalRecorder";
+import { JournalStickerLayer, type StickerView } from "@/components/JournalStickerLayer";
+
+const field = "mt-1 w-full rounded-md border border-border bg-background px-3 py-2 text-sm";
+const card = "rounded-2xl border border-border bg-card p-4 sm:p-5";
+
+type Hub = "journal" | "deals" | "beats";
+
+/**
+ * The Songwriter's Journal (founder spec, 2026-12-07). Free to every member and every invited writer.
+ *
+ * The cover and table of contents are the front of the book; a song opens its own printed page. The creative suite and
+ * the writing tools sit on that page, and the co-writer, producer-deal and beat-store loops hang off it without ever
+ * leaving the book. Every write goes through a server function; this component never talks to a journal table directly.
+ */
+export function Journal({ userId, onUpgrade }: { userId: string; onUpgrade: () => void }) {
+  const [cover, setCover] = useState<CoverView | null>(null);
+  const [page, setPage] = useState<SongPage | null>(null);
+  const [hub, setHub] = useState<Hub>("journal");
+  const [loading, setLoading] = useState(true);
+  const [songId, setSongId] = useState<string | null>(null);
+
+  const fnCover = useServerFn(getJournalCover);
+  const fnPage = useServerFn(getJournalPage);
+  const fnCreateSong = useServerFn(createJournalSong);
+  const fnRename = useServerFn(renameJournalBook);
+  const fnTheme = useServerFn(setJournalTheme);
+  const fnDeleteSong = useServerFn(deleteJournalSong);
+  const fnConfirmDeal = useServerFn(confirmDealPayment);
+  const fnConfirmOrder = useServerFn(confirmBeatOrder);
+  const fnAcceptInvite = useServerFn(acceptJournalInvite);
+  const fnAcceptDeal = useServerFn(acceptProducerDealInvite);
+
+  const artistName = useMemo(() => loadOnboarding(userId)?.stageName?.trim() ?? "", [userId]);
+
+  const loadCover = async () => {
+    const next = await fnCover({ data: { artistName: artistName || undefined } });
+    setCover(next);
+    return next;
+  };
+
+  const openSong = async (id: string) => {
+    setLoading(true);
+    try {
+      const next = await fnPage({ data: { songId: id } });
+      setPage(next);
+      setSongId(id);
+      window.history.replaceState(null, "", `?tab=learn&journal=1&entry=${id}`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't open that page.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const refreshPage = async () => {
+    if (songId) {
+      const next = await fnPage({ data: { songId } });
+      setPage(next);
+    }
+    await loadCover();
+  };
+
+  // First load: open whatever the address asked for (a shared song, a deal return, a beat receipt).
+  const settled = useRef(false);
+  useEffect(() => {
+    if (settled.current) return;
+    settled.current = true;
+    const params = new URLSearchParams(window.location.search);
+    const requestedHub = params.get("journal");
+    const requestedSong = params.get("entry");
+    const dealId = params.get("deal");
+    const orderId = params.get("order");
+    const sessionId = params.get("session_id");
+    void (async () => {
+      try {
+        await loadCover();
+        // An invite accepted after signing in waits here until the journal opens, so the song joins in one step.
+        const waitingInvite = sessionStorage.getItem("cta.journal.invite");
+        if (waitingInvite) {
+          const joined = await fnAcceptInvite({ data: { token: waitingInvite } });
+          sessionStorage.removeItem("cta.journal.invite");
+          await loadCover();
+          await openSong(joined.songId);
+          return;
+        }
+        const waitingDeal = sessionStorage.getItem("cta.journal.deal");
+        if (waitingDeal) {
+          await fnAcceptDeal({ data: { token: waitingDeal } });
+          sessionStorage.removeItem("cta.journal.deal");
+          setHub("deals");
+        }
+        if (requestedHub === "deals") setHub("deals");
+        if (requestedHub === "beats") setHub("beats");
+        if (dealId && sessionId) {
+          setHub("deals");
+          await fnConfirmDeal({ data: { dealId, sessionId } });
+          toast.success("The escrow is funded. The producer can deliver the stems.");
+        }
+        if (orderId && sessionId) {
+          setHub("beats");
+          await fnConfirmOrder({ data: { orderId, sessionId } });
+          toast.success("Payment confirmed. Your license is on file.");
+        }
+        if (requestedSong) await openSong(requestedSong);
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : "Couldn't load the journal.");
+      } finally {
+        setLoading(false);
+      }
+    })();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (loading && !cover) {
+    return (
+      <div className="flex min-h-[40vh] items-center justify-center text-muted-foreground">
+        <Loader2 className="mr-2 h-5 w-5 animate-spin" /> Opening the journal…
+      </div>
+    );
+  }
+  if (!cover) return null;
+
+  if (page) {
+    return (
+      <SongSheet
+        page={page}
+        onBack={() => {
+          setPage(null);
+          setSongId(null);
+          window.history.replaceState(null, "", "?tab=learn&journal=1");
+          void loadCover();
+        }}
+        onRefresh={refreshPage}
+        onUpgrade={onUpgrade}
+        onDeleted={async () => {
+          setPage(null);
+          setSongId(null);
+          await loadCover();
+        }}
+        onOpenDeals={() => {
+          setPage(null);
+          setSongId(null);
+          setHub("deals");
+        }}
+      />
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap gap-2">
+          <Button
+            size="sm"
+            variant={hub === "journal" ? "default" : "outline"}
+            onClick={() => setHub("journal")}
+          >
+            <BookOpen className="h-4 w-4" /> Journal
+          </Button>
+          <Button
+            size="sm"
+            variant={hub === "deals" ? "default" : "outline"}
+            onClick={() => setHub("deals")}
+          >
+            <Headphones className="h-4 w-4" /> Producer deals
+          </Button>
+          <Button
+            size="sm"
+            variant={hub === "beats" ? "default" : "outline"}
+            onClick={() => setHub("beats")}
+          >
+            <Music className="h-4 w-4" /> Beat store
+          </Button>
+        </div>
+        <p className="text-xs text-muted-foreground">
+          Free for every member · 100% of your writing stays yours
+        </p>
+      </div>
+
+      {hub === "journal" ? (
+        <Cover
+          cover={cover}
+          artistName={artistName}
+          onRename={async (title) => {
+            await fnRename({ data: { title } });
+            await loadCover();
+          }}
+          onTheme={async (theme) => {
+            await fnTheme({ data: { theme } });
+            await loadCover();
+          }}
+          onNewSong={async () => {
+            const created = await fnCreateSong({ data: {} });
+            await loadCover();
+            await openSong(created.id);
+          }}
+          onOpen={openSong}
+          onDeleteSong={async (id) => {
+            await fnDeleteSong({ data: { songId: id } });
+            await loadCover();
+            toast.success("Page removed.");
+          }}
+          onStickerSaved={async () => {
+            await loadCover();
+          }}
+        />
+      ) : hub === "deals" ? (
+        <DealHub userId={userId} onOpenSong={openSong} />
+      ) : (
+        <BeatHub userId={userId} />
+      )}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ cover
+
+function Cover({
+  cover,
+  onRename,
+  onTheme,
+  onNewSong,
+  onOpen,
+  onDeleteSong,
+  onStickerSaved,
+}: {
+  cover: CoverView;
+  artistName: string;
+  onRename: (title: string) => Promise<void>;
+  onTheme: (theme: string) => Promise<void>;
+  onNewSong: () => Promise<void>;
+  onOpen: (id: string) => Promise<void>;
+  onDeleteSong: (id: string) => Promise<void>;
+  onStickerSaved: () => Promise<void>;
+}) {
+  const theme = journalTheme(cover.book.theme);
+  const [title, setTitle] = useState(cover.book.title);
+  const [editing, setEditing] = useState(false);
+  const [side, setSide] = useState<"mine" | "shared">("mine");
+  const [query, setQuery] = useState("");
+  const [status, setStatus] = useState("all");
+  const [savingSticker, setSavingSticker] = useState(false);
+  const fnStickerDelete = useServerFn(deleteJournalSticker);
+  const saveSticker = useServerFn(saveJournalSticker);
+
+  useEffect(() => setTitle(cover.book.title), [cover.book.title]);
+
+  const songs = side === "mine" ? cover.owned : cover.shared;
+  const filtered = songs.filter((s) => {
+    const hay =
+      `${s.title} ${s.musicalKey} ${s.status} ${s.snippet} ${s.collaborators.join(" ")}`.toLowerCase();
+    return (
+      (status === "all" || s.status === status) &&
+      (!query.trim() || hay.includes(query.trim().toLowerCase()))
+    );
+  });
+  const stickers = cover.stickers.filter((s) => s.targetLocation === "cover" && !s.songId);
+
+  return (
+    <div className="space-y-6">
+      <div
+        className="relative overflow-hidden rounded-[28px] border-2 p-6 pb-20 shadow-2xl sm:p-10"
+        style={{
+          background: theme.paper,
+          borderColor: theme.stitch,
+          color: theme.ink,
+          minHeight: 260,
+        }}
+      >
+        <div
+          className="pointer-events-none absolute inset-3 rounded-[22px] border border-dashed opacity-60"
+          style={{ borderColor: theme.stitch }}
+        />
+        <JournalStickerLayer
+          stickers={stickers.map((s) => ({
+            id: s.id,
+            stickerAsset: s.stickerAsset,
+            posX: s.posX,
+            posY: s.posY,
+            rotation: s.rotation,
+            scale: s.scale,
+          }))}
+          onSave={async (next) => {
+            setSavingSticker(true);
+            try {
+              await saveSticker({
+                data: {
+                  id: next.id,
+                  stickerAsset: next.stickerAsset,
+                  targetLocation: "cover",
+                  songId: null,
+                  posX: next.posX,
+                  posY: next.posY,
+                  rotation: next.rotation,
+                  scale: next.scale,
+                },
+              });
+              await onStickerSaved();
+            } catch (error) {
+              toast.error(error instanceof Error ? error.message : "Couldn't save that sticker.");
+            } finally {
+              setSavingSticker(false);
+            }
+          }}
+          onDelete={async (id) => {
+            await fnStickerDelete({ data: { id } });
+            await onStickerSaved();
+          }}
+        />
+        <div className="relative z-10 mx-auto max-w-2xl text-center">
+          <p
+            className="text-[10px] font-bold uppercase tracking-[0.35em] opacity-70"
+            style={{ color: theme.accent }}
+          >
+            Came Through Audio · Songwriter’s Journal
+          </p>
+          {editing ? (
+            <div className="mx-auto mt-3 flex max-w-xl gap-2">
+              <Input
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                maxLength={120}
+                autoFocus
+                className="bg-black/20 text-center text-xl"
+                style={{ color: theme.ink }}
+                onKeyDown={(e) => {
+                  if (e.key !== "Enter") return;
+                  e.preventDefault();
+                  void onRename(title).then(() => setEditing(false));
+                }}
+              />
+              <Button
+                size="sm"
+                onClick={() => void onRename(title).then(() => setEditing(false))}
+                disabled={!title.trim()}
+              >
+                <Check className="h-4 w-4" />
+              </Button>
+            </div>
+          ) : (
+            <h2
+              className="mt-3 flex items-center justify-center gap-2 text-2xl font-black leading-tight sm:text-4xl"
+              style={{ color: theme.ink }}
+            >
+              {title}
+              <button
+                type="button"
+                aria-label="Rename this journal"
+                onClick={() => setEditing(true)}
+                className="rounded-full p-1 opacity-60 transition hover:opacity-100"
+              >
+                <Pencil className="h-4 w-4" />
+              </button>
+            </h2>
+          )}
+          <p className="mt-3 text-sm opacity-75">
+            Ideas, hooks and drafts — written before the paperwork, kept as evidence after it.
+          </p>
+          <div className="mt-5 flex flex-wrap justify-center gap-2">
+            <Button
+              onClick={() => void onNewSong()}
+              className="bg-[#004AAD] text-white hover:bg-[#004AAD]/90"
+            >
+              <Plus className="h-4 w-4" /> New song
+            </Button>
+            <a href="#journal-toc">
+              <Button variant="outline" style={{ color: theme.ink, borderColor: theme.stitch }}>
+                <BookOpen className="h-4 w-4" /> Open the index
+              </Button>
+            </a>
+          </div>
+        </div>
+        {savingSticker ? (
+          <span className="absolute bottom-3 right-3 z-10 text-[10px] opacity-60">
+            Saving sticker…
+          </span>
+        ) : null}
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 className="text-lg font-bold">Cover</h3>
+          <p className="text-sm text-muted-foreground">
+            Pick the leather the journal lives in. It is saved to your account.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {JOURNAL_THEMES.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              title={t.note}
+              aria-label={t.label}
+              onClick={() => void onTheme(t.id)}
+              className="flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold transition"
+              style={{
+                borderColor: cover.book.theme === t.id ? "#FFD700" : "var(--border)",
+                background: cover.book.theme === t.id ? "rgba(255,215,0,0.10)" : "transparent",
+                color: "inherit",
+              }}
+            >
+              <span
+                className="h-4 w-4 rounded-full border"
+                style={{ background: t.cover, borderColor: t.stitch }}
+              />
+              {t.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div id="journal-toc" className={card}>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="inline-flex rounded-lg bg-muted p-1">
+            {(["mine", "shared"] as const).map((id) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setSide(id)}
+                className={`rounded-md px-3 py-1.5 text-sm font-semibold ${side === id ? "bg-background shadow-sm" : "text-muted-foreground"}`}
+              >
+                {id === "mine" ? "My Songs" : "Shared With Me"}
+                <span className="ml-1 opacity-60">
+                  {id === "mine" ? cover.owned.length : cover.shared.length}
+                </span>
+              </button>
+            ))}
+          </div>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search lyrics, title, key, status, collaborator"
+                className="pl-9 sm:w-80"
+              />
+            </div>
+            <select
+              value={status}
+              onChange={(e) => setStatus(e.target.value)}
+              className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+            >
+              <option value="all">Every status</option>
+              {SONG_STATUSES.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        {filtered.length === 0 ? (
+          <div className="mt-6 rounded-xl border border-dashed border-border p-8 text-center">
+            <FileMusic className="mx-auto h-8 w-8 text-muted-foreground" />
+            <p className="mt-3 font-semibold">
+              {side === "mine"
+                ? "The first page is blank."
+                : "Nothing has been shared with you yet."}
+            </p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {side === "mine"
+                ? "Start a song with + New song. It opens as an Idea, and the cover remembers it."
+                : "When a songwriter invites your email, the song lands here with the share and permission they set."}
+            </p>
+          </div>
+        ) : (
+          <>
+            <div className="mt-5 hidden overflow-x-auto sm:block">
+              <table className="w-full text-left text-sm">
+                <thead className="text-xs uppercase tracking-wide text-muted-foreground">
+                  <tr>
+                    <th className="px-2 py-2">Page</th>
+                    <th className="px-2 py-2">Song</th>
+                    <th className="px-2 py-2">Key · Tempo</th>
+                    <th className="px-2 py-2">Status</th>
+                    <th className="px-2 py-2">Collaborators</th>
+                    <th className="px-2 py-2" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {filtered.map((s, index) => (
+                    <tr key={s.id} className="border-t border-border/70">
+                      <td className="px-2 py-3 font-mono text-xs text-muted-foreground">
+                        {String(index + 1).padStart(2, "0")}
+                      </td>
+                      <td className="px-2 py-3">
+                        <button
+                          type="button"
+                          onClick={() => void onOpen(s.id)}
+                          className="text-left font-semibold hover:underline"
+                        >
+                          {s.title || (
+                            <span className="rounded-full border border-dashed border-border px-2 py-0.5 text-xs text-muted-foreground">
+                              Untitled
+                            </span>
+                          )}
+                        </button>
+                        {s.snippet ? (
+                          <p className="mt-1 line-clamp-1 max-w-xs text-xs text-muted-foreground">
+                            {s.snippet}
+                          </p>
+                        ) : null}
+                      </td>
+                      <td className="px-2 py-3 text-muted-foreground">{keyLine(s)}</td>
+                      <td className="px-2 py-3">
+                        <StatusPill status={s.status} />
+                      </td>
+                      <td className="px-2 py-3">
+                        <div className="flex flex-wrap gap-1">
+                          {s.collaborators.length ? (
+                            s.collaborators.map((n) => (
+                              <span
+                                key={n}
+                                className="rounded-full border border-border px-2 py-0.5 text-[11px]"
+                              >
+                                {initials(n)}
+                              </span>
+                            ))
+                          ) : (
+                            <span className="text-xs text-muted-foreground">—</span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="px-2 py-3 text-right">
+                        <div className="flex justify-end gap-1">
+                          <Button size="sm" variant="ghost" onClick={() => void onOpen(s.id)}>
+                            <ChevronRight className="h-4 w-4" />
+                          </Button>
+                          {s.isOwner ? (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              aria-label="Remove this page"
+                              onClick={() => {
+                                if (
+                                  window.confirm(
+                                    `Remove “${s.title || "Untitled"}” and its versions? This cannot be undone.`,
+                                  )
+                                )
+                                  void onDeleteSong(s.id);
+                              }}
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </Button>
+                          ) : null}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="mt-4 space-y-2 sm:hidden">
+              {filtered.map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => void onOpen(s.id)}
+                  className="flex w-full items-start justify-between gap-3 rounded-xl border border-border p-3 text-left"
+                >
+                  <div>
+                    <p className="font-semibold">{s.title || "Untitled"}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {keyLine(s)} · {s.status}
+                    </p>
+                    <p className="mt-1 line-clamp-1 text-xs text-muted-foreground">
+                      {s.snippet || "No lyrics yet"}
+                    </p>
+                  </div>
+                  <ChevronRight className="mt-1 h-4 w-4 shrink-0" />
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function initials(name: string) {
+  return name
+    .split(/\s+/)
+    .map((p) => p[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
+}
+function keyLine(s: SongSummary) {
+  return [s.musicalKey, s.bpm ? `${s.bpm} BPM` : ""].filter(Boolean).join(" · ") || "—";
+}
+function StatusPill({ status }: { status: string }) {
+  const meta = SONG_STATUSES.find((s) => s.id === status) ?? SONG_STATUSES[0];
+  return (
+    <span
+      className={`inline-flex rounded-full border px-2 py-0.5 text-[11px] font-semibold ${meta.className}`}
+    >
+      {meta.label}
+    </span>
+  );
+}
+
+// ------------------------------------------------------------------ song page
+
+function SongSheet({
+  page,
+  onBack,
+  onRefresh,
+  onUpgrade,
+  onDeleted,
+  onOpenDeals,
+}: {
+  page: SongPage;
+  onBack: () => void;
+  onRefresh: () => Promise<void>;
+  onUpgrade: () => void;
+  onDeleted: () => Promise<void>;
+  onOpenDeals: () => void;
+}) {
+  const song = page.song;
+  const theme = journalTheme(song.theme);
+  const [title, setTitle] = useState(song.title);
+  const [status, setStatus] = useState(song.status);
+  const [keyName, setKeyName] = useState(song.musicalKey.split(" ")[0] ?? "C");
+  const [mode, setMode] = useState<ScaleMode>(
+    (SCALE_MODES.find((m) => song.musicalKey.includes(m)) ?? "Major") as ScaleMode,
+  );
+  const [genre, setGenre] = useState<GenreVoicing>("Hip Hop");
+  const [bpm, setBpm] = useState(song.bpm ? String(song.bpm) : "");
+  const [dateStamp, setDateStamp] = useState(song.dateStamp);
+  const [day, setDay] = useState<string | null>(song.dateCircleDay);
+  const [lyrics, setLyrics] = useState<LyricsDoc>(normalizeLyrics(song.lyrics));
+  const [scratchpad, setScratchpad] = useState(song.scratchpad);
+  const [focusBlock, setFocusBlock] = useState<string | null>(null);
+  const [typewriter, setTypewriter] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [inviteOpen, setInviteOpen] = useState(false);
+  const [notesOpen, setNotesOpen] = useState(false);
+  const [scratchOpen, setScratchOpen] = useState(false);
+  const [remindOpen, setRemindOpen] = useState(false);
+  const [dealOpen, setDealOpen] = useState(false);
+  const [splitOpen, setSplitOpen] = useState(false);
+  const [split, setSplit] = useState<{
+    allowed: boolean;
+    songTitle?: string;
+    writers: { name: string; email: string; share: number; role: string }[];
+  } | null>(null);
+  const [rhymeWord, setRhymeWord] = useState("");
+
+  const fnSave = useServerFn(saveJournalSong);
+  const fnReminder = useServerFn(setJournalReminder);
+  const fnInvite = useServerFn(inviteJournalCollaborator);
+  const fnRemoveCollaborator = useServerFn(removeJournalCollaborator);
+  const fnSplit = useServerFn(journalSplitSheet);
+  const fnComment = useServerFn(addJournalComment);
+  const fnDeleteSong = useServerFn(deleteJournalSong);
+  const fnStickerSave = useServerFn(saveJournalSticker);
+  const fnStickerDelete = useServerFn(deleteJournalSticker);
+  const reminders = useWorkspaceReminders();
+
+  useEffect(() => {
+    setTitle(song.title);
+    setStatus(song.status);
+    setKeyName(song.musicalKey.split(" ")[0] ?? "C");
+    setMode((SCALE_MODES.find((m) => song.musicalKey.includes(m)) ?? "Major") as ScaleMode);
+    setBpm(song.bpm ? String(song.bpm) : "");
+    setDateStamp(song.dateStamp);
+    setDay(song.dateCircleDay);
+    setLyrics(normalizeLyrics(song.lyrics));
+    setScratchpad(song.scratchpad);
+  }, [song.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const save = async () => {
+    if (!page.canEdit) return;
+    setSaving(true);
+    try {
+      await fnSave({
+        data: {
+          id: song.id,
+          title,
+          musicalKey: `${keyName} ${mode}`,
+          bpm: bpm ? Number(bpm) : null,
+          status,
+          dateStamp,
+          dateCircleDay: day,
+          lyrics,
+          scratchpad,
+        },
+      });
+      await onRefresh();
+      toast.success("Page saved. Every lyric change is timestamped.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't save the page.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const setBlock = (id: string, text: string) =>
+    setLyrics((current) => ({
+      blocks: current.blocks.map((b) => (b.id === id ? { ...b, text } : b)),
+    }));
+  const insertBlock = (type: LyricBlock["type"]) =>
+    setLyrics((current) => ({ blocks: [...current.blocks, newBlock(type)] }));
+  const removeBlock = (id: string) =>
+    setLyrics((current) => ({
+      blocks:
+        current.blocks.length > 1 ? current.blocks.filter((b) => b.id !== id) : current.blocks,
+    }));
+
+  const root = (ROOT_NOTES.includes(keyName as RootNote) ? keyName : "C") as RootNote;
+  const rhymes = useMemo(
+    () =>
+      rhymesFor(
+        rhymeWord,
+        lyrics.blocks.flatMap((b) => b.text.toLowerCase().match(/[a-z']+/g) ?? []),
+      ),
+    [rhymeWord, lyrics],
+  );
+
+  const remind = async (dueAt: string, label: string) => {
+    await fnReminder({ data: { songId: song.id, reminderAt: dueAt } });
+    reminders?.add({
+      title: `Revisit & polish “${title || "Untitled"}”`,
+      note: `${label} · Songwriter's Journal`,
+      dueAt,
+      destination: "general",
+      contextType: "custom",
+      contextId: song.id,
+      href: `/workspace?tab=learn&journal=1&entry=${song.id}`,
+    });
+    setRemindOpen(false);
+    toast.success(`Reminder set for ${new Date(dueAt).toLocaleDateString()}.`);
+  };
+
+  const askSplit = async () => {
+    try {
+      const result = await fnSplit({ data: { songId: song.id } });
+      setSplit(result);
+      setSplitOpen(true);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't read the writer shares.");
+    }
+  };
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Button size="sm" variant="ghost" onClick={onBack}>
+          <ArrowLeft className="h-4 w-4" /> The index
+        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" variant="outline" onClick={() => setHistoryOpen(true)}>
+            <History className="h-4 w-4" /> Version history
+          </Button>
+          <Button size="sm" variant="outline" onClick={() => setRemindOpen(true)}>
+            <Sparkles className="h-4 w-4" /> Revisit & polish
+          </Button>
+          {page.isOwner ? (
+            <Button size="sm" variant="outline" onClick={() => setInviteOpen(true)}>
+              <Users className="h-4 w-4" /> Invite co-writer
+            </Button>
+          ) : null}
+          <Button size="sm" variant="outline" onClick={onOpenDeals}>
+            <Headphones className="h-4 w-4" /> Deals
+          </Button>
+        </div>
+      </div>
+
+      <div
+        className="rounded-3xl border-2 p-4 sm:p-7"
+        style={{ background: theme.paper, color: theme.ink, borderColor: theme.stitch }}
+      >
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div className="min-w-0 flex-1">
+            <Input
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              disabled={!page.canEdit}
+              placeholder="Untitled"
+              maxLength={120}
+              className="border-0 bg-transparent px-0 text-2xl font-black shadow-none focus-visible:ring-0 sm:text-3xl"
+              style={{ color: theme.ink }}
+            />
+            <div className="mt-2 flex flex-wrap items-center gap-2 text-xs opacity-75">
+              <span>Page header</span>
+              <span>·</span>
+              <span>{page.isOwner ? "You own this page" : "Shared with you"}</span>
+              <span>·</span>
+              <span>
+                {page.collaborators.length} collaborator{page.collaborators.length === 1 ? "" : "s"}
+              </span>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={status}
+              onChange={(e) => setStatus(e.target.value)}
+              disabled={!page.canEdit}
+              className="h-9 rounded-md border px-2 text-sm"
+              style={{ borderColor: theme.stitch, background: "transparent", color: theme.ink }}
+            >
+              {SONG_STATUSES.map((s) => (
+                <option key={s.id} value={s.id} className="text-black">
+                  {s.label}
+                </option>
+              ))}
+            </select>
+            <Input
+              type="date"
+              value={dateStamp}
+              onChange={(e) => setDateStamp(e.target.value)}
+              disabled={!page.canEdit}
+              className="h-9 w-36"
+              style={{ color: theme.ink }}
+            />
+          </div>
+        </div>
+
+        <div className="mt-4 flex flex-wrap items-center gap-1.5" aria-label="Day tracker">
+          {["M", "T", "W", "T", "F", "S", "S"].map((d, i) => (
+            <button
+              key={`${d}-${i}`}
+              type="button"
+              disabled={!page.canEdit}
+              onClick={() =>
+                setDay(day === d && i === ["M", "T", "W", "T", "F", "S", "S"].indexOf(d) ? null : d)
+              }
+              className="flex h-8 w-8 items-center justify-center rounded-full border text-xs font-bold transition"
+              style={{
+                borderColor: day === d ? theme.accent : theme.stitch,
+                color: theme.ink,
+                boxShadow: day === d ? `inset 0 0 0 2px ${theme.accent}` : undefined,
+              }}
+            >
+              {d}
+            </button>
+          ))}
+          <span className="ml-2 text-[11px] opacity-70">
+            Tap the day to ink a circle around it.
+          </span>
+        </div>
+
+        <div className="mt-5 grid gap-3 sm:grid-cols-[1fr_auto_auto] sm:items-end">
+          <div>
+            <Label className="text-[11px] uppercase tracking-wide opacity-70">Key</Label>
+            <div className="mt-1 flex gap-2">
+              <select
+                value={keyName}
+                onChange={(e) => setKeyName(e.target.value)}
+                disabled={!page.canEdit}
+                className="h-9 rounded-md border px-2 text-sm"
+                style={{ borderColor: theme.stitch, background: "transparent", color: theme.ink }}
+              >
+                {ROOT_NOTES.map((n) => (
+                  <option key={n} value={n} className="text-black">
+                    {n}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={mode}
+                onChange={(e) => setMode(e.target.value as ScaleMode)}
+                disabled={!page.canEdit}
+                className="h-9 rounded-md border px-2 text-sm"
+                style={{ borderColor: theme.stitch, background: "transparent", color: theme.ink }}
+              >
+                {SCALE_MODES.map((m) => (
+                  <option key={m} value={m} className="text-black">
+                    {m}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <div>
+            <Label className="text-[11px] uppercase tracking-wide opacity-70">Tempo</Label>
+            <Input
+              value={bpm}
+              onChange={(e) => setBpm(e.target.value.replace(/\D/g, "").slice(0, 3))}
+              placeholder="84"
+              disabled={!page.canEdit}
+              className="mt-1 h-9 w-24"
+              style={{ color: theme.ink }}
+            />
+          </div>
+          <div className="flex gap-2">
+            <Button
+              onClick={() => void save()}
+              disabled={!page.canEdit || saving}
+              className="bg-[#004AAD] text-white"
+            >
+              {saving ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Check className="h-4 w-4" />
+              )}{" "}
+              Save page
+            </Button>
+            {page.isOwner ? (
+              <Button
+                variant="outline"
+                onClick={() => {
+                  if (window.confirm("Remove this page and its version history?"))
+                    void fnDeleteSong({ data: { songId: song.id } }).then(onDeleted);
+                }}
+              >
+                <Trash2 className="h-4 w-4" />
+              </Button>
+            ) : null}
+          </div>
+        </div>
+      </div>
+
+      <div className="relative z-20 -mx-1 rounded-2xl border border-border bg-background/95 p-2 shadow-lg backdrop-blur sm:sticky sm:top-0">
+        <JournalPiano
+          root={root}
+          mode={mode}
+          genre={genre}
+          onRootChange={(n) => {
+            setKeyName(n);
+          }}
+          onModeChange={setMode}
+          onGenreChange={setGenre}
+        />
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-[1fr_280px]">
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-lg font-bold">Lyrics</h3>
+            <div className="flex flex-wrap gap-1">
+              {BLOCK_TYPES.map((t) => (
+                <Button
+                  key={t}
+                  size="sm"
+                  variant="outline"
+                  disabled={!page.canEdit}
+                  onClick={() => insertBlock(t)}
+                >
+                  <Plus className="h-3 w-3" /> {t}
+                </Button>
+              ))}
+              <Button
+                size="sm"
+                variant={typewriter ? "default" : "outline"}
+                onClick={() => setTypewriter((v) => !v)}
+              >
+                Typewriter
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => setNotesOpen(true)}>
+                <StickyNote className="h-3 w-3" /> Notes ({page.comments.length})
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => setScratchOpen(true)}>
+                <Sparkles className="h-3 w-3" /> Scratchpad
+              </Button>
+            </div>
+          </div>
+
+          {lyrics.blocks.map((block) => {
+            const lines = syllableLines(block.text);
+            const dimmed = typewriter && focusBlock !== block.id;
+            return (
+              <div
+                key={block.id}
+                className={`rounded-xl border border-border bg-card p-3 transition-opacity ${dimmed ? "opacity-40" : "opacity-100"}`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold uppercase tracking-wide text-muted-foreground">
+                    {block.type}
+                  </span>
+                  <div className="flex items-center gap-1">
+                    <span className="text-[11px] text-muted-foreground">
+                      {lines.reduce((n, l) => n + l.syllables, 0)} syllables
+                    </span>
+                    {lyrics.blocks.length > 1 ? (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        aria-label="Remove this block"
+                        onClick={() => removeBlock(block.id)}
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </Button>
+                    ) : null}
+                  </div>
+                </div>
+                <div className="mt-2 flex gap-2">
+                  <Textarea
+                    value={block.text}
+                    onChange={(e) => setBlock(block.id, e.target.value)}
+                    onFocus={() => setFocusBlock(block.id)}
+                    onBlur={() => setFocusBlock(null)}
+                    readOnly={!page.canEdit}
+                    rows={Math.max(3, block.text.split("\n").length + 1)}
+                    placeholder={`Write the ${block.type.toLowerCase()}…`}
+                    className="min-h-20 flex-1 resize-y border-0 bg-transparent px-0 text-base leading-7 shadow-none focus-visible:ring-0"
+                  />
+                  <div className="hidden w-8 shrink-0 pt-3 text-right font-mono text-[10px] leading-7 text-muted-foreground sm:block">
+                    {lines.map((line, i) => (
+                      <div key={i}>{line.text.trim() ? line.syllables : ""}</div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        <aside className="space-y-4">
+          <JournalRecorder songId={song.id} memos={page.memos} onChanged={() => void onRefresh()} />
+          <div className={card}>
+            <div className="flex items-center justify-between">
+              <h4 className="flex items-center gap-2 font-bold">
+                <Users className="h-4 w-4" /> Writers
+              </h4>
+              {page.isOwner ? (
+                <Button size="sm" variant="ghost" onClick={() => setInviteOpen(true)}>
+                  <Plus className="h-3 w-3" />
+                </Button>
+              ) : null}
+            </div>
+            <ul className="mt-3 space-y-2 text-sm">
+              {page.collaborators.length === 0 ? (
+                <li className="text-muted-foreground">No co-writers yet.</li>
+              ) : (
+                page.collaborators.map((c) => (
+                  <li key={c.id} className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="truncate font-semibold">{c.legalName}</p>
+                      <p className="truncate text-xs text-muted-foreground">
+                        {c.email} · {c.proposedShare}% ·{" "}
+                        {c.permission === "edit" ? "can edit" : "comment only"}
+                      </p>
+                      <p className="text-[11px] text-muted-foreground">
+                        {c.status === "accepted" ? "Accepted" : "Invite pending"}
+                      </p>
+                    </div>
+                    {page.isOwner ? (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        aria-label="Remove collaborator"
+                        onClick={() =>
+                          void fnRemoveCollaborator({ data: { collaboratorId: c.id } }).then(
+                            onRefresh,
+                          )
+                        }
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </Button>
+                    ) : null}
+                  </li>
+                ))
+              )}
+            </ul>
+            <Button
+              size="sm"
+              variant="outline"
+              className="mt-3 w-full"
+              onClick={() => void askSplit()}
+            >
+              <FileMusic className="h-4 w-4" /> Split sheet
+            </Button>
+          </div>
+          <div className={card}>
+            <h4 className="flex items-center gap-2 font-bold">
+              <Crown className="h-4 w-4 text-[#FFD700]" /> Page stickers
+            </h4>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Drag a decal onto the page. It stays where you leave it.
+            </p>
+            <div className="relative mt-3 h-40 rounded-xl border border-dashed border-border bg-muted/40">
+              <JournalStickerLayer
+                stickers={page.stickers.map((s) => ({
+                  id: s.id,
+                  stickerAsset: s.stickerAsset,
+                  posX: s.posX,
+                  posY: s.posY,
+                  rotation: s.rotation,
+                  scale: s.scale,
+                }))}
+                onSave={async (next) => {
+                  await fnStickerSave({
+                    data: {
+                      id: next.id,
+                      stickerAsset: next.stickerAsset,
+                      targetLocation: "page",
+                      songId: song.id,
+                      posX: next.posX,
+                      posY: next.posY,
+                      rotation: next.rotation,
+                      scale: next.scale,
+                    },
+                  });
+                  await onRefresh();
+                }}
+                onDelete={async (id) => {
+                  await fnStickerDelete({ data: { id } });
+                  await onRefresh();
+                }}
+              />
+            </div>
+          </div>
+          {page.deal ? (
+            <DealSummary deal={page.deal} />
+          ) : page.isOwner ? (
+            <div className={card}>
+              <h4 className="flex items-center gap-2 font-bold">
+                <Headphones className="h-4 w-4" /> Producer deal room
+              </h4>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Offer a license, share only what you choose, and keep the payment in escrow until
+                the stems are approved.
+              </p>
+              <Button size="sm" className="mt-3 w-full" onClick={() => setDealOpen(true)}>
+                Open a deal
+              </Button>
+            </div>
+          ) : null}
+        </aside>
+      </div>
+
+      <VersionHistory open={historyOpen} onOpenChange={setHistoryOpen} versions={page.versions} />
+      <ReminderDialog open={remindOpen} onOpenChange={setRemindOpen} onPick={remind} />
+      <InviteDialog
+        open={inviteOpen}
+        onOpenChange={setInviteOpen}
+        onInvite={async (values) => {
+          const result = await fnInvite({ data: { songId: song.id, ...values } });
+          setInviteOpen(false);
+          await onRefresh();
+          try {
+            await navigator.clipboard.writeText(result.inviteUrl);
+            toast.success(
+              result.emailed
+                ? "Invite sent. The link is copied too."
+                : "Invite created. Copy the link and send it to them.",
+            );
+          } catch {
+            toast.success("Invite created. Copy the link from the writer list.");
+          }
+        }}
+      />
+      <NotesDialog
+        open={notesOpen}
+        onOpenChange={setNotesOpen}
+        page={page}
+        onPost={async (blockIndex, text) => {
+          await fnComment({ data: { songId: song.id, blockIndex, text } });
+          await onRefresh();
+          toast.success("Note added.");
+        }}
+      />
+      <ScratchpadDialog
+        open={scratchOpen}
+        onOpenChange={setScratchOpen}
+        value={scratchpad}
+        onChange={setScratchpad}
+        rhymes={rhymes}
+        word={rhymeWord}
+        onWord={setRhymeWord}
+      />
+      <SplitDialog
+        open={splitOpen}
+        onOpenChange={setSplitOpen}
+        split={split}
+        onUpgrade={() => {
+          setSplitOpen(false);
+          onUpgrade();
+        }}
+      />
+      <StartDealDialog
+        open={dealOpen}
+        onOpenChange={setDealOpen}
+        songId={song.id}
+        onStarted={(url) => {
+          setDealOpen(false);
+          void navigator.clipboard.writeText(url).catch(() => {});
+          toast.success("Deal room opened. The invite link is copied.");
+          void onRefresh();
+        }}
+      />
+    </div>
+  );
+}
+
+function VersionHistory({
+  open,
+  onOpenChange,
+  versions,
+}: {
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+  versions: SongPage["versions"];
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[80vh] overflow-y-auto sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Version history</DialogTitle>
+          <DialogDescription>
+            Every lyric change is kept with its author and time. This is your AI Protection
+            evidence.
+          </DialogDescription>
+        </DialogHeader>
+        <ul className="space-y-2">
+          {versions.length === 0 ? (
+            <li className="text-sm text-muted-foreground">No versions yet.</li>
+          ) : (
+            versions.map((v) => (
+              <li
+                key={v.id}
+                className="flex items-center justify-between rounded-lg border border-border px-3 py-2 text-sm"
+              >
+                <span>{v.authorName}</span>
+                <span className="text-xs text-muted-foreground">
+                  {new Date(v.createdAt).toLocaleString()}
+                </span>
+              </li>
+            ))
+          )}
+        </ul>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function ReminderDialog({
+  open,
+  onOpenChange,
+  onPick,
+}: {
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+  onPick: (iso: string, label: string) => Promise<void>;
+}) {
+  const [custom, setCustom] = useState("");
+  const preset = (days: number, label: string) => {
+    const d = new Date();
+    d.setDate(d.getDate() + days);
+    d.setHours(10, 0, 0, 0);
+    void onPick(d.toISOString(), label);
+  };
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Revisit & polish</DialogTitle>
+          <DialogDescription>
+            This lands in your workspace reminders and the due strip.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="grid grid-cols-2 gap-2">
+          <Button variant="outline" onClick={() => preset(2, "In 48 hours")}>
+            In 48 hours
+          </Button>
+          <Button variant="outline" onClick={() => preset(7, "In 7 days")}>
+            In 7 days
+          </Button>
+        </div>
+        <div className="mt-3">
+          <Label>Or a session date</Label>
+          <Input
+            type="datetime-local"
+            value={custom}
+            onChange={(e) => setCustom(e.target.value)}
+            className="mt-1"
+          />
+          <Button
+            className="mt-2 w-full"
+            disabled={!custom}
+            onClick={() => custom && void onPick(new Date(custom).toISOString(), "Custom session")}
+          >
+            Set the reminder
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function InviteDialog({
+  open,
+  onOpenChange,
+  onInvite,
+}: {
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+  onInvite: (v: {
+    legalName: string;
+    email: string;
+    share: number;
+    permission: "edit" | "comment_only";
+  }) => Promise<void>;
+}) {
+  const [legalName, setLegalName] = useState("");
+  const [email, setEmail] = useState("");
+  const [share, setShare] = useState("50");
+  const [permission, setPermission] = useState<"edit" | "comment_only">("edit");
+  const [busy, setBusy] = useState(false);
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Invite a co-writer</DialogTitle>
+          <DialogDescription>
+            They get a free account, this one song, and exactly the share and permission you set.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-3">
+          <div>
+            <Label>Legal name</Label>
+            <Input value={legalName} onChange={(e) => setLegalName(e.target.value)} />
+          </div>
+          <div>
+            <Label>Email</Label>
+            <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+          </div>
+          <div>
+            <Label>Their share (%)</Label>
+            <Input
+              inputMode="numeric"
+              value={share}
+              onChange={(e) => setShare(e.target.value.replace(/\D/g, ""))}
+            />
+          </div>
+          <div>
+            <Label>Permission</Label>
+            <select
+              value={permission}
+              onChange={(e) => setPermission(e.target.value as "edit" | "comment_only")}
+              className={field}
+            >
+              <option value="edit">Can edit lyrics</option>
+              <option value="comment_only">View & comment only</option>
+            </select>
+          </div>
+          <Button
+            className="w-full"
+            disabled={busy || !legalName.trim() || !email.trim()}
+            onClick={() => {
+              setBusy(true);
+              void onInvite({ legalName, email, share: Number(share) || 0, permission }).finally(
+                () => setBusy(false),
+              );
+            }}
+          >
+            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Mail className="h-4 w-4" />}{" "}
+            Send the invite
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function NotesDialog({
+  open,
+  onOpenChange,
+  page,
+  onPost,
+}: {
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+  page: SongPage;
+  onPost: (blockIndex: number, text: string) => Promise<void>;
+}) {
+  const [text, setText] = useState("");
+  const [block, setBlock] = useState("0");
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[80vh] overflow-y-auto sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Margin notes</DialogTitle>
+          <DialogDescription>
+            Comments stay with the block they are about, so a co-writer knows exactly what you mean.
+          </DialogDescription>
+        </DialogHeader>
+        <ul className="space-y-2">
+          {page.comments.length === 0 ? (
+            <li className="text-sm text-muted-foreground">No notes yet.</li>
+          ) : (
+            page.comments.map((c) => (
+              <li key={c.id} className="rounded-lg border border-border p-2 text-sm">
+                <p className="font-semibold">
+                  {c.authorName}{" "}
+                  <span className="text-xs font-normal text-muted-foreground">
+                    · block {c.blockIndex + 1}
+                  </span>
+                </p>
+                <p className="mt-1 whitespace-pre-wrap">{c.text}</p>
+              </li>
+            ))
+          )}
+        </ul>
+        <div className="mt-3 space-y-2">
+          <select value={block} onChange={(e) => setBlock(e.target.value)} className={field}>
+            {page.song.lyrics.blocks.map((b, i) => (
+              <option key={b.id} value={i}>
+                {i + 1}. {b.type}
+              </option>
+            ))}
+          </select>
+          <Textarea
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            rows={3}
+            placeholder="What are you hearing here?"
+          />
+          <Button
+            className="w-full"
+            disabled={!text.trim()}
+            onClick={() => void onPost(Number(block), text).then(() => setText(""))}
+          >
+            Post the note
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function ScratchpadDialog({
+  open,
+  onOpenChange,
+  value,
+  onChange,
+  rhymes,
+  word,
+  onWord,
+}: {
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+  value: string;
+  onChange: (v: string) => void;
+  rhymes: { perfect: string[]; slant: string[] };
+  word: string;
+  onWord: (v: string) => void;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>Rhyme & concept scratchpad</DialogTitle>
+          <DialogDescription>
+            Punchlines, metaphors and the lines that did not make it — kept beside the song.
+          </DialogDescription>
+        </DialogHeader>
+        <Textarea
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          rows={9}
+          placeholder="Discarded lines, images, titles…"
+        />
+        <div className="mt-4">
+          <Label>Rhymes for a word</Label>
+          <Input
+            value={word}
+            onChange={(e) => onWord(e.target.value)}
+            placeholder="love"
+            className="mt-1"
+          />
+          <div className="mt-2 grid gap-3 sm:grid-cols-2">
+            <div>
+              <p className="text-xs font-bold uppercase text-muted-foreground">Perfect</p>
+              <div className="mt-1 flex flex-wrap gap-1">
+                {rhymes.perfect.map((r) => (
+                  <button
+                    key={r}
+                    type="button"
+                    className="rounded-full border border-border px-2 py-0.5 text-xs"
+                    onClick={() => onChange(`${value}${value ? "\n" : ""}${r}`)}
+                  >
+                    {r}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div>
+              <p className="text-xs font-bold uppercase text-muted-foreground">Slant</p>
+              <div className="mt-1 flex flex-wrap gap-1">
+                {rhymes.slant.map((r) => (
+                  <button
+                    key={r}
+                    type="button"
+                    className="rounded-full border border-border px-2 py-0.5 text-xs"
+                    onClick={() => onChange(`${value}${value ? "\n" : ""}${r}`)}
+                  >
+                    {r}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function SplitDialog({
+  open,
+  onOpenChange,
+  split,
+  onUpgrade,
+}: {
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+  split: {
+    allowed: boolean;
+    songTitle?: string;
+    writers: { name: string; email: string; share: number; role: string }[];
+  } | null;
+  onUpgrade: () => void;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Split sheet</DialogTitle>
+          <DialogDescription>
+            The writers and shares on this page, ready for the signed document.
+          </DialogDescription>
+        </DialogHeader>
+        {!split ? null : !split.allowed ? (
+          <div className="space-y-3">
+            <p className="text-sm">
+              Split-sheet signatures are included with <b>Catalog & Collaborate</b>. Upgrade to seal
+              the deal so every writer can sign.
+            </p>
+            <Button className="w-full" onClick={onUpgrade}>
+              <Lock className="h-4 w-4" /> See the plans
+            </Button>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            <p className="text-xs uppercase tracking-wide text-muted-foreground">
+              {split.songTitle}
+            </p>
+            <ul className="divide-y divide-border rounded-lg border border-border">
+              {split.writers.map((w) => (
+                <li
+                  key={`${w.email}-${w.role}`}
+                  className="flex items-center justify-between gap-3 p-3 text-sm"
+                >
+                  <div>
+                    <p className="font-semibold">{w.name}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {w.email} · {w.role}
+                    </p>
+                  </div>
+                  <span className="font-mono font-bold">{w.share}%</span>
+                </li>
+              ))}
+            </ul>
+            <p className="text-xs text-muted-foreground">
+              These are the shares of record. Open Split Sheets in the workspace to generate and
+              send the signature request.
+            </p>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ------------------------------------------------------------------ deals
+
+function DealSummary({ deal }: { deal: DealView }) {
+  return (
+    <div className={card}>
+      <h4 className="flex items-center gap-2 font-bold">
+        <Headphones className="h-4 w-4" /> Producer deal
+      </h4>
+      <p className="mt-1 text-sm">{deal.statusLabel}</p>
+      <p className="text-xs text-muted-foreground">
+        {deal.licenseLabel} · {formatCents(deal.offerCents)} · {deal.producerName}
+      </p>
+    </div>
+  );
+}
+
+function StartDealDialog({
+  open,
+  onOpenChange,
+  songId,
+  onStarted,
+}: {
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+  songId: string;
+  onStarted: (url: string) => void;
+}) {
+  const fn = useServerFn(startProducerDeal);
+  const [email, setEmail] = useState("");
+  const [license, setLicense] = useState("non_exclusive");
+  const [offer, setOffer] = useState("500");
+  const [shareLyrics, setShareLyrics] = useState(true);
+  const [shareMemo, setShareMemo] = useState(false);
+  const [shareKeyBpm, setShareKeyBpm] = useState(true);
+  const [busy, setBusy] = useState(false);
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Open a producer deal</DialogTitle>
+          <DialogDescription>
+            The producer gets a private room, only what you share, and no payment until the stems
+            are approved.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-3">
+          <div>
+            <Label>Producer email</Label>
+            <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <Label>License</Label>
+              <select
+                value={license}
+                onChange={(e) => setLicense(e.target.value)}
+                className={field}
+              >
+                <option value="non_exclusive">Non-exclusive</option>
+                <option value="limited_non_exclusive">Limited non-exclusive</option>
+                <option value="exclusive">Exclusive</option>
+              </select>
+            </div>
+            <div>
+              <Label>Offer (USD)</Label>
+              <Input
+                inputMode="decimal"
+                value={offer}
+                onChange={(e) => setOffer(e.target.value.replace(/[^\d.]/g, ""))}
+              />
+            </div>
+          </div>
+          <div className="space-y-1 text-sm">
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={shareLyrics}
+                onChange={(e) => setShareLyrics(e.target.checked)}
+              />{" "}
+              Share the lyrics
+            </label>
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={shareMemo}
+                onChange={(e) => setShareMemo(e.target.checked)}
+              />{" "}
+              Share a voice memo
+            </label>
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={shareKeyBpm}
+                onChange={(e) => setShareKeyBpm(e.target.checked)}
+              />{" "}
+              Share key & BPM
+            </label>
+          </div>
+          <Button
+            className="w-full"
+            disabled={busy || !email.trim()}
+            onClick={() => {
+              setBusy(true);
+              void fn({
+                data: {
+                  songId,
+                  producerEmail: email.trim(),
+                  licenseType: license as "non_exclusive" | "limited_non_exclusive" | "exclusive",
+                  offerCents: Math.round(Number(offer || 0) * 100),
+                  shareLyrics,
+                  shareMemo,
+                  shareKeyBpm,
+                },
+              })
+                .then((r) => onStarted(r.inviteUrl))
+                .catch((e) =>
+                  toast.error(e instanceof Error ? e.message : "Couldn't open the room."),
+                )
+                .finally(() => setBusy(false));
+            }}
+          >
+            {busy ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <DollarSign className="h-4 w-4" />
+            )}{" "}
+            Open the deal room
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function DealHub({
+  userId,
+  onOpenSong,
+}: {
+  userId: string;
+  onOpenSong: (id: string) => Promise<void>;
+}) {
+  const fn = useServerFn(listProducerDeals);
+  const [deals, setDeals] = useState<DealView[]>([]);
+  const [open, setOpen] = useState<DealView | null>(null);
+  const [loading, setLoading] = useState(true);
+  const load = async () => {
+    setLoading(true);
+    try {
+      const rows = await fn();
+      setDeals(rows);
+      const requested = new URLSearchParams(window.location.search).get("deal");
+      if (requested) setOpen(rows.find((d) => d.id === requested) ?? null);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't load the deal rooms.");
+    } finally {
+      setLoading(false);
+    }
+  };
+  useEffect(() => {
+    void load();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  if (loading)
+    return (
+      <div className="p-8 text-center text-muted-foreground">
+        <Loader2 className="mx-auto h-5 w-5 animate-spin" />
+      </div>
+    );
+  return (
+    <div className="space-y-4">
+      <div className={card}>
+        <h3 className="font-bold">Your producer deal rooms</h3>
+        <p className="text-sm text-muted-foreground">
+          Offers, counters and escrow, all on the song's own page. {userId ? "" : ""}
+        </p>
+      </div>
+      {deals.length === 0 ? (
+        <p className="rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
+          No deal rooms yet. Open one from a song's page.
+        </p>
+      ) : (
+        <div className="grid gap-3 md:grid-cols-2">
+          {deals.map((d) => (
+            <button
+              key={d.id}
+              type="button"
+              onClick={() => setOpen(d)}
+              className="rounded-xl border border-border bg-card p-4 text-left transition hover:border-[#FFD700]/60"
+            >
+              <p className="font-semibold">{d.songTitle}</p>
+              <p className="text-sm text-muted-foreground">
+                {d.isSongwriter ? d.producerName : d.songwriterName}
+              </p>
+              <p className="mt-2 text-xs">
+                <span className="rounded-full border border-border px-2 py-0.5">
+                  {d.statusLabel}
+                </span>{" "}
+                <span className="ml-1">
+                  {formatCents(d.offerCents)} · {d.licenseLabel}
+                </span>
+              </p>
+            </button>
+          ))}
+        </div>
+      )}
+      {open ? (
+        <DealRoom
+          deal={open}
+          onClose={() => setOpen(null)}
+          onChanged={async () => {
+            await load();
+            const refreshed = (await fn()).find((d) => d.id === open.id);
+            if (refreshed) setOpen(refreshed);
+          }}
+          onOpenSong={onOpenSong}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+function DealRoom({
+  deal,
+  onClose,
+  onChanged,
+  onOpenSong,
+}: {
+  deal: DealView;
+  onClose: () => void;
+  onChanged: () => Promise<void>;
+  onOpenSong: (id: string) => Promise<void>;
+}) {
+  const fn = useServerFn(sendProducerDealAction);
+  const fnCheckout = useServerFn(startDealCheckout);
+  const fnStem = useServerFn(createDealStemUpload);
+  const fnStems = useServerFn(recordDealStems);
+  const [note, setNote] = useState("");
+  const [counter, setCounter] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [files, setFiles] = useState<File[]>([]);
+  const act = async (
+    action: "accept" | "decline" | "note" | "approved",
+    extra: { amountCents?: number; note?: string } = {},
+  ) => {
+    setBusy(true);
+    try {
+      await fn({
+        data: {
+          dealId: deal.id,
+          action,
+          note: extra.note ?? "",
+          amountCents: extra.amountCents ?? null,
+        },
+      });
+      setNote("");
+      await onChanged();
+      toast.success("The room is updated.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't move the deal.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const submitStems = async () => {
+    if (!files.length) return;
+    setBusy(true);
+    try {
+      const keys: string[] = [];
+      for (const file of files) {
+        const target = await fnStem({
+          data: { dealId: deal.id, name: file.name, size: file.size, type: file.type },
+        });
+        const { error } = await supabase.storage
+          .from(PRODUCER_BEAT_BUCKET)
+          .uploadToSignedUrl(target.path, target.token, file, { contentType: file.type });
+        if (error) throw new Error("A stem didn't finish uploading. Try again.");
+        keys.push(target.path);
+      }
+      await fnStems({ data: { dealId: deal.id, keys } });
+      setFiles([]);
+      await onChanged();
+      toast.success("Stems delivered. The songwriter can approve the release.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't deliver the stems.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const canAccept = deal.status === "pending" || deal.status === "countered";
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-0 sm:items-center sm:p-4"
+      role="dialog"
+      aria-modal="true"
+    >
+      <div className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-t-2xl border border-border bg-card p-4 sm:rounded-2xl sm:p-6">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h3 className="text-lg font-bold">{deal.songTitle}</h3>
+            <p className="text-sm text-muted-foreground">
+              {deal.songwriterName} × {deal.producerName}
+            </p>
+          </div>
+          <Button size="sm" variant="ghost" onClick={onClose}>
+            Close
+          </Button>
+        </div>
+        <p className="mt-2 text-sm">
+          <span className="rounded-full border border-border px-2 py-0.5 text-xs">
+            {deal.statusLabel}
+          </span>{" "}
+          <span className="ml-2 font-semibold">{formatCents(deal.offerCents)}</span> ·{" "}
+          {deal.licenseLabel}
+        </p>
+
+        <div className="mt-4 flex flex-wrap gap-2">
+          <Button size="sm" variant="outline" onClick={() => void onOpenSong(deal.songId)}>
+            Open the song
+          </Button>
+          {deal.shareLyrics && deal.lyrics ? (
+            <span className="rounded-full border border-border px-2 py-1 text-xs">
+              Lyrics shared
+            </span>
+          ) : null}
+          {deal.shareMemo && deal.memoUrl ? (
+            <audio controls src={deal.memoUrl} className="h-9 max-w-full" />
+          ) : null}
+          {deal.shareKeyBpm && (deal.musicalKey || deal.bpm) ? (
+            <span className="rounded-full border border-border px-2 py-1 text-xs">
+              {deal.musicalKey} {deal.bpm ? `· ${deal.bpm} BPM` : ""}
+            </span>
+          ) : null}
+        </div>
+
+        {deal.lyrics ? (
+          <div className="mt-3 max-h-48 overflow-y-auto whitespace-pre-wrap rounded-lg border border-border bg-muted/30 p-3 text-sm">
+            {deal.lyrics.blocks.map((b) => `${b.type}\n${b.text}`).join("\n\n")}
+          </div>
+        ) : null}
+
+        <div className="mt-4 space-y-2">
+          {deal.messages.map((m) => (
+            <div key={m.id} className="rounded-lg border border-border p-2 text-sm">
+              <p className="text-xs text-muted-foreground">
+                {m.senderName} · {new Date(m.createdAt).toLocaleString()} ·{" "}
+                {m.action.replace(/_/g, " ")}
+              </p>
+              {m.amountCents ? <p className="font-semibold">{formatCents(m.amountCents)}</p> : null}
+              {m.note ? <p className="whitespace-pre-wrap">{m.note}</p> : null}
+            </div>
+          ))}
+        </div>
+
+        <div className="mt-4 space-y-2">
+          <Textarea
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            rows={2}
+            placeholder="A note for the room…"
+          />
+          <div className="flex flex-wrap gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={busy || !note.trim()}
+              onClick={() => void act("note")}
+            >
+              Send note
+            </Button>
+            {canAccept &&
+            deal.proposedById !== (deal.isSongwriter ? deal.songwriterId : deal.producerId) ? (
+              <Button size="sm" disabled={busy} onClick={() => void act("accept")}>
+                Accept the offer
+              </Button>
+            ) : null}
+            {canAccept ? (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={busy}
+                onClick={() => void act("decline")}
+              >
+                Decline
+              </Button>
+            ) : null}
+          </div>
+          {canAccept ? (
+            <div className="flex flex-wrap gap-2">
+              <Input
+                inputMode="decimal"
+                value={counter}
+                onChange={(e) => setCounter(e.target.value)}
+                placeholder="Counter offer in USD"
+                className="max-w-48"
+              />
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={busy || !counter}
+                onClick={() => {
+                  setBusy(true);
+                  void fn({
+                    data: {
+                      dealId: deal.id,
+                      action: "counter_offer",
+                      amountCents: Math.round(Number(counter) * 100),
+                      licenseType: deal.licenseType as
+                        "non_exclusive" | "limited_non_exclusive" | "exclusive",
+                      note,
+                    },
+                  })
+                    .then(async () => {
+                      setCounter("");
+                      await onChanged();
+                    })
+                    .catch((e) => toast.error(e instanceof Error ? e.message : "Couldn't counter."))
+                    .finally(() => setBusy(false));
+                }}
+              >
+                Counter
+              </Button>
+            </div>
+          ) : null}
+        </div>
+
+        {deal.status === "accepted_awaiting_payment" && deal.isSongwriter ? (
+          <Button
+            className="mt-4 w-full"
+            disabled={busy}
+            onClick={() => {
+              setBusy(true);
+              void fnCheckout({ data: { dealId: deal.id } })
+                .then((r) => {
+                  window.location.assign(r.url);
+                })
+                .catch((e) => {
+                  toast.error(e instanceof Error ? e.message : "Checkout couldn't open.");
+                  setBusy(false);
+                });
+            }}
+          >
+            Fund the escrow · {formatCents(deal.offerCents)}
+          </Button>
+        ) : null}
+
+        {deal.status === "escrow_funded" && deal.isProducer ? (
+          <div className="mt-4 rounded-lg border border-border p-3">
+            <p className="text-sm font-semibold">Deliver the stems</p>
+            <p className="text-xs text-muted-foreground">
+              WAVs, trackout or a ZIP. The songwriter approves them to release the escrow.
+            </p>
+            <Input
+              type="file"
+              multiple
+              accept=".zip,.wav,.mp3,audio/*"
+              className="mt-2"
+              onChange={(e) => setFiles(Array.from(e.target.files ?? []))}
+            />
+            <Button
+              size="sm"
+              className="mt-2"
+              disabled={busy || !files.length}
+              onClick={() => void submitStems()}
+            >
+              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}{" "}
+              Upload {files.length || ""} file{files.length === 1 ? "" : "s"}
+            </Button>
+          </div>
+        ) : null}
+
+        {deal.status === "stems_uploaded" && deal.isSongwriter ? (
+          <Button className="mt-4 w-full" disabled={busy} onClick={() => void act("approved")}>
+            <Check className="h-4 w-4" /> Approve the stems & release escrow
+          </Button>
+        ) : null}
+
+        {deal.stems.length ? (
+          <p className="mt-3 text-xs text-muted-foreground">
+            {deal.stems.length} stem file{deal.stems.length === 1 ? "" : "s"} delivered.
+          </p>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ beat store
+
+function BeatHub({ userId }: { userId: string }) {
+  const fn = useServerFn(listBeatStore);
+  const fnDelete = useServerFn(deleteProducerBeat);
+  const [beats, setBeats] = useState<BeatView[]>([]);
+  const [orders, setOrders] = useState<OrderView[]>([]);
+  const [buy, setBuy] = useState<BeatView | null>(null);
+  const [listing, setListing] = useState(false);
+  const load = async () => {
+    const data = await fn();
+    setBeats(data.beats);
+    setOrders(data.orders);
+  };
+  useEffect(() => {
+    void load().catch((e) =>
+      toast.error(e instanceof Error ? e.message : "Couldn't load the store."),
+    );
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 className="text-lg font-bold">Beat store</h3>
+          <p className="text-sm text-muted-foreground">
+            Lease or buy a beat with your legal name, PRO and IPI on the license.
+          </p>
+        </div>
+        <Button size="sm" onClick={() => setListing(true)}>
+          <Plus className="h-4 w-4" /> List a beat
+        </Button>
+      </div>
+      {beats.length === 0 ? (
+        <p className="rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
+          No beats listed yet.
+        </p>
+      ) : (
+        <div className="grid gap-3 md:grid-cols-2">
+          {beats.map((b) => (
+            <div key={b.id} className="rounded-xl border border-border bg-card p-4">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <p className="font-semibold">{b.title}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {b.producerName} ·{" "}
+                    {[b.musicalKey, b.bpm ? `${b.bpm} BPM` : "", b.genre]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </p>
+                </div>
+                {b.taggedPreview ? (
+                  <span className="rounded-full border border-border px-2 py-0.5 text-[10px]">
+                    Tagged
+                  </span>
+                ) : null}
+              </div>
+              {b.previewUrl ? (
+                <audio controls src={b.previewUrl} className="mt-3 h-9 w-full" />
+              ) : (
+                <p className="mt-3 text-xs text-muted-foreground">No preview uploaded.</p>
+              )}
+              <div className="mt-3 flex flex-wrap gap-2 text-xs">
+                <span className="rounded-full border border-border px-2 py-0.5">
+                  Lease {formatCents(b.nonExclusiveCents)}
+                </span>
+                <span className="rounded-full border border-border px-2 py-0.5">
+                  Trackout {formatCents(b.trackoutCents)}
+                </span>
+                <span className="rounded-full border border-border px-2 py-0.5">
+                  Exclusive {formatCents(b.exclusiveCents)}
+                </span>
+              </div>
+              <div className="mt-3 flex gap-2">
+                {b.isMine ? (
+                  <>
+                    <span className="text-xs text-muted-foreground">
+                      Your listing{!b.isPublished ? " · hidden" : ""}
+                    </span>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => void fnDelete({ data: { id: b.id } }).then(load)}
+                    >
+                      <Trash2 className="h-3 w-3" />
+                    </Button>
+                  </>
+                ) : (
+                  <Button size="sm" onClick={() => setBuy(b)}>
+                    Buy a license
+                  </Button>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      {orders.length ? (
+        <div className={card}>
+          <h4 className="font-bold">Your orders</h4>
+          <ul className="mt-2 divide-y divide-border text-sm">
+            {orders.map((o) => (
+              <li key={o.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                <span>
+                  {o.beatTitle} · {o.tier.replace(/_/g, " ")}
+                </span>
+                <span className="text-xs text-muted-foreground">
+                  {o.paidAt
+                    ? `Paid ${new Date(o.paidAt).toLocaleDateString()}`
+                    : "Awaiting payment"}{" "}
+                  · {formatCents(o.amountCents)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {buy ? <BuyBeatDialog beat={buy} onClose={() => setBuy(null)} /> : null}
+      {listing ? (
+        <ListBeatDialog
+          onClose={() => setListing(false)}
+          onListed={async () => {
+            setListing(false);
+            await load();
+          }}
+        />
+      ) : null}
+      {userId ? null : null}
+    </div>
+  );
+}
+
+function BuyBeatDialog({ beat, onClose }: { beat: BeatView; onClose: () => void }) {
+  const fn = useServerFn(buyProducerBeat);
+  const [tier, setTier] = useState<BeatTier>("non_exclusive");
+  const [legalName, setLegalName] = useState("");
+  const [pro, setPro] = useState("");
+  const [ipi, setIpi] = useState("");
+  const [busy, setBusy] = useState(false);
+  return (
+    <Dialog open onOpenChange={(v) => !v && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>License “{beat.title}”</DialogTitle>
+          <DialogDescription>
+            {beat.requireBuyerProIpi
+              ? "This producer requires your PRO and IPI before the license is issued."
+              : "The license is issued in your legal name."}
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-3">
+          <div>
+            <Label>License</Label>
+            <select
+              value={tier}
+              onChange={(e) => setTier(e.target.value as BeatTier)}
+              className={field}
+            >
+              <option value="non_exclusive">
+                Non-exclusive · {formatCents(beat.nonExclusiveCents)}
+              </option>
+              <option value="trackout">Trackout · {formatCents(beat.trackoutCents)}</option>
+              <option value="exclusive">Exclusive · {formatCents(beat.exclusiveCents)}</option>
+            </select>
+          </div>
+          <div>
+            <Label>Legal name</Label>
+            <Input value={legalName} onChange={(e) => setLegalName(e.target.value)} />
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <Label>PRO</Label>
+              <Input value={pro} onChange={(e) => setPro(e.target.value)} placeholder="BMI" />
+            </div>
+            <div>
+              <Label>IPI</Label>
+              <Input value={ipi} onChange={(e) => setIpi(e.target.value)} />
+            </div>
+          </div>
+          <Button
+            className="w-full"
+            disabled={busy || !legalName.trim()}
+            onClick={() => {
+              setBusy(true);
+              void fn({ data: { beatId: beat.id, tier, legalName, pro, ipi } })
+                .then((r) => window.location.assign(r.url))
+                .catch((e) => {
+                  toast.error(e instanceof Error ? e.message : "Checkout couldn't open.");
+                  setBusy(false);
+                });
+            }}
+          >
+            {busy ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <DollarSign className="h-4 w-4" />
+            )}{" "}
+            Continue to checkout ·{" "}
+            {formatCents(
+              beatPrice(
+                {
+                  non_exclusive_price_cents: beat.nonExclusiveCents,
+                  trackout_price_cents: beat.trackoutCents,
+                  exclusive_price_cents: beat.exclusiveCents,
+                },
+                tier,
+              ),
+            )}
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function ListBeatDialog({
+  onClose,
+  onListed,
+}: {
+  onClose: () => void;
+  onListed: () => Promise<void>;
+}) {
+  const fnUpload = useServerFn(createBeatPreviewUpload);
+  const fnSave = useServerFn(saveProducerBeat);
+  const [title, setTitle] = useState("");
+  const [key, setKey] = useState("C");
+  const [bpm, setBpm] = useState("");
+  const [genre, setGenre] = useState("");
+  const [lease, setLease] = useState("29.99");
+  const [trackout, setTrackout] = useState("99.99");
+  const [exclusive, setExclusive] = useState("499");
+  const [tagged, setTagged] = useState(true);
+  const [requiresIpi, setRequiresIpi] = useState(true);
+  const [file, setFile] = useState<File | null>(null);
+  const [busy, setBusy] = useState(false);
+  return (
+    <Dialog open onOpenChange={(v) => !v && onClose()}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>List a beat</DialogTitle>
+          <DialogDescription>
+            Preview audio stays private; buyers hear a signed stream, never a download.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-3">
+          <div>
+            <Label>Title</Label>
+            <Input value={title} onChange={(e) => setTitle(e.target.value)} />
+          </div>
+          <div className="grid grid-cols-3 gap-2">
+            <div>
+              <Label>Key</Label>
+              <Input value={key} onChange={(e) => setKey(e.target.value)} />
+            </div>
+            <div>
+              <Label>BPM</Label>
+              <Input
+                inputMode="numeric"
+                value={bpm}
+                onChange={(e) => setBpm(e.target.value.replace(/\D/g, ""))}
+              />
+            </div>
+            <div>
+              <Label>Genre</Label>
+              <Input value={genre} onChange={(e) => setGenre(e.target.value)} />
+            </div>
+          </div>
+          <div className="grid grid-cols-3 gap-2">
+            <div>
+              <Label>Lease $</Label>
+              <Input inputMode="decimal" value={lease} onChange={(e) => setLease(e.target.value)} />
+            </div>
+            <div>
+              <Label>Trackout $</Label>
+              <Input
+                inputMode="decimal"
+                value={trackout}
+                onChange={(e) => setTrackout(e.target.value)}
+              />
+            </div>
+            <div>
+              <Label>Exclusive $</Label>
+              <Input
+                inputMode="decimal"
+                value={exclusive}
+                onChange={(e) => setExclusive(e.target.value)}
+              />
+            </div>
+          </div>
+          <Input
+            type="file"
+            accept="audio/*"
+            onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+          />
+          <div className="space-y-1 text-sm">
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={tagged}
+                onChange={(e) => setTagged(e.target.checked)}
+              />{" "}
+              Preview is tagged
+            </label>
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={requiresIpi}
+                onChange={(e) => setRequiresIpi(e.target.checked)}
+              />{" "}
+              Require buyer PRO & IPI
+            </label>
+          </div>
+          <Button
+            className="w-full"
+            disabled={busy || !title.trim() || !file}
+            onClick={() => {
+              const chosen = file;
+              if (!chosen) return;
+              setBusy(true);
+              void (async () => {
+                const target = await fnUpload({
+                  data: { name: chosen.name, size: chosen.size, type: chosen.type },
+                });
+                const { error } = await supabase.storage
+                  .from(PRODUCER_BEAT_BUCKET)
+                  .uploadToSignedUrl(target.path, target.token, chosen, {
+                    contentType: chosen.type,
+                  });
+                if (error) throw new Error("The preview didn't finish uploading. Try again.");
+                await fnSave({
+                  data: {
+                    title,
+                    musicalKey: key,
+                    bpm: bpm ? Number(bpm) : null,
+                    genre,
+                    previewKey: target.path,
+                    taggedPreview: tagged,
+                    nonExclusiveCents: Math.round(Number(lease || 0) * 100),
+                    trackoutCents: Math.round(Number(trackout || 0) * 100),
+                    exclusiveCents: Math.round(Number(exclusive || 0) * 100),
+                    requireBuyerProIpi: requiresIpi,
+                    isPublished: true,
+                  },
+                });
+                await onListed();
+                toast.success("Beat listed.");
+              })().catch((e) => {
+                toast.error(e instanceof Error ? e.message : "Couldn't list the beat.");
+                setBusy(false);
+              });
+            }}
+          >
+            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}{" "}
+            List the beat
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}

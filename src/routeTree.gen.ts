@@ -49,6 +49,8 @@ import { Route as VerifyIdRouteImport } from './routes/verify.$id'
 import { Route as ApiCalendarFeedRouteImport } from './routes/api/calendar/feed'
 import { Route as ApiInboxFileRouteImport } from './routes/api/inbox/file'
 import { Route as ApiStaffFileRouteImport } from './routes/api/staff/file'
+import { Route as JournalDealTokenRouteImport } from './routes/journal.deal.$token'
+import { Route as JournalInviteTokenRouteImport } from './routes/journal.invite.$token'
 import { Route as ShareOwnerCardRouteImport } from './routes/share.$owner.$card'
 import { Route as SignPacketPacketIdRouteImport } from './routes/sign.packet.$packetId'
 import { Route as ApiPublicCronCatalogLapsesRouteImport } from './routes/api/public/cron/catalog-lapses'
@@ -260,6 +262,16 @@ const ApiStaffFileRoute = ApiStaffFileRouteImport.update({
   path: '/api/staff/file',
   getParentRoute: () => rootRouteImport,
 } as any)
+const JournalDealTokenRoute = JournalDealTokenRouteImport.update({
+  id: '/journal/deal/$token',
+  path: '/journal/deal/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const JournalInviteTokenRoute = JournalInviteTokenRouteImport.update({
+  id: '/journal/invite/$token',
+  path: '/journal/invite/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ShareOwnerCardRoute = ShareOwnerCardRouteImport.update({
   id: '/share/$owner/$card',
   path: '/share/$owner/$card',
@@ -359,6 +371,8 @@ export interface FileRoutesByFullPath {
   '/api/calendar/feed': typeof ApiCalendarFeedRoute
   '/api/inbox/file': typeof ApiInboxFileRoute
   '/api/staff/file': typeof ApiStaffFileRoute
+  '/journal/deal/$token': typeof JournalDealTokenRoute
+  '/journal/invite/$token': typeof JournalInviteTokenRoute
   '/share/$owner/$card': typeof ShareOwnerCardRoute
   '/sign/packet/$packetId': typeof SignPacketPacketIdRoute
   '/api/public/cron/catalog-lapses': typeof ApiPublicCronCatalogLapsesRoute
@@ -411,6 +425,8 @@ export interface FileRoutesByTo {
   '/api/calendar/feed': typeof ApiCalendarFeedRoute
   '/api/inbox/file': typeof ApiInboxFileRoute
   '/api/staff/file': typeof ApiStaffFileRoute
+  '/journal/deal/$token': typeof JournalDealTokenRoute
+  '/journal/invite/$token': typeof JournalInviteTokenRoute
   '/share/$owner/$card': typeof ShareOwnerCardRoute
   '/sign/packet/$packetId': typeof SignPacketPacketIdRoute
   '/api/public/cron/catalog-lapses': typeof ApiPublicCronCatalogLapsesRoute
@@ -464,6 +480,8 @@ export interface FileRoutesById {
   '/api/calendar/feed': typeof ApiCalendarFeedRoute
   '/api/inbox/file': typeof ApiInboxFileRoute
   '/api/staff/file': typeof ApiStaffFileRoute
+  '/journal/deal/$token': typeof JournalDealTokenRoute
+  '/journal/invite/$token': typeof JournalInviteTokenRoute
   '/share/$owner/$card': typeof ShareOwnerCardRoute
   '/sign/packet/$packetId': typeof SignPacketPacketIdRoute
   '/api/public/cron/catalog-lapses': typeof ApiPublicCronCatalogLapsesRoute
@@ -518,6 +536,8 @@ export interface FileRouteTypes {
     | '/api/calendar/feed'
     | '/api/inbox/file'
     | '/api/staff/file'
+    | '/journal/deal/$token'
+    | '/journal/invite/$token'
     | '/share/$owner/$card'
     | '/sign/packet/$packetId'
     | '/api/public/cron/catalog-lapses'
@@ -570,6 +590,8 @@ export interface FileRouteTypes {
     | '/api/calendar/feed'
     | '/api/inbox/file'
     | '/api/staff/file'
+    | '/journal/deal/$token'
+    | '/journal/invite/$token'
     | '/share/$owner/$card'
     | '/sign/packet/$packetId'
     | '/api/public/cron/catalog-lapses'
@@ -622,6 +644,8 @@ export interface FileRouteTypes {
     | '/api/calendar/feed'
     | '/api/inbox/file'
     | '/api/staff/file'
+    | '/journal/deal/$token'
+    | '/journal/invite/$token'
     | '/share/$owner/$card'
     | '/sign/packet/$packetId'
     | '/api/public/cron/catalog-lapses'
@@ -675,6 +699,8 @@ export interface RootRouteChildren {
   ApiCalendarFeedRoute: typeof ApiCalendarFeedRoute
   ApiInboxFileRoute: typeof ApiInboxFileRoute
   ApiStaffFileRoute: typeof ApiStaffFileRoute
+  JournalDealTokenRoute: typeof JournalDealTokenRoute
+  JournalInviteTokenRoute: typeof JournalInviteTokenRoute
   ShareOwnerCardRoute: typeof ShareOwnerCardRoute
   SignPacketPacketIdRoute: typeof SignPacketPacketIdRoute
   ApiPublicCronCatalogLapsesRoute: typeof ApiPublicCronCatalogLapsesRoute
@@ -969,6 +995,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiStaffFileRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/journal/deal/$token': {
+      id: '/journal/deal/$token'
+      path: '/journal/deal/$token'
+      fullPath: '/journal/deal/$token'
+      preLoaderRoute: typeof JournalDealTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/journal/invite/$token': {
+      id: '/journal/invite/$token'
+      path: '/journal/invite/$token'
+      fullPath: '/journal/invite/$token'
+      preLoaderRoute: typeof JournalInviteTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/share/$owner/$card': {
       id: '/share/$owner/$card'
       path: '/share/$owner/$card'
@@ -1083,6 +1123,8 @@ const rootRouteChildren: RootRouteChildren = {
   ApiCalendarFeedRoute: ApiCalendarFeedRoute,
   ApiInboxFileRoute: ApiInboxFileRoute,
   ApiStaffFileRoute: ApiStaffFileRoute,
+  JournalDealTokenRoute: JournalDealTokenRoute,
+  JournalInviteTokenRoute: JournalInviteTokenRoute,
   ShareOwnerCardRoute: ShareOwnerCardRoute,
   SignPacketPacketIdRoute: SignPacketPacketIdRoute,
   ApiPublicCronCatalogLapsesRoute: ApiPublicCronCatalogLapsesRoute,

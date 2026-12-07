@@ -1,0 +1,177 @@
+import type { Database } from "@/integrations/supabase/types";
+
+/**
+ * The journal, deal-room and beat-store tables, kept beside the generated schema instead of inside it.
+ *
+ * The generated file is rewritten by the Supabase generator, so a hand edit there is lost on the next regeneration (and
+ * one Prettier pass over it rewrites thousands of lines). This additive map gives those tables real Row/Insert/Update
+ * types and folds them into the client's Database at the one place that needs them.
+ */
+type Tables = Database["public"]["Tables"];
+
+type Row<T> = { Row: T; Insert: Partial<T>; Update: Partial<T>; Relationships: [] };
+type FullRow<T> = {
+  Row: T;
+  Insert: Partial<T>;
+  Update: Partial<T>;
+  Relationships: {
+    foreignKeyName: string;
+    columns: string[];
+    isOneToOne: boolean;
+    referencedRelation: string;
+    referencedColumns: string[];
+  }[];
+};
+
+export type JournalBook = {
+  id: string;
+  user_id: string;
+  title: string;
+  theme: string;
+  created_at: string;
+};
+export type JournalSong = {
+  id: string;
+  book_id: string;
+  title: string;
+  musical_key: string;
+  bpm: number | null;
+  status: string;
+  date_stamp: string;
+  date_circle_day: string | null;
+  reminder_at: string | null;
+  lyrics_json: unknown;
+  scratchpad_notes: string;
+  created_at: string;
+  updated_at: string;
+};
+export type JournalSongVersion = {
+  id: string;
+  song_id: string;
+  author_id: string;
+  lyrics_snapshot: unknown;
+  created_at: string;
+};
+export type JournalVoiceMemo = {
+  id: string;
+  song_id: string;
+  user_id: string;
+  label: string;
+  r2_key: string;
+  duration_sec: number;
+  created_at: string;
+};
+export type JournalStickerRow = {
+  id: string;
+  book_id: string;
+  song_id: string | null;
+  sticker_asset: string;
+  target_location: string;
+  pos_x: number;
+  pos_y: number;
+  rotation: number;
+  scale: number;
+  created_at: string;
+};
+export type JournalCollaborator = {
+  id: string;
+  song_id: string;
+  inviter_id: string;
+  invitee_user_id: string | null;
+  legal_name: string;
+  email: string;
+  proposed_share: number;
+  permission: string;
+  invite_token: string;
+  status: string;
+  created_at: string;
+};
+export type JournalComment = {
+  id: string;
+  song_id: string;
+  user_id: string;
+  block_index: number;
+  comment_text: string;
+  created_at: string;
+};
+export type ProducerDeal = {
+  id: string;
+  song_id: string;
+  songwriter_id: string;
+  producer_id: string | null;
+  producer_email: string;
+  invite_token: string;
+  license_type: string;
+  current_offer_cents: number;
+  proposed_by_id: string;
+  status: string;
+  share_lyrics: boolean;
+  share_memo: boolean;
+  share_key_bpm: boolean;
+  delivered_r2_keys: unknown;
+  stripe_payment_intent_id: string | null;
+  stripe_session_id: string | null;
+  platform_fee_bps: number;
+  created_at: string;
+  updated_at: string;
+};
+export type ProducerDealMessage = {
+  id: string;
+  deal_id: string;
+  sender_id: string;
+  action_type: string;
+  amount_cents: number | null;
+  license_type: string | null;
+  note: string;
+  created_at: string;
+};
+export type ProducerBeat = {
+  id: string;
+  producer_id: string;
+  title: string;
+  musical_key: string;
+  bpm: number | null;
+  genre: string;
+  preview_r2_key: string;
+  tagged_preview: boolean;
+  non_exclusive_price_cents: number;
+  trackout_price_cents: number;
+  exclusive_price_cents: number;
+  require_buyer_pro_ipi: boolean;
+  is_published: boolean;
+  created_at: string;
+};
+export type BeatOrder = {
+  id: string;
+  beat_id: string;
+  buyer_id: string;
+  producer_id: string;
+  license_tier: string;
+  amount_cents: number;
+  buyer_legal_name: string;
+  buyer_pro: string;
+  buyer_ipi: string;
+  stripe_payment_intent_id: string | null;
+  stripe_session_id: string | null;
+  paid_at: string | null;
+  created_at: string;
+};
+
+export type JournalTables = {
+  journal_books: Row<JournalBook>;
+  journal_songs: Row<JournalSong>;
+  journal_song_versions: Row<JournalSongVersion>;
+  journal_voice_memos: Row<JournalVoiceMemo>;
+  journal_stickers: Row<JournalStickerRow>;
+  journal_collaborators: FullRow<JournalCollaborator>;
+  journal_comments: Row<JournalComment>;
+  producer_deals: FullRow<ProducerDeal>;
+  producer_deal_messages: FullRow<ProducerDealMessage>;
+  producer_beats: Row<ProducerBeat>;
+  beat_orders: FullRow<BeatOrder>;
+};
+
+/** The generated Database with the journal tables folded in, so `.from("journal_books")` is typed. */
+export type JournalDatabase = Database & {
+  public: Database["public"] & { Tables: Tables & JournalTables };
+};

@@ -1,0 +1,744 @@
+/**
+ * The Songwriter's Journal rules (founder spec, 2026-12-07).
+ *
+ * Everything the page, the server and the tests must agree on lives here: the possessive journal title, the four covers,
+ * the song statuses, the musical key and chord engine, the syllable and rhyme helpers, the invite/share checks, and the
+ * deal-room and beat-store vocabulary. Nothing here touches the network or React, so each rule can be tested alone.
+ */
+
+export const JOURNAL_MEMO_BUCKET = "journal-memos";
+export const PRODUCER_BEAT_BUCKET = "producer-beats";
+export const MAX_MEMO_BYTES = 10 * 1024 * 1024;
+export const MAX_MEMOS_PER_SONG = 3;
+export const MAX_MEMO_SECONDS = 600;
+/** A share is a percentage of the composition, so the writers together can never exceed it. */
+export const SHARE_TOTAL = 100;
+export const BEAT_PLATFORM_FEE_BPS = 1000;
+
+export const JOURNAL_THEMES = [
+  {
+    id: "obsidian_dark_leather",
+    label: "Obsidian Dark Leather",
+    note: "Black leather, fine edge stitching, gold foil.",
+    cover: "#0b0b0b",
+    coverEdge: "#1c1c1c",
+    page: "#121212",
+    ink: "#E5E4E2",
+    accent: "#FFD700",
+    stitch: "#3a3a3a",
+    paper: "linear-gradient(145deg, #111 0%, #0b0b0b 45%, #151515 100%)",
+  },
+  {
+    id: "classic_kraft_moleskine",
+    label: "Classic Kraft Moleskine",
+    note: "Warm kraft parchment with charcoal bindings.",
+    cover: "#b99d76",
+    coverEdge: "#8f7656",
+    page: "#efe3cb",
+    ink: "#2b2620",
+    accent: "#004AAD",
+    stitch: "#6d5a41",
+    paper: "linear-gradient(145deg, #cbb08a 0%, #b99d76 55%, #a98c66 100%)",
+  },
+  {
+    id: "midnight_cobalt_velvet",
+    label: "Midnight Cobalt Velvet",
+    note: "Deep royal navy with gold foil lettering.",
+    cover: "#071a3a",
+    coverEdge: "#0b2450",
+    page: "#0b1a30",
+    ink: "#FFD700",
+    accent: "#4D8CFF",
+    stitch: "#1d3a66",
+    paper: "linear-gradient(145deg, #0a2247 0%, #071a3a 50%, #0b2450 100%)",
+  },
+  {
+    id: "studio_parchment",
+    label: "Studio Parchment",
+    note: "Crisp cream white, high contrast, black ink.",
+    cover: "#FFFFFF",
+    coverEdge: "#e2ded6",
+    page: "#FFFFFF",
+    ink: "#0b0b0b",
+    accent: "#004AAD",
+    stitch: "#c9c4b9",
+    paper: "linear-gradient(145deg, #ffffff 0%, #f7f4ed 100%)",
+  },
+] as const;
+
+export type JournalTheme = (typeof JOURNAL_THEMES)[number];
+export type JournalThemeId = JournalTheme["id"];
+
+export function journalTheme(id: string | null | undefined): JournalTheme {
+  return JOURNAL_THEMES.find((t) => t.id === id) ?? JOURNAL_THEMES[0];
+}
+
+/** Karma's, Chris', James's: an s already ends the possessive, any other name takes 's. */
+export function possessiveName(name: string): string {
+  const clean = name.trim().replace(/\s+/g, " ");
+  if (!clean) return "My";
+  return /s$/i.test(clean) ? `${clean}’` : `${clean}’s`;
+}
+
+export function journalTitle(artistName: string): string {
+  const owner = possessiveName(artistName);
+  return owner === "My" ? "My Songwriting Journal" : `${owner} Songwriting Journal`;
+}
+
+export const SONG_STATUSES = [
+  { id: "Idea", label: "Idea", className: "border-zinc-500/60 text-zinc-300" },
+  { id: "In Progress", label: "In Progress", className: "border-[#4D8CFF] text-[#4D8CFF]" },
+  { id: "Collab Active", label: "Collab Active", className: "border-[#FFD700] text-[#FFD700]" },
+  {
+    id: "Ready for Production",
+    label: "Ready for Production",
+    className: "border-emerald-400 text-emerald-300",
+  },
+  { id: "Finished", label: "Finished", className: "border-white bg-white text-black" },
+] as const;
+export type SongStatus = (typeof SONG_STATUSES)[number]["id"];
+
+export function statusMeta(status: string) {
+  return SONG_STATUSES.find((s) => s.id === status) ?? SONG_STATUSES[0];
+}
+
+/** The lyric document a page holds. A blank block is still a block: it gives the writer somewhere to type. */
+export type LyricBlockType = "Verse" | "Pre-Chorus" | "Chorus" | "Bridge" | "Outro" | "Free";
+export type LyricBlock = { id: string; type: LyricBlockType; text: string };
+export type LyricsDoc = { blocks: LyricBlock[] };
+
+export const BLOCK_TYPES: LyricBlockType[] = ["Verse", "Pre-Chorus", "Chorus", "Bridge", "Outro"];
+
+export function newBlock(type: LyricBlockType = "Verse", text = ""): LyricBlock {
+  return { id: `blk-${crypto.randomUUID()}`, type, text };
+}
+
+export function emptyLyrics(): LyricsDoc {
+  return { blocks: [newBlock("Verse")] };
+}
+
+/** Anything read back from the database goes through here, so one malformed row cannot break the editor. */
+export function normalizeLyrics(value: unknown): LyricsDoc {
+  if (!value || typeof value !== "object") return emptyLyrics();
+  const raw = (value as { blocks?: unknown }).blocks;
+  if (!Array.isArray(raw)) return emptyLyrics();
+  const blocks: LyricBlock[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const row = item as Record<string, unknown>;
+    const type = BLOCK_TYPES.includes(row["type"] as LyricBlockType)
+      ? (row["type"] as LyricBlockType)
+      : "Free";
+    blocks.push({
+      id: typeof row["id"] === "string" && row["id"] ? row["id"] : `blk-${crypto.randomUUID()}`,
+      type,
+      text: typeof row["text"] === "string" ? row["text"] : "",
+    });
+  }
+  return { blocks: blocks.length ? blocks : emptyLyrics().blocks };
+}
+
+export function lyricsToText(doc: LyricsDoc): string {
+  return doc.blocks
+    .map((b) => `[${b.type}]\n${b.text.trim()}`)
+    .join("\n\n")
+    .trim();
+}
+
+export function lyricsSearchText(value: unknown): string {
+  return lyricsToText(normalizeLyrics(value)).toLowerCase();
+}
+
+/** A line's syllables, counted the way a songwriter counts them, not the dictionary's way. */
+export function countSyllables(line: string): number {
+  const words = line
+    .toLowerCase()
+    .replace(/[^a-z'\s-]/g, " ")
+    .split(/[\s-]+/)
+    .filter(Boolean);
+  let total = 0;
+  for (const word of words) total += syllablesInWord(word);
+  return total;
+}
+
+function syllablesInWord(word: string): number {
+  const w = word.replace(/'/g, "");
+  if (!w) return 0;
+  // A short all-caps or one-letter word is one beat.
+  if (w.length <= 2) return 1;
+  const groups = w.match(/[aeiouy]+/g) ?? [];
+  let count = groups.length;
+  // A final silent e does not get its own beat ("love", "time"), unless it is the only vowel sound ("be", "the").
+  if (/[^aeiou]e$/.test(w) && count > 1) count -= 1;
+  // "-le" after a consonant is its own beat ("little", "trouble").
+  if (/[^aeiou]le$/.test(w) && !/[aeiou]le$/.test(w)) count += 1;
+  // "y" is a vowel only when the word has no other vowel group.
+  if (count === 0) count = 1;
+  return Math.max(1, count);
+}
+
+export function syllableLines(text: string): { text: string; syllables: number }[] {
+  return text.split("\n").map((line) => ({ text: line, syllables: countSyllables(line) }));
+}
+
+/** A compact starter dictionary for the rhyme drawer; the song's own words are added by the caller. */
+export const RHYME_WORDS = [
+  "love",
+  "above",
+  "dove",
+  "glove",
+  "enough",
+  "rough",
+  "tough",
+  "stuff",
+  "trust",
+  "dust",
+  "must",
+  "lust",
+  "rush",
+  "crush",
+  "flush",
+  "touch",
+  "much",
+  "such",
+  "night",
+  "light",
+  "right",
+  "sight",
+  "tight",
+  "flight",
+  "bright",
+  "fight",
+  "might",
+  "tonight",
+  "ignite",
+  "fire",
+  "higher",
+  "wire",
+  "desire",
+  "liar",
+  "tired",
+  "flyer",
+  "time",
+  "rhyme",
+  "climb",
+  "prime",
+  "crime",
+  "mine",
+  "line",
+  "shine",
+  "sign",
+  "design",
+  "divine",
+  "sky",
+  "high",
+  "why",
+  "try",
+  "fly",
+  "goodbye",
+  "eye",
+  "alive",
+  "arrive",
+  "drive",
+  "five",
+  "survive",
+  "thrive",
+  "heart",
+  "start",
+  "part",
+  "art",
+  "smart",
+  "apart",
+  "dark",
+  "spark",
+  "mark",
+  "park",
+  "stars",
+  "bars",
+  "cars",
+  "scars",
+  "guitars",
+  "rain",
+  "pain",
+  "chain",
+  "frame",
+  "same",
+  "name",
+  "flame",
+  "game",
+  "claim",
+  "fame",
+  "shame",
+  "change",
+  "strange",
+  "range",
+  "angel",
+  "danger",
+  "stranger",
+  "dream",
+  "scheme",
+  "seem",
+  "team",
+  "beam",
+  "stream",
+  "cream",
+  "scream",
+  "queen",
+  "scene",
+  "mean",
+  "clean",
+  "green",
+  "machine",
+  "money",
+  "honey",
+  "sunny",
+  "funny",
+  "run",
+  "one",
+  "done",
+  "none",
+  "son",
+  "young",
+  "sung",
+  "hung",
+  "gun",
+  "front",
+  "world",
+  "girl",
+  "curl",
+  "pearl",
+  "swirl",
+  "whirl",
+  "word",
+  "heard",
+  "bird",
+  "third",
+  "road",
+  "load",
+  "code",
+  "mode",
+  "gold",
+  "cold",
+  "hold",
+  "bold",
+  "told",
+  "sold",
+  "old",
+  "soul",
+  "role",
+  "whole",
+  "goal",
+  "control",
+  "roll",
+  "home",
+  "alone",
+  "phone",
+  "stone",
+  "bone",
+  "zone",
+  "throne",
+  "known",
+  "own",
+  "grown",
+  "shown",
+  "flow",
+  "glow",
+  "slow",
+  "low",
+  "below",
+  "shadow",
+  "echo",
+  "let",
+  "get",
+  "yet",
+  "set",
+  "bet",
+  "debt",
+  "regret",
+  "forget",
+  "upset",
+  "met",
+  "sweat",
+  "threat",
+  "head",
+  "said",
+  "dead",
+  "bread",
+  "instead",
+  "friend",
+  "end",
+  "spend",
+  "bend",
+  "send",
+  "trend",
+  "pretend",
+  "defend",
+  "play",
+  "day",
+  "way",
+  "say",
+  "stay",
+  "pray",
+  "away",
+  "today",
+  "okay",
+  "pay",
+  "break",
+  "take",
+  "make",
+  "wake",
+  "shake",
+  "fake",
+  "mistake",
+  "escape",
+  "shape",
+  "tape",
+  "late",
+  "wait",
+  "fate",
+  "gate",
+  "hate",
+  "great",
+  "state",
+  "faith",
+  "space",
+  "grace",
+  "face",
+  "place",
+  "case",
+  "chase",
+  "race",
+  "pace",
+  "trace",
+  "base",
+  "music",
+  "lose",
+  "choose",
+  "news",
+  "blues",
+  "views",
+  "truth",
+  "youth",
+  "proof",
+  "move",
+  "groove",
+  "smooth",
+  "grow",
+  "show",
+  "know",
+  "go",
+  "so",
+  "no",
+  "hello",
+  "radio",
+  "studio",
+  "solo",
+];
+
+const VOWELS = "aeiouy";
+
+/** The sound from the last vowel group on, which is what a perfect rhyme shares. */
+export function rhymeTail(word: string): string {
+  const w = word.toLowerCase().replace(/[^a-z]/g, "");
+  let lastVowel = -1;
+  for (let i = w.length - 1; i >= 0; i -= 1) {
+    if (VOWELS.includes(w[i]!)) {
+      lastVowel = i;
+      break;
+    }
+  }
+  if (lastVowel < 0) return w;
+  let start = lastVowel;
+  while (start > 0 && !VOWELS.includes(w[start - 1]!)) start -= 1;
+  return w.slice(start);
+}
+
+export function perfectRhyme(a: string, b: string): boolean {
+  const left = rhymeTail(a);
+  const right = rhymeTail(b);
+  return left.length > 1 && left === right;
+}
+
+export function slantRhyme(a: string, b: string): boolean {
+  const left = rhymeTail(a);
+  const right = rhymeTail(b);
+  if (!left || !right || left === right) return false;
+  const vowel = (s: string) => (s.match(/[aeiouy]+/) ?? [""])[0];
+  return vowel(left) === vowel(right) || left.slice(-1) === right.slice(-1);
+}
+
+/** Perfect rhymes first, then the slants; the word itself and duplicates are left out. */
+export function rhymesFor(
+  word: string,
+  extra: string[] = [],
+): { perfect: string[]; slant: string[] } {
+  const target = word.trim().toLowerCase();
+  if (!target) return { perfect: [], slant: [] };
+  const pool = [...new Set([...extra, ...RHYME_WORDS].map((w) => w.toLowerCase()))].filter(
+    (w) => w && w !== target,
+  );
+  const perfect: string[] = [];
+  const slant: string[] = [];
+  for (const candidate of pool) {
+    if (perfectRhyme(target, candidate)) perfect.push(candidate);
+    else if (slantRhyme(target, candidate)) slant.push(candidate);
+  }
+  return { perfect: perfect.slice(0, 24), slant: slant.slice(0, 24) };
+}
+
+// ------------------------------------------------------------------ music theory
+
+export const ROOT_NOTES = [
+  "C",
+  "C#",
+  "D",
+  "D#",
+  "E",
+  "F",
+  "F#",
+  "G",
+  "G#",
+  "A",
+  "A#",
+  "B",
+] as const;
+export type RootNote = (typeof ROOT_NOTES)[number];
+
+export const SCALE_MODES = [
+  "Major",
+  "Natural Minor",
+  "Harmonic Minor",
+  "Melodic Minor",
+  "Dorian",
+  "Mixolydian",
+  "Phrygian",
+] as const;
+export type ScaleMode = (typeof SCALE_MODES)[number];
+
+export const GENRE_VOICINGS = [
+  "Hip Hop",
+  "Trap",
+  "Boom Bap",
+  "R&B",
+  "Classic R&B",
+  "Neo-Soul",
+  "Afrocentric",
+  "Pop",
+  "Country",
+  "Rock",
+  "Classic Rock",
+  "Soul",
+  "Classical",
+  "Afrobeats",
+  "Latin",
+  "Reggaeton",
+  "K-Pop",
+  "EDM",
+  "Gospel",
+] as const;
+export type GenreVoicing = (typeof GENRE_VOICINGS)[number];
+
+const SCALE_INTERVALS: Record<ScaleMode, number[]> = {
+  Major: [0, 2, 4, 5, 7, 9, 11],
+  "Natural Minor": [0, 2, 3, 5, 7, 8, 10],
+  "Harmonic Minor": [0, 2, 3, 5, 7, 8, 11],
+  "Melodic Minor": [0, 2, 3, 5, 7, 9, 11],
+  Dorian: [0, 2, 3, 5, 7, 9, 10],
+  Mixolydian: [0, 2, 4, 5, 7, 9, 10],
+  Phrygian: [0, 1, 3, 5, 7, 8, 10],
+};
+
+const PITCH_CLASS: Record<string, number> = {
+  C: 0,
+  "C#": 1,
+  D: 2,
+  "D#": 3,
+  E: 4,
+  F: 5,
+  "F#": 6,
+  G: 7,
+  "G#": 8,
+  A: 9,
+  "A#": 10,
+  B: 11,
+};
+
+/** The seven pitch classes a key uses, as semitones above the root. */
+export function scaleSteps(root: RootNote, mode: ScaleMode): number[] {
+  const base = PITCH_CLASS[root] ?? 0;
+  return SCALE_INTERVALS[mode].map((i) => (base + i) % 12);
+}
+
+export function isInKey(midi: number, root: RootNote, mode: ScaleMode): boolean {
+  return scaleSteps(root, mode).includes(midi % 12);
+}
+
+const BLACK = new Set([1, 3, 6, 8, 10]);
+const NOTE_LABEL = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+const FLAT_LABEL = ["C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"];
+
+/** A flat key is spelled with flats: G minor is Gm, A°, Bb, Cm, Dm, Eb, F, never A# or D#. */
+function prefersFlats(root: RootNote, mode: ScaleMode): boolean {
+  const pc = PITCH_CLASS[root] ?? 0;
+  const minorish = [
+    "Natural Minor",
+    "Harmonic Minor",
+    "Melodic Minor",
+    "Dorian",
+    "Phrygian",
+  ].includes(mode);
+  const flatRoots = minorish ? [7, 0, 5, 2, 10, 3, 8] : [5, 10, 3, 8, 1, 6];
+  return flatRoots.includes(pc);
+}
+
+export function midiName(midi: number): string {
+  return `${NOTE_LABEL[((midi % 12) + 12) % 12]}${Math.floor(midi / 12) - 1}`;
+}
+
+export function pianoKeys(): { midi: number; name: string; black: boolean }[] {
+  const keys: { midi: number; name: string; black: boolean }[] = [];
+  // C3 (MIDI 48) through B4 (MIDI 71): two full octaves, black keys included.
+  for (let midi = 48; midi <= 71; midi += 1) {
+    keys.push({ midi, name: midiName(midi), black: BLACK.has(midi % 12) });
+  }
+  return keys;
+}
+
+const SEVENTH_GENRES = new Set<GenreVoicing>([
+  "R&B",
+  "Classic R&B",
+  "Neo-Soul",
+  "Soul",
+  "Gospel",
+  "Afrocentric",
+]);
+const BASS_GENRES = new Set<GenreVoicing>(["Hip Hop", "Trap", "Boom Bap", "EDM"]);
+
+export type ChordPad = {
+  degree: number;
+  roman: string;
+  name: string;
+  notes: number[];
+};
+
+const ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII"];
+
+function chordQuality(intervals: number[]): {
+  suffix: string;
+  minor: boolean;
+  diminished: boolean;
+} {
+  const third = intervals[1]! - intervals[0]!;
+  const fifth = intervals[2]! - intervals[0]!;
+  if (third === 3 && fifth === 6) return { suffix: "°", minor: true, diminished: true };
+  if (third === 4 && fifth === 8) return { suffix: "+", minor: false, diminished: false };
+  if (third === 3) return { suffix: "m", minor: true, diminished: false };
+  return { suffix: "", minor: false, diminished: false };
+}
+
+/**
+ * Seven diatonic pads for a key. A genre that lives on sevenths gets the seventh; a bass-forward genre gets the root
+ * doubled an octave down in `notes`, so one tap sounds like the records the writer is aiming at.
+ */
+export function buildChordPads(
+  root: RootNote,
+  mode: ScaleMode,
+  genre: GenreVoicing = "Hip Hop",
+): ChordPad[] {
+  const steps = SCALE_INTERVALS[mode];
+  const rootPc = PITCH_CLASS[root] ?? 0;
+  const labels = prefersFlats(root, mode) ? FLAT_LABEL : NOTE_LABEL;
+  const seventh = SEVENTH_GENRES.has(genre);
+  const bass = BASS_GENRES.has(genre);
+  const pads: ChordPad[] = [];
+  for (let degree = 0; degree < 7; degree += 1) {
+    const pick = (offset: number) => {
+      const index = degree + offset;
+      const octave = Math.floor(index / 7) * 12;
+      return steps[index % 7]! + octave;
+    };
+    const intervals = [pick(0), pick(2), pick(4), ...(seventh ? [pick(6)] : [])];
+    const quality = chordQuality(intervals);
+    const chordRoot = rootPc + intervals[0]!;
+    const suffix = seventh
+      ? quality.diminished
+        ? "7♭5"
+        : quality.minor
+          ? "m7"
+          : "maj7"
+      : quality.suffix;
+    const name = `${labels[((chordRoot % 12) + 12) % 12]}${suffix}`;
+    const roman = `${quality.minor ? ROMAN[degree]!.toLowerCase() : ROMAN[degree]}${
+      seventh ? "7" : ""
+    }${quality.diminished ? "°" : ""}`;
+    const voiced = [60 + chordRoot, ...intervals.slice(1).map((i) => 60 + rootPc + i)];
+    if (bass) voiced.push(48 + chordRoot);
+    pads.push({ degree, roman, name, notes: [...new Set(voiced)].sort((a, b) => a - b) });
+  }
+  return pads;
+}
+
+// ------------------------------------------------------------------ invites & money
+
+export function validShare(share: number): boolean {
+  return Number.isFinite(share) && share >= 0 && share <= SHARE_TOTAL;
+}
+
+export function sharesFit(shares: number[]): boolean {
+  return shares.every(validShare) && shares.reduce((sum, n) => sum + n, 0) <= SHARE_TOTAL;
+}
+
+export function formatCents(cents: number): string {
+  return `$${(Math.max(0, cents) / 100).toLocaleString("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+}
+
+export const LICENSE_LABELS = {
+  non_exclusive: "Non-exclusive",
+  limited_non_exclusive: "Limited non-exclusive",
+  exclusive: "Exclusive",
+  trackout: "Trackout",
+} as const;
+export type LicenseType = keyof typeof LICENSE_LABELS;
+
+export const DEAL_STATUS_LABELS = {
+  pending: "Offer sent",
+  countered: "Countered",
+  accepted_awaiting_payment: "Accepted · awaiting payment",
+  escrow_funded: "Funds in escrow",
+  stems_uploaded: "Stems delivered",
+  completed: "Completed",
+  declined: "Declined",
+} as const;
+export type DealStatus = keyof typeof DEAL_STATUS_LABELS;
+
+export function dealStatusLabel(status: string): string {
+  return DEAL_STATUS_LABELS[status as DealStatus] ?? status;
+}
+
+export const BEAT_TIER_LABELS = {
+  non_exclusive: "Non-exclusive lease",
+  trackout: "Trackout lease",
+  exclusive: "Exclusive",
+} as const;
+export type BeatTier = keyof typeof BEAT_TIER_LABELS;
+
+export function beatPrice(
+  b: {
+    non_exclusive_price_cents: number;
+    trackout_price_cents: number;
+    exclusive_price_cents: number;
+  },
+  tier: BeatTier,
+): number {
+  if (tier === "trackout") return b.trackout_price_cents;
+  if (tier === "exclusive") return b.exclusive_price_cents;
+  return b.non_exclusive_price_cents;
+}
+
+/** The invite link the email and the copy button share. */
+export function journalInvitePath(token: string): string {
+  return `/journal/invite/${token}`;
+}

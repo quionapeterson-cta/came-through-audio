@@ -28,6 +28,7 @@ import {
   RotateCcw,
   ScrollText,
   ShieldCheck,
+  Star,
   StickyNote,
   Trash2,
   Unlock,
@@ -54,6 +55,7 @@ import { format, isValid, parse } from "date-fns";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { InfoTip } from "@/components/InfoTip";
 import { Confetti } from "@/components/Confetti";
+import { Journal } from "@/components/Journal";
 import { StarSky } from "@/components/StarSky";
 import { listTracks, saveBlob, type CatalogTrack } from "@/lib/catalog";
 import {
@@ -176,6 +178,7 @@ import {
 } from "@/lib/contracts";
 
 type View =
+  | "journal"
   | "working"
   | "generator"
   | "blueprints"
@@ -223,9 +226,10 @@ export function Contracts({
   // A reminder's Open link can name a contract or a blueprint: land on the screen that shows it.
   const [view, setView] = useState<View>(() => {
     if (typeof window === "undefined") return "blueprints";
-    return new URLSearchParams(window.location.search).get("contractId")
-      ? "contracts"
-      : "blueprints";
+    const query = new URLSearchParams(window.location.search);
+    if (query.get("contractId")) return "contracts";
+    if (query.get("journal")) return "journal";
+    return "blueprints";
   });
   const [contracts, setContracts] = useState<Contract[]>([]);
   const [received, setReceived] = useState<ReceivedContract[]>([]);
@@ -417,6 +421,8 @@ export function Contracts({
                   ["guides", "Blueprints", BookOpen],
                   ["contracts", "My Contracts", FileSignature],
                   ["vault", "Signed Vault", Vault],
+                  // The journal opens before Working On, which stays the final tab (founder, 2026-12-07).
+                  ["journal", "Songwriter's Journal", Star],
                   ["working", "Working On", FolderOpen],
                 ] as const)
             ).map(([id, label, Icon]) => (
@@ -492,6 +498,8 @@ export function Contracts({
         {view === "gifts" && company && <LaunchGifts />}
         {view === "beta" && company && <BetaTesters />}
         {view === "outreach" && company && <Outreach />}
+
+        {view === "journal" && !company && <Journal userId={userId} onUpgrade={onUpgrade} />}
 
         {view === "guides" &&
           (!unlocked ? (

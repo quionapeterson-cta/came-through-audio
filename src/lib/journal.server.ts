@@ -1,0 +1,1370 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type {
+  BeatOrder,
+  JournalCollaborator,
+  JournalDatabase,
+  JournalSong,
+  JournalStickerRow,
+  ProducerBeat,
+  ProducerDeal,
+  ProducerDealMessage,
+} from "./journal-types";
+import {
+  BEAT_TIER_LABELS,
+  JOURNAL_MEMO_BUCKET,
+  JOURNAL_THEMES,
+  dealStatusLabel,
+  emptyLyrics,
+  journalTitle,
+  lyricsSearchText,
+  normalizeLyrics,
+  statusMeta,
+  type BeatTier,
+  type DealStatus,
+  type LyricsDoc,
+  type SongStatus,
+} from "./journal";
+
+/**
+ * The database side of the journal, deal room and beat store. Auth and Stripe live one layer up in
+ * journal.functions.ts; every function here assumes the caller already checked who is asking, and still checks the
+ * membership it needs before reading or writing a row. Nothing here imports React, so the flows can be tested against a
+ * project directly.
+ */
+export type Db = SupabaseClient<JournalDatabase>;
+
+export type MemoView = {
+  id: string;
+  label: string;
+  durationSec: number;
+  createdAt: string;
+  url: string | null;
+};
+
+export type SongSummary = {
+  id: string;
+  title: string;
+  musicalKey: string;
+  bpm: number | null;
+  status: string;
+  dateStamp: string;
+  dateCircleDay: string | null;
+  updatedAt: string;
+  snippet: string;
+  collaborators: string[];
+  canEdit: boolean;
+  isOwner: boolean;
+  ownerName: string;
+};
+
+export type StickerView = {
+  id: string;
+  stickerAsset: string;
+  posX: number;
+  posY: number;
+  rotation: number;
+  scale: number;
+  songId: string | null;
+  targetLocation: string;
+};
+
+export type CoverView = {
+  book: { id: string; title: string; theme: string };
+  owned: SongSummary[];
+  shared: SongSummary[];
+  stickers: StickerView[];
+};
+
+export type VersionView = {
+  id: string;
+  createdAt: string;
+  authorId: string;
+  authorName: string;
+};
+
+export type CommentView = {
+  id: string;
+  userId: string;
+  authorName: string;
+  blockIndex: number;
+  text: string;
+  createdAt: string;
+};
+
+export type CollaboratorView = {
+  id: string;
+  legalName: string;
+  email: string;
+  proposedShare: number;
+  permission: string;
+  status: string;
+  inviteToken: string;
+};
+
+export type DealMessageView = {
+  id: string;
+  senderId: string;
+  senderName: string;
+  action: string;
+  amountCents: number | null;
+  licenseType: string | null;
+  note: string;
+  createdAt: string;
+};
+
+export type DealView = {
+  id: string;
+  songId: string;
+  songTitle: string;
+  songwriterId: string;
+  songwriterName: string;
+  producerId: string | null;
+  producerEmail: string;
+  producerName: string;
+  licenseType: string;
+  licenseLabel: string;
+  offerCents: number;
+  proposedById: string;
+  status: string;
+  statusLabel: string;
+  shareLyrics: boolean;
+  shareMemo: boolean;
+  shareKeyBpm: boolean;
+  stems: string[];
+  messages: DealMessageView[];
+  lyrics: LyricsDoc | null;
+  musicalKey: string;
+  bpm: number | null;
+  memoUrl: string | null;
+  isSongwriter: boolean;
+  isProducer: boolean;
+};
+
+export type SongPage = {
+  song: SongSummary & {
+    bookId: string;
+    lyrics: LyricsDoc;
+    scratchpad: string;
+    reminderAt: string | null;
+    theme: string;
+  };
+  memos: MemoView[];
+  versions: VersionView[];
+  comments: CommentView[];
+  collaborators: CollaboratorView[];
+  stickers: StickerView[];
+  deal: DealView | null;
+  canEdit: boolean;
+  isOwner: boolean;
+};
+
+export type BeatView = {
+  id: string;
+  producerId: string;
+  producerName: string;
+  title: string;
+  musicalKey: string;
+  bpm: number | null;
+  genre: string;
+  previewUrl: string | null;
+  taggedPreview: boolean;
+  nonExclusiveCents: number;
+  trackoutCents: number;
+  exclusiveCents: number;
+  requireBuyerProIpi: boolean;
+  isPublished: boolean;
+  isMine: boolean;
+  createdAt: string;
+};
+
+export type OrderView = {
+  id: string;
+  beatId: string;
+  beatTitle: string;
+  tier: string;
+  amountCents: number;
+  legalName: string;
+  paidAt: string | null;
+  createdAt: string;
+  buyerIsMe: boolean;
+};
+
+const ONE_HOUR = 60 * 60;
+
+export function journalDb(client: SupabaseClient): Db {
+  return client as unknown as Db;
+}
+
+async function signed(
+  db: Db,
+  bucket: string,
+  key: string,
+  seconds = ONE_HOUR,
+): Promise<string | null> {
+  if (!key) return null;
+  const { data } = await db.storage.from(bucket).createSignedUrl(key, seconds);
+  return data?.signedUrl ?? null;
+}
+
+/** The profile name behind an account, so a song shows a writer rather than an id. */
+const nameCache = new Map<string, string>();
+
+export async function displayName(db: Db, userId: string): Promise<string> {
+  const cached = nameCache.get(userId);
+  if (cached) return cached;
+  const { data } = await db
+    .from("profiles")
+    .select("stage_name, legal_name")
+    .eq("id", userId)
+    .maybeSingle();
+  const row = data as { stage_name?: string | null; legal_name?: string | null } | null;
+  const name = row?.stage_name?.trim() || row?.legal_name?.trim() || "A Came Through writer";
+  nameCache.set(userId, name);
+  return name;
+}
+
+async function accountEmail(db: Db, userId: string): Promise<string> {
+  const { data } = await db.auth.admin.getUserById(userId);
+  return data.user?.email ?? "";
+}
+
+/** The one book a member has. The first visit creates it with the possessive title they can rename. */
+export async function ensureBook(
+  db: Db,
+  userId: string,
+  artistName?: string,
+): Promise<{ id: string; title: string; theme: string }> {
+  const { data: existing } = await db
+    .from("journal_books")
+    .select("id, title, theme")
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (existing) return existing;
+  const fallback = artistName?.trim() || (await displayName(db, userId));
+  const { data, error } = await db
+    .from("journal_books")
+    .insert({ user_id: userId, title: journalTitle(fallback), theme: JOURNAL_THEMES[0].id })
+    .select("id, title, theme")
+    .single();
+  if (error || !data) {
+    // Two first loads can race on the unique user_id; the loser reads the winner's row.
+    const { data: again } = await db
+      .from("journal_books")
+      .select("id, title, theme")
+      .eq("user_id", userId)
+      .maybeSingle();
+    if (again) return again;
+    throw new Error("Couldn't open your journal. Try again.");
+  }
+  return data;
+}
+
+type Access = "owner" | "edit" | "view" | "none";
+
+async function accessTo(
+  db: Db,
+  songId: string,
+  userId: string,
+): Promise<{ song: JournalSong; ownerId: string; access: Access }> {
+  const { data: song, error } = await db
+    .from("journal_songs")
+    .select("*")
+    .eq("id", songId)
+    .maybeSingle();
+  if (error || !song) throw new Error("That song isn't in your journal.");
+  const { data: book } = await db
+    .from("journal_books")
+    .select("user_id")
+    .eq("id", song.book_id)
+    .maybeSingle();
+  if (!book) throw new Error("That song's journal has been removed.");
+  if (book.user_id === userId) return { song, ownerId: book.user_id, access: "owner" };
+  const { data: invite } = await db
+    .from("journal_collaborators")
+    .select("permission")
+    .eq("song_id", songId)
+    .eq("invitee_user_id", userId)
+    .eq("status", "accepted")
+    .maybeSingle();
+  return {
+    song,
+    ownerId: book.user_id,
+    access: invite ? (invite.permission === "edit" ? "edit" : "view") : "none",
+  };
+}
+
+export async function requireSong(
+  db: Db,
+  userId: string,
+  songId: string,
+  level: "view" | "edit" | "owner" = "view",
+) {
+  const found = await accessTo(db, songId, userId);
+  const rank: Record<Access, number> = { none: 0, view: 1, edit: 2, owner: 3 };
+  if (rank[found.access] < rank[level])
+    throw new Error(
+      level === "owner"
+        ? "Only the songwriter who owns this page can do that."
+        : found.access === "none"
+          ? "This page is only open to its writers."
+          : "Your invite lets you view and comment, not edit the lyrics.",
+    );
+  return found;
+}
+
+function summary(
+  row: JournalSong,
+  collaborators: string[],
+  ownerName: string,
+  canEdit: boolean,
+  isOwner: boolean,
+): SongSummary {
+  return {
+    id: row.id,
+    title: row.title,
+    musicalKey: row.musical_key,
+    bpm: row.bpm,
+    status: row.status,
+    dateStamp: row.date_stamp,
+    dateCircleDay: row.date_circle_day,
+    updatedAt: row.updated_at,
+    snippet: lyricsSearchText(row.lyrics_json)
+      .replace(/\[\w[\w-]*\]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 120),
+    collaborators,
+    canEdit,
+    isOwner,
+    ownerName,
+  };
+}
+
+/** The cover: this member's songs, the songs shared with them, and the decals on the leather. */
+export async function readCover(db: Db, userId: string, artistName?: string): Promise<CoverView> {
+  const book = await ensureBook(db, userId, artistName);
+  const ownerName = await displayName(db, userId);
+  const { data: ownedRows } = await db
+    .from("journal_songs")
+    .select("*")
+    .eq("book_id", book.id)
+    .order("updated_at", { ascending: false });
+  const owned = (ownedRows ?? []) as JournalSong[];
+
+  const { data: invites } = await db
+    .from("journal_collaborators")
+    .select("song_id, permission")
+    .eq("invitee_user_id", userId)
+    .eq("status", "accepted");
+  const sharedIds = [...new Set(((invites ?? []) as { song_id: string }[]).map((i) => i.song_id))];
+  const sharedRows = sharedIds.length
+    ? (
+        await db
+          .from("journal_songs")
+          .select("*")
+          .in("id", sharedIds)
+          .order("updated_at", { ascending: false })
+      ).data
+    : [];
+  const shared = (sharedRows ?? []) as JournalSong[];
+
+  const allIds = [...owned, ...shared].map((s) => s.id);
+  const team = new Map<string, string[]>();
+  if (allIds.length) {
+    const { data } = await db
+      .from("journal_collaborators")
+      .select("song_id, legal_name, status")
+      .in("song_id", allIds);
+    for (const row of (data ?? []) as { song_id: string; legal_name: string; status: string }[]) {
+      const list = team.get(row.song_id) ?? [];
+      list.push(row.status === "accepted" ? row.legal_name : `${row.legal_name} (invited)`);
+      team.set(row.song_id, list);
+    }
+  }
+
+  const { data: stickerRows } = await db
+    .from("journal_stickers")
+    .select("*")
+    .eq("book_id", book.id)
+    .order("created_at");
+  const stickers = ((stickerRows ?? []) as JournalStickerRow[]).map((s) => ({
+    id: s.id,
+    stickerAsset: s.sticker_asset,
+    posX: Number(s.pos_x),
+    posY: Number(s.pos_y),
+    rotation: Number(s.rotation),
+    scale: Number(s.scale),
+    songId: s.song_id,
+    targetLocation: s.target_location,
+  }));
+
+  return {
+    book,
+    owned: owned.map((s) => summary(s, team.get(s.id) ?? [], ownerName, true, true)),
+    shared: shared.map((s) =>
+      summary(
+        s,
+        team.get(s.id) ?? [],
+        "Shared with you",
+        (invites ?? []).some(
+          (i) =>
+            (i as { song_id: string; permission: string }).song_id === s.id &&
+            (i as { permission: string }).permission === "edit",
+        ),
+        false,
+      ),
+    ),
+    stickers,
+  };
+}
+
+export async function renameBook(db: Db, userId: string, title: string) {
+  const clean = title.trim().slice(0, 120);
+  if (!clean) throw new Error("Add a title for the journal.");
+  const book = await ensureBook(db, userId);
+  const { error } = await db.from("journal_books").update({ title: clean }).eq("id", book.id);
+  if (error) throw new Error("Couldn't rename the journal. Try again.");
+  return { title: clean };
+}
+
+export async function setTheme(db: Db, userId: string, theme: string) {
+  if (!JOURNAL_THEMES.some((t) => t.id === theme))
+    throw new Error("That cover isn't one of the four.");
+  const book = await ensureBook(db, userId);
+  const { error } = await db.from("journal_books").update({ theme }).eq("id", book.id);
+  if (error) throw new Error("Couldn't change the cover. Try again.");
+  return { theme };
+}
+
+export async function createSong(
+  db: Db,
+  userId: string,
+  input: { title?: string; musicalKey?: string; bpm?: number | null; status?: SongStatus },
+) {
+  const book = await ensureBook(db, userId);
+  const { data, error } = await db
+    .from("journal_songs")
+    .insert({
+      book_id: book.id,
+      title: (input.title ?? "").trim().slice(0, 120),
+      musical_key: (input.musicalKey ?? "").trim().slice(0, 20),
+      bpm: input.bpm ?? null,
+      status: input.status ?? "Idea",
+      lyrics_json: emptyLyrics(),
+    })
+    .select("id")
+    .single();
+  if (error || !data) throw new Error("Couldn't start that page. Try again.");
+  await db.from("journal_song_versions").insert({
+    song_id: data.id,
+    author_id: userId,
+    lyrics_snapshot: emptyLyrics(),
+  });
+  return { id: data.id as string };
+}
+
+export async function saveSong(
+  db: Db,
+  userId: string,
+  input: {
+    id: string;
+    title: string;
+    musicalKey: string;
+    bpm: number | null;
+    status: string;
+    dateStamp: string;
+    dateCircleDay: string | null;
+    lyrics: LyricsDoc;
+    scratchpad: string;
+  },
+) {
+  const found = await requireSong(db, userId, input.id, "edit");
+  const lyrics = normalizeLyrics(input.lyrics);
+  const changed = JSON.stringify(lyrics) !== JSON.stringify(found.song.lyrics_json);
+  const { error } = await db
+    .from("journal_songs")
+    .update({
+      title: input.title.trim().slice(0, 120),
+      musical_key: input.musicalKey.trim().slice(0, 20),
+      bpm: input.bpm,
+      status: statusMeta(input.status).id,
+      date_stamp: /^\d{4}-\d{2}-\d{2}$/.test(input.dateStamp)
+        ? input.dateStamp
+        : found.song.date_stamp,
+      date_circle_day: input.dateCircleDay,
+      lyrics_json: lyrics,
+      scratchpad_notes: input.scratchpad.slice(0, 20000),
+    })
+    .eq("id", input.id);
+  if (error) throw new Error("Couldn't save the page. Try again.");
+  if (changed) {
+    await db.from("journal_song_versions").insert({
+      song_id: input.id,
+      author_id: userId,
+      lyrics_snapshot: lyrics,
+    });
+  }
+  return { savedAt: new Date().toISOString(), versioned: changed };
+}
+
+export async function readPage(db: Db, userId: string, songId: string): Promise<SongPage> {
+  const { song, ownerId, access } = await requireSong(db, userId, songId, "view");
+  const { data: book } = await db
+    .from("journal_books")
+    .select("theme")
+    .eq("id", song.book_id)
+    .maybeSingle();
+
+  const [collabRes, commentRes, versionRes, memoRes, dealRes, stickerRes] = await Promise.all([
+    db.from("journal_collaborators").select("*").eq("song_id", songId).order("created_at"),
+    db.from("journal_comments").select("*").eq("song_id", songId).order("created_at"),
+    db
+      .from("journal_song_versions")
+      .select("*")
+      .eq("song_id", songId)
+      .order("created_at", { ascending: false }),
+    db.from("journal_voice_memos").select("*").eq("song_id", songId).order("created_at"),
+    db
+      .from("producer_deals")
+      .select("*")
+      .eq("song_id", songId)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+    db
+      .from("journal_stickers")
+      .select("*")
+      .eq("song_id", songId)
+      .eq("target_location", "page")
+      .order("created_at"),
+  ]);
+
+  const collaborators = ((collabRes.data ?? []) as JournalCollaborator[]).map((c) => ({
+    id: c.id,
+    legalName: c.legal_name,
+    email: c.email,
+    proposedShare: Number(c.proposed_share),
+    permission: c.permission,
+    status: c.status,
+    inviteToken: c.invite_token,
+  }));
+
+  const names = new Map<string, string>();
+  const ids = [
+    ...new Set([
+      ...((versionRes.data ?? []) as { author_id: string }[]).map((v) => v.author_id),
+      ...((commentRes.data ?? []) as { user_id: string }[]).map((c) => c.user_id),
+    ]),
+  ];
+  await Promise.all(ids.map(async (id) => names.set(id, await displayName(db, id))));
+
+  const memos: MemoView[] = await Promise.all(
+    (
+      (memoRes.data ?? []) as {
+        id: string;
+        label: string;
+        r2_key: string;
+        duration_sec: number;
+        created_at: string;
+      }[]
+    ).map(async (m) => ({
+      id: m.id,
+      label: m.label,
+      durationSec: m.duration_sec,
+      createdAt: m.created_at,
+      url: access === "none" ? null : await signed(db, JOURNAL_MEMO_BUCKET, m.r2_key),
+    })),
+  );
+
+  let deal: DealView | null = null;
+  if (dealRes.data) {
+    deal = await buildDeal(db, userId, dealRes.data as ProducerDeal);
+  }
+
+  const ownerName = await displayName(db, ownerId);
+  return {
+    song: {
+      ...summary(
+        song,
+        collaborators.map((c) => c.legalName),
+        ownerName,
+        access !== "view",
+        access === "owner",
+      ),
+      bookId: song.book_id,
+      lyrics: normalizeLyrics(song.lyrics_json),
+      scratchpad: song.scratchpad_notes,
+      reminderAt: song.reminder_at,
+      theme: (book as { theme?: string } | null)?.theme ?? JOURNAL_THEMES[0].id,
+    },
+    memos,
+    versions: (
+      (versionRes.data ?? []) as { id: string; created_at: string; author_id: string }[]
+    ).map((v) => ({
+      id: v.id,
+      createdAt: v.created_at,
+      authorId: v.author_id,
+      authorName: names.get(v.author_id) ?? "A writer",
+    })),
+    comments: (
+      (commentRes.data ?? []) as {
+        id: string;
+        user_id: string;
+        block_index: number;
+        comment_text: string;
+        created_at: string;
+      }[]
+    ).map((c) => ({
+      id: c.id,
+      userId: c.user_id,
+      authorName: names.get(c.user_id) ?? "A writer",
+      blockIndex: c.block_index,
+      text: c.comment_text,
+      createdAt: c.created_at,
+    })),
+    collaborators,
+    stickers: ((stickerRes.data ?? []) as JournalStickerRow[]).map((s) => ({
+      id: s.id,
+      stickerAsset: s.sticker_asset,
+      posX: Number(s.pos_x),
+      posY: Number(s.pos_y),
+      rotation: Number(s.rotation),
+      scale: Number(s.scale),
+      songId: s.song_id,
+      targetLocation: s.target_location,
+    })),
+    deal,
+    canEdit: access === "owner" || access === "edit",
+    isOwner: access === "owner",
+  };
+}
+
+export async function deleteSong(db: Db, userId: string, songId: string) {
+  await requireSong(db, userId, songId, "owner");
+  const { error } = await db.from("journal_songs").delete().eq("id", songId);
+  if (error) throw new Error("Couldn't remove that page. Try again.");
+  return { ok: true as const };
+}
+
+export async function setReminder(
+  db: Db,
+  userId: string,
+  songId: string,
+  reminderAt: string | null,
+) {
+  await requireSong(db, userId, songId, "edit");
+  const { error } = await db
+    .from("journal_songs")
+    .update({ reminder_at: reminderAt })
+    .eq("id", songId);
+  if (error) throw new Error("Couldn't set that reminder. Try again.");
+  return { reminderAt };
+}
+
+export async function addMemo(
+  db: Db,
+  userId: string,
+  input: { songId: string; label: string; key: string; durationSec: number },
+) {
+  await requireSong(db, userId, input.songId, "edit");
+  if (!input.key.startsWith(`${userId}/`)) throw new Error("That file isn't yours to attach.");
+  const { error } = await db.from("journal_voice_memos").insert({
+    song_id: input.songId,
+    user_id: userId,
+    label: input.label.trim().slice(0, 80),
+    r2_key: input.key,
+    duration_sec: Math.min(600, Math.max(0, Math.round(input.durationSec))),
+  });
+  if (error) {
+    if ((error.message ?? "").includes("three voice memos")) throw new Error(error.message);
+    throw new Error("Couldn't save that memo. Try again.");
+  }
+  return { ok: true as const };
+}
+
+export async function deleteMemo(db: Db, userId: string, memoId: string) {
+  const { data: memo } = await db
+    .from("journal_voice_memos")
+    .select("id, user_id, r2_key")
+    .eq("id", memoId)
+    .maybeSingle();
+  if (!memo || memo.user_id !== userId) throw new Error("That memo isn't yours.");
+  await db.storage.from(JOURNAL_MEMO_BUCKET).remove([memo.r2_key]);
+  const { error } = await db.from("journal_voice_memos").delete().eq("id", memoId);
+  if (error) throw new Error("Couldn't remove that memo. Try again.");
+  return { ok: true as const };
+}
+
+export async function addComment(
+  db: Db,
+  userId: string,
+  input: { songId: string; blockIndex: number; text: string },
+) {
+  await requireSong(db, userId, input.songId, "view");
+  const text = input.text.trim().slice(0, 2000);
+  if (!text) throw new Error("Write a note first.");
+  const { error } = await db.from("journal_comments").insert({
+    song_id: input.songId,
+    user_id: userId,
+    block_index: Math.max(0, Math.round(input.blockIndex)),
+    comment_text: text,
+  });
+  if (error) throw new Error("Couldn't post that note. Try again.");
+  return { ok: true as const };
+}
+
+export async function createJournalInvite(
+  db: Db,
+  userId: string,
+  input: {
+    songId: string;
+    legalName: string;
+    email: string;
+    share: number;
+    permission: "edit" | "comment_only";
+  },
+) {
+  await requireSong(db, userId, input.songId, "owner");
+  const token = `${crypto.randomUUID().replace(/-/g, "")}${crypto.randomUUID().slice(0, 8)}`;
+  const { data, error } = await db
+    .from("journal_collaborators")
+    .insert({
+      song_id: input.songId,
+      inviter_id: userId,
+      legal_name: input.legalName.trim().slice(0, 120),
+      email: input.email.toLowerCase(),
+      proposed_share: Math.min(100, Math.max(0, input.share)),
+      permission: input.permission,
+      invite_token: token,
+    })
+    .select("*")
+    .single();
+  if (error || !data) throw new Error("Couldn't create that invite. Try again.");
+  return data as JournalCollaborator;
+}
+
+export async function inviteByToken(db: Db, token: string) {
+  const { data: invite } = await db
+    .from("journal_collaborators")
+    .select("*")
+    .eq("invite_token", token)
+    .maybeSingle();
+  if (!invite) throw new Error("That invite link has expired or was withdrawn.");
+  const { data: song } = await db
+    .from("journal_songs")
+    .select("id, title, book_id")
+    .eq("id", invite.song_id)
+    .maybeSingle();
+  if (!song) throw new Error("That song is no longer in the journal.");
+  const { data: book } = await db
+    .from("journal_books")
+    .select("user_id")
+    .eq("id", song.book_id)
+    .maybeSingle();
+  if (!book) throw new Error("That journal is no longer available.");
+  return {
+    id: invite.id,
+    songId: song.id,
+    songTitle: song.title || "Untitled",
+    artistName: await displayName(db, book.user_id),
+    legalName: invite.legal_name,
+    email: invite.email,
+    permission: invite.permission,
+    share: Number(invite.proposed_share),
+    status: invite.status,
+  };
+}
+
+export async function acceptJournalInviteToken(db: Db, userId: string, token: string) {
+  const { data: invite } = await db
+    .from("journal_collaborators")
+    .select("*")
+    .eq("invite_token", token)
+    .maybeSingle();
+  if (!invite) throw new Error("That invite link has expired or was withdrawn.");
+  if (invite.status === "accepted" && invite.invitee_user_id && invite.invitee_user_id !== userId)
+    throw new Error("That invite has already been accepted.");
+  const { error } = await db
+    .from("journal_collaborators")
+    .update({ invitee_user_id: userId, status: "accepted" })
+    .eq("id", invite.id);
+  if (error) throw new Error("Couldn't join that song. Try again.");
+  const { data: song } = await db
+    .from("journal_songs")
+    .select("status")
+    .eq("id", invite.song_id)
+    .maybeSingle();
+  if (song && ["Idea", "In Progress"].includes(song.status)) {
+    await db.from("journal_songs").update({ status: "Collab Active" }).eq("id", invite.song_id);
+  }
+  return { songId: invite.song_id as string };
+}
+
+export async function removeCollaborator(db: Db, userId: string, collaboratorId: string) {
+  const { data: row } = await db
+    .from("journal_collaborators")
+    .select("id, song_id, inviter_id")
+    .eq("id", collaboratorId)
+    .maybeSingle();
+  if (!row || row.inviter_id !== userId)
+    throw new Error("Only the songwriter who invited them can remove them.");
+  const { error } = await db.from("journal_collaborators").delete().eq("id", collaboratorId);
+  if (error) throw new Error("Couldn't remove that collaborator. Try again.");
+  return { ok: true as const };
+}
+
+export async function saveSticker(
+  db: Db,
+  userId: string,
+  input: {
+    id?: string | undefined;
+    songId?: string | null | undefined;
+    stickerAsset: string;
+    targetLocation: "cover" | "page";
+    posX: number;
+    posY: number;
+    rotation: number;
+    scale: number;
+  },
+) {
+  const book = await ensureBook(db, userId);
+  const payload = {
+    book_id: book.id,
+    song_id: input.songId ?? null,
+    sticker_asset: input.stickerAsset.slice(0, 160),
+    target_location: input.targetLocation,
+    pos_x: Math.min(100, Math.max(0, input.posX)),
+    pos_y: Math.min(100, Math.max(0, input.posY)),
+    rotation: input.rotation,
+    scale: Math.min(4, Math.max(0.2, input.scale)),
+  };
+  if (input.id) {
+    const { data: existing } = await db
+      .from("journal_stickers")
+      .select("book_id")
+      .eq("id", input.id)
+      .maybeSingle();
+    if (existing && existing.book_id !== book.id)
+      throw new Error("That sticker isn't on your journal.");
+    if (existing) {
+      const { error } = await db.from("journal_stickers").update(payload).eq("id", input.id);
+      if (error) throw new Error("Couldn't save that sticker. Try again.");
+      return { id: input.id };
+    }
+    // The sticker layer names a new decal with its own UUID; that id becomes the row's id, so later drags update it.
+    const { error } = await db.from("journal_stickers").insert({ ...payload, id: input.id });
+    if (error) throw new Error("Couldn't place that sticker. Try again.");
+    return { id: input.id };
+  }
+  const { data, error } = await db.from("journal_stickers").insert(payload).select("id").single();
+  if (error || !data) throw new Error("Couldn't place that sticker. Try again.");
+  return { id: data.id as string };
+}
+
+export async function deleteSticker(db: Db, userId: string, id: string) {
+  const book = await ensureBook(db, userId);
+  const { error } = await db.from("journal_stickers").delete().eq("id", id).eq("book_id", book.id);
+  if (error) throw new Error("Couldn't remove that sticker. Try again.");
+  return { ok: true as const };
+}
+
+/** Everyone with a piece of the song, for the split-sheet handoff. The caller gates this on the plan. */
+export async function splitWriters(db: Db, userId: string, songId: string) {
+  const { song, ownerId } = await requireSong(db, userId, songId, "owner");
+  const ownerName = await displayName(db, ownerId);
+  const email = await accountEmail(db, ownerId);
+  const { data } = await db
+    .from("journal_collaborators")
+    .select("legal_name, email, proposed_share, status")
+    .eq("song_id", songId)
+    .order("created_at");
+  const writers = [
+    { name: ownerName, email, share: 100, role: "Songwriter" },
+    ...(
+      (data ?? []) as {
+        legal_name: string;
+        email: string;
+        proposed_share: number;
+        status: string;
+      }[]
+    ).map((c) => ({
+      name: c.legal_name,
+      email: c.email,
+      share: Number(c.proposed_share),
+      role: "Co-writer",
+    })),
+  ];
+  const total = writers.reduce((n, w) => n + w.share, 0);
+  if (writers.length > 1) writers[0]!.share = Math.max(0, writers[0]!.share - total + 100);
+  return { songTitle: song.title || "Untitled", writers };
+}
+
+// ------------------------------------------------------------------ producer deals
+
+function licenseLabel(value: string): string {
+  if (value === "limited_non_exclusive") return "Limited non-exclusive";
+  if (value === "exclusive") return "Exclusive";
+  return "Non-exclusive";
+}
+
+async function buildDeal(db: Db, userId: string, row: ProducerDeal): Promise<DealView> {
+  const { data: song } = await db
+    .from("journal_songs")
+    .select("id, title, musical_key, bpm, lyrics_json")
+    .eq("id", row.song_id)
+    .maybeSingle();
+  const { data: messages } = await db
+    .from("producer_deal_messages")
+    .select("*")
+    .eq("deal_id", row.id)
+    .order("created_at");
+  const messageRows = (messages ?? []) as ProducerDealMessage[];
+  const senderIds = [...new Set(messageRows.map((m) => m.sender_id))];
+  const names = new Map<string, string>();
+  await Promise.all(
+    [
+      ...new Set([row.songwriter_id, ...(row.producer_id ? [row.producer_id] : []), ...senderIds]),
+    ].map(async (id) => names.set(id, await displayName(db, id))),
+  );
+  const isSongwriter = row.songwriter_id === userId;
+  const isProducer = row.producer_id === userId;
+  const eligible = isSongwriter || isProducer;
+
+  let memoUrl: string | null = null;
+  if (row.share_memo && eligible) {
+    const { data: memo } = await db
+      .from("journal_voice_memos")
+      .select("r2_key")
+      .eq("song_id", row.song_id)
+      .order("created_at")
+      .limit(1)
+      .maybeSingle();
+    if (memo) memoUrl = await signed(db, JOURNAL_MEMO_BUCKET, memo.r2_key);
+  }
+
+  return {
+    id: row.id,
+    songId: row.song_id,
+    songTitle: (song as { title?: string } | null)?.title || "Untitled",
+    songwriterId: row.songwriter_id,
+    songwriterName: names.get(row.songwriter_id) ?? "The songwriter",
+    producerId: row.producer_id,
+    producerEmail: row.producer_email,
+    producerName: row.producer_id
+      ? (names.get(row.producer_id) ?? row.producer_email)
+      : row.producer_email,
+    licenseType: row.license_type,
+    licenseLabel: licenseLabel(row.license_type),
+    offerCents: row.current_offer_cents,
+    proposedById: row.proposed_by_id,
+    status: row.status,
+    statusLabel: dealStatusLabel(row.status),
+    shareLyrics: row.share_lyrics,
+    shareMemo: row.share_memo,
+    shareKeyBpm: row.share_key_bpm,
+    stems: Array.isArray(row.delivered_r2_keys) ? (row.delivered_r2_keys as string[]) : [],
+    messages: messageRows.map((m) => ({
+      id: m.id,
+      senderId: m.sender_id,
+      senderName: names.get(m.sender_id) ?? "A party",
+      action: m.action_type,
+      amountCents: m.amount_cents,
+      licenseType: m.license_type,
+      note: m.note,
+      createdAt: m.created_at,
+    })),
+    lyrics:
+      row.share_lyrics && eligible
+        ? normalizeLyrics((song as { lyrics_json?: unknown } | null)?.lyrics_json)
+        : null,
+    musicalKey: row.share_key_bpm
+      ? ((song as { musical_key?: string } | null)?.musical_key ?? "")
+      : "",
+    bpm: row.share_key_bpm ? ((song as { bpm?: number | null } | null)?.bpm ?? null) : null,
+    memoUrl,
+    isSongwriter,
+    isProducer,
+  };
+}
+
+export async function createDeal(
+  db: Db,
+  userId: string,
+  input: {
+    songId: string;
+    producerEmail: string;
+    licenseType: string;
+    offerCents: number;
+    shareLyrics: boolean;
+    shareMemo: boolean;
+    shareKeyBpm: boolean;
+  },
+): Promise<ProducerDeal> {
+  await requireSong(db, userId, input.songId, "owner");
+  const { data, error } = await db
+    .from("producer_deals")
+    .insert({
+      song_id: input.songId,
+      songwriter_id: userId,
+      producer_email: input.producerEmail.toLowerCase(),
+      invite_token: `deal-${crypto.randomUUID()}`,
+      license_type: input.licenseType,
+      current_offer_cents: Math.max(0, Math.round(input.offerCents)),
+      proposed_by_id: userId,
+      share_lyrics: input.shareLyrics,
+      share_memo: input.shareMemo,
+      share_key_bpm: input.shareKeyBpm,
+    })
+    .select("*")
+    .single();
+  if (error || !data) throw new Error("Couldn't open the deal room. Try again.");
+  await db.from("producer_deal_messages").insert({
+    deal_id: data.id,
+    sender_id: userId,
+    action_type: "offer",
+    amount_cents: data.current_offer_cents,
+    license_type: data.license_type,
+    note: "The first offer is on the table.",
+  });
+  return data;
+}
+
+export async function dealByToken(db: Db, token: string) {
+  const { data } = await db
+    .from("producer_deals")
+    .select("*")
+    .eq("invite_token", token)
+    .maybeSingle();
+  if (!data) throw new Error("That deal link has expired or was withdrawn.");
+  return data;
+}
+
+export async function acceptDeal(db: Db, userId: string, token: string) {
+  const row = await dealByToken(db, token);
+  if (row.producer_id && row.producer_id !== userId)
+    throw new Error("This deal room is already linked to another producer.");
+  const { error } = await db
+    .from("producer_deals")
+    .update({ producer_id: userId })
+    .eq("id", row.id);
+  if (error) throw new Error("Couldn't join that deal room. Try again.");
+  return { dealId: row.id };
+}
+
+export async function readDeal(db: Db, userId: string, dealId: string): Promise<DealView> {
+  const { data } = await db.from("producer_deals").select("*").eq("id", dealId).maybeSingle();
+  if (!data) throw new Error("That deal room doesn't exist.");
+  if (data.songwriter_id !== userId && data.producer_id !== userId)
+    throw new Error("That deal room is for the two parties only.");
+  return buildDeal(db, userId, data);
+}
+
+export async function listDeals(db: Db, userId: string): Promise<DealView[]> {
+  const { data } = await db
+    .from("producer_deals")
+    .select("*")
+    .or(`songwriter_id.eq.${userId},producer_id.eq.${userId}`)
+    .order("updated_at", { ascending: false });
+  return Promise.all(((data ?? []) as ProducerDeal[]).map((row) => buildDeal(db, userId, row)));
+}
+
+export async function addDealMessage(
+  db: Db,
+  userId: string,
+  dealId: string,
+  action: string,
+  input: { amountCents?: number | null; licenseType?: string | null; note?: string },
+): Promise<DealView> {
+  const { data: row } = await db.from("producer_deals").select("*").eq("id", dealId).maybeSingle();
+  if (!row) throw new Error("That deal room doesn't exist.");
+  if (row.songwriter_id !== userId && row.producer_id !== userId)
+    throw new Error("That deal room is for the two parties only.");
+  const isSongwriter = row.songwriter_id === userId;
+  const producer = row.producer_id === userId;
+
+  const patch: Partial<ProducerDeal> = {};
+  if (action === "counter_offer") {
+    if (!["pending", "countered"].includes(row.status))
+      throw new Error("The offer stage is over; this room can no longer be countered.");
+    if (!input.amountCents || input.amountCents <= 0) throw new Error("Enter the counter amount.");
+    if (row.proposed_by_id === userId)
+      throw new Error("Wait for the other side to answer your offer.");
+    patch.current_offer_cents = Math.round(input.amountCents);
+    patch.license_type = input.licenseType ?? row.license_type;
+    patch.proposed_by_id = userId;
+    patch.status = "countered";
+  } else if (action === "accept") {
+    if (row.proposed_by_id === userId)
+      throw new Error("The other side has to accept your own offer.");
+    if (!["pending", "countered"].includes(row.status))
+      throw new Error("This deal is past the offer stage.");
+    patch.status = "accepted_awaiting_payment";
+  } else if (action === "decline") {
+    // Once money is in escrow a decline would strand it, so the room is past declining.
+    if (!["pending", "countered", "accepted_awaiting_payment"].includes(row.status))
+      throw new Error("This deal can no longer be declined in the room; contact support.");
+    patch.status = "declined";
+  } else if (action === "stems_delivered") {
+    if (!producer) throw new Error("Only the producer delivers the stems.");
+    if (row.status !== "escrow_funded") throw new Error("The funds have to be in escrow first.");
+    patch.status = "stems_uploaded";
+  } else if (action === "approved") {
+    if (!isSongwriter) throw new Error("Only the songwriter approves the delivery.");
+    if (row.status !== "stems_uploaded") throw new Error("There are no stems to approve yet.");
+    patch.status = "completed";
+  } else if (action !== "note") {
+    throw new Error("That isn't an action this room takes.");
+  }
+
+  if (Object.keys(patch).length) {
+    const { error } = await db.from("producer_deals").update(patch).eq("id", dealId);
+    if (error) throw new Error("Couldn't move the deal forward. Try again.");
+  }
+  await db.from("producer_deal_messages").insert({
+    deal_id: dealId,
+    sender_id: userId,
+    action_type: action,
+    amount_cents: input.amountCents ?? null,
+    license_type: input.licenseType ?? null,
+    note: (input.note ?? "").slice(0, 4000),
+  });
+  return readDeal(db, userId, dealId);
+}
+
+export async function markDealFunded(
+  db: Db,
+  userId: string,
+  dealId: string,
+  paymentIntent: string,
+  sessionId: string,
+) {
+  const { data: row } = await db.from("producer_deals").select("*").eq("id", dealId).maybeSingle();
+  if (!row) throw new Error("That deal room doesn't exist.");
+  if (row.songwriter_id !== userId) throw new Error("Only the songwriter funds this deal.");
+  if (
+    row.status === "escrow_funded" ||
+    row.status === "stems_uploaded" ||
+    row.status === "completed"
+  )
+    return { status: row.status };
+  const { error } = await db
+    .from("producer_deals")
+    .update({
+      status: "escrow_funded",
+      stripe_payment_intent_id: paymentIntent,
+      stripe_session_id: sessionId,
+    })
+    .eq("id", dealId);
+  if (error)
+    throw new Error("The payment went through but the room couldn't record it. Contact support.");
+  await db.from("producer_deal_messages").insert({
+    deal_id: dealId,
+    sender_id: userId,
+    action_type: "note",
+    note: "Payment is in escrow. The producer can deliver the stems.",
+  });
+  return { status: "escrow_funded" };
+}
+
+export async function recordStems(db: Db, userId: string, dealId: string, keys: string[]) {
+  const { data: row } = await db.from("producer_deals").select("*").eq("id", dealId).maybeSingle();
+  if (!row || row.producer_id !== userId)
+    throw new Error("Only the linked producer delivers stems.");
+  if (!keys.length || keys.some((k) => !k.startsWith(`${userId}/`)))
+    throw new Error("Those files don't belong to your account.");
+  const existing = Array.isArray(row.delivered_r2_keys) ? (row.delivered_r2_keys as string[]) : [];
+  const { error } = await db
+    .from("producer_deals")
+    .update({ delivered_r2_keys: [...existing, ...keys], status: "stems_uploaded" })
+    .eq("id", dealId);
+  if (error) throw new Error("Couldn't record the delivery. Try again.");
+  await db.from("producer_deal_messages").insert({
+    deal_id: dealId,
+    sender_id: userId,
+    action_type: "stems_delivered",
+    note: `${keys.length} stem file${keys.length === 1 ? "" : "s"} delivered.`,
+  });
+  return { ok: true as const };
+}
+
+// ------------------------------------------------------------------ beat store
+
+async function beatView(db: Db, userId: string, row: ProducerBeat): Promise<BeatView> {
+  return {
+    id: row.id,
+    producerId: row.producer_id,
+    producerName: await displayName(db, row.producer_id),
+    title: row.title,
+    musicalKey: row.musical_key,
+    bpm: row.bpm,
+    genre: row.genre,
+    previewUrl: await signed(db, "producer-beats", row.preview_r2_key, ONE_HOUR * 12),
+    taggedPreview: row.tagged_preview,
+    nonExclusiveCents: row.non_exclusive_price_cents,
+    trackoutCents: row.trackout_price_cents,
+    exclusiveCents: row.exclusive_price_cents,
+    requireBuyerProIpi: row.require_buyer_pro_ipi,
+    isPublished: row.is_published,
+    isMine: row.producer_id === userId,
+    createdAt: row.created_at,
+  };
+}
+
+export async function listBeats(db: Db, userId: string): Promise<BeatView[]> {
+  const { data } = await db
+    .from("producer_beats")
+    .select("*")
+    .order("created_at", { ascending: false });
+  const rows = ((data ?? []) as ProducerBeat[]).filter(
+    (b) => b.is_published || b.producer_id === userId,
+  );
+  return Promise.all(rows.map((row) => beatView(db, userId, row)));
+}
+
+export async function saveBeat(
+  db: Db,
+  userId: string,
+  input: {
+    id?: string | undefined;
+    title: string;
+    musicalKey: string;
+    bpm: number | null;
+    genre: string;
+    previewKey: string;
+    taggedPreview: boolean;
+    nonExclusiveCents: number;
+    trackoutCents: number;
+    exclusiveCents: number;
+    requireBuyerProIpi: boolean;
+    isPublished: boolean;
+  },
+) {
+  const payload = {
+    producer_id: userId,
+    title: input.title.trim().slice(0, 120),
+    musical_key: input.musicalKey.trim().slice(0, 20),
+    bpm: input.bpm,
+    genre: input.genre.trim().slice(0, 60),
+    preview_r2_key: input.previewKey,
+    tagged_preview: input.taggedPreview,
+    non_exclusive_price_cents: Math.max(0, Math.round(input.nonExclusiveCents)),
+    trackout_price_cents: Math.max(0, Math.round(input.trackoutCents)),
+    exclusive_price_cents: Math.max(0, Math.round(input.exclusiveCents)),
+    require_buyer_pro_ipi: input.requireBuyerProIpi,
+    is_published: input.isPublished,
+  };
+  if (input.previewKey && !input.previewKey.startsWith(`${userId}/`))
+    throw new Error("That preview isn't in your folder.");
+  if (input.id) {
+    const { error } = await db
+      .from("producer_beats")
+      .update(payload)
+      .eq("id", input.id)
+      .eq("producer_id", userId);
+    if (error) throw new Error("Couldn't save that beat. Try again.");
+    return { id: input.id };
+  }
+  const { data, error } = await db.from("producer_beats").insert(payload).select("id").single();
+  if (error || !data) throw new Error("Couldn't list that beat. Try again.");
+  return { id: data.id as string };
+}
+
+export async function deleteBeat(db: Db, userId: string, id: string) {
+  const { error } = await db.from("producer_beats").delete().eq("id", id).eq("producer_id", userId);
+  if (error) throw new Error("Couldn't remove that beat. Try again.");
+  return { ok: true as const };
+}
+
+export async function getBeat(db: Db, beatId: string) {
+  const { data } = await db.from("producer_beats").select("*").eq("id", beatId).maybeSingle();
+  if (!data) throw new Error("That beat isn't in the store.");
+  return data;
+}
+
+export async function openOrder(
+  db: Db,
+  userId: string,
+  input: {
+    beat: ProducerBeat;
+    tier: BeatTier;
+    amountCents: number;
+    legalName: string;
+    pro: string;
+    ipi: string;
+  },
+): Promise<BeatOrder> {
+  if (input.beat.producer_id === userId) throw new Error("You can't buy your own beat.");
+  if (!input.beat.is_published) throw new Error("That beat isn't for sale.");
+  const { data, error } = await db
+    .from("beat_orders")
+    .insert({
+      beat_id: input.beat.id,
+      buyer_id: userId,
+      producer_id: input.beat.producer_id,
+      license_tier: input.tier,
+      amount_cents: input.amountCents,
+      buyer_legal_name: input.legalName.trim().slice(0, 160),
+      buyer_pro: input.pro.trim().slice(0, 40),
+      buyer_ipi: input.ipi.trim().slice(0, 40),
+    })
+    .select("*")
+    .single();
+  if (error || !data) throw new Error("Couldn't open that order. Try again.");
+  return data;
+}
+
+export async function markOrderPaid(
+  db: Db,
+  userId: string,
+  orderId: string,
+  paymentIntent: string,
+  sessionId: string,
+) {
+  const { data: row } = await db.from("beat_orders").select("*").eq("id", orderId).maybeSingle();
+  if (!row) throw new Error("That order doesn't exist.");
+  if (row.buyer_id !== userId) throw new Error("That order belongs to another buyer.");
+  if (row.paid_at) return { paid: true as const };
+  const { error } = await db
+    .from("beat_orders")
+    .update({
+      paid_at: new Date().toISOString(),
+      stripe_payment_intent_id: paymentIntent,
+      stripe_session_id: sessionId,
+    })
+    .eq("id", orderId);
+  if (error)
+    throw new Error("The payment went through but the order couldn't record it. Contact support.");
+  return { paid: true as const };
+}
+
+export async function listOrders(db: Db, userId: string): Promise<OrderView[]> {
+  const { data } = await db
+    .from("beat_orders")
+    .select("*")
+    .or(`buyer_id.eq.${userId},producer_id.eq.${userId}`)
+    .order("created_at", { ascending: false });
+  const rows = (data ?? []) as BeatOrder[];
+  const beats = new Map<string, string>();
+  const ids = [...new Set(rows.map((r) => r.beat_id))];
+  if (ids.length) {
+    const { data: beatRows } = await db.from("producer_beats").select("id, title").in("id", ids);
+    for (const b of (beatRows ?? []) as { id: string; title: string }[]) beats.set(b.id, b.title);
+  }
+  return rows.map((r) => ({
+    id: r.id,
+    beatId: r.beat_id,
+    beatTitle: beats.get(r.beat_id) ?? "Beat",
+    tier: r.license_tier,
+    amountCents: r.amount_cents,
+    legalName: r.buyer_legal_name,
+    paidAt: r.paid_at,
+    createdAt: r.created_at,
+    buyerIsMe: r.buyer_id === userId,
+  }));
+}
+
+export function beatTierLabel(tier: string): string {
+  return BEAT_TIER_LABELS[tier as BeatTier] ?? tier;
+}
+
+export type { BeatTier, DealStatus, SongStatus };

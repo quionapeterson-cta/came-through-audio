@@ -77,7 +77,7 @@ Script"`), `SIGNATURE_CSS` for the screen, `SIGNATURE_FILE` for the `.ttf` a PDF
   (`iced-private-jet`, `gold-watch`, `diamond-vinyl`, `crystal-butterfly`, `gold-microphone`, …), so a sticker is never
   listed under a word its own picture does not show. Read the picture before naming one.
 - **Nothing awards a sticker**: no `BadgeDef`, no `metric`, no `goal`, no `every`, no pop-up, no shelf. A journal sticker
-  is something a member places on a page in the journal build that is still to come. Never wire one into badges.ts,
+  is something a member places on a cover or a page in the Songwriter's Journal. Never wire one into badges.ts,
   badge-rules.ts or the Badge Protocol queue to make it "live" — a picture being in the bucket is not a badge.
 - **Every sticker is transparent, 512 × 512 and under 120 KB**, the same file rule as badge art. The ten `image_*` files
   that arrived as square RGB JPEG-style renders with a white box behind them were un-matted from their edges (the white
@@ -89,6 +89,30 @@ Script"`), `SIGNATURE_CSS` for the screen, `SIGNATURE_FILE` for the `.ttf` a PDF
 - **One path rule**: `journal-stickers.ts` holds the literal `/journal stickers/<slug>.webp` and `artUrl()` is still the
   only place that knows the bucket. Never hard-code the bucket address, and keep the repo copy so local dev and tests
   render.
+
+## Songwriter's Journal (always follow)
+
+- **The Journal is free and it lives inside Contracts & Blueprints**, immediately before Working On: one book per member,
+  a possessive title from their own name, four themes, a table of contents and a page per song. Never put it behind a tier,
+  and never split it into a separate workspace tab.
+- **A song is private until an invite is accepted.** An invite names one song, carries an email, a proposed share and a
+  permission (`edit` or `comment`), and grants nothing until the invited account accepts it. Shares on a song must sum to
+  100 or less. The owner and accepted co-writers can listen to shared memos and read margin notes; only `edit` lets a
+  co-writer change lyrics. The server checks every call (`journal.server.ts`) and RLS is the second lock — never rely on
+  the UI's read-only state for privacy.
+- **Versions are snapshots and cannot be rewritten** (`journal_song_versions`), and a song keeps at most **three memos**
+  (`journal-memos` bucket, private signed URLs). Both are database triggers, so a new write path must not try to bypass
+  them. The pure rules — themes, title, syllable count, rhyme engine, chord pads, prices, licenses — live in
+  `src/lib/journal.ts` and are tested there; do not duplicate them in the UI.
+- **The deal room holds the money on the platform, not with the producer.** Stripe Checkout funds the deal, the agreed
+  amount and the 10% platform fee (`platform_fee_bps`) are recorded, and stems unlock for the writer. There is no
+  marketplace Connect payout and no purchase download yet; a hosted-checkout return is what confirms payment (there is
+  no webhook), so never describe a pending order or deal as paid or delivered.
+- **The split-sheet bridge is a gate, not a generator.** The Journal shows the accepted writers and shares and sends the
+  member to the existing Catalog split-sheet flow; it does not write split-sheet rows itself, because those are tied to
+  a catalog track. Keep it that way until catalog songs and journal songs are deliberately linked.
+- **Beat buyers must have a PRO and an IPI** (or none at all only when the producer leaves both blank). A preview is a
+  private signed URL; the price always comes from the tier column on the beat, never from the client.
 
 ## Badge Art Protocol (always follow)
 

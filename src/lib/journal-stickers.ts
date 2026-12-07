@@ -3,9 +3,8 @@
  *
  * These are stickers, not badges: nothing here is awarded, counted or unlocked, and no metric reaches it. They are the
  * pictures the founder dropped in the bucket, cleaned up, renamed and gathered into `journal stickers/` — the one folder
- * they are served from, the old `songwriter journal/` folder having been removed — waiting for the journal sticker page
- * that is still to be built. A sticker is something a member places on a page; it never appears on
- * a badge shelf and never pops up.
+ * they are served from, the old `songwriter journal/` folder having been removed. A sticker is something a member places
+ * on a cover or a page in `Journal.tsx`; it never appears on a badge shelf and never pops up.
  *
  * The first 21 files held 17 pictures: five `IMG_*.webp` copies were the same art as five `cta_*.png` masters, so the
  * duplicates are gone. The second drop added 107 more, one picture each. Many of them arrived with a pink/magenta fringe
