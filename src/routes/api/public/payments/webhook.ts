@@ -851,10 +851,28 @@ export const Route = createFileRoute("/api/public/payments/webhook")({
             // A delayed payment method completes unpaid and clears later: both events are handled, or a bank debit
             // buyer pays and gets nothing. checkoutCompleted is idempotent (both writes upsert on their Stripe id).
             case "checkout.session.completed":
-            case "checkout.session.async_payment_succeeded":
-              await checkoutCompleted(event.data.object as Stripe.Checkout.Session, env);
-              await sendReceipt(event.data.object as Stripe.Checkout.Session, env);
+            case "checkout.session.async_payment_succeeded": {
+              const session = event.data.object as Stripe.Checkout.Session;
+              // A journal deal or a beat order is recorded by its own handler, which returns false for every other
+              // checkout so the plan, kit and contract paths are untouched (founder, 2026-12-07).
+              const { journalCheckoutCompleted } = await import("@/lib/journal-payments.server");
+              const journal = await journalCheckoutCompleted(session);
+              if (!journal) {
+                await checkoutCompleted(session, env);
+                await sendReceipt(session, env);
+              }
               break;
+            }
+            // A producer finished, or changed, their Stripe payout setup. Stripe sends this on the Connect endpoint;
+            // where that points at this URL, the row that decides whether a transfer can go is refreshed here.
+            case "account.updated": {
+              const { syncPayoutAccountFromStripe } = await import("@/lib/payouts.server");
+              await syncPayoutAccountFromStripe(
+                db() as unknown as Parameters<typeof syncPayoutAccountFromStripe>[0],
+                event.data.object as Stripe.Account,
+              );
+              break;
+            }
             case "customer.subscription.created":
               await syncSubscription(env, (event.data.object as { id: string }).id);
               break;

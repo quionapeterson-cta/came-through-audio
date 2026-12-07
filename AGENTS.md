@@ -66,7 +66,10 @@ Script"`), `SIGNATURE_CSS` for the screen, `SIGNATURE_FILE` for the `.ttf` a PDF
 - **The Songwriter Journal art is a sticker set, not a badge set** (founder, 2026-11-29): the bucket's drops held 129
   files and 123 pictures. The first 21 held 17 (five `IMG_*.webp` copies were the same art as five `cta_*.png` masters),
   the second drop added 107, and one of the 124 was the same microphone badge as `lyrics-embedded` filed under
-  `crowned-soundproof`, so it is gone. All 123 are listed in `src/lib/journal-stickers.ts` and served at
+  `crowned-soundproof`, so it is gone. All 123 are listed in `src/lib/journal-stickers.ts`, joined by the eleven
+  songwriter badge pictures held in `public/icons/playful/singe songwriter png/` with no `BadgeDef` (the bedazzled
+  journal, the journal with headphones, the two sofa sessions, the voice memo, the guitar, playlist placement, placement
+  locked, the gramophone, the vintage radio and the diamond songbook), which are stickers now too — 134 in all — and served at
   `/journal stickers/<slug>.webp` — one folder name in the bucket and in `public/journal stickers/`, which is what a
   preview serves when `VITE_ART_BASE` is unset. `scripts/upload-journal-stickers-r2.mjs` (run by the founder, like the
   royalty health rename) puts them there and deletes the older `songwriter journal/` and
@@ -94,7 +97,8 @@ Script"`), `SIGNATURE_CSS` for the screen, `SIGNATURE_FILE` for the `.ttf` a PDF
 
 - **The Journal is free and it lives inside Contracts & Blueprints**, immediately before Working On: one book per member,
   a possessive title from their own name, four themes, a table of contents and a page per song. Never put it behind a tier,
-  and never split it into a separate workspace tab.
+  and never split it into a separate workspace tab — it is a Free feature in the plan chart (`PLAN_FEATURES`) and opens
+  for a Free account like any other tab.
 - **A song is private until an invite is accepted.** An invite names one song, carries an email, a proposed share and a
   permission (`edit` or `comment`), and grants nothing until the invited account accepts it. Shares on a song must sum to
   100 or less. The owner and accepted co-writers can listen to shared memos and read margin notes; only `edit` lets a
@@ -108,6 +112,14 @@ Script"`), `SIGNATURE_CSS` for the screen, `SIGNATURE_FILE` for the `.ttf` a PDF
   amount and the 10% platform fee (`platform_fee_bps`) are recorded, and stems unlock for the writer. There is no
   marketplace Connect payout and no purchase download yet; a hosted-checkout return is what confirms payment (there is
   no webhook), so never describe a pending order or deal as paid or delivered.
+- **Journal invite mail is invite mail** (founder, 2026-12-07): the co-writer invite and the producer-deal invite apply
+  the same limits as the split sheet — 25 a day per sender, 6 a day per recipient, 3 per invite, `cleanInviteText` on
+  sender-typed names and titles, `invite_blocklist`, and the signed opt-out footer — and are counted in `invite_sends`
+  before the screen says a send went out. A blocked send creates no invite row.
+- **Producer payouts are Stripe Express transfers of the recorded share** (founder, 2026-12-07): one account per
+  producer, gross less the row's `platform_fee_bps` (`src/lib/payouts.ts`), released on the approved deal or the paid
+  beat order with an idempotency key per row. A row never reads `paid` without a `stripe_transfer_id`, and a producer
+  with no connected account leaves the money `pending` rather than failing the approval or the order.
 - **The split-sheet bridge is a gate, not a generator.** The Journal shows the accepted writers and shares and sends the
   member to the existing Catalog split-sheet flow; it does not write split-sheet rows itself, because those are tied to
   a catalog track. Keep it that way until catalog songs and journal songs are deliberately linked.

@@ -1,6 +1,14 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { cleanInviteText, inviteBlockReason } from "@/lib/invite-limits";
+import {
+  payoutStatus,
+  releaseDealPayout,
+  releaseOrderPayout,
+  startPayoutOnboarding,
+  syncPayoutAccount,
+} from "@/lib/payouts.server";
 import {
   BEAT_PLATFORM_FEE_BPS,
   GENRE_VOICINGS,
@@ -80,6 +88,7 @@ async function sendInviteEmail(input: {
   url: string;
   key: string;
   reason: string;
+  optOutUrl?: string | undefined;
 }): Promise<boolean> {
   const [{ emailLayout, escapeHtml, SITE_URL }, { sendMail }] = await Promise.all([
     import("@/lib/email-layout"),
@@ -91,7 +100,11 @@ async function sendInviteEmail(input: {
      <p style="margin:0 0 16px;font-size:15px;line-height:1.7">${esc(input.body)}</p>
      <p style="margin:24px 0"><a href="${input.url}" style="display:inline-block;background:#004AAD;color:#ffffff;text-decoration:none;font-weight:700;padding:13px 22px;border-radius:8px">${esc(input.cta)}</a></p>
      <p style="margin:0;font-size:12px;color:#666;line-height:1.6">Or paste this link into your browser:<br /><a href="${input.url}" style="color:#004AAD;word-break:break-all">${esc(input.url)}</a></p>`,
-    { reason: input.reason, preheader: input.heading },
+    {
+      reason: input.reason,
+      preheader: input.heading,
+      ...(input.optOutUrl ? { optOutUrl: input.optOutUrl } : {}),
+    },
   );
   try {
     const sent = await sendMail({
@@ -105,6 +118,100 @@ async function sendInviteEmail(input: {
   } catch (error) {
     console.error("Journal invite email failed:", error);
     return false;
+  }
+}
+
+/**
+ * The invite limits the split-sheet mail already lives by (founder, 2026-12-07): a journal invite is one message to one
+ * named person about one song, so it counts in the same server-side log — 25 a day per sender, six a day to one
+ * address, three per invite, and never to someone who switched invites off. `invite-limits.ts` holds the numbers.
+ */
+async function journalInviteBlockReason(
+  client: Db,
+  senderId: string,
+  recipient: string,
+  row: { collaboratorId?: string; dealId?: string } = {},
+): Promise<string | null> {
+  const since = new Date(Date.now() - 86_400_000).toISOString();
+  const sends = () => client.from("invite_sends" as never);
+  let rowSends: string[] = [];
+  if (row.collaboratorId) {
+    const { data } = await sends()
+      .select("sent_at")
+      .eq("journal_collaborator_id" as never, row.collaboratorId as never);
+    rowSends = ((data ?? []) as { sent_at: string }[]).map((r) => r.sent_at);
+  } else if (row.dealId) {
+    const { data } = await sends()
+      .select("sent_at")
+      .eq("journal_deal_id" as never, row.dealId as never);
+    rowSends = ((data ?? []) as { sent_at: string }[]).map((r) => r.sent_at);
+  }
+  const [senderToday, recipientToday, blocked] = await Promise.all([
+    sends()
+      .select("id", { count: "exact", head: true })
+      .eq("sender_id" as never, senderId as never)
+      .gte("sent_at" as never, since as never),
+    sends()
+      .select("id", { count: "exact", head: true })
+      .eq("recipient_email" as never, recipient as never)
+      .gte("sent_at" as never, since as never),
+    client
+      .from("invite_blocklist" as never)
+      .select("email")
+      .eq("email" as never, recipient as never)
+      .maybeSingle(),
+  ]);
+  return inviteBlockReason({
+    senderToday: (senderToday as { count?: number | null }).count ?? 0,
+    rowSends,
+    recipientToday: (recipientToday as { count?: number | null }).count ?? 0,
+    blocked: !!(blocked as { data?: unknown }).data,
+  });
+}
+
+/** One row per invite that actually went out, so the limits above can count it. A failed send logs nothing. */
+async function logJournalInvite(
+  client: Db,
+  senderId: string,
+  recipient: string,
+  row: { collaboratorId?: string; dealId?: string },
+) {
+  const payload: Record<string, unknown> = {
+    sender_id: senderId,
+    recipient_email: recipient.toLowerCase(),
+  };
+  if (row.collaboratorId) payload["journal_collaborator_id"] = row.collaboratorId;
+  if (row.dealId) payload["journal_deal_id"] = row.dealId;
+  const { error } = await client.from("invite_sends" as never).insert(payload as never);
+  if (!error) return;
+  // The journal columns arrive with 20261207130000. Until that migration is on the project, the code that counts the
+  // daily limits must still run: the row is written against the columns the table already has, so a journal invite is
+  // never mail that skips the log.
+  if (/column .* does not exist/i.test(error.message)) {
+    const fallback = await client
+      .from("invite_sends" as never)
+      .insert({ sender_id: senderId, recipient_email: recipient.toLowerCase() } as never);
+    if (!fallback.error) return;
+    console.error("Couldn't log a journal invite send:", fallback.error.message);
+    return;
+  }
+  console.error("Couldn't log a journal invite send:", error.message);
+}
+
+/** The footer's "Don't send me invites" link, signed for this address. */
+async function inviteOptOutUrl(email: string): Promise<string | undefined> {
+  try {
+    const [{ SITE_URL }, { optOutToken }] = await Promise.all([
+      import("@/lib/email-layout"),
+      import("./invite-optout.server"),
+    ]);
+    return `${SITE_URL}/invites/stop?e=${encodeURIComponent(email)}&t=${optOutToken(email)}`;
+  } catch (error) {
+    // A deployment with no SESSION_SECRET cannot sign opt-out links at all: the footer is left out of the mail, which is
+    // expected there, so every page view does not print a stack trace. Any other failure is still worth seeing.
+    if (!(error instanceof Error) || !/not configured/i.test(error.message))
+      console.error("Couldn't sign the journal invite opt-out link:", error);
+    return undefined;
   }
 }
 
@@ -225,22 +332,33 @@ export const inviteJournalCollaborator = createServerFn({ method: "POST" })
         `Those shares already add up to ${used}%. Leave room for the rest of the song.`,
       );
 
+    // The same limits the split-sheet invite lives by, checked before an invite row exists: a blocked send creates
+    // nothing, so a member who switched invites off never even gets a pending invite to see.
+    const recipient = data.email.toLowerCase();
+    const blocked = await journalInviteBlockReason(client, context.userId, recipient);
+    if (blocked) throw new Error(blocked);
+
     const invite = await createJournalInvite(client, context.userId, data);
-    const artist = await displayName(client, context.userId);
+    const artist = cleanInviteText(await displayName(client, context.userId)) || "A songwriter";
+    const title = cleanInviteText(page.song.title) || "Untitled";
     const path = journalInvitePath(invite.invite_token);
     // Mail always points at the published site, never at the preview host the request arrived on.
     const { SITE_URL } = await import("@/lib/email-layout");
     const url = `${SITE_URL}${path}`;
     const emailed = await sendInviteEmail({
-      to: data.email,
-      subject: `${artist} invited you to write “${page.song.title || "Untitled"}”`,
+      to: recipient,
+      subject: `${artist} invited you to write “${title}”`,
       heading: "Your first stop before distribution",
-      body: `${artist} invited you to collaborate on their new song “${page.song.title || "Untitled"}” in the Songwriter's Journal. The page is free to open: your ${data.share}% share and ${data.permission === "edit" ? "edit" : "view and comment"} permission are already set.`,
+      body: `${artist} invited you to collaborate on their new song “${title}” in the Songwriter's Journal. The page is free to open: your ${data.share}% share and ${data.permission === "edit" ? "edit" : "view and comment"} permission are already set.`,
       cta: "Join Collaboration Session",
       url,
       key: `journal-invite-${invite.id}`,
-      reason: `${artist} added you as a co-writer on “${page.song.title || "Untitled"}”.`,
+      reason: `${artist} added you as a co-writer on “${title}”.`,
+      optOutUrl: await inviteOptOutUrl(recipient),
     });
+    if (emailed) {
+      await logJournalInvite(client, context.userId, recipient, { collaboratorId: invite.id });
+    }
     return { inviteUrl: url, emailed, inviteToken: invite.invite_token, id: invite.id };
   });
 
@@ -417,21 +535,30 @@ export const startProducerDeal = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     const client = await db();
+    // A deal-room invite is invite mail too: the same daily and per-address limits, and the same opt-out list.
+    const recipient = data.producerEmail.toLowerCase();
+    const blocked = await journalInviteBlockReason(client, context.userId, recipient);
+    if (blocked) throw new Error(blocked);
     const deal = await createDeal(client, context.userId, data);
     const page = await readPage(client, context.userId, data.songId);
-    const artist = await displayName(client, context.userId);
+    const artist = cleanInviteText(await displayName(client, context.userId)) || "A songwriter";
+    const title = cleanInviteText(page.song.title) || "Untitled";
     const { SITE_URL } = await import("@/lib/email-layout");
     const url = `${SITE_URL}/journal/deal/${deal.invite_token}`;
     const emailed = await sendInviteEmail({
-      to: data.producerEmail,
-      subject: `${artist} opened a producer deal for “${page.song.title || "Untitled"}”`,
+      to: recipient,
+      subject: `${artist} opened a producer deal for “${title}”`,
       heading: "A deal room is open",
-      body: `${artist} wants to work with you on “${page.song.title || "Untitled"}”. The offer is ${formatCents(data.offerCents)} for a ${data.licenseType.replace(/_/g, " ")} license. Open the room to see what they shared, counter the offer, or accept it.`,
+      body: `${artist} wants to work with you on “${title}”. The offer is ${formatCents(data.offerCents)} for a ${data.licenseType.replace(/_/g, " ")} license. Open the room to see what they shared, counter the offer, or accept it.`,
       cta: "Open the deal room",
       url,
       key: `producer-deal-${deal.id}`,
       reason: `${artist} opened a producer deal with you on Came Through Audio.`,
+      optOutUrl: await inviteOptOutUrl(recipient),
     });
+    if (emailed) {
+      await logJournalInvite(client, context.userId, recipient, { dealId: deal.id });
+    }
     return { dealId: deal.id, inviteUrl: url, emailed };
   });
 
@@ -493,13 +620,25 @@ export const sendProducerDealAction = createServerFn({ method: "POST" })
       })
       .parse(d),
   )
-  .handler(async ({ data, context }) =>
-    addDealMessage(await db(), context.userId, data.dealId, data.action, {
+  .handler(async ({ data, context }) => {
+    const client = await db();
+    const view = await addDealMessage(client, context.userId, data.dealId, data.action, {
       amountCents: data.amountCents ?? null,
       licenseType: data.licenseType ?? null,
       note: data.note,
-    }),
-  );
+    });
+    // Approving the delivery is the release: the producer's share moves to their own account now, once. A payout that
+    // cannot go yet leaves the row 'pending' and never fails the approval itself.
+    if (data.action === "approved") {
+      try {
+        await releaseDealPayout(client, data.dealId);
+      } catch (error) {
+        console.error("Producer payout after approval failed:", error);
+      }
+      return readDeal(client, context.userId, data.dealId);
+    }
+    return view;
+  });
 
 async function stripeForCheckout() {
   const [{ createStripeClient }, { getPaymentsEnvironment }] = await Promise.all([
@@ -755,7 +894,88 @@ export const confirmBeatOrder = createServerFn({ method: "POST" })
         : session.payment_intent
           ? session.payment_intent.id
           : "";
-    return markOrderPaid(await db(), context.userId, data.orderId, intent, session.id);
+    const client = await db();
+    const paid = await markOrderPaid(client, context.userId, data.orderId, intent, session.id);
+    // The producer's share follows the payment: a beat license is delivered at once, so there is nothing to wait for.
+    try {
+      await releaseOrderPayout(client, data.orderId);
+    } catch (error) {
+      console.error("Producer payout after a beat order failed:", error);
+    }
+    return paid;
+  });
+
+// ------------------------------------------------------------------ producer payouts
+
+/**
+ * A missing Stripe key is a deployment gap the member can neither see nor fix, so the toast says payouts are not on yet
+ * rather than naming an environment variable. Anything else keeps its own message.
+ */
+function payoutError(error: unknown): Error {
+  if (error instanceof Error && /is not configured/.test(error.message))
+    return new Error("Payouts aren't switched on yet. Please try again shortly.");
+  return error instanceof Error ? error : new Error("Couldn't reach payouts. Try again.");
+}
+
+export const getJournalPayoutStatus = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => payoutStatus(await db(), context.userId));
+
+/** The producer's one-time Stripe setup: a bank account and identity details, collected by Stripe itself. */
+export const startJournalPayoutOnboarding = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const claims = context.claims as { email?: unknown };
+    const email = typeof claims.email === "string" ? claims.email : "";
+    try {
+      return await startPayoutOnboarding(await db(), context.userId, email, await origin());
+    } catch (error) {
+      throw payoutError(error);
+    }
+  });
+
+/** Back from Stripe's setup: re-read the account so the page says ready the moment it is. */
+export const refreshJournalPayoutStatus = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    try {
+      return await syncPayoutAccount(await db(), context.userId);
+    } catch (error) {
+      throw payoutError(error);
+    }
+  });
+
+/** A payout that could not go when the work was approved (no account yet, or Stripe paused it) can be sent again. */
+export const retryJournalPayout = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) =>
+    z.object({ dealId: uuid.optional(), orderId: uuid.optional() }).parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    const client = await db();
+    if (!data.dealId && !data.orderId) throw new Error("Name the deal or order to pay.");
+    try {
+      if (data.dealId) {
+        const { data: row } = await client
+          .from("producer_deals")
+          .select("producer_id")
+          .eq("id", data.dealId)
+          .maybeSingle();
+        if (!row || row.producer_id !== context.userId)
+          throw new Error("Only the producer is paid for this deal.");
+        return { result: await releaseDealPayout(client, data.dealId) };
+      }
+      const { data: row } = await client
+        .from("beat_orders")
+        .select("producer_id")
+        .eq("id", data.orderId!)
+        .maybeSingle();
+      if (!row || row.producer_id !== context.userId)
+        throw new Error("Only the producer is paid for this order.");
+      return { result: await releaseOrderPayout(client, data.orderId!) };
+    } catch (error) {
+      throw payoutError(error);
+    }
   });
 
 export type {

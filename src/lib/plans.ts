@@ -244,6 +244,12 @@ export const PLAN_FEATURES: Feature[] = [
     tip: "Sign split sheets collaborators send you, free. Creating your own starts with Catalog Plus.",
   },
   {
+    group: "Collaboration & registration",
+    from: "free",
+    title: "Songwriter's Journal",
+    tip: "A songwriting book for every member at no cost: a cover and a page per song, lyric blocks with syllable counts, a piano and chord engine, voice memos, stickers, and co-writer invites with the writers' shares. Free on every plan, including Free.",
+  },
+  {
     group: "Catalog & metadata",
     from: "plus",
     title: "MP3 Embedding",

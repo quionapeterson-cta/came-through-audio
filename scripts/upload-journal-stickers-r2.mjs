@@ -333,7 +333,8 @@ async function main() {
     for (const key of stray) console.log(`  ${nameOf(key)}`);
   }
 
-  /** Everything the old folders hold is superseded by the 123 stickers, except the one file that is not art. */
+  /** Everything the old folders hold is superseded by the stickers in `public/journal stickers/`, except the one
+   * file that is not art. */
   const NOT_ART = new Set(["IMG_2273.png"]);
   const legacy = (object) => !NOT_ART.has(nameOf(object.key));
   const keepers = old.filter((object) => !legacy(object));

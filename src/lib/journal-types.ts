@@ -112,6 +112,10 @@ export type ProducerDeal = {
   stripe_payment_intent_id: string | null;
   stripe_session_id: string | null;
   platform_fee_bps: number;
+  payout_status: string;
+  stripe_transfer_id: string | null;
+  paid_out_at: string | null;
+  payout_error: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -154,7 +158,24 @@ export type BeatOrder = {
   stripe_payment_intent_id: string | null;
   stripe_session_id: string | null;
   paid_at: string | null;
+  platform_fee_bps: number;
+  payout_status: string;
+  stripe_transfer_id: string | null;
+  paid_out_at: string | null;
+  payout_error: string | null;
   created_at: string;
+};
+
+/** The one connected account a producer is paid through (Stripe Express). */
+export type ProducerPayoutAccount = {
+  user_id: string;
+  stripe_account_id: string;
+  details_submitted: boolean;
+  payouts_enabled: boolean;
+  charges_enabled: boolean;
+  country: string;
+  created_at: string;
+  updated_at: string;
 };
 
 export type JournalTables = {
@@ -169,6 +190,7 @@ export type JournalTables = {
   producer_deal_messages: FullRow<ProducerDealMessage>;
   producer_beats: Row<ProducerBeat>;
   beat_orders: FullRow<BeatOrder>;
+  producer_payout_accounts: Row<ProducerPayoutAccount>;
 };
 
 /** The generated Database with the journal tables folded in, so `.from("journal_books")` is typed. */

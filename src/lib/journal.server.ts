@@ -10,6 +10,7 @@ import type {
   ProducerDealMessage,
 } from "./journal-types";
 import {
+  BEAT_PLATFORM_FEE_BPS,
   BEAT_TIER_LABELS,
   JOURNAL_MEMO_BUCKET,
   JOURNAL_THEMES,
@@ -24,6 +25,7 @@ import {
   type LyricsDoc,
   type SongStatus,
 } from "./journal";
+import { payoutStatusLabel, producerShareCents } from "./payouts";
 
 /**
  * The database side of the journal, deal room and beat store. Auth and Stripe live one layer up in
@@ -138,6 +140,11 @@ export type DealView = {
   memoUrl: string | null;
   isSongwriter: boolean;
   isProducer: boolean;
+  /** What the producer is owed after the platform fee, and where that payout stands. */
+  payoutCents: number;
+  payoutStatus: string;
+  payoutStatusLabel: string;
+  paidOutAt: string | null;
 };
 
 export type SongPage = {
@@ -187,6 +194,9 @@ export type OrderView = {
   paidAt: string | null;
   createdAt: string;
   buyerIsMe: boolean;
+  shareCents: number;
+  payoutStatus: string;
+  paidOutAt: string | null;
 };
 
 const ONE_HOUR = 60 * 60;
@@ -984,6 +994,10 @@ async function buildDeal(db: Db, userId: string, row: ProducerDeal): Promise<Dea
     memoUrl,
     isSongwriter,
     isProducer,
+    payoutCents: producerShareCents(row.current_offer_cents, row.platform_fee_bps),
+    payoutStatus: row.payout_status ?? "unpaid",
+    payoutStatusLabel: payoutStatusLabel(row.payout_status ?? "unpaid"),
+    paidOutAt: row.paid_out_at ?? null,
   };
 }
 
@@ -1141,29 +1155,48 @@ export async function markDealFunded(
   const { data: row } = await db.from("producer_deals").select("*").eq("id", dealId).maybeSingle();
   if (!row) throw new Error("That deal room doesn't exist.");
   if (row.songwriter_id !== userId) throw new Error("Only the songwriter funds this deal.");
+  return recordDealFunded(db, dealId, paymentIntent, sessionId);
+}
+
+/**
+ * The same write without a caller, for the payment webhook (founder, 2026-12-07): the buyer can close the tab after
+ * paying, so the event that records the money must not depend on the return trip. Idempotent — a session confirmed twice
+ * writes one message and leaves the deal where it is.
+ */
+export async function recordDealFunded(
+  db: Db,
+  dealId: string,
+  paymentIntent: string,
+  sessionId: string,
+) {
+  const { data: row } = await db.from("producer_deals").select("*").eq("id", dealId).maybeSingle();
+  if (!row) return { status: "nothing" as const };
   if (
     row.status === "escrow_funded" ||
     row.status === "stems_uploaded" ||
     row.status === "completed"
   )
     return { status: row.status };
-  const { error } = await db
+  const { data: updated, error } = await db
     .from("producer_deals")
     .update({
       status: "escrow_funded",
       stripe_payment_intent_id: paymentIntent,
       stripe_session_id: sessionId,
     })
-    .eq("id", dealId);
+    .eq("id", dealId)
+    .select("id");
   if (error)
     throw new Error("The payment went through but the room couldn't record it. Contact support.");
-  await db.from("producer_deal_messages").insert({
-    deal_id: dealId,
-    sender_id: userId,
-    action_type: "note",
-    note: "Payment is in escrow. The producer can deliver the stems.",
-  });
-  return { status: "escrow_funded" };
+  if (updated?.length) {
+    await db.from("producer_deal_messages").insert({
+      deal_id: dealId,
+      sender_id: row.songwriter_id,
+      action_type: "note",
+      note: "Payment is in escrow. The producer can deliver the stems.",
+    });
+  }
+  return { status: "escrow_funded" as const };
 }
 
 export async function recordStems(db: Db, userId: string, dealId: string, keys: string[]) {
@@ -1323,6 +1356,18 @@ export async function markOrderPaid(
   const { data: row } = await db.from("beat_orders").select("*").eq("id", orderId).maybeSingle();
   if (!row) throw new Error("That order doesn't exist.");
   if (row.buyer_id !== userId) throw new Error("That order belongs to another buyer.");
+  return recordOrderPaid(db, orderId, paymentIntent, sessionId);
+}
+
+/** The webhook's version of the same write: no caller, idempotent, and the first payment time is kept. */
+export async function recordOrderPaid(
+  db: Db,
+  orderId: string,
+  paymentIntent: string,
+  sessionId: string,
+) {
+  const { data: row } = await db.from("beat_orders").select("*").eq("id", orderId).maybeSingle();
+  if (!row) return { paid: false as const };
   if (row.paid_at) return { paid: true as const };
   const { error } = await db
     .from("beat_orders")
@@ -1360,6 +1405,9 @@ export async function listOrders(db: Db, userId: string): Promise<OrderView[]> {
     paidAt: r.paid_at,
     createdAt: r.created_at,
     buyerIsMe: r.buyer_id === userId,
+    shareCents: producerShareCents(r.amount_cents, r.platform_fee_bps ?? BEAT_PLATFORM_FEE_BPS),
+    payoutStatus: r.payout_status ?? "unpaid",
+    paidOutAt: r.paid_out_at ?? null,
   }));
 }
 

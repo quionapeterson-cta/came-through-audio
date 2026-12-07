@@ -19,6 +19,12 @@
  * Several pictures are one idea in another finish (iced, diamond, platinum) and a few are text-only versions of a
  * picture beside them. Each keeps its own slug, because they are different stickers and a member picks the one they
  * want. `scripts/upload-journal-stickers-r2.mjs` is the founder's upload for the whole folder.
+ *
+ * The eleven songwriter badge pictures that were held in `public/icons/playful/singe songwriter png/` without a
+ * `BadgeDef` — the bedazzled journal, the journal with headphones on, the sofa sessions, the voice memo, the guitar,
+ * playlist placement, placement locked, the gramophone, the vintage radio and the diamond songbook — are reserved no
+ * longer (founder, 2026-12-07): they are stickers, re-rendered to the same 512 × 512 transparent WebP rule and listed
+ * here, so the journal sticker sheet carries the art that was made for it. The folder keeps the 1600px masters.
  */
 
 export type JournalSticker = {
@@ -394,6 +400,46 @@ export const JOURNAL_STICKERS: JournalSticker[] = [
   sticker("i-am-that-shooting-star", "I Am That Shooting Star", "A Came Through shooting star."),
   sticker("nah-nevah-dat-chain", "Nah Nevah Dat", "The line over a gold and diamond chain."),
   sticker("nah-nevah-dat-text", "Nah Nevah Dat", "The words alone, in silver."),
+  // The songwriter badge pictures reserved for the journal, now stickers of their own (founder, 2026-12-07).
+  sticker(
+    "bedazzled-journal",
+    "The Bedazzled Journal",
+    "A journal page dressed in diamonds: the book is where the song starts.",
+  ),
+  sticker(
+    "writing-in-my-journal",
+    "Writing In My Journal",
+    "Headphones on, pen moving, the journal open.",
+  ),
+  sticker("voice-memo", "The Voice Memo", "The idea saved on the phone before it got away."),
+  sticker(
+    "sofa-session-writing",
+    "Sofa Session, Coffee & Journal",
+    "A sofa session with coffee and the journal open.",
+  ),
+  sticker(
+    "sofa-session-stars",
+    "The Sofa Session",
+    "A late session on the sofa, pen still moving.",
+  ),
+  sticker(
+    "playing-my-guitar",
+    "Playing My Guitar",
+    "Guitar in hand: the melody came out of the journal.",
+  ),
+  sticker(
+    "playlist-placement",
+    "Playlist Placement",
+    "The cover in the frame: the song found its playlist.",
+  ),
+  sticker("placement-locked", "Placement Locked", "Locked and keyed: the placement is secured."),
+  sticker("grammy-vision", "Grammy Vision", "The gramophone on the shelf the work is aiming at."),
+  sticker("vintage-radio", "Vintage Radio", "A radio in gold and cobalt: the song is on the air."),
+  sticker(
+    "diamond-songbook",
+    "Diamond Songbook",
+    "An open songbook with diamonds rising off the page.",
+  ),
 ];
 
 /** One sticker by its slug, or undefined when the set does not hold it. */

@@ -1,0 +1,54 @@
+/**
+ * The journal's side of the payment webhook (founder, 2026-12-07).
+ *
+ * A hosted checkout only tells this app that money arrived when the buyer comes back. If they pay and close the tab, the
+ * deal sat "awaiting payment" and the beat order was never marked paid. Stripe sends `checkout.session.completed` to the
+ * webhook whatever the browser did, so the same two writes happen here, keyed by the session's metadata and idempotent.
+ *
+ * Returns false for every other checkout, so the plan, kit and contract paths keep handling their own sessions exactly
+ * as before.
+ */
+import type Stripe from "stripe";
+import type { Db } from "./journal.server";
+
+export async function journalCheckoutCompleted(session: Stripe.Checkout.Session): Promise<boolean> {
+  const kind = session.metadata?.["kind"];
+  if (kind !== "journal_deal" && kind !== "beat_order") return false;
+
+  // A delayed payment method completes unpaid and clears on async_payment_succeeded: the room waits for the money.
+  if (session.payment_status !== "paid") return true;
+
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const db = supabaseAdmin as unknown as Db;
+  const { recordDealFunded, recordOrderPaid } = await import("./journal.server");
+  const intent =
+    typeof session.payment_intent === "string"
+      ? session.payment_intent
+      : (session.payment_intent?.id ?? "");
+
+  if (kind === "journal_deal") {
+    const dealId = session.metadata?.["dealId"];
+    if (!dealId) {
+      console.warn(`Journal checkout ${session.id} carries no deal id`);
+      return true;
+    }
+    await recordDealFunded(db, dealId, intent, session.id);
+    return true;
+  }
+
+  const orderId = session.metadata?.["orderId"];
+  if (!orderId) {
+    console.warn(`Beat checkout ${session.id} carries no order id`);
+    return true;
+  }
+  await recordOrderPaid(db, orderId, intent, session.id);
+  // The license is delivered at once, so the producer's share follows the payment. A payout that cannot go yet stays
+  // 'pending' on the order; it is not an error the buyer should see.
+  try {
+    const { releaseOrderPayout } = await import("./payouts.server");
+    await releaseOrderPayout(db, orderId);
+  } catch (error) {
+    console.error(`Beat order ${orderId} was paid but its producer payout failed:`, error);
+  }
+  return true;
+}

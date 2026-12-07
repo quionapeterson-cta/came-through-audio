@@ -77,13 +77,16 @@ import {
   deleteProducerBeat,
   getJournalCover,
   getJournalPage,
+  getJournalPayoutStatus,
   inviteJournalCollaborator,
   journalSplitSheet,
   listBeatStore,
   listProducerDeals,
   recordDealStems,
+  refreshJournalPayoutStatus,
   removeJournalCollaborator,
   renameJournalBook,
+  retryJournalPayout,
   saveJournalSong,
   saveJournalSticker,
   saveProducerBeat,
@@ -91,6 +94,7 @@ import {
   setJournalReminder,
   setJournalTheme,
   startDealCheckout,
+  startJournalPayoutOnboarding,
   startProducerDeal,
   type BeatView,
   type CoverView,
@@ -102,6 +106,8 @@ import {
 import { JournalPiano } from "@/components/JournalPiano";
 import { JournalRecorder } from "@/components/JournalRecorder";
 import { JournalStickerLayer, type StickerView } from "@/components/JournalStickerLayer";
+import { PAYOUT_STATE } from "@/lib/payouts";
+import type { PayoutSummary } from "@/lib/payouts.server";
 
 const field = "mt-1 w-full rounded-md border border-border bg-background px-3 py-2 text-sm";
 const card = "rounded-2xl border border-border bg-card p-4 sm:p-5";
@@ -132,6 +138,7 @@ export function Journal({ userId, onUpgrade }: { userId: string; onUpgrade: () =
   const fnConfirmOrder = useServerFn(confirmBeatOrder);
   const fnAcceptInvite = useServerFn(acceptJournalInvite);
   const fnAcceptDeal = useServerFn(acceptProducerDealInvite);
+  const fnRefreshPayout = useServerFn(refreshJournalPayoutStatus);
 
   const artistName = useMemo(() => loadOnboarding(userId)?.stageName?.trim() ?? "", [userId]);
 
@@ -205,6 +212,18 @@ export function Journal({ userId, onUpgrade }: { userId: string; onUpgrade: () =
           toast.success("Payment confirmed. Your license is on file.");
         }
         if (requestedSong) await openSong(requestedSong);
+        // Back from Stripe's payout setup: re-read the account so the card says ready, not "unfinished".
+        if (params.get("payout")) {
+          setHub("deals");
+          try {
+            await fnRefreshPayout();
+            toast.success("Payout setup checked with Stripe.");
+          } catch (error) {
+            toast.error(
+              error instanceof Error ? error.message : "Couldn't check the payout setup yet.",
+            );
+          }
+        }
       } catch (error) {
         toast.error(error instanceof Error ? error.message : "Couldn't load the journal.");
       } finally {
@@ -1805,6 +1824,85 @@ function StartDealDialog({
   );
 }
 
+/**
+ * The producer's payout card (founder, 2026-12-07): one Stripe Express account, what is owed and what has been sent. It
+ * only draws once the server has answered, so a member is never told "not set up" before the check has run.
+ */
+function PayoutCard() {
+  const fnStatus = useServerFn(getJournalPayoutStatus);
+  const fnStart = useServerFn(startJournalPayoutOnboarding);
+  const fnRefresh = useServerFn(refreshJournalPayoutStatus);
+  const [summary, setSummary] = useState<PayoutSummary | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    void fnStatus()
+      .then(setSummary)
+      .catch(() => {});
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!summary) return null;
+  const meta = PAYOUT_STATE[summary.state];
+  const connect = async () => {
+    setBusy(true);
+    try {
+      const { url } = await fnStart();
+      window.location.assign(url);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't open the payout setup.");
+      setBusy(false);
+    }
+  };
+  const refresh = async () => {
+    setBusy(true);
+    try {
+      setSummary(await fnRefresh());
+      toast.success("Payout status checked.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't check the payout setup.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const needsSetup = summary.state !== "ready";
+  return (
+    <div className={card}>
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <h3 className="font-bold">Producer payouts</h3>
+          <p className="text-sm text-muted-foreground">{meta.note}</p>
+        </div>
+        <span className="rounded-full border border-border px-2 py-0.5 text-xs">{meta.label}</span>
+      </div>
+      <div className="mt-3 flex flex-wrap gap-4 text-sm">
+        <span>
+          Owed to you: <b>{formatCents(summary.pendingCents)}</b>
+        </span>
+        <span className="text-muted-foreground">
+          Paid out: <b>{formatCents(summary.paidCents)}</b>
+        </span>
+      </div>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {needsSetup ? (
+          <Button size="sm" disabled={busy} onClick={() => void connect()}>
+            {busy ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <DollarSign className="h-4 w-4" />
+            )}{" "}
+            {summary.state === "onboarding" || summary.state === "restricted"
+              ? "Finish payout setup"
+              : "Connect a bank account"}
+          </Button>
+        ) : null}
+        {summary.detailsSubmitted ? (
+          <Button size="sm" variant="outline" disabled={busy} onClick={() => void refresh()}>
+            Refresh status
+          </Button>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
 function DealHub({
   userId,
   onOpenSong,
@@ -1838,8 +1936,10 @@ function DealHub({
         <Loader2 className="mx-auto h-5 w-5 animate-spin" />
       </div>
     );
+  const isProducer = deals.some((d) => d.producerId === userId);
   return (
     <div className="space-y-4">
+      {isProducer ? <PayoutCard /> : null}
       <div className={card}>
         <h3 className="font-bold">Your producer deal rooms</h3>
         <p className="text-sm text-muted-foreground">
@@ -1906,6 +2006,7 @@ function DealRoom({
   const fnCheckout = useServerFn(startDealCheckout);
   const fnStem = useServerFn(createDealStemUpload);
   const fnStems = useServerFn(recordDealStems);
+  const fnPayout = useServerFn(retryJournalPayout);
   const [note, setNote] = useState("");
   const [counter, setCounter] = useState("");
   const [busy, setBusy] = useState(false);
@@ -2151,6 +2252,46 @@ function DealRoom({
             {deal.stems.length} stem file{deal.stems.length === 1 ? "" : "s"} delivered.
           </p>
         ) : null}
+
+        {deal.isProducer && deal.status === "completed" ? (
+          <div className="mt-4 rounded-lg border border-border p-3 text-sm">
+            <p className="font-semibold">
+              Your payout: {formatCents(deal.payoutCents)} · {deal.payoutStatusLabel}
+            </p>
+            <p className="text-xs text-muted-foreground">
+              The agreed amount less the platform fee. Stripe sends it to the bank account you
+              connected.
+            </p>
+            {deal.payoutStatus !== "paid" ? (
+              <Button
+                size="sm"
+                variant="outline"
+                className="mt-2"
+                disabled={busy}
+                onClick={() => {
+                  setBusy(true);
+                  void fnPayout({ data: { dealId: deal.id } })
+                    .then(async (r) => {
+                      await onChanged();
+                      toast.success(
+                        r.result === "paid"
+                          ? "Payout sent to your account."
+                          : r.result === "waiting"
+                            ? "Earned and waiting: connect a payout account to receive it."
+                            : "There is nothing to send for this deal yet.",
+                      );
+                    })
+                    .catch((e) =>
+                      toast.error(e instanceof Error ? e.message : "Couldn't send the payout."),
+                    )
+                    .finally(() => setBusy(false));
+                }}
+              >
+                Send the payout again
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
       </div>
     </div>
   );
@@ -2177,6 +2318,7 @@ function BeatHub({ userId }: { userId: string }) {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="space-y-4">
+      {beats.some((b) => b.isMine) ? <PayoutCard /> : null}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 className="text-lg font-bold">Beat store</h3>
@@ -2266,6 +2408,9 @@ function BeatHub({ userId }: { userId: string }) {
                     ? `Paid ${new Date(o.paidAt).toLocaleDateString()}`
                     : "Awaiting payment"}{" "}
                   · {formatCents(o.amountCents)}
+                  {!o.buyerIsMe && o.paidAt
+                    ? ` · ${o.payoutStatus === "paid" ? "paid out" : "payout pending"}`
+                    : ""}
                 </span>
               </li>
             ))}

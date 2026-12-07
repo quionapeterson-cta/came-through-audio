@@ -28,9 +28,9 @@ function webpSize(bytes: Buffer): { width: number; height: number } | null {
 }
 
 describe("journal stickers", () => {
-  it("is 123 pictures, each named once", () => {
-    expect(JOURNAL_STICKERS).toHaveLength(123);
-    expect(new Set(JOURNAL_STICKERS.map((s) => s.slug)).size).toBe(123);
+  it("is 134 pictures, each named once", () => {
+    expect(JOURNAL_STICKERS).toHaveLength(134);
+    expect(new Set(JOURNAL_STICKERS.map((s) => s.slug)).size).toBe(134);
     expect(journalSticker("first-draft")?.title).toBe("Songwriter: First Draft");
     expect(journalSticker("no-such-sticker")).toBeUndefined();
   });

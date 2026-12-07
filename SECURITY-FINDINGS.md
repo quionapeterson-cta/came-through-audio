@@ -33,7 +33,9 @@ company mail is a super admin's or the owning department lead's), and its status
 
 `src/lib/invite-limits.ts` holds every number below; `src/lib/splits-email.functions.ts` and
 `src/lib/ipi-request.functions.ts` apply the split-sheet ones before a send, counting from the server-side `invite_sends`
-table (never from the browser).
+table (never from the browser). The Journal's co-writer and producer-deal invites (`src/lib/journal.functions.ts`) are
+invite mail of the same kind and apply the same account, per-address and text limits, logged to the same table and
+carrying the same signed opt-out footer.
 
 | Rule | Value | Constant |
 | --- | --- | --- |
