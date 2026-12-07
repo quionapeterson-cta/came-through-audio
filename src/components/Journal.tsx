@@ -118,6 +118,14 @@ import { JournalPiano } from "@/components/JournalPiano";
 import { JournalRecorder } from "@/components/JournalRecorder";
 import { JournalDemo } from "@/components/JournalDemo";
 import { JournalStickerLayer, type StickerView } from "@/components/JournalStickerLayer";
+import { CoverArtLayer, CoverArtPreview } from "@/components/JournalCoverArt";
+import {
+  COVER_ART,
+  COVER_ART_GROUPS,
+  coverArtGroup,
+  normalizeCoverArt,
+  type CoverArtGroupId,
+} from "@/lib/journal-cover-art";
 import { PAYOUT_STATE } from "@/lib/payouts";
 import type { PayoutSummary } from "@/lib/payouts.server";
 
@@ -389,6 +397,9 @@ function Cover({
   const [customCover, setCustomCover] = useState<string | null>(null);
   const [savedCovers, setSavedCovers] = useState<string[]>([]);
   const [stickerDrawer, setStickerDrawer] = useState(false);
+  // The preset cover art, saved beside the colour so both follow the member to another browser.
+  const [coverArt, setCoverArt] = useState<string | null>(null);
+  const [artGroup, setArtGroup] = useState<CoverArtGroupId>("awards");
   const colorInput = useRef<HTMLInputElement>(null);
   const fnStickerDelete = useServerFn(deleteJournalSticker);
   const saveSticker = useServerFn(saveJournalSticker);
@@ -410,6 +421,10 @@ function Cover({
             .slice(0, 3)
         : [];
       setSavedCovers(saved);
+      const art = normalizeCoverArt(meta["journal_cover_art"]);
+      setCoverArt(art);
+      const group = coverArtGroup(art);
+      if (group) setArtGroup(group);
     });
     return () => {
       alive = false;
@@ -438,6 +453,13 @@ function Cover({
       data: { journal_cover_custom: hex, journal_cover_saved: next },
     });
     if (error) toast.error("That colour couldn't be saved to your account.");
+  };
+
+  /** One tap picks a preset cover drawing; it is drawn in the cover's own ink, so the colour picker recolours it. */
+  const chooseCoverArt = async (id: string | null) => {
+    setCoverArt(id);
+    const { error } = await supabase.auth.updateUser({ data: { journal_cover_art: id } });
+    if (error) toast.error("That cover art couldn't be saved to your account.");
   };
 
   const songs = side === "mine" ? cover.owned : cover.shared;
@@ -469,6 +491,7 @@ function Cover({
           className="pointer-events-none absolute inset-3 rounded-[22px] border border-dashed opacity-60"
           style={{ borderColor: theme.stitch }}
         />
+        {coverArt ? <CoverArtLayer art={coverArt} ink={theme.ink} accent={theme.accent} /> : null}
         <JournalStickerLayer
           stickers={stickers.map((s) => ({
             id: s.id,
@@ -533,41 +556,33 @@ function Cover({
               </Button>
             </div>
           ) : (
-            <h2
-              className="flex flex-wrap items-center justify-center gap-2 text-2xl font-black leading-tight sm:text-4xl"
-              style={{ color: theme.ink }}
-            >
-              {title}
+            <div className="flex items-center justify-center gap-2">
+              <h2
+                className="flex min-w-0 flex-wrap items-center justify-center gap-1.5 text-2xl font-black leading-tight sm:text-4xl"
+                style={{ color: theme.ink }}
+              >
+                {title}
+                <button
+                  type="button"
+                  aria-label="Rename this journal"
+                  onClick={() => setEditing(true)}
+                  className="rounded-full p-1 opacity-60 transition hover:opacity-100"
+                >
+                  <Pencil className="h-4 w-4" />
+                </button>
+              </h2>
+              {/* The new-song button sits at the right of the title (founder, 2026-12-07), not in a row of its own. */}
               <button
                 type="button"
-                aria-label="Rename this journal"
-                onClick={() => setEditing(true)}
-                className="rounded-full p-1 opacity-60 transition hover:opacity-100"
+                aria-label="New song"
+                title="New song"
+                onClick={() => void onNewSong()}
+                className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#004AAD] text-white transition hover:bg-[#004AAD]/90"
               >
-                <Pencil className="h-4 w-4" />
+                <Plus className="h-4 w-4" />
               </button>
-            </h2>
+            </div>
           )}
-          {/* Two even buttons on a phone, side by side from sm up (founder, 2026-12-07: aligned, not wrapped). */}
-          <div className="mx-auto mt-5 flex w-full max-w-sm flex-col items-center justify-center gap-2 sm:max-w-none sm:flex-row">
-            <Button
-              onClick={() => void onNewSong()}
-              aria-label="New song"
-              title="New song"
-              className="mx-auto h-11 w-11 shrink-0 justify-center rounded-full bg-[#004AAD] p-0 text-white hover:bg-[#004AAD]/90 sm:mx-0"
-            >
-              <Plus className="h-5 w-5" />
-            </Button>
-            <a href="#journal-toc" className="block sm:inline-block">
-              <Button
-                variant="outline"
-                className="w-full justify-center bg-transparent hover:bg-black/5 sm:w-auto"
-                style={{ color: theme.ink, borderColor: theme.stitch }}
-              >
-                <BookOpen className="h-4 w-4" /> Open the index
-              </Button>
-            </a>
-          </div>
         </div>
         {savingSticker ? (
           <span className="absolute bottom-3 left-3 z-10 text-[10px] opacity-60">
@@ -642,18 +657,79 @@ function Cover({
         </span>
       </div>
 
-      {/* The sticker drawer sits under the colours, so the journal itself stays in view (founder, 2026-12-07). */}
-      <div className="flex items-center justify-between gap-2 rounded-2xl border border-border bg-card/60 px-3 py-2">
-        <span className="text-[11px] font-bold uppercase tracking-[0.18em] text-muted-foreground">
-          Decorate
-        </span>
-        <button
-          type="button"
-          onClick={() => setStickerDrawer(true)}
-          className="inline-flex h-7 items-center gap-1.5 rounded-full bg-[#FFD700] px-3 text-[11px] font-bold text-[#0b0b0b] transition hover:bg-[#FFD700]/90"
-        >
-          <Sparkles className="h-3.5 w-3.5" /> Stickers
-        </button>
+      {/* The decorate bar holds the stickers and the preset cover art (founder, 2026-12-07), under the colours so
+          the journal itself stays in view. The drawings follow the swatch above them. */}
+      <div className="space-y-2 rounded-2xl border border-border bg-card/60 px-3 py-2">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[11px] font-bold uppercase tracking-[0.18em] text-muted-foreground">
+            Decorate
+          </span>
+          <button
+            type="button"
+            onClick={() => setStickerDrawer(true)}
+            className="inline-flex h-7 items-center gap-1.5 rounded-full bg-[#FFD700] px-3 text-[11px] font-bold text-[#0b0b0b] transition hover:bg-[#FFD700]/90"
+          >
+            <Sparkles className="h-3.5 w-3.5" /> Stickers
+          </button>
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {COVER_ART_GROUPS.map((group) => {
+            const active = artGroup === group.id;
+            return (
+              <button
+                key={group.id}
+                type="button"
+                title={group.note}
+                aria-pressed={active}
+                onClick={() => setArtGroup(group.id)}
+                className={`h-6 rounded-full border px-2.5 text-[10px] font-bold uppercase tracking-[0.12em] transition ${
+                  active
+                    ? "border-[#FFD700] bg-[#FFD700]/15 text-foreground"
+                    : "border-border text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {group.label}
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            aria-pressed={!coverArt}
+            onClick={() => void chooseCoverArt(null)}
+            className={`h-6 rounded-full border px-2.5 text-[10px] font-bold uppercase tracking-[0.12em] transition ${
+              !coverArt
+                ? "border-[#FFD700] bg-[#FFD700]/15 text-foreground"
+                : "border-border text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            Plain
+          </button>
+        </div>
+        <div className="flex items-center gap-2 overflow-x-auto pb-1">
+          {COVER_ART.filter((art) => art.group === artGroup).map((art) => {
+            const active = coverArt === art.id;
+            return (
+              <button
+                key={art.id}
+                type="button"
+                title={art.label}
+                aria-label={`Cover art: ${art.label}`}
+                aria-pressed={active}
+                onClick={() => void chooseCoverArt(art.id)}
+                className={`h-12 w-16 shrink-0 overflow-hidden rounded-lg border transition hover:scale-[1.03] ${
+                  active ? "border-[#FFD700] ring-2 ring-[#FFD700]/40" : "border-border"
+                }`}
+              >
+                <CoverArtPreview
+                  art={art.id}
+                  ink={theme.ink}
+                  accent={theme.accent}
+                  color={theme.cover}
+                />
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       <div className="flex flex-wrap items-baseline justify-between gap-2 px-1">

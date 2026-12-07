@@ -158,10 +158,16 @@ Script"`), `SIGNATURE_CSS` for the screen, `SIGNATURE_FILE` for the `.ttf` a PDF
   (`20261207200000_journal-beat-uploads.sql`, applied 2026-12-07) — a three-minute WAV is ~30 MB, and storage refused it
   with a bare 400. The file input reads the `File` before clearing its value (Safari drops a blob whose input was reset
   in the same tick).
+- **A preset cover is drawn in the cover's own ink** (founder, 2026-12-07): `COVER_ART` in `src/lib/journal-cover-art.ts`
+  holds three sets — Awards (trophy, laurel, medal, spotlight), Studio (microphone, faders, cables, headphones) and
+  Doodles (swirls, sparkles, hearts, notes) — chosen from the Decorate bar beside Stickers, with *Plain* for none. The
+  art is drawn as SVG in `theme.ink`/`theme.accent` (`JournalCoverArt.tsx`), never a picture with its own colours, so
+  changing the cover colour recolours it. Keep it a ceremony's *shape*, not a show's logo. The pick is saved with the
+  account in `journal_cover_art` beside the colour; an unknown id reads as a plain cover.
 - **The journal names itself above the book, and the title sits at the top of the cover** (founder, 2026-12-07):
   "Came Through Audio · Songwriter's Journal" is a line above the cover card, the book title is the first thing on the
-  cover (no tagline under it), *New song* is a single round **+**, and the book title + *Index* label open the index
-  section below. The cover colour picker is a `<label>` wrapping the real colour input (a hidden input clicked from
+  cover (no tagline under it), *New song* is a single round **+** at the right of the title, and the book title +
+  *Index* label open the index section below (the *Open the index* button is gone: the heading is the way in). The cover colour picker is a `<label>` wrapping the real colour input (a hidden input clicked from
   script does not open the system picker in every browser). The sticker drawer is a row under the colour swatches
   (`JournalStickerLayer` gets `hideBar` + a controlled `drawerOpen`), so nothing floats over the journal.
 - **Every beat can have its own public page** (founder, 2026-12-07): `producer_beats.public_slug` is made once at listing
