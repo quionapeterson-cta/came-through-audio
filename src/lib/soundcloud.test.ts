@@ -9,6 +9,7 @@ import {
   isPlaylistApproved,
   queueOpen,
   rankSpotlightCandidates,
+  reviewWeeks,
   submissionCheck,
   submissionWeek,
   voteTally,
@@ -33,6 +34,15 @@ describe("submissionWeek", () => {
 
   it("keeps a Sunday-night upload in the week the team is about to hear", () => {
     expect(submissionWeek(new Date("2026-12-06T23:00:00Z")).weekStart).toBe("2026-11-30");
+  });
+
+  it("keeps the closing week in the deck after Monday's reset", () => {
+    // A Sunday-night track is filed under 2026-11-30, so Monday's deck (week 2026-12-07) still has to carry it.
+    expect(reviewWeeks("2026-12-07")).toEqual(["2026-11-30", "2026-12-07"]);
+    expect(reviewWeeks("2026-01-05")).toEqual(["2025-12-29", "2026-01-05"]);
+    expect(reviewWeeks("2026-12-07")).toContain(
+      submissionWeek(new Date("2026-12-07T04:31:00Z")).weekStart,
+    );
   });
 
   it("moves the reset with daylight saving instead of drifting an hour", () => {

@@ -100,7 +100,8 @@ export function ArSwipePanel({ canPublish }: { canPublish: boolean }) {
           <div>
             <h2 className="text-xl font-bold">Daily swipe session</h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              About fifteen minutes covers the week&apos;s queue. Every track comes back for a
+              About fifteen minutes covers the week&apos;s queue. A track filed before Monday&apos;s
+              7:00 AM reset stays in the deck until it is heard, and every track comes back for a
               second listen, so a grower gets its chance.
             </p>
           </div>

@@ -94,6 +94,16 @@ export function weekStartBefore(weekStart: string, weeks: number): string {
   return isoDate(moved.getUTCFullYear(), moved.getUTCMonth() + 1, moved.getUTCDate());
 }
 
+/**
+ * The weeks a staff session still carries: this week, plus the one before it. A track uploaded late on Sunday is filed
+ * under the week that just ended, so a deck that read only `weekStart` dropped it at Monday's 7:00 AM reset, before
+ * anyone heard it (founder, 2026-12-07: two Sunday-night tracks vanished from the queue that way). The previous week is
+ * included so those tracks are still in the deck the team opens on Monday, and its leftovers do not disappear.
+ */
+export function reviewWeeks(weekStart: string): string[] {
+  return [weekStartBefore(weekStart, 1), weekStart];
+}
+
 export type SubmissionWeek = {
   /** The Monday this submission week belongs to, as a plain date. */
   weekStart: string;

@@ -159,7 +159,7 @@ function SoundcloudSubmissionPage() {
 
         {user && tracks.data?.length ? (
           <section className="mt-10">
-            <h2 className="text-lg font-bold">Your tracks this week</h2>
+            <h2 className="text-lg font-bold">Your tracks in review</h2>
             <ul className="mt-3 space-y-2">
               {tracks.data.map((t) => (
                 <li

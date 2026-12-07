@@ -11,6 +11,7 @@ import {
   SOUNDCLOUD_BUCKET,
   VOTE_ROUNDS,
   WEEKLY_TRACK_CAP,
+  reviewWeeks,
   submissionCheck,
   submissionWeek,
   voteTally,
@@ -169,7 +170,7 @@ export const getMySoundcloudTracks = createServerFn({ method: "GET" })
       .from("soundcloud_submissions")
       .select("id, track_title, artist_name, genre, created_at, approved_at")
       .eq("user_id", context.userId)
-      .eq("week_start", week.weekStart)
+      .in("week_start", reviewWeeks(week.weekStart))
       .order("created_at");
     return (
       (data ?? []) as {
@@ -221,12 +222,15 @@ export const getArSwipeDeck = createServerFn({ method: "GET" })
     await requireStaffAccess(context, "The A&R queue is for staff.");
     const week = submissionWeek();
     const db = await adminDb();
+    // This week and the week before it: a Sunday-night upload is filed under the closing week, and must still be in the
+    // deck on Monday instead of disappearing at the 7:00 AM reset.
     const { data: trackRows, error } = await db
       .from("soundcloud_submissions")
       .select("*")
-      .eq("week_start", week.weekStart)
+      .in("week_start", reviewWeeks(week.weekStart))
+      .order("week_start")
       .order("created_at")
-      .limit(WEEKLY_TRACK_CAP);
+      .limit(WEEKLY_TRACK_CAP * 2);
     if (error) throw new Error("Couldn't load this week's queue.");
     const tracks = (trackRows ?? []) as TrackRow[];
     const ids = tracks.map((t) => t.id);
