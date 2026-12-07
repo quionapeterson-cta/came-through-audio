@@ -324,65 +324,54 @@ export function JournalRecorder({
   const full = memos.length >= 3;
 
   return (
-    <section className="rounded-2xl border border-border bg-card/80 p-4 sm:p-5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="flex items-center gap-2 text-sm font-bold uppercase tracking-[0.16em] text-muted-foreground">
-          <Waves className="h-4 w-4 text-[#FFD700]" /> Vocal melody memos
-        </h3>
-        <span className="text-xs text-muted-foreground">{memos.length} of 3</span>
-      </div>
-
-      <div className="mt-4 flex flex-col gap-4 sm:flex-row sm:items-center">
+    <section className="rounded-xl border border-border bg-card/70 px-3 py-2">
+      <div className="flex items-center gap-3">
         <button
           type="button"
           onClick={() => (recording ? stopRecording() : void startRecording())}
           disabled={busy || !!draft}
           aria-label={recording ? "Stop recording" : "Start recording a melody memo"}
-          className={`mx-auto flex h-24 w-24 shrink-0 flex-col items-center justify-center rounded-full border-2 transition sm:mx-0 ${
+          className={`grid h-10 w-10 shrink-0 place-items-center rounded-full border-2 transition ${
             recording
               ? "border-red-500 bg-red-500/15 text-red-400"
               : "border-[#FFD700] bg-[#FFD700]/10 text-[#FFD700] hover:bg-[#FFD700]/20 disabled:cursor-not-allowed disabled:opacity-40"
           }`}
         >
-          {recording ? (
-            <>
-              <Square className="h-8 w-8 fill-current" />
-              <span className="mt-1 text-xs font-bold">Stop</span>
-            </>
-          ) : (
-            <>
-              <Mic className="h-8 w-8" />
-              <span className="mt-1 text-xs font-bold">Record</span>
-            </>
-          )}
+          {recording ? <Square className="h-4 w-4 fill-current" /> : <Mic className="h-4 w-4" />}
         </button>
 
         <div className="min-w-0 flex-1">
-          <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-            <span className={recording ? "font-bold text-[#FFD700]" : ""}>
-              {recording
-                ? `Recording · ${clock(elapsed)}`
-                : draft
-                  ? `Recorded · ${clock(elapsed)}`
-                  : "Tap to capture the idea before it goes"}
-            </span>
-            {recording ? (
-              <span className="flex items-center gap-1 text-red-400">
-                <span className="h-2 w-2 animate-pulse rounded-full bg-red-500" /> live
+          <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+            <span className="flex min-w-0 items-center gap-1.5 truncate">
+              <Waves className="h-3.5 w-3.5 shrink-0 text-[#FFD700]" />
+              <span className={recording ? "font-bold text-[#FFD700]" : "truncate"}>
+                {recording
+                  ? `Recording · ${clock(elapsed)}`
+                  : draft
+                    ? `Recorded · ${clock(elapsed)}`
+                    : "Voice memos — tap to capture the idea before it goes"}
               </span>
-            ) : null}
+            </span>
+            <span className="flex shrink-0 items-center gap-2">
+              {recording ? (
+                <span className="flex items-center gap-1 text-red-400">
+                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-red-500" /> live
+                </span>
+              ) : null}
+              <span>{memos.length} of 3</span>
+            </span>
           </div>
           <canvas
             ref={canvasRef}
             aria-hidden="true"
-            className="mt-2 h-16 w-full rounded-lg border border-border/60 bg-background/60"
+            className="mt-1 h-6 w-full rounded-md border border-border/50 bg-background/60"
           />
         </div>
       </div>
 
       {draft ? (
-        <div className="mt-4 rounded-xl border border-[#FFD700]/40 bg-[#FFD700]/5 p-3">
-          <audio controls src={draft.url} className="w-full" preload="metadata" />
+        <div className="mt-2 rounded-lg border border-[#FFD700]/40 bg-[#FFD700]/5 p-2">
+          <audio controls src={draft.url} className="h-8 w-full" preload="metadata" />
           <div className="mt-3 space-y-2">
             <Label htmlFor={`memo-label-${songId}`} className="text-xs">
               What is this idea?
@@ -425,9 +414,12 @@ export function JournalRecorder({
       ) : null}
 
       {memos.length ? (
-        <ul className="mt-4 space-y-2">
+        <ul className="mt-1.5 space-y-1">
           {memos.map((memo) => (
-            <li key={memo.id} className="rounded-xl border border-border bg-background/60 p-3">
+            <li
+              key={memo.id}
+              className="rounded-lg border border-border bg-background/60 px-2 py-1.5"
+            >
               <div className="flex flex-wrap items-baseline justify-between gap-1">
                 <span className="text-sm font-semibold">{memo.label}</span>
                 <span className="text-xs text-muted-foreground">
@@ -439,7 +431,7 @@ export function JournalRecorder({
                 </span>
               </div>
               {memo.url ? (
-                <audio controls src={memo.url} className="mt-2 w-full" preload="metadata" />
+                <audio controls src={memo.url} className="mt-1 h-7 w-full" preload="metadata" />
               ) : (
                 <p className="mt-1 text-xs text-muted-foreground">
                   The private playback link couldn't be signed. Reload the page to try again.
@@ -450,8 +442,7 @@ export function JournalRecorder({
         </ul>
       ) : (
         <p className="mt-3 text-xs text-muted-foreground">
-          Hum the melody, sing the hook, or talk through the arrangement — up to three per song,
-          stored privately.
+          Hum the melody or talk through the arrangement — up to three per song, stored privately.
         </p>
       )}
     </section>

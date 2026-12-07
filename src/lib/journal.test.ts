@@ -7,6 +7,8 @@ import {
   journalTitle,
   lyricsToText,
   normalizeLyrics,
+  normalizePianoIdeas,
+  pianoKeys,
   perfectRhyme,
   possessiveName,
   rhymesFor,
@@ -177,5 +179,54 @@ describe("the day saved for the database", () => {
     expect(weekdayLetterFromIndex(3)).toBe("T");
     expect(weekdayLetterFromIndex(null)).toBeNull();
     expect(weekdayLetterFromIndex(9)).toBeNull();
+  });
+});
+
+describe("the 88-key reference piano", () => {
+  it("runs from A0 to C8 with a full grand's keys", () => {
+    const keys = pianoKeys();
+    expect(keys).toHaveLength(88);
+    expect(keys[0]!.midi).toBe(21);
+    expect(keys[87]!.midi).toBe(108);
+    expect(keys.filter((key) => !key.black)).toHaveLength(52);
+    expect(keys.filter((key) => key.black)).toHaveLength(36);
+    expect(keys.find((key) => key.midi === 60)!.name).toBe("C4");
+  });
+});
+
+describe("piano ideas on the page", () => {
+  it("reads back only real notes and keeps them in time order", () => {
+    const ideas = normalizePianoIdeas([
+      {
+        id: "one",
+        name: "  verse lift  ",
+        createdAt: "2026-12-07T00:00:00.000Z",
+        notes: [
+          { midi: 64, at: 900, dur: 300 },
+          { midi: 60, at: 0, dur: 400 },
+          { midi: 200, at: 0, dur: 400 },
+          { midi: 62, at: -5, dur: 400 },
+          { midi: 65, at: 0, dur: 1 },
+        ],
+      },
+    ]);
+    expect(ideas).toHaveLength(1);
+    expect(ideas[0]!.name).toBe("verse lift");
+    expect(ideas[0]!.notes.map((note) => note.midi)).toEqual([60, 64]);
+  });
+
+  it("drops an idea with no playable notes", () => {
+    expect(normalizePianoIdeas([{ name: "empty", notes: [] }])).toEqual([]);
+    expect(normalizePianoIdeas("nope")).toEqual([]);
+  });
+
+  it("survives a lyric save and read", () => {
+    const doc = normalizeLyrics({
+      blocks: [{ id: "b1", type: "Verse", text: "line" }],
+      piano: [{ id: "i1", name: "Hook", notes: [{ midi: 60, at: 0, dur: 300 }] }],
+    });
+    expect(doc.blocks[0]!.text).toBe("line");
+    expect(doc.piano?.[0]?.name).toBe("Hook");
+    expect(normalizeLyrics(doc).piano).toHaveLength(1);
   });
 });

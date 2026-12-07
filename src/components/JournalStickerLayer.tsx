@@ -1,7 +1,17 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Minus, Plus, RotateCcw, RotateCw, Search, Sparkles, Trash2 } from "lucide-react";
+import {
+  GripVertical,
+  Minus,
+  Plus,
+  RotateCcw,
+  RotateCw,
+  Search,
+  Sparkles,
+  Trash2,
+  X,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -37,6 +47,8 @@ export type JournalStickerLayerProps = {
   onDelete: (id: string) => Promise<void> | void;
   className?: string;
   emptyHint?: string;
+  /** On a cover a tap anywhere deselects; on a lyric page the words must stay clickable, so the bar's × does it. */
+  overlay?: boolean;
 };
 
 const MIN_SCALE = 0.4;
@@ -96,6 +108,7 @@ export function JournalStickerLayer({
   onDelete,
   className,
   emptyHint = "Open the sticker drawer to place a crown or a milestone decal.",
+  overlay = true,
 }: JournalStickerLayerProps) {
   const [live, setLive] = useState<Record<string, StickerView>>({});
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -103,7 +116,17 @@ export function JournalStickerLayer({
   const [search, setSearch] = useState("");
   const [pendingDelete, setPendingDelete] = useState<StickerView | null>(null);
   const [saving, setSaving] = useState(false);
+  const [minimized, setMinimized] = useState(false);
+  const [bar, setBar] = useState<Point | null>(null);
   const layerRef = useRef<HTMLDivElement>(null);
+  const barRef = useRef<HTMLDivElement>(null);
+  const barDragRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    origin: Point;
+    rect: DOMRect;
+  } | null>(null);
   const gestureRef = useRef<Gesture | null>(null);
   const pointersRef = useRef<Map<number, Point>>(new Map());
 
@@ -354,6 +377,68 @@ export function JournalStickerLayer({
     if (handled) event.preventDefault();
   };
 
+  // The bar remembers it was folded away, so it never sits over the same lyric twice.
+  useEffect(() => {
+    try {
+      setMinimized(window.localStorage.getItem("cta.stickerBar") === "min");
+    } catch {
+      /* storage can be off in a private window */
+    }
+  }, []);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem("cta.stickerBar", minimized ? "min" : "open");
+    } catch {
+      /* storage can be off in a private window */
+    }
+  }, [minimized]);
+
+  useEffect(() => {
+    if (!selectedId) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setSelectedId(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [selectedId]);
+
+  const beginBarDrag = (event: React.PointerEvent<HTMLElement>) => {
+    const layer = layerRef.current;
+    const el = barRef.current;
+    if (!layer || !el) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const rect = layer.getBoundingClientRect();
+    const barRect = el.getBoundingClientRect();
+    const origin = bar ?? { x: barRect.left - rect.left, y: barRect.top - rect.top };
+    barDragRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      origin,
+      rect,
+    };
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    setBar(origin);
+  };
+
+  const moveBar = (event: React.PointerEvent<HTMLElement>) => {
+    const drag = barDragRef.current;
+    const el = barRef.current;
+    if (!drag || drag.pointerId !== event.pointerId || !el) return;
+    const maxX = Math.max(0, drag.rect.width - el.offsetWidth);
+    const maxY = Math.max(0, drag.rect.height - el.offsetHeight);
+    setBar({
+      x: clamp(drag.origin.x + event.clientX - drag.startX, 0, maxX),
+      y: clamp(drag.origin.y + event.clientY - drag.startY, 0, maxY),
+    });
+  };
+
+  const endBarDrag = (event: React.PointerEvent<HTMLElement>) => {
+    if (barDragRef.current?.pointerId === event.pointerId) barDragRef.current = null;
+  };
+
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase();
     if (!query) return JOURNAL_STICKERS;
@@ -373,7 +458,7 @@ export function JournalStickerLayer({
       className={cn("pointer-events-none absolute inset-0 z-20", className)}
       aria-label="Journal stickers"
     >
-      {selected ? (
+      {selected && overlay ? (
         <button
           type="button"
           aria-label="Deselect sticker"
@@ -382,7 +467,7 @@ export function JournalStickerLayer({
         />
       ) : null}
 
-      {placed.length === 0 ? (
+      {placed.length === 0 && emptyHint ? (
         <div className="pointer-events-none absolute inset-x-3 bottom-14 rounded-lg bg-black/55 px-3 py-2 text-center text-[11px] leading-snug text-white/75 backdrop-blur-sm">
           {emptyHint}
         </div>
@@ -464,8 +549,38 @@ export function JournalStickerLayer({
         );
       })}
 
-      <div className="pointer-events-auto absolute bottom-2 right-2 z-40 flex items-center gap-1 rounded-full border border-white/15 bg-[#0b0b0b]/90 px-2 py-1.5 shadow-xl backdrop-blur">
-        {selected ? (
+      <div
+        ref={barRef}
+        className={cn(
+          "pointer-events-auto absolute z-40 flex items-center gap-1 rounded-full border border-white/15 bg-[#0b0b0b]/90 px-1.5 py-1.5 shadow-xl backdrop-blur",
+          bar ? "" : "bottom-2 right-2",
+        )}
+        style={bar ? { left: bar.x, top: bar.y } : undefined}
+      >
+        <span
+          role="button"
+          tabIndex={0}
+          aria-label="Move sticker bar"
+          title="Drag to move"
+          className="grid h-6 w-5 cursor-grab touch-none place-items-center rounded-full text-white/40 hover:text-white"
+          onPointerDown={beginBarDrag}
+          onPointerMove={moveBar}
+          onPointerUp={endBarDrag}
+          onPointerCancel={endBarDrag}
+        >
+          <GripVertical className="h-3.5 w-3.5" />
+        </span>
+        {minimized ? (
+          <button
+            type="button"
+            aria-label="Expand sticker bar"
+            onClick={() => setMinimized(false)}
+            className="flex items-center gap-1 rounded-full bg-[#FFD700] px-2 py-0.5 text-[11px] font-bold text-[#0b0b0b]"
+          >
+            <Sparkles className="h-3 w-3" /> {placed.length ? `${placed.length}` : "Stickers"}
+          </button>
+        ) : null}
+        {!minimized && selected ? (
           <>
             <span className="max-w-[7.5rem] truncate px-1 text-[11px] font-semibold text-white/80">
               {journalSticker(selected.stickerAsset)?.title ?? "Sticker"}
@@ -520,16 +635,40 @@ export function JournalStickerLayer({
             >
               <Trash2 className="h-3.5 w-3.5" />
             </Button>
+            <Button
+              type="button"
+              size="icon"
+              variant="ghost"
+              className="h-7 w-7 text-white/70 hover:text-white"
+              aria-label="Deselect sticker"
+              onClick={() => setSelectedId(null)}
+            >
+              <X className="h-3.5 w-3.5" />
+            </Button>
           </>
         ) : null}
-        <Button
-          type="button"
-          size="sm"
-          className="h-7 gap-1 rounded-full bg-[#FFD700] px-2.5 text-[11px] font-bold text-[#0b0b0b] hover:bg-[#FFD700]/90"
-          onClick={() => setDrawerOpen(true)}
-        >
-          <Sparkles className="h-3.5 w-3.5" /> Stickers
-        </Button>
+        {!minimized ? (
+          <>
+            <Button
+              type="button"
+              size="sm"
+              className="h-7 gap-1 rounded-full bg-[#FFD700] px-2.5 text-[11px] font-bold text-[#0b0b0b] hover:bg-[#FFD700]/90"
+              onClick={() => setDrawerOpen(true)}
+            >
+              <Sparkles className="h-3.5 w-3.5" /> Stickers
+            </Button>
+            <Button
+              type="button"
+              size="icon"
+              variant="ghost"
+              className="h-7 w-7 text-white/60 hover:text-white"
+              aria-label="Minimize sticker bar"
+              onClick={() => setMinimized(true)}
+            >
+              <Minus className="h-3.5 w-3.5" />
+            </Button>
+          </>
+        ) : null}
       </div>
 
       <Dialog open={drawerOpen} onOpenChange={setDrawerOpen}>

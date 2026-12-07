@@ -113,9 +113,20 @@ Script"`), `SIGNATURE_CSS` for the screen, `SIGNATURE_FILE` for the `.ttf` a PDF
   Tuesday and Thursday to survive a reload.
 - **Sticker decals sit above the cover and page** (founder, 2026-12-07): the layer is always `pointer-events-none` with
   each sticker and its toolbar `pointer-events-auto`, so a decal can be picked up wherever it was left and drag, resize
-  and rotate still reach it. Keep the cover's tall empty space (`min-h-[440px]`, `sm:min-h-[560px]`) for them, and keep
-  the page's sticker canvas at least `h-64`. A member's own cover colour is saved in their account metadata
-  (`journal_cover_custom`, plus `journal_cover_saved` for three), and the swatch row stays one line on the cover view.
+  and rotate still reach it. Keep the cover's tall empty space (`min-h-[440px]`, `sm:min-h-[560px]`) for them. **A page
+  decal decorates the lyric page itself, not a box beside it** (founder, 2026-12-07, replacing the `h-64` sticker area):
+  the page layer covers the lyrics column and passes `overlay={false}`, because the words must stay clickable — its bar's
+  × or Escape deselects. The sticker bar is **movable (grip) and minimizable** (its folded state is remembered in
+  `cta.stickerBar`), so it never parks over the same lyric twice. A member's own cover colour is saved in their account
+  metadata (`journal_cover_custom`, plus `journal_cover_saved` for three), and the swatch row stays one line on the cover
+  view.
+- **The reference piano is a full 88 keys and it remembers what it hears** (founder, 2026-12-07): A0–C8
+  (`pianoKeys()`), scrolling sideways and opening on middle C; the QWERTY letters stay on C3–B4. Record captures the
+  notes played on the keys and the chord pads into a named idea that replays, and ideas are stored in the page's own
+  document (`lyrics_json.piano`, normalized by `normalizePianoIdeas`, max 12 ideas / 160 notes), so one save keeps the
+  words and the progression together. The save validator in `journal.functions.ts` must carry `piano` — a plain
+  `z.object` strips it and the idea is silently lost. The voice is synthesized (partials, lowpass, room reverb); there is
+  no sample download, and the vocal memo strip sits above the piano, kept slim.
 - **A song is private until an invite is accepted.** An invite names one song, carries an email, a proposed share and a
   permission (`edit` or `comment`), and grants nothing until the invited account accepts it. Shares on a song must sum to
   100 or less. The owner and accepted co-writers can listen to shared memos and read margin notes; only `edit` lets a

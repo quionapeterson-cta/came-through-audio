@@ -194,7 +194,16 @@ export function statusMeta(status: string) {
 /** The lyric document a page holds. A blank block is still a block: it gives the writer somewhere to type. */
 export type LyricBlockType = "Verse" | "Pre-Chorus" | "Chorus" | "Bridge" | "Outro" | "Free";
 export type LyricBlock = { id: string; type: LyricBlockType; text: string };
-export type LyricsDoc = { blocks: LyricBlock[] };
+/** One played note of a piano idea: which key, when it starts and how long it rings, in milliseconds. */
+export type PianoNote = { midi: number; at: number; dur: number };
+
+/** A progression or a custom idea the member played on the reference piano, kept with the song's page. */
+export type PianoIdea = { id: string; name: string; notes: PianoNote[]; createdAt: string };
+
+export const MAX_PIANO_IDEAS = 12;
+export const MAX_PIANO_NOTES = 160;
+
+export type LyricsDoc = { blocks: LyricBlock[]; piano?: PianoIdea[] };
 
 export const BLOCK_TYPES: LyricBlockType[] = ["Verse", "Pre-Chorus", "Chorus", "Bridge", "Outro"];
 
@@ -206,11 +215,57 @@ export function emptyLyrics(): LyricsDoc {
   return { blocks: [newBlock("Verse")] };
 }
 
+/**
+ * Piano ideas ride in the page's own document (`lyrics_json`) beside the lyric blocks, so one save keeps the words and
+ * the progression together and the version snapshots carry both.
+ */
+export function normalizePianoIdeas(value: unknown): PianoIdea[] {
+  if (!Array.isArray(value)) return [];
+  const ideas: PianoIdea[] = [];
+  for (const item of value) {
+    if (!item || typeof item !== "object") continue;
+    const row = item as Record<string, unknown>;
+    const notes: PianoNote[] = [];
+    if (Array.isArray(row["notes"])) {
+      for (const note of row["notes"]) {
+        if (!note || typeof note !== "object") continue;
+        const n = note as Record<string, unknown>;
+        const midi = Number(n["midi"]);
+        const at = Number(n["at"]);
+        const dur = Number(n["dur"]);
+        if (!Number.isFinite(midi) || midi < 21 || midi > 108) continue;
+        if (!Number.isFinite(at) || at < 0 || at > 900_000) continue;
+        if (!Number.isFinite(dur) || dur < 40 || dur > 30_000) continue;
+        notes.push({ midi: Math.round(midi), at: Math.round(at), dur: Math.round(dur) });
+        if (notes.length >= MAX_PIANO_NOTES) break;
+      }
+    }
+    if (!notes.length) continue;
+    notes.sort((a, b) => a.at - b.at);
+    const name =
+      typeof row["name"] === "string" && row["name"].trim()
+        ? row["name"].trim().slice(0, 60)
+        : "Piano idea";
+    ideas.push({
+      id: typeof row["id"] === "string" && row["id"] ? row["id"] : `idea-${crypto.randomUUID()}`,
+      name,
+      notes,
+      createdAt:
+        typeof row["createdAt"] === "string" && row["createdAt"]
+          ? row["createdAt"]
+          : new Date().toISOString(),
+    });
+    if (ideas.length >= MAX_PIANO_IDEAS) break;
+  }
+  return ideas;
+}
+
 /** Anything read back from the database goes through here, so one malformed row cannot break the editor. */
 export function normalizeLyrics(value: unknown): LyricsDoc {
   if (!value || typeof value !== "object") return emptyLyrics();
+  const piano = normalizePianoIdeas((value as { piano?: unknown }).piano);
   const raw = (value as { blocks?: unknown }).blocks;
-  if (!Array.isArray(raw)) return emptyLyrics();
+  if (!Array.isArray(raw)) return { ...emptyLyrics(), ...(piano.length ? { piano } : {}) };
   const blocks: LyricBlock[] = [];
   for (const item of raw) {
     if (!item || typeof item !== "object") continue;
@@ -224,7 +279,10 @@ export function normalizeLyrics(value: unknown): LyricsDoc {
       text: typeof row["text"] === "string" ? row["text"] : "",
     });
   }
-  return { blocks: blocks.length ? blocks : emptyLyrics().blocks };
+  return {
+    blocks: blocks.length ? blocks : emptyLyrics().blocks,
+    ...(piano.length ? { piano } : {}),
+  };
 }
 
 export function lyricsToText(doc: LyricsDoc): string {
@@ -684,10 +742,14 @@ export function midiName(midi: number): string {
   return `${NOTE_LABEL[((midi % 12) + 12) % 12]}${Math.floor(midi / 12) - 1}`;
 }
 
+/** A full concert grand: A0 (MIDI 21) to C8 (MIDI 108), 52 white keys and 36 black ones. */
+export const PIANO_FIRST_MIDI = 21;
+export const PIANO_LAST_MIDI = 108;
+export const PIANO_MIDDLE_C = 60;
+
 export function pianoKeys(): { midi: number; name: string; black: boolean }[] {
   const keys: { midi: number; name: string; black: boolean }[] = [];
-  // C3 (MIDI 48) through B4 (MIDI 71): two full octaves, black keys included.
-  for (let midi = 48; midi <= 71; midi += 1) {
+  for (let midi = PIANO_FIRST_MIDI; midi <= PIANO_LAST_MIDI; midi += 1) {
     keys.push({ midi, name: midiName(midi), black: BLACK.has(midi % 12) });
   }
   return keys;

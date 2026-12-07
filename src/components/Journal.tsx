@@ -7,7 +7,6 @@ import {
   Check,
   ChevronRight,
   Copy,
-  Crown,
   DollarSign,
   FileMusic,
   Headphones,
@@ -64,6 +63,7 @@ import {
   type GenreVoicing,
   type LyricBlock,
   type LyricsDoc,
+  type PianoIdea,
   type RootNote,
   type ScaleMode,
 } from "@/lib/journal";
@@ -892,30 +892,42 @@ function SongSheet({
     setScratchpad(song.scratchpad);
   }, [song.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // One write path: the page, its piano ideas and its scratchpad always go to the server together.
+  const persist = async (doc: LyricsDoc) => {
+    await fnSave({
+      data: {
+        id: song.id,
+        title,
+        musicalKey: `${keyName} ${mode}`,
+        bpm: bpm ? Number(bpm) : null,
+        status,
+        dateStamp,
+        dateCircleDay: day === null ? null : String(day),
+        lyrics: doc,
+        scratchpad,
+      },
+    });
+    await onRefresh();
+  };
+
   const save = async () => {
     if (!page.canEdit) return;
     setSaving(true);
     try {
-      await fnSave({
-        data: {
-          id: song.id,
-          title,
-          musicalKey: `${keyName} ${mode}`,
-          bpm: bpm ? Number(bpm) : null,
-          status,
-          dateStamp,
-          dateCircleDay: day === null ? null : String(day),
-          lyrics,
-          scratchpad,
-        },
-      });
-      await onRefresh();
+      await persist(lyrics);
       toast.success("Page saved. Every lyric change is timestamped.");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Couldn't save the page.");
     } finally {
       setSaving(false);
     }
+  };
+
+  const pianoIdeas = lyrics.piano ?? [];
+  const changePianoIdeas = async (next: PianoIdea[]) => {
+    if (!page.canEdit) throw new Error("Only an editor can save a piano idea.");
+    setLyrics((current) => ({ ...current, piano: next }));
+    await persist({ ...lyrics, piano: next });
   };
 
   const setBlock = (id: string, text: string) =>
@@ -1137,21 +1149,59 @@ function SongSheet({
         </div>
       </div>
 
+      {/* A slim memo strip above the piano (founder, 2026-12-07: the recorder was too large to live in the sidebar). */}
+      <JournalRecorder songId={song.id} memos={page.memos} onChanged={() => void onRefresh()} />
+
       <div className="relative z-20 -mx-1 rounded-2xl border border-border bg-background/95 p-2 shadow-lg backdrop-blur sm:sticky sm:top-0">
         <JournalPiano
           root={root}
           mode={mode}
           genre={genre}
+          ideas={pianoIdeas}
           onRootChange={(n) => {
             setKeyName(n);
           }}
           onModeChange={setMode}
           onGenreChange={setGenre}
+          onSaveIdea={(idea) => changePianoIdeas([...pianoIdeas, idea])}
+          onDeleteIdea={(id) => changePianoIdeas(pianoIdeas.filter((idea) => idea.id !== id))}
         />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-[1fr_280px]">
-        <div className="space-y-4">
+        <div className="relative space-y-4">
+          {/* The decals live on the lyric page itself, not in a box beside it (founder, 2026-12-07). */}
+          <JournalStickerLayer
+            overlay={false}
+            emptyHint=""
+            stickers={page.stickers.map((s) => ({
+              id: s.id,
+              stickerAsset: s.stickerAsset,
+              posX: s.posX,
+              posY: s.posY,
+              rotation: s.rotation,
+              scale: s.scale,
+            }))}
+            onSave={async (next) => {
+              await fnStickerSave({
+                data: {
+                  id: next.id,
+                  stickerAsset: next.stickerAsset,
+                  targetLocation: "page",
+                  songId: song.id,
+                  posX: next.posX,
+                  posY: next.posY,
+                  rotation: next.rotation,
+                  scale: next.scale,
+                },
+              });
+              await onRefresh();
+            }}
+            onDelete={async (id) => {
+              await fnStickerDelete({ data: { id } });
+              await onRefresh();
+            }}
+          />
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-lg font-bold">Lyrics</h3>
             <div className="flex flex-wrap gap-1">
@@ -1233,7 +1283,6 @@ function SongSheet({
         </div>
 
         <aside className="space-y-4">
-          <JournalRecorder songId={song.id} memos={page.memos} onChanged={() => void onRefresh()} />
           <div className={card}>
             <div className="flex items-center justify-between">
               <h4 className="flex items-center gap-2 font-bold">
@@ -1287,45 +1336,6 @@ function SongSheet({
             >
               <FileMusic className="h-4 w-4" /> Split sheet
             </Button>
-          </div>
-          <div className={card}>
-            <h4 className="flex items-center gap-2 font-bold">
-              <Crown className="h-4 w-4 text-[#FFD700]" /> Page stickers
-            </h4>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Drag a decal onto the page. It stays where you leave it.
-            </p>
-            <div className="relative mt-3 h-64 rounded-xl border border-dashed border-border bg-muted/40">
-              <JournalStickerLayer
-                stickers={page.stickers.map((s) => ({
-                  id: s.id,
-                  stickerAsset: s.stickerAsset,
-                  posX: s.posX,
-                  posY: s.posY,
-                  rotation: s.rotation,
-                  scale: s.scale,
-                }))}
-                onSave={async (next) => {
-                  await fnStickerSave({
-                    data: {
-                      id: next.id,
-                      stickerAsset: next.stickerAsset,
-                      targetLocation: "page",
-                      songId: song.id,
-                      posX: next.posX,
-                      posY: next.posY,
-                      rotation: next.rotation,
-                      scale: next.scale,
-                    },
-                  });
-                  await onRefresh();
-                }}
-                onDelete={async (id) => {
-                  await fnStickerDelete({ data: { id } });
-                  await onRefresh();
-                }}
-              />
-            </div>
           </div>
           {page.deal ? (
             <DealSummary deal={page.deal} />

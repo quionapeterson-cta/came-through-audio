@@ -1,5 +1,17 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Music2 } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Circle,
+  Loader2,
+  Music2,
+  Play,
+  Save,
+  Square,
+  Trash2,
+  X,
+} from "lucide-react";
+import { toast } from "sonner";
 import {
   Select,
   SelectContent,
@@ -7,25 +19,31 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import {
   GENRE_VOICINGS,
+  MAX_PIANO_NOTES,
+  PIANO_MIDDLE_C,
   ROOT_NOTES,
   SCALE_MODES,
   buildChordPads,
   isInKey,
   pianoKeys,
   type GenreVoicing,
+  type PianoIdea,
+  type PianoNote,
   type RootNote,
   type ScaleMode,
 } from "@/lib/journal";
 
 /**
- * The journal's two-octave reference piano and chord pads. Everything is synthesized in the browser with the Web Audio
- * API, so the suite works offline and no sample downloads sit between a writer and an idea.
+ * The journal's 88-key reference piano (A0–C8) and chord pads (founder, 2026-12-07: a real concert range that scrolls,
+ * opening on middle C). Everything is synthesized in the browser with the Web Audio API, so the suite works offline and
+ * no sample downloads sit between a writer and an idea.
  *
- * Two rows of QWERTY keys cover C3–B4: the home row is the lower octave (Z S X D C V G B H N J M) and the number/upper
- * row is the upper octave (Q 2 W 3 E R 5 T 6 Y 7 U). Pressing a key plays it; the keycaps show the letters.
+ * The keybed scrolls sideways; the QWERTY letters stay on C3–B4 so a computer keyboard can still play, and the piano
+ * records what it hears into a progression the member can name, replay and save onto the song's page.
  */
 const QWERTY_MAP = [
   "z",
@@ -55,20 +73,33 @@ const QWERTY_MAP = [
 ] as const;
 
 const KEYS = pianoKeys();
+/** The two octaves the computer keyboard covers, C3–B4. */
+const TYPING_FIRST_MIDI = 48;
 const KEY_LABEL = new Map<number, string>(
-  KEYS.map((key, index) => [key.midi, QWERTY_MAP[index] ?? ""]),
+  QWERTY_MAP.map((letter, index) => [TYPING_FIRST_MIDI + index, letter]),
 );
 const MIDI_BY_LETTER = new Map<string, number>(
-  KEYS.flatMap((key, index) => {
-    const letter = QWERTY_MAP[index];
-    return letter ? [[letter, key.midi] as const] : [];
-  }),
+  QWERTY_MAP.map((letter, index) => [letter, TYPING_FIRST_MIDI + index]),
 );
 
+const WHITE_PX = 26;
+const BLACK_PX = 16;
 const MAX_VOICES = 16;
+
+/** The partials of a struck string, quieting as they climb, plus a soft sub for the body. */
+const PARTIALS = [
+  { ratio: 1, gain: 0.55, detune: 0 },
+  { ratio: 2.003, gain: 0.3, detune: 2 },
+  { ratio: 3.002, gain: 0.15, detune: -3 },
+  { ratio: 4.01, gain: 0.085, detune: 3 },
+  { ratio: 5.02, gain: 0.045, detune: -4 },
+  { ratio: 6.03, gain: 0.025, detune: 4 },
+  { ratio: 0.5, gain: 0.09, detune: 0 },
+] as const;
 
 type Voice = {
   gain: GainNode;
+  filter: BiquadFilterNode;
   oscillators: OscillatorNode[];
 };
 
@@ -76,6 +107,7 @@ type Engine = {
   ctx: AudioContext;
   master: GainNode;
   voices: Map<number, Voice>;
+  nodes: AudioNode[];
 };
 
 function audioContextConstructor(): typeof AudioContext | null {
@@ -98,30 +130,72 @@ function isTypingTarget(target: EventTarget | null): boolean {
   );
 }
 
+/** A short room behind the piano, so a held chord rings instead of clicking on and off. */
+function reverbImpulse(ctx: AudioContext, seconds = 1.7): AudioBuffer {
+  const length = Math.max(1, Math.floor(ctx.sampleRate * seconds));
+  const buffer = ctx.createBuffer(2, length, ctx.sampleRate);
+  for (let channel = 0; channel < 2; channel += 1) {
+    const data = buffer.getChannelData(channel);
+    for (let i = 0; i < length; i += 1) {
+      data[i] = (Math.random() * 2 - 1) * (1 - i / length) ** 2.6;
+    }
+  }
+  return buffer;
+}
+
+function clock(ms: number): string {
+  const seconds = Math.max(0, ms / 1000);
+  return `${Math.floor(seconds)}.${String(Math.floor((seconds % 1) * 10))}s`;
+}
+
 export function JournalPiano({
   root,
   mode,
   genre,
+  ideas,
   onRootChange,
   onModeChange,
   onGenreChange,
+  onSaveIdea,
+  onDeleteIdea,
 }: {
   root: RootNote;
   mode: ScaleMode;
   genre: GenreVoicing;
+  ideas: PianoIdea[];
   onRootChange: (value: RootNote) => void;
   onModeChange: (value: ScaleMode) => void;
   onGenreChange: (value: GenreVoicing) => void;
+  onSaveIdea: (idea: PianoIdea) => Promise<void> | void;
+  onDeleteIdea: (id: string) => Promise<void> | void;
 }) {
   const engineRef = useRef<Engine | null>(null);
   const timersRef = useRef<Set<number>>(new Set());
+  const scrollRef = useRef<HTMLDivElement>(null);
   const [pressed, setPressed] = useState<ReadonlySet<number>>(() => new Set());
   const [activePads, setActivePads] = useState<ReadonlySet<number>>(() => new Set());
   const [audioReady, setAudioReady] = useState(false);
 
+  const [recording, setRecording] = useState(false);
+  const [recordMs, setRecordMs] = useState(0);
+  const [draft, setDraft] = useState<PianoNote[] | null>(null);
+  const [name, setName] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [playingId, setPlayingId] = useState<string | null>(null);
+
+  const recordingRef = useRef(false);
+  const startAtRef = useRef(0);
+  const heldRef = useRef<Map<number, number>>(new Map());
+  const draftRef = useRef<PianoNote[]>([]);
+  const timerRef = useRef<number | null>(null);
+
   const pads = buildChordPads(root, mode, genre);
-  const whites = KEYS.filter((key) => !key.black);
-  const blacks = KEYS.filter((key) => key.black);
+  const whites = useMemo(() => KEYS.filter((key) => !key.black), []);
+  const blacks = useMemo(() => KEYS.filter((key) => key.black), []);
+  const whiteIndexById = useMemo(
+    () => new Map(whites.map((key, index) => [key.midi, index])),
+    [whites],
+  );
 
   const schedule = useCallback((run: () => void, delay: number) => {
     const id = window.setTimeout(() => {
@@ -142,27 +216,40 @@ export function JournalPiano({
       try {
         voice.gain.gain.cancelScheduledValues(now);
         voice.gain.gain.setValueAtTime(Math.max(voice.gain.gain.value, 0.0001), now);
-        voice.gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.32);
+        voice.gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.45);
       } catch {
         /* a context that is already closing has nothing left to release */
       }
       for (const osc of voice.oscillators) {
         try {
-          osc.stop(now + 0.36);
+          osc.stop(now + 0.5);
         } catch {
           /* already stopped */
         }
       }
       schedule(() => {
         for (const osc of voice.oscillators) osc.disconnect();
+        voice.filter.disconnect();
         voice.gain.disconnect();
-      }, 420);
+      }, 600);
+
+      if (recordingRef.current) {
+        const startedAt = heldRef.current.get(midi);
+        if (startedAt !== undefined) {
+          heldRef.current.delete(midi);
+          const at = Math.max(0, startedAt);
+          const dur = Math.max(60, Date.now() - startAtRef.current - at);
+          if (draftRef.current.length < MAX_PIANO_NOTES) {
+            draftRef.current.push({ midi, at: Math.round(at), dur: Math.round(dur) });
+          }
+        }
+      }
     },
     [schedule],
   );
 
   const startNote = useCallback(
-    (midi: number) => {
+    (midi: number, capture = true) => {
       const Ctor = audioContextConstructor();
       if (!Ctor) return;
 
@@ -170,9 +257,27 @@ export function JournalPiano({
       if (!engine) {
         const ctx = new Ctor();
         const master = ctx.createGain();
-        master.gain.value = 0.2;
-        master.connect(ctx.destination);
-        engine = { ctx, master, voices: new Map() };
+        master.gain.value = 0.22;
+
+        const compressor = ctx.createDynamicsCompressor();
+        compressor.threshold.value = -18;
+        compressor.knee.value = 22;
+        compressor.ratio.value = 3;
+        compressor.attack.value = 0.004;
+        compressor.release.value = 0.3;
+
+        const reverb = ctx.createConvolver();
+        reverb.buffer = reverbImpulse(ctx);
+        const wet = ctx.createGain();
+        wet.gain.value = 0.2;
+
+        master.connect(compressor);
+        compressor.connect(ctx.destination);
+        compressor.connect(reverb);
+        reverb.connect(wet);
+        wet.connect(ctx.destination);
+
+        engine = { ctx, master, voices: new Map(), nodes: [master, compressor, reverb, wet] };
         engineRef.current = engine;
         setAudioReady(true);
       }
@@ -190,38 +295,44 @@ export function JournalPiano({
       const now = engine.ctx.currentTime;
       const frequency = frequencyOf(midi);
       const gain = engine.ctx.createGain();
-      gain.connect(engine.master);
+      const filter = engine.ctx.createBiquadFilter();
+      filter.type = "lowpass";
+      filter.frequency.value = Math.min(12000, 1500 + frequency * 4.5);
+      filter.Q.value = 0.5;
+      gain.connect(filter);
+      filter.connect(engine.master);
 
       const oscillators: OscillatorNode[] = [];
-      const addOscillator = (type: OscillatorType, freq: number, detune: number, level: number) => {
-        const osc = engine!.ctx.createOscillator();
-        osc.type = type;
-        osc.frequency.value = freq;
-        osc.detune.value = detune;
-        const oscGain = engine!.ctx.createGain();
-        oscGain.gain.value = level;
-        osc.connect(oscGain);
-        oscGain.connect(gain);
-        oscillators.push(osc);
+      for (const partial of PARTIALS) {
+        const osc = engine.ctx.createOscillator();
+        osc.type = "sine";
+        osc.frequency.value = frequency * partial.ratio;
+        osc.detune.value = partial.detune;
+        const partialGain = engine.ctx.createGain();
+        partialGain.gain.value = partial.gain;
+        osc.connect(partialGain);
+        partialGain.connect(gain);
         osc.start(now);
         osc.onended = () => {
-          oscGain.disconnect();
+          partialGain.disconnect();
           osc.disconnect();
         };
-      };
+        oscillators.push(osc);
+      }
 
-      // A struck-string stack: a triangle body, a sine octave for brightness, and a quiet sub for weight.
-      addOscillator("triangle", frequency, 0, 0.7);
-      addOscillator("sine", frequency * 2.002, 3, 0.22);
-      addOscillator("triangle", frequency / 2, -2, 0.18);
-
-      // Piano-shaped envelope: near-instant attack, a quick bloom, then a long, quiet decay.
+      // A grand's envelope: a hammer's quick strike, the bloom, then a long tail that shortens up the keyboard.
+      const tail = Math.max(1.7, 5.4 - (midi - 21) / 26);
       gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.linearRampToValueAtTime(0.95, now + 0.006);
-      gain.gain.exponentialRampToValueAtTime(0.24, now + 0.32);
-      gain.gain.exponentialRampToValueAtTime(0.055, now + 2.4);
+      gain.gain.exponentialRampToValueAtTime(0.5, now + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.16, now + 0.55);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + tail);
 
-      engine.voices.set(midi, { gain, oscillators });
+      engine.voices.set(midi, { gain, filter, oscillators });
+
+      if (capture && recordingRef.current) {
+        const at = Date.now() - startAtRef.current;
+        if (!heldRef.current.has(midi)) heldRef.current.set(midi, at);
+      }
     },
     [releaseNote],
   );
@@ -271,6 +382,83 @@ export function JournalPiano({
     [releaseNote, schedule, startNote],
   );
 
+  const stopRecording = useCallback(() => {
+    if (!recordingRef.current) return;
+    recordingRef.current = false;
+    if (timerRef.current !== null) {
+      window.clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+    const now = Date.now();
+    for (const [midi, at] of heldRef.current) {
+      const dur = Math.max(60, now - startAtRef.current - at);
+      if (draftRef.current.length < MAX_PIANO_NOTES) {
+        draftRef.current.push({ midi, at: Math.round(at), dur: Math.round(dur) });
+      }
+    }
+    heldRef.current.clear();
+    setRecording(false);
+    const notes = draftRef.current.slice().sort((a, b) => a.at - b.at);
+    draftRef.current = [];
+    setDraft(notes.length ? notes : null);
+    setName((current) => current || `Idea ${ideas.length + 1}`);
+    toast.success(
+      notes.length
+        ? `Caught ${notes.length} note${notes.length === 1 ? "" : "s"}. Name it and save.`
+        : "Nothing was played while recording.",
+    );
+  }, [ideas.length]);
+
+  const startRecording = useCallback(() => {
+    setDraft(null);
+    draftRef.current = [];
+    heldRef.current.clear();
+    startAtRef.current = Date.now();
+    recordingRef.current = true;
+    setRecording(true);
+    setRecordMs(0);
+    timerRef.current = window.setInterval(() => {
+      setRecordMs(Date.now() - startAtRef.current);
+    }, 100);
+  }, []);
+
+  const playIdea = useCallback(
+    (idea: PianoIdea) => {
+      if (!idea.notes.length) return;
+      setPlayingId(idea.id);
+      const last = idea.notes.reduce((end, note) => Math.max(end, note.at + note.dur), 0);
+      for (const note of idea.notes) {
+        schedule(() => startNote(note.midi, false), note.at);
+        schedule(() => releaseNote(note.midi), note.at + note.dur);
+      }
+      schedule(() => {
+        setPlayingId(null);
+      }, last + 400);
+    },
+    [releaseNote, schedule, startNote],
+  );
+
+  const saveIdea = async () => {
+    const notes = draft;
+    if (!notes?.length) return;
+    setSaving(true);
+    try {
+      await onSaveIdea({
+        id: `idea-${crypto.randomUUID()}`,
+        name: name.trim().slice(0, 60) || `Idea ${ideas.length + 1}`,
+        notes,
+        createdAt: new Date().toISOString(),
+      });
+      setDraft(null);
+      setName("");
+      toast.success("Piano idea saved on this page.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't save that idea.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
   // Keyboard play is desktop-only by nature, and never steals typing from a form.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -294,12 +482,22 @@ export function JournalPiano({
     };
   }, [liftKey, pressKey]);
 
+  // Open on middle C, so the first hand-sized window is the one a writer reaches for.
+  useEffect(() => {
+    const scroller = scrollRef.current;
+    if (!scroller) return;
+    const center = whiteIndexById.get(PIANO_MIDDLE_C);
+    if (center === undefined) return;
+    scroller.scrollLeft = Math.max(0, center * WHITE_PX - (scroller.clientWidth - WHITE_PX) / 2);
+  }, [whiteIndexById]);
+
   // One cleanup for the whole suite: pending chord releases, live voices, the master bus and the context itself.
   useEffect(() => {
     const timers = timersRef.current;
     return () => {
       for (const id of timers) window.clearTimeout(id);
       timers.clear();
+      if (timerRef.current !== null) window.clearInterval(timerRef.current);
       const engine = engineRef.current;
       engineRef.current = null;
       if (!engine) return;
@@ -312,17 +510,18 @@ export function JournalPiano({
           }
           osc.disconnect();
         }
+        voice.filter.disconnect();
         voice.gain.disconnect();
       }
       engine.voices.clear();
-      engine.master.disconnect();
+      for (const node of engine.nodes) node.disconnect();
       void engine.ctx.close().catch(() => {});
     };
   }, []);
 
-  const whiteWidth = 100 / Math.max(whites.length, 1);
-  const whiteIndexById = new Map(whites.map((key, index) => [key.midi, index]));
-  const blackWidth = whiteWidth * 0.62;
+  const shiftOctave = (direction: 1 | -1) => {
+    scrollRef.current?.scrollBy({ left: direction * WHITE_PX * 12, behavior: "smooth" });
+  };
 
   return (
     <section className="rounded-2xl border border-border bg-card p-4 shadow-lg sm:p-5">
@@ -335,7 +534,7 @@ export function JournalPiano({
             <h3 className="text-sm font-bold tracking-wide">Reference Piano</h3>
             <p className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
               {audioReady
-                ? "Two octaves · QWERTY + touch"
+                ? "88 keys · A0–C8 · scroll for octaves"
                 : "Tap a key or a chord to wake the audio"}
             </p>
           </div>
@@ -401,107 +600,223 @@ export function JournalPiano({
         </label>
       </div>
 
-      <div className="mt-4 overflow-x-auto pb-1">
-        <div
-          className="relative min-w-[560px] touch-pan-x select-none"
-          onContextMenu={(event) => event.preventDefault()}
-          role="group"
-          aria-label={`Piano in ${root} ${mode}`}
+      <div className="mt-4 flex items-center gap-1">
+        <button
+          type="button"
+          aria-label="Scroll down an octave"
+          onClick={() => shiftOctave(-1)}
+          className="grid h-7 w-7 shrink-0 place-items-center rounded-full border border-border text-muted-foreground hover:text-foreground"
         >
-          <div className="flex h-36 gap-[3px] sm:h-40">
-            {whites.map((key) => {
-              const inKey = isInKey(key.midi, root, mode);
-              const held = pressed.has(key.midi);
-              return (
-                <button
-                  key={key.midi}
-                  type="button"
-                  aria-label={`${key.name}${inKey ? ", in key" : ""}`}
-                  aria-pressed={held}
-                  onPointerDown={(event) => {
-                    // A finger may also want to pan the two-octave keybed on a phone; a mouse only ever plays.
-                    if (event.pointerType === "touch") {
+          <ChevronLeft className="h-4 w-4" />
+        </button>
+        <div
+          ref={scrollRef}
+          className="min-w-0 flex-1 touch-pan-x overflow-x-auto overscroll-x-contain pb-1"
+        >
+          <div
+            className="relative select-none"
+            style={{ width: whites.length * WHITE_PX }}
+            onContextMenu={(event) => event.preventDefault()}
+            role="group"
+            aria-label={`Piano in ${root} ${mode}, A0 to C8`}
+          >
+            <div className="flex h-28 gap-0 sm:h-32">
+              {whites.map((key) => {
+                const inKey = isInKey(key.midi, root, mode);
+                const held = pressed.has(key.midi);
+                const label = KEY_LABEL.get(key.midi);
+                return (
+                  <button
+                    key={key.midi}
+                    type="button"
+                    data-midi={key.midi}
+                    aria-label={`${key.name}${inKey ? ", in key" : ""}`}
+                    aria-pressed={held}
+                    style={{ width: WHITE_PX }}
+                    onPointerDown={(event) => {
+                      if (event.pointerType !== "touch") event.preventDefault();
+                      event.currentTarget.setPointerCapture?.(event.pointerId);
                       pressKey(key.midi);
-                      return;
-                    }
-                    event.preventDefault();
-                    event.currentTarget.setPointerCapture(event.pointerId);
-                    pressKey(key.midi);
-                  }}
-                  onPointerUp={() => liftKey(key.midi)}
-                  onPointerLeave={() => liftKey(key.midi)}
-                  onPointerCancel={() => liftKey(key.midi)}
-                  onLostPointerCapture={() => liftKey(key.midi)}
-                  className={cn(
-                    "relative flex-1 rounded-b-md border border-black/25 text-left transition-[transform,background-color] duration-75",
-                    held
-                      ? "translate-y-[2px] bg-[#4D8CFF]"
-                      : inKey
-                        ? "bg-[#E5E4E2] shadow-[inset_0_-6px_0_#4D8CFF]"
-                        : "bg-[#E5E4E2]/45 opacity-60",
-                  )}
-                >
-                  <span className="absolute inset-x-0 bottom-2 flex flex-col items-center gap-0.5">
-                    <span className="text-[9px] font-semibold uppercase tracking-wide text-[#0b0b0b]/50">
-                      {KEY_LABEL.get(key.midi)}
+                    }}
+                    onPointerUp={() => liftKey(key.midi)}
+                    onPointerLeave={() => liftKey(key.midi)}
+                    onPointerCancel={() => liftKey(key.midi)}
+                    onLostPointerCapture={() => liftKey(key.midi)}
+                    className={cn(
+                      "relative shrink-0 rounded-b-md border border-black/25 transition-[transform,background-color] duration-75",
+                      held
+                        ? "translate-y-[2px] bg-[#4D8CFF]"
+                        : inKey
+                          ? "bg-[#E5E4E2] shadow-[inset_0_-5px_0_#4D8CFF]"
+                          : "bg-[#E5E4E2]/45 opacity-60",
+                    )}
+                  >
+                    <span className="absolute inset-x-0 bottom-2 flex flex-col items-center gap-0.5">
+                      {label ? (
+                        <span className="text-[8px] font-semibold uppercase tracking-wide text-[#0b0b0b]/50">
+                          {label}
+                        </span>
+                      ) : null}
+                      {key.name.startsWith("C") ? (
+                        <span className="text-[9px] font-bold text-[#0b0b0b]/70">{key.name}</span>
+                      ) : null}
                     </span>
-                    <span className="text-[10px] font-bold text-[#0b0b0b]/75">{key.name}</span>
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+                  </button>
+                );
+              })}
+            </div>
 
-          <div className="pointer-events-none absolute inset-x-0 top-0 h-24">
-            {blacks.map((key) => {
-              const inKey = isInKey(key.midi, root, mode);
-              const held = pressed.has(key.midi);
-              const before = whiteIndexById.get(key.midi - 1) ?? 0;
-              const left = (before + 1) * whiteWidth - blackWidth / 2;
-              return (
-                <button
-                  key={key.midi}
-                  type="button"
-                  aria-label={`${key.name}${inKey ? ", in key" : ""}`}
-                  aria-pressed={held}
-                  style={{
-                    left: `${left}%`,
-                    width: `${blackWidth}%`,
-                  }}
-                  onPointerDown={(event) => {
-                    // A finger may also want to pan the two-octave keybed on a phone; a mouse only ever plays.
-                    if (event.pointerType === "touch") {
+            <div className="pointer-events-none absolute inset-x-0 top-0 h-24">
+              {blacks.map((key) => {
+                const inKey = isInKey(key.midi, root, mode);
+                const held = pressed.has(key.midi);
+                const before = whiteIndexById.get(key.midi - 1) ?? 0;
+                const left = before * WHITE_PX + WHITE_PX - BLACK_PX / 2;
+                return (
+                  <button
+                    key={key.midi}
+                    type="button"
+                    aria-label={`${key.name}${inKey ? ", in key" : ""}`}
+                    aria-pressed={held}
+                    style={{ left, width: BLACK_PX }}
+                    onPointerDown={(event) => {
+                      if (event.pointerType !== "touch") event.preventDefault();
+                      event.currentTarget.setPointerCapture?.(event.pointerId);
                       pressKey(key.midi);
-                      return;
-                    }
-                    event.preventDefault();
-                    event.currentTarget.setPointerCapture(event.pointerId);
-                    pressKey(key.midi);
-                  }}
-                  onPointerUp={() => liftKey(key.midi)}
-                  onPointerLeave={() => liftKey(key.midi)}
-                  onPointerCancel={() => liftKey(key.midi)}
-                  onLostPointerCapture={() => liftKey(key.midi)}
-                  className={cn(
-                    "pointer-events-auto absolute top-0 flex h-full items-end justify-center rounded-b-md border border-black/60 pb-2 text-[9px] font-semibold transition-transform duration-75",
-                    held
-                      ? "translate-y-[2px] bg-[#004AAD] text-white"
-                      : inKey
-                        ? "bg-[#0b0b0b] text-[#FFD700] shadow-[inset_0_-5px_0_#FFD700]"
-                        : "bg-[#0b0b0b]/70 text-white/35",
-                  )}
-                >
-                  <span className="flex flex-col items-center gap-0.5">
-                    <span className="uppercase text-[8px] opacity-70">
-                      {KEY_LABEL.get(key.midi)}
-                    </span>
-                    <span>{key.name}</span>
-                  </span>
-                </button>
-              );
-            })}
+                    }}
+                    onPointerUp={() => liftKey(key.midi)}
+                    onPointerLeave={() => liftKey(key.midi)}
+                    onPointerCancel={() => liftKey(key.midi)}
+                    onLostPointerCapture={() => liftKey(key.midi)}
+                    className={cn(
+                      "pointer-events-auto absolute top-0 flex h-full items-end justify-center rounded-b-md border border-black/60 pb-2 text-[8px] font-semibold transition-transform duration-75",
+                      held
+                        ? "translate-y-[2px] bg-[#004AAD] text-white"
+                        : inKey
+                          ? "bg-[#0b0b0b] text-[#FFD700] shadow-[inset_0_-5px_0_#FFD700]"
+                          : "bg-[#0b0b0b]/70 text-white/35",
+                    )}
+                  >
+                    <span>{KEY_LABEL.get(key.midi) ?? ""}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
+        <button
+          type="button"
+          aria-label="Scroll up an octave"
+          onClick={() => shiftOctave(1)}
+          className="grid h-7 w-7 shrink-0 place-items-center rounded-full border border-border text-muted-foreground hover:text-foreground"
+        >
+          <ChevronRight className="h-4 w-4" />
+        </button>
+      </div>
+
+      {/* Ideas: the piano listens, the member names what they played, and the page keeps it with the lyrics. */}
+      <div className="mt-3 rounded-xl border border-border bg-background/40 p-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {recording ? (
+            <button
+              type="button"
+              onClick={stopRecording}
+              className="flex items-center gap-1.5 rounded-full border border-red-500 bg-red-500/15 px-2.5 py-1.5 text-[11px] font-bold text-red-400"
+            >
+              <Square className="h-3 w-3 fill-current" /> Stop · {clock(recordMs)}
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={startRecording}
+              className="flex items-center gap-1.5 rounded-full border border-[#FFD700]/60 bg-[#FFD700]/10 px-2.5 py-1.5 text-[11px] font-bold text-[#FFD700] hover:bg-[#FFD700]/20"
+            >
+              <Circle className="h-3 w-3 fill-current" /> Record idea
+            </button>
+          )}
+          <span className="text-[10px] text-muted-foreground">
+            {recording
+              ? "Play a progression — it is being caught"
+              : `${ideas.length} saved on this page`}
+          </span>
+        </div>
+
+        {draft ? (
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <Input
+              value={name}
+              onChange={(event) => setName(event.target.value.slice(0, 60))}
+              placeholder="Name this idea"
+              aria-label="Piano idea name"
+              className="h-8 min-w-0 flex-1 text-xs"
+            />
+            <span className="text-[10px] text-muted-foreground">{draft.length} notes</span>
+            <button
+              type="button"
+              onClick={() => playIdea({ id: "draft", name, notes: draft, createdAt: "" })}
+              className="flex items-center gap-1 rounded-full border border-border px-2 py-1 text-[11px] hover:bg-muted/40"
+            >
+              <Play className="h-3 w-3" /> Play
+            </button>
+            <button
+              type="button"
+              onClick={() => void saveIdea()}
+              disabled={saving}
+              className="flex items-center gap-1 rounded-full bg-[#004AAD] px-2.5 py-1 text-[11px] font-bold text-white disabled:opacity-50"
+            >
+              {saving ? <Loader2 className="h-3 w-3 animate-spin" /> : <Save className="h-3 w-3" />}
+              Save idea
+            </button>
+            <button
+              type="button"
+              onClick={() => setDraft(null)}
+              aria-label="Discard this take"
+              className="grid h-6 w-6 place-items-center rounded-full text-muted-foreground hover:text-foreground"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        ) : null}
+
+        {ideas.length ? (
+          <ul className="mt-2 flex flex-wrap gap-1.5">
+            {ideas.map((idea) => (
+              <li
+                key={idea.id}
+                className="flex items-center gap-1 rounded-full border border-border bg-muted/30 py-0.5 pl-1 pr-1.5"
+              >
+                <button
+                  type="button"
+                  onClick={() => playIdea(idea)}
+                  aria-label={`Play ${idea.name}`}
+                  className="grid h-5 w-5 place-items-center rounded-full text-[#4D8CFF] hover:bg-[#004AAD]/20"
+                >
+                  {playingId === idea.id ? (
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                  ) : (
+                    <Play className="h-3 w-3" />
+                  )}
+                </button>
+                <span className="max-w-[9rem] truncate text-[11px]">{idea.name}</span>
+                <span className="text-[9px] text-muted-foreground">{idea.notes.length}n</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void Promise.resolve(onDeleteIdea(idea.id)).catch((error: unknown) =>
+                      toast.error(
+                        error instanceof Error ? error.message : "Couldn't delete that idea.",
+                      ),
+                    );
+                  }}
+                  aria-label={`Delete ${idea.name}`}
+                  className="grid h-5 w-5 place-items-center rounded-full text-muted-foreground hover:text-red-400"
+                >
+                  <Trash2 className="h-3 w-3" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : null}
       </div>
 
       <div className="mt-4">

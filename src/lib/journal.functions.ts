@@ -280,6 +280,26 @@ export const saveJournalSong = createServerFn({ method: "POST" })
               }),
             )
             .max(60),
+          // Piano ideas ride with the page. Without this the validator strips them and the idea is lost on save.
+          piano: z
+            .array(
+              z.object({
+                id: z.string().max(80),
+                name: z.string().max(60),
+                createdAt: z.string().max(40),
+                notes: z
+                  .array(
+                    z.object({
+                      midi: z.number().int().min(21).max(108),
+                      at: z.number().int().min(0).max(900_000),
+                      dur: z.number().int().min(40).max(30_000),
+                    }),
+                  )
+                  .max(160),
+              }),
+            )
+            .max(12)
+            .default([]),
         }),
         scratchpad: z.string().max(20000),
       })
