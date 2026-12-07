@@ -90,6 +90,13 @@ type Draft = {
 type Fader = { volume: number; muted: boolean; solo: boolean; fx: StemFx };
 
 const BED_ID = "bed";
+/** The take sitting in the preview card, before it is saved: it mixes like any stem (founder, 2026-12-07). */
+const PENDING_ID = "pending-stem";
+
+function kindForTrack(id: string, kind?: "vocal" | "piano"): "bed" | "vocal" | "piano" {
+  if (id === BED_ID) return "bed";
+  return kind ?? "vocal";
+}
 
 function extensionFor(mime: string): string {
   if (mime.startsWith("audio/wav")) return "wav";
@@ -172,6 +179,7 @@ export function JournalDemo({
   const [buffering, setBuffering] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [exportNote, setExportNote] = useState("");
+  const [draftPulse, setDraftPulse] = useState(false);
   const [calibrating, setCalibrating] = useState(false);
   const [micGain, setMicGain] = useState(() =>
     readNumber(MIC_GAIN_KEY, DEFAULTS.micGain, normalizeMicGain),
@@ -218,6 +226,7 @@ export function JournalDemo({
   const recordingRef = useRef(false);
   const latencyRef = useRef(latencyMs);
   const micGainRef = useRef(micGain);
+  const draftPulseTimerRef = useRef<number | null>(null);
 
   draftRef.current = draft;
   latencyRef.current = latencyMs;
@@ -311,12 +320,15 @@ export function JournalDemo({
   const mixLength = useCallback((): number => {
     const bedBuffer = buffersRef.current.get(BED_ID);
     const bedPass = bedBuffer ? bedBuffer.duration : 0;
-    const stemEnd = demo.stems.reduce((end, stem) => {
+    const ends = demo.stems.map((stem) => {
       const buffer = buffersRef.current.get(stem.id);
-      if (!buffer) return end;
-      return Math.max(end, buffer.duration - (stem.offsetMs ?? 0) / 1000);
-    }, 0);
-    return Math.max(1, demo.stems.length ? stemEnd : bedPass);
+      return buffer ? buffer.duration - (stem.offsetMs ?? 0) / 1000 : 0;
+    });
+    // The take waiting to be saved is a track too, so Play and Export always cover the vocal.
+    const pending = buffersRef.current.get(PENDING_ID);
+    if (pending) ends.push(pending.duration - (draftRef.current?.offsetMs ?? 0) / 1000);
+    const longest = Math.max(0, ...ends);
+    return Math.max(1, longest > 0 ? longest : bedPass);
   }, [demo.stems]);
 
   const loadBed = useCallback(async (): Promise<AudioBuffer | null> => {
@@ -336,6 +348,7 @@ export function JournalDemo({
     try {
       const tasks: { id: string; run: () => Promise<AudioBuffer | null> }[] = [];
       if (bed) tasks.push({ id: BED_ID, run: loadBed });
+      if (draft) tasks.push({ id: PENDING_ID, run: () => decodeAudioUrl(ensureCtx(), draft.url) });
       for (const stem of demo.stems) {
         if (!stem.url) continue;
         tasks.push({
@@ -348,7 +361,7 @@ export function JournalDemo({
     } finally {
       setBuffering(false);
     }
-  }, [bed, demo.stems, ensureCtx, loadBed, loadTrack, mixLength]);
+  }, [bed, demo.stems, draft, ensureCtx, loadBed, loadTrack, mixLength]);
 
   const mixTracks = useCallback((): (MixTrack & { id: string })[] => {
     const tracks: (MixTrack & { id: string })[] = [];
@@ -363,6 +376,20 @@ export function JournalDemo({
         solo: fader.solo,
         offsetMs: 0,
         loop: true,
+      });
+    }
+    // The unsaved take plays (and exports) with the bed, so the artist hears the vocal before saving it.
+    const pendingBuffer = buffersRef.current.get(PENDING_ID);
+    if (draft && pendingBuffer) {
+      const fader = faderFor(PENDING_ID, "vocal");
+      tracks.push({
+        id: PENDING_ID,
+        buffer: pendingBuffer,
+        volume: fader.volume,
+        muted: fader.muted,
+        solo: fader.solo,
+        offsetMs: draft.offsetMs ?? 0,
+        fx: fader.fx,
       });
     }
     for (const stem of demo.stems) {
@@ -380,7 +407,7 @@ export function JournalDemo({
       });
     }
     return tracks;
-  }, [bed, demo.stems, faderFor]);
+  }, [bed, demo.stems, draft, faderFor]);
 
   const stopSources = useCallback(() => {
     for (const source of sourcesRef.current) {
@@ -465,17 +492,17 @@ export function JournalDemo({
   /** A fader moved while the mix is playing is applied to the running graph, so it never restarts the take. */
   useEffect(() => {
     if (!sourcesRef.current.length) return;
-    const ids = [BED_ID, ...demo.stems.map((stem) => stem.id)];
+    const ids = [BED_ID, PENDING_ID, ...demo.stems.map((stem) => stem.id)];
     const audible = audibleTrackIds(
       ids.map((id) => {
         const stem = demo.stems.find((item) => item.id === id);
-        const fader = faderFor(id, id === BED_ID ? "bed" : (stem?.kind ?? "vocal"));
+        const fader = faderFor(id, kindForTrack(id, stem?.kind));
         return { id, volume: fader.volume, muted: fader.muted, solo: fader.solo };
       }),
     );
     for (const [id, gain] of gainsRef.current) {
       const stem = demo.stems.find((item) => item.id === id);
-      const fader = faderFor(id, id === BED_ID ? "bed" : (stem?.kind ?? "vocal"));
+      const fader = faderFor(id, kindForTrack(id, stem?.kind));
       const ctx = ctxRef.current;
       if (!ctx) continue;
       gain.gain.setTargetAtTime(
@@ -492,11 +519,11 @@ export function JournalDemo({
     void loadAll();
   }, [hasBed, loadAll]);
 
-  /** Adding or removing a stem changes where the demo ends, so the transport's clock follows the page. */
+  /** Adding a stem or finishing a take changes where the demo ends, so the transport's clock follows. */
   useEffect(() => {
     if (!buffersRef.current.size) return;
     setLength(mixLength());
-  }, [demo.stems, mixLength]);
+  }, [demo.stems, draft, mixLength]);
 
   const seekTo = useCallback(
     (seconds: number) => {
@@ -557,6 +584,18 @@ export function JournalDemo({
     meterRef.current = window.requestAnimationFrame(tick);
   }, []);
 
+  /** A silent buffer played from the tap is what actually unlocks iOS Safari's output, so the bed can start later. */
+  const unlockAudio = useCallback((ctx: AudioContext) => {
+    try {
+      const silent = ctx.createBufferSource();
+      silent.buffer = ctx.createBuffer(1, 1, ctx.sampleRate);
+      silent.connect(ctx.destination);
+      silent.start(0);
+    } catch {
+      /* already unlocked */
+    }
+  }, []);
+
   const beginRecording = useCallback(async () => {
     setError("");
     if (full) {
@@ -571,8 +610,14 @@ export function JournalDemo({
       setError("This browser can't reach the microphone. Try Safari or Chrome.");
       return;
     }
-    // The count-in starts inside the tap, before the permission prompt: Safari only lets an AudioContext start from a
-    // user gesture, and a context built after the prompt stays suspended.
+    // Everything that must touch the gesture happens first, synchronously: iOS Safari only starts an AudioContext inside
+    // the tap, and the bed has to be decoded by the time the count-in ends or the take records over silence.
+    const unlocked = ensureCtx();
+    void unlocked.resume().catch(() => {});
+    unlockAudio(unlocked);
+    void loadAll();
+    // The count-in also starts inside the tap, before the permission prompt: a context built after the prompt stays
+    // suspended on Safari.
     const count = beginCountIn();
     let stream: MediaStream | null = null;
     try {
@@ -620,7 +665,7 @@ export function JournalDemo({
           setError("That take is over 10 MB. Record a shorter one.");
           return;
         }
-        setDraft({
+        const take: Draft = {
           blob,
           url: URL.createObjectURL(blob),
           durationSec,
@@ -628,7 +673,21 @@ export function JournalDemo({
           extension: extensionFor(type),
           // The head of the file holds the latency; the mixer skips it so the take sits on the beat (founder, 2026-12-07).
           offsetMs: latencyRef.current,
-        });
+        };
+        setDraft(take);
+        buffersRef.current.delete(PENDING_ID);
+        // Decode the unsaved take at once, so Play and Export hear it without waiting on a fetch.
+        void decodeAudioUrl(ensureCtx(), take.url)
+          .then((buffer) => {
+            if (!buffer) return;
+            buffersRef.current.set(PENDING_ID, buffer);
+            setLength(mixLength());
+          })
+          .catch(() => {});
+        // A soft pulse on Save stem: the take is not in the stem list until the artist saves it.
+        setDraftPulse(true);
+        if (draftPulseTimerRef.current !== null) window.clearTimeout(draftPulseTimerRef.current);
+        draftPulseTimerRef.current = window.setTimeout(() => setDraftPulse(false), 7000);
         setLabel(`Stem ${demo.stems.length + 1}`);
         setElapsed(durationSec);
       };
@@ -663,7 +722,10 @@ export function JournalDemo({
     echoGuard,
     ensureCtx,
     full,
+    loadAll,
+    mixLength,
     playFrom,
+    unlockAudio,
     stopCapture,
     stopTransport,
     watchLevel,
@@ -676,16 +738,21 @@ export function JournalDemo({
   }, [stopCapture, stopTransport]);
 
   const discardDraft = useCallback(() => {
+    if (playing || sourcesRef.current.length) stopTransport();
+    buffersRef.current.delete(PENDING_ID);
     if (draftRef.current) URL.revokeObjectURL(draftRef.current.url);
     setDraft(null);
     setElapsed(0);
-  }, []);
+    setDraftPulse(false);
+    if (draftPulseTimerRef.current !== null) window.clearTimeout(draftPulseTimerRef.current);
+  }, [playing, stopTransport]);
 
   useEffect(() => {
     return () => {
       stopCapture();
       stopSources();
       if (seekTimerRef.current !== null) window.clearTimeout(seekTimerRef.current);
+      if (draftPulseTimerRef.current !== null) window.clearTimeout(draftPulseTimerRef.current);
       if (draftRef.current) URL.revokeObjectURL(draftRef.current.url);
       void ctxRef.current?.close().catch(() => {});
       ctxRef.current = null;
@@ -734,9 +801,12 @@ export function JournalDemo({
       // Keep the take decoded, so the new stem plays with the rest without a second fetch.
       const decoded = await decodeAudioUrl(ensureCtx(), current.url).catch(() => null);
       if (decoded) buffersRef.current.set(stem.id, decoded);
+      buffersRef.current.delete(PENDING_ID);
       URL.revokeObjectURL(current.url);
       setDraft(null);
       setElapsed(0);
+      setDraftPulse(false);
+      if (draftPulseTimerRef.current !== null) window.clearTimeout(draftPulseTimerRef.current);
       toast.success("Stem saved to the demo.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Couldn't save that stem. Try again.");
@@ -925,7 +995,7 @@ export function JournalDemo({
             <h3 className="text-sm font-bold tracking-wide">Demo</h3>
             <p className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
               {hasBed
-                ? `${demo.stems.length} of ${MAX_DEMO_STEMS} stems over your bed`
+                ? `${demo.stems.length} of ${MAX_DEMO_STEMS} stems over your bed${draft ? " · 1 take ready to save" : ""}`
                 : "Start with a beat or a piano loop"}
             </p>
           </div>
@@ -1271,7 +1341,17 @@ export function JournalDemo({
 
       {draft ? (
         <div className="mt-3 rounded-xl border border-[#FFD700]/40 bg-[#FFD700]/5 p-3">
-          <audio controls src={draft.url} className="h-9 w-full" preload="metadata" />
+          {/* The take plays over the bed, not on its own: the artist hears the vocal in the arrangement before saving. */}
+          <div className="flex flex-wrap items-center gap-2">
+            <Button size="sm" variant="outline" onClick={toggleTransport} disabled={buffering}>
+              {playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+              {playing ? "Stop" : "Play take over the bed"}
+            </Button>
+            <span className="text-[10px] text-muted-foreground">
+              {clock(draft.durationSec)} ·{" "}
+              {draft.offsetMs ? `${draft.offsetMs} ms sync` : "no sync offset"}
+            </span>
+          </div>
           <div className="mt-2 flex flex-wrap items-end gap-2">
             <div className="min-w-0 flex-1">
               <Label htmlFor={`stem-label-${songId}`} className="text-xs">
@@ -1286,7 +1366,16 @@ export function JournalDemo({
                 className="h-8 text-xs"
               />
             </div>
-            <Button size="sm" onClick={() => void saveStem()} disabled={busy || !label.trim()}>
+            <Button
+              size="sm"
+              onClick={() => void saveStem()}
+              disabled={busy || !label.trim()}
+              className={
+                draftPulse
+                  ? "animate-pulse ring-2 ring-[#FFD700]/70 shadow-[0_0_14px_rgba(255,215,0,0.35)]"
+                  : undefined
+              }
+            >
               {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
               {busy ? stage || "Saving…" : "Save stem"}
             </Button>

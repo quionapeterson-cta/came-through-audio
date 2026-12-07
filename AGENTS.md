@@ -154,7 +154,13 @@ Script"`), `SIGNATURE_CSS` for the screen, `SIGNATURE_FILE` for the `.ttf` a PDF
   many milliseconds in, so the vocal lands on the beat. **Export Full Demo** replaces the old real-time bounce: it
   renders the bed and every audible stem through `OfflineAudioContext` (`renderMix`, honouring each fader, mute, solo,
   latency offset and FX) and writes a 16-bit 48 kHz stereo WAV named after the song (`demoTakeName`). Never bounce in
-  real time, and never export the stems as separate files from this button.
+  real time, and never export the stems as separate files from this button. **The unsaved take is in the mix
+  before it is saved** (founder, 2026-12-07): the card's own Play button plays the bed and the take together from 00:00,
+  *Play the idea* and *Export Full Demo* include it (`PENDING_ID` is pushed through `mixTracks` and `mixLength` exactly
+  like a stem), and the *Save stem* button pulses gold until the take joins the twelve. **Recording unlocks audio inside
+  the tap**: `beginRecording` calls `ensureCtx()`, resumes it, plays a silent buffer and starts `loadAll()` before the
+  count-in, because iOS refuses an AudioContext started after the countdown and the bed must already be decoded, or the
+  take records over silence.
 - **The mixer is per card: a 0–125% fader, M and S, and an FX preset on vocals** (founder, 2026-12-07): the bed opens at
   80% (`BED_DEFAULT_VOLUME`) and stems at 100%, so the voice sits on top. `audibleTrackIds` owns solo/mute (a soloed
   track silences the rest, and a muted solo silences everything) and `buildStemChain` owns the presets — Raw, Clean
