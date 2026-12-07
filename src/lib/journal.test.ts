@@ -220,6 +220,21 @@ describe("piano ideas on the page", () => {
     expect(ideas[0]!.notes.map((note) => note.midi)).toEqual([60, 64]);
   });
 
+  it("keeps the studio tone with the idea, and reads a bad one as the Steinway", () => {
+    const [kept] = normalizePianoIdeas([
+      { id: "i1", name: "Hook", tone: "felt", notes: [{ midi: 60, at: 0, dur: 300 }] },
+    ]);
+    expect(kept!.tone).toBe("felt");
+    const [odd] = normalizePianoIdeas([
+      { id: "i2", name: "Hook", tone: "jazz", notes: [{ midi: 60, at: 0, dur: 300 }] },
+    ]);
+    expect(odd!.tone).toBe("steinway");
+    const [bare] = normalizePianoIdeas([
+      { id: "i3", name: "Hook", notes: [{ midi: 60, at: 0, dur: 300 }] },
+    ]);
+    expect(bare!.tone).toBeUndefined();
+  });
+
   it("drops an idea with no playable notes", () => {
     expect(normalizePianoIdeas([{ name: "empty", notes: [] }])).toEqual([]);
     expect(normalizePianoIdeas("nope")).toEqual([]);

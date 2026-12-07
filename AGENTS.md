@@ -167,9 +167,22 @@ Script"`), `SIGNATURE_CSS` for the screen, `SIGNATURE_FILE` for the `.ttf` a PDF
   (`pianoKeys()`), scrolling sideways and opening on middle C; the QWERTY letters stay on C3–B4. Record captures the
   notes played on the keys and the chord pads into a named idea that replays, and ideas are stored in the page's own
   document (`lyrics_json.piano`, normalized by `normalizePianoIdeas`, max 12 ideas / 160 notes), so one save keeps the
-  words and the progression together. The save validator in `journal.functions.ts` must carry `piano` — a plain
-  `z.object` strips it and the idea is silently lost. The voice is synthesized (partials, lowpass, room reverb); there is
-  no sample download, and the vocal memo strip sits above the piano, kept slim.
+  words and the progression together. The save validator in `journal.functions.ts` must carry `piano` and each idea's
+  `tone` — a plain `z.object` strips them and the idea or its sound is silently lost. The vocal memo strip sits above
+  the piano, kept slim.
+- **The piano is one sampled grand with four studio tones** (founder, 2026-12-07): `piano-audio.ts` is the only piano
+  engine — the Reference Piano, the demo's piano bed and the offline render all play it. Notes come from the FluidR3
+  acoustic grand on jsDelivr (`piano-samples.ts`), one sample every three semitones, decoded into a shared cache and
+  preloaded in the background, so the first note is never kept waiting. The soundfont names black keys by their flat
+  (`Db4`, `Gb1`), never their sharp — a `Cs4` request is a 404. Tone presets live in `piano-tone.ts`: Steinway Grand
+  (default), Warm Felt / Soul, Dark Trap / Melodic and Bright Pop / Gospel, each its own EQ, filter, width and room,
+  all through one glue compressor at −16 dB / 2.5 / 15 ms / 200 ms. The chosen tone is saved on the idea and replayed
+  with it, so a loop opens sounding the way it was written; *Piano Tone* pills sit in the piano's own controls.
+  Pianist perspective is `panForMidi` (−0.25 at the bass to +0.25 at the treble, middle C centred) and a note is
+  released over a 0.42 s damper (`DAMPER_RELEASE_SEC`), never cut off. **The piano must always sound**: if the CDN is
+  unreachable or a sample has not arrived, `modelVoice` plays layered harmonics plus a hammer thump through the same
+  tone chain, so no network state leaves a silent keyboard. Never replace the scheduler with the sampler's own clock:
+  `playIdea` still fires every note at its saved millisecond offset, which is what keeps tempo and sequencing exact.
 - **The count-in starts inside the tap, from one shared hook** (founder, 2026-12-07, fixing silent clicks in Safari and on
   iOS): `useCountIn` (`src/hooks/useCountIn.ts`) is the only count-in the piano idea, the voice memo and the demo stems
   use. `begin()` is called synchronously in the click, before any `await` — Safari only lets an AudioContext start from

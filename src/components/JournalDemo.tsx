@@ -327,8 +327,8 @@ export function JournalDemo({
       return decodeAudioUrl(ctx, demo.bedUrl);
     }
     if (!bedIdea) return null;
-    // A short tail only: the bed loops, and a long ring-out would leave a hole at the loop point.
-    return renderPianoIdea(bedIdea.notes, { tailSec: 0.15 });
+    // The bed plays in the tone the idea was written in, and a short tail keeps the loop point clean.
+    return renderPianoIdea(bedIdea.notes, { tone: bedIdea.tone, tailSec: 0.15 });
   }, [bed, bedIdea, demo.bedUrl, ensureCtx]);
 
   const loadAll = useCallback(async () => {

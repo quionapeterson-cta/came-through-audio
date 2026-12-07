@@ -23,6 +23,13 @@ import {
 import { Input } from "@/components/ui/input";
 import { CountInBadge } from "@/components/CountInBadge";
 import { useCountIn } from "@/hooks/useCountIn";
+import { createPianoPlayer, type PianoPlayer } from "@/lib/piano-audio";
+import {
+  DEFAULT_PIANO_TONE,
+  PIANO_TONES,
+  normalizePianoTone,
+  type PianoTone,
+} from "@/lib/piano-tone";
 import { cn } from "@/lib/utils";
 import {
   GENRE_VOICINGS,
@@ -101,50 +108,12 @@ const PARTIALS = [
   { ratio: 0.5, gain: 0.09, detune: 0 },
 ] as const;
 
-type Voice = {
-  gain: GainNode;
-  filter: BiquadFilterNode;
-  oscillators: OscillatorNode[];
-};
-
-type Engine = {
-  ctx: AudioContext;
-  master: GainNode;
-  voices: Map<number, Voice>;
-  nodes: AudioNode[];
-};
-
-function audioContextConstructor(): typeof AudioContext | null {
-  if (typeof window === "undefined") return null;
-  const ctor =
-    window.AudioContext ??
-    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-  return ctor ?? null;
-}
-
-function frequencyOf(midi: number): number {
-  return 440 * 2 ** ((midi - 69) / 12);
-}
-
 function isTypingTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   const tag = target.tagName;
   return (
     tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable === true
   );
-}
-
-/** A short room behind the piano, so a held chord rings instead of clicking on and off. */
-function reverbImpulse(ctx: AudioContext, seconds = 1.7): AudioBuffer {
-  const length = Math.max(1, Math.floor(ctx.sampleRate * seconds));
-  const buffer = ctx.createBuffer(2, length, ctx.sampleRate);
-  for (let channel = 0; channel < 2; channel += 1) {
-    const data = buffer.getChannelData(channel);
-    for (let i = 0; i < length; i += 1) {
-      data[i] = (Math.random() * 2 - 1) * (1 - i / length) ** 2.6;
-    }
-  }
-  return buffer;
 }
 
 function clock(ms: number): string {
@@ -176,7 +145,9 @@ export function JournalPiano({
   onSaveIdea: (idea: PianoIdea) => Promise<void> | void;
   onDeleteIdea: (id: string) => Promise<void> | void;
 }) {
-  const engineRef = useRef<Engine | null>(null);
+  const playerRef = useRef<PianoPlayer | null>(null);
+  const [tone, setToneState] = useState<PianoTone>(DEFAULT_PIANO_TONE);
+  const toneRef = useRef<PianoTone>(DEFAULT_PIANO_TONE);
   const timersRef = useRef<Set<number>>(new Set());
   const scrollRef = useRef<HTMLDivElement>(null);
   const [pressed, setPressed] = useState<ReadonlySet<number>>(() => new Set());
@@ -223,136 +194,53 @@ export function JournalPiano({
     timersRef.current.add(id);
   }, []);
 
-  const releaseNote = useCallback(
-    (midi: number) => {
-      const engine = engineRef.current;
-      if (!engine) return;
-      const voice = engine.voices.get(midi);
-      if (!voice) return;
-      engine.voices.delete(midi);
-      const now = engine.ctx.currentTime;
-      try {
-        voice.gain.gain.cancelScheduledValues(now);
-        voice.gain.gain.setValueAtTime(Math.max(voice.gain.gain.value, 0.0001), now);
-        voice.gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.45);
-      } catch {
-        /* a context that is already closing has nothing left to release */
-      }
-      for (const osc of voice.oscillators) {
-        try {
-          osc.stop(now + 0.5);
-        } catch {
-          /* already stopped */
-        }
-      }
-      schedule(() => {
-        for (const osc of voice.oscillators) osc.disconnect();
-        voice.filter.disconnect();
-        voice.gain.disconnect();
-      }, 600);
+  const releaseNote = useCallback((midi: number) => {
+    playerRef.current?.noteOff(midi);
 
-      if (recordingRef.current) {
-        const startedAt = heldRef.current.get(midi);
-        if (startedAt !== undefined) {
-          heldRef.current.delete(midi);
-          const at = Math.max(0, startedAt);
-          const dur = Math.max(60, Date.now() - startAtRef.current - at);
-          if (draftRef.current.length < MAX_PIANO_NOTES) {
-            draftRef.current.push({ midi, at: Math.round(at), dur: Math.round(dur) });
-          }
+    if (recordingRef.current) {
+      const startedAt = heldRef.current.get(midi);
+      if (startedAt !== undefined) {
+        heldRef.current.delete(midi);
+        const at = Math.max(0, startedAt);
+        const dur = Math.max(60, Date.now() - startAtRef.current - at);
+        if (draftRef.current.length < MAX_PIANO_NOTES) {
+          draftRef.current.push({ midi, at: Math.round(at), dur: Math.round(dur) });
         }
       }
-    },
-    [schedule],
-  );
+    }
+  }, []);
+
+  /** The one shared grand: sampled piano, studio tone chain and pianist perspective (see `piano-audio.ts`). */
+  const ensurePlayer = useCallback((): PianoPlayer | null => {
+    if (!playerRef.current) {
+      const created = createPianoPlayer(toneRef.current);
+      if (!created) return null;
+      playerRef.current = created;
+      setAudioReady(true);
+    }
+    if (playerRef.current.ctx.state === "suspended") void playerRef.current.ctx.resume();
+    return playerRef.current;
+  }, []);
+
+  const chooseTone = useCallback((next: PianoTone) => {
+    const clean = normalizePianoTone(next);
+    toneRef.current = clean;
+    setToneState(clean);
+    playerRef.current?.setTone(clean);
+  }, []);
 
   const startNote = useCallback(
     (midi: number, capture = true) => {
-      const Ctor = audioContextConstructor();
-      if (!Ctor) return;
-
-      let engine = engineRef.current;
-      if (!engine) {
-        const ctx = new Ctor();
-        const master = ctx.createGain();
-        master.gain.value = 0.22;
-
-        const compressor = ctx.createDynamicsCompressor();
-        compressor.threshold.value = -18;
-        compressor.knee.value = 22;
-        compressor.ratio.value = 3;
-        compressor.attack.value = 0.004;
-        compressor.release.value = 0.3;
-
-        const reverb = ctx.createConvolver();
-        reverb.buffer = reverbImpulse(ctx);
-        const wet = ctx.createGain();
-        wet.gain.value = 0.2;
-
-        master.connect(compressor);
-        compressor.connect(ctx.destination);
-        compressor.connect(reverb);
-        reverb.connect(wet);
-        wet.connect(ctx.destination);
-
-        engine = { ctx, master, voices: new Map(), nodes: [master, compressor, reverb, wet] };
-        engineRef.current = engine;
-        setAudioReady(true);
-      }
-      if (engine.ctx.state === "suspended") void engine.ctx.resume();
-
-      // Re-pressing a held key retriggers it rather than stacking a second voice.
-      releaseNote(midi);
-
-      // Oldest-first drop keeps a fast run or a heavy chord from piling up oscillators.
-      if (engine.voices.size >= MAX_VOICES) {
-        const oldest = engine.voices.keys().next().value;
-        if (typeof oldest === "number") releaseNote(oldest);
-      }
-
-      const now = engine.ctx.currentTime;
-      const frequency = frequencyOf(midi);
-      const gain = engine.ctx.createGain();
-      const filter = engine.ctx.createBiquadFilter();
-      filter.type = "lowpass";
-      filter.frequency.value = Math.min(12000, 1500 + frequency * 4.5);
-      filter.Q.value = 0.5;
-      gain.connect(filter);
-      filter.connect(engine.master);
-
-      const oscillators: OscillatorNode[] = [];
-      for (const partial of PARTIALS) {
-        const osc = engine.ctx.createOscillator();
-        osc.type = "sine";
-        osc.frequency.value = frequency * partial.ratio;
-        osc.detune.value = partial.detune;
-        const partialGain = engine.ctx.createGain();
-        partialGain.gain.value = partial.gain;
-        osc.connect(partialGain);
-        partialGain.connect(gain);
-        osc.start(now);
-        osc.onended = () => {
-          partialGain.disconnect();
-          osc.disconnect();
-        };
-        oscillators.push(osc);
-      }
-
-      // A grand's envelope: a hammer's quick strike, the bloom, then a long tail that shortens up the keyboard.
-      const tail = Math.max(1.7, 5.4 - (midi - 21) / 26);
-      gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.exponentialRampToValueAtTime(0.5, now + 0.012);
-      gain.gain.exponentialRampToValueAtTime(0.16, now + 0.55);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + tail);
-
-      engine.voices.set(midi, { gain, filter, oscillators });
+      const player = ensurePlayer();
+      if (!player) return;
+      player.noteOn(midi);
 
       if (capture && recordingRef.current) {
         const at = Date.now() - startAtRef.current;
         if (!heldRef.current.has(midi)) heldRef.current.set(midi, at);
       }
     },
-    [releaseNote],
+    [ensurePlayer],
   );
 
   const pressKey = useCallback(
@@ -451,6 +339,8 @@ export function JournalPiano({
   const playIdea = useCallback(
     (idea: PianoIdea) => {
       if (!idea.notes.length) return;
+      // The idea carries its tone: a loop saved as Warm Felt comes back as Warm Felt (founder, 2026-12-07).
+      chooseTone(idea.tone ?? DEFAULT_PIANO_TONE);
       setPlayingId(idea.id);
       const last = idea.notes.reduce((end, note) => Math.max(end, note.at + note.dur), 0);
       for (const note of idea.notes) {
@@ -461,7 +351,7 @@ export function JournalPiano({
         setPlayingId(null);
       }, last + 400);
     },
-    [releaseNote, schedule, startNote],
+    [chooseTone, releaseNote, schedule, startNote],
   );
 
   const stopLoop = useCallback(() => {
@@ -505,6 +395,7 @@ export function JournalPiano({
         name: name.trim().slice(0, 60) || `Idea ${ideas.length + 1}`,
         notes,
         createdAt: new Date().toISOString(),
+        tone,
       });
       setDraft(null);
       setName("");
@@ -548,7 +439,7 @@ export function JournalPiano({
     scroller.scrollLeft = Math.max(0, center * WHITE_PX - (scroller.clientWidth - WHITE_PX) / 2);
   }, [whiteIndexById]);
 
-  // One cleanup for the whole suite: pending chord releases, live voices, the master bus and the context itself.
+  // One cleanup for the whole suite: pending chord releases and the shared piano itself.
   useEffect(() => {
     const timers = timersRef.current;
     return () => {
@@ -556,24 +447,9 @@ export function JournalPiano({
       timers.clear();
       if (timerRef.current !== null) window.clearInterval(timerRef.current);
       if (loopTimerRef.current !== null) window.clearTimeout(loopTimerRef.current);
-      const engine = engineRef.current;
-      engineRef.current = null;
-      if (!engine) return;
-      for (const voice of engine.voices.values()) {
-        for (const osc of voice.oscillators) {
-          try {
-            osc.stop();
-          } catch {
-            /* already stopped */
-          }
-          osc.disconnect();
-        }
-        voice.filter.disconnect();
-        voice.gain.disconnect();
-      }
-      engine.voices.clear();
-      for (const node of engine.nodes) node.disconnect();
-      void engine.ctx.close().catch(() => {});
+      const player = playerRef.current;
+      playerRef.current = null;
+      player?.close();
     };
   }, []);
 
@@ -817,6 +693,27 @@ export function JournalPiano({
                 ? "Come in on 1"
                 : `${ideas.length} saved on this page`}
           </span>
+          <span className="flex flex-wrap items-center gap-1" aria-label="Piano tone">
+            <span className="text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
+              Piano Tone
+            </span>
+            {PIANO_TONES.map((preset) => (
+              <button
+                key={preset.id}
+                type="button"
+                onClick={() => chooseTone(preset.id)}
+                aria-pressed={tone === preset.id}
+                title={preset.hint}
+                className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold transition ${
+                  tone === preset.id
+                    ? "border-[#FFD700]/70 bg-[#FFD700]/15 text-[#FFD700]"
+                    : "border-border text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {preset.label}
+              </button>
+            ))}
+          </span>
           <span className="ml-auto flex items-center gap-1 text-[10px] text-muted-foreground">
             <Repeat className="h-3 w-3" /> Loop
             <input
@@ -848,7 +745,7 @@ export function JournalPiano({
             <span className="text-[10px] text-muted-foreground">{draft.length} notes</span>
             <button
               type="button"
-              onClick={() => playIdea({ id: "draft", name, notes: draft, createdAt: "" })}
+              onClick={() => playIdea({ id: "draft", name, notes: draft, createdAt: "", tone })}
               className="flex items-center gap-1 rounded-full border border-border px-2 py-1 text-[11px] hover:bg-muted/40"
             >
               <Play className="h-3 w-3" /> Play

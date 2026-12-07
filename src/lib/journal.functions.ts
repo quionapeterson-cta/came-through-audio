@@ -290,6 +290,8 @@ export const saveJournalSong = createServerFn({ method: "POST" })
                 id: z.string().max(80),
                 name: z.string().max(60),
                 createdAt: z.string().max(40),
+                // The studio tone travels with the idea, so a loop replays as it was written (founder, 2026-12-07).
+                tone: z.enum(["steinway", "felt", "dark", "bright"]).optional(),
                 notes: z
                   .array(
                     z.object({

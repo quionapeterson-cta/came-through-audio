@@ -6,6 +6,8 @@
  * deal-room and beat-store vocabulary. Nothing here touches the network or React, so each rule can be tested alone.
  */
 
+import { normalizePianoTone, type PianoTone } from "./piano-tone";
+
 export const JOURNAL_MEMO_BUCKET = "journal-memos";
 export const PRODUCER_BEAT_BUCKET = "producer-beats";
 export const MAX_MEMO_BYTES = 10 * 1024 * 1024;
@@ -207,7 +209,14 @@ export type LyricBlock = { id: string; type: LyricBlockType; text: string };
 export type PianoNote = { midi: number; at: number; dur: number };
 
 /** A progression or a custom idea the member played on the reference piano, kept with the song's page. */
-export type PianoIdea = { id: string; name: string; notes: PianoNote[]; createdAt: string };
+export type PianoIdea = {
+  id: string;
+  name: string;
+  notes: PianoNote[];
+  createdAt: string;
+  /** The studio tone the writer chose; a saved loop replays in it (see `piano-tone.ts`). */
+  tone?: PianoTone | undefined;
+};
 
 export const MAX_PIANO_IDEAS = 12;
 export const MAX_PIANO_NOTES = 160;
@@ -367,6 +376,7 @@ export function normalizePianoIdeas(value: unknown): PianoIdea[] {
         typeof row["createdAt"] === "string" && row["createdAt"]
           ? row["createdAt"]
           : new Date().toISOString(),
+      tone: typeof row["tone"] === "string" ? normalizePianoTone(row["tone"]) : undefined,
     });
     if (ideas.length >= MAX_PIANO_IDEAS) break;
   }
