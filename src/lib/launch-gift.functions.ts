@@ -10,12 +10,14 @@ import {
   giftDay,
   launchGiftEnd,
   launchGiftId,
-  LAUNCH_GIFT_PLAN,
-  LAUNCH_GIFT_PRICE_ID,
+  launchGiftTerms,
+  type LaunchGiftTerms,
 } from "./launch-gift";
 
 /**
- * The launch gift promised in the testimonial release (§11): a free 3-month Catalog Management account.
+ * The launch gift promised in the testimonial release (§11): free catalog access, three months of Catalog Management by
+ * default, or the shorter term a release names instead (founder, 2026-12-07: the release signed by
+ * DrewStarproductions@gmail.com promises a 30-day Catalog Plus account, so its signer gets 30 days of Catalog Plus).
  *
  * Sent on launch day, started by the signer (founder, 2026-12-04): signing only reserves it, and nothing is written or
  * emailed at that moment. On launch day a super admin presses Send launch gifts in Admin → Company Contracts → Launch
@@ -47,6 +49,9 @@ export type LaunchGiftRow = {
   signedAt: string;
   hasAccount: boolean;
   giftEndsAt: string | null;
+  /** The plan and length this signer's release promises, so the panel never calls a 30-day gift "three months". */
+  giftPlan: string;
+  giftLabel: string;
   /**
    * When a launch gift email last went out to this signer (founder, 2026-12-04), or null when nobody has sent one. It
    * records the message, never the gift: the three months still start only when the signer presses Start.
@@ -61,6 +66,9 @@ export type MyLaunchGift = {
   contractTitle: string;
   name: string;
   signedAt: string;
+  /** The plan and length their own release promises, so /launch-gift never says "3 months" to a 30-day signer. */
+  plan: string;
+  label: string;
   startsAt: string | null;
   endsAt: string | null;
 };
@@ -215,17 +223,18 @@ function reportGiftEmailFailure(what: string, partyId: string, email: string, re
 /** The active-gift email, built in one place so the first send and a resend can never drift apart. */
 async function sendActiveGiftEmail(
   party: { id: string; legal_name: string; email: string },
+  terms: LaunchGiftTerms,
   end: Date,
   key: string,
 ): Promise<boolean> {
   const email = party.email.trim();
   const html = emailLayout(
     `<p style="font-size:12px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:#004AAD;margin:0">Your launch gift</p>
-<h1 style="font-size:24px;margin:8px 0 16px">${LAUNCH_GIFT_PLAN}, free for 3 months</h1>
-<p style="font-size:15px;line-height:1.6">Hi ${escapeHtml(party.legal_name || "there")}, thank you for signing our Photo, Video &amp; Testimonial Release. Your free ${LAUNCH_GIFT_PLAN} account is active now, through ${giftDay(end)}. Every tool is open: your catalog, splits, WAV embedding, contracts and blueprints.</p>
+<h1 style="font-size:24px;margin:8px 0 16px">${terms.plan}, free for ${terms.label}</h1>
+<p style="font-size:15px;line-height:1.6">Hi ${escapeHtml(party.legal_name || "there")}, thank you for signing our Photo, Video &amp; Testimonial Release. Your free ${terms.plan} account is active now, through ${giftDay(end)}. Every tool is open: your catalog, splits, WAV embedding, contracts and blueprints.</p>
 <p style="font-size:15px;line-height:1.6">Use this email address to sign in: <strong>${escapeHtml(email)}</strong></p>
 <a href="${SITE_URL}/workspace" style="display:inline-block;background:#004AAD;color:#ffffff;text-decoration:none;font-weight:700;padding:14px 28px;border-radius:8px">Open your workspace</a>
-<p style="font-size:13px;line-height:1.6;color:#555">It ends on its own in 3 months; you won't be charged, and nothing renews.</p>
+<p style="font-size:13px;line-height:1.6;color:#555">It ends on its own after ${terms.label}; you won't be charged, and nothing renews.</p>
 `,
     {
       reason: `You're receiving this because you signed a testimonial release with ${COMPANY_LEGAL_NAME}, which includes this launch gift.`,
@@ -234,7 +243,7 @@ async function sendActiveGiftEmail(
   const res = await sendMail({
     from: "collaborate",
     to: [email],
-    subject: `Your free 3 months of ${LAUNCH_GIFT_PLAN} are active`,
+    subject: `Your free ${terms.label} of ${terms.plan} are active`,
     html,
     key,
   });
@@ -243,7 +252,8 @@ async function sendActiveGiftEmail(
 }
 
 /**
- * Starts the 3 months from today, then emails them. This is the redemption: called when the signer presses Start, and by
+ * Starts the gift (the signer's own terms) from today, then emails them. This is the redemption: called when the signer
+ * presses Start, and by
  * a super admin only as the manual override. The caller checks the row first, so it runs once per party.
  */
 async function startGift(
@@ -252,14 +262,15 @@ async function startGift(
   userId: string,
   startedBy: string,
 ) {
+  const terms = launchGiftTerms(party.email);
   const start = new Date();
-  const end = launchGiftEnd(start);
+  const end = launchGiftEnd(start, terms);
   const { error } = await db.from("subscriptions").insert({
     user_id: userId,
     paddle_subscription_id: launchGiftId(party.id),
     paddle_customer_id: `granted_by_${startedBy}`,
     product_id: "launch_gift",
-    price_id: LAUNCH_GIFT_PRICE_ID,
+    price_id: terms.priceId,
     status: "active",
     cancel_at_period_end: true,
     current_period_start: start.toISOString(),
@@ -268,7 +279,7 @@ async function startGift(
   });
   if (error) throw new Error("Couldn't start the gift. Try again.");
 
-  await sendActiveGiftEmail(party, end, mailKey("launch-gift", party.id));
+  await sendActiveGiftEmail(party, terms, end, mailKey("launch-gift", party.id));
   return end;
 }
 
@@ -285,16 +296,17 @@ async function startGift(
  */
 async function sendLaunchGiftEmail(
   party: { id: string; legal_name: string; email: string },
+  terms: LaunchGiftTerms,
   key = mailKey("launch-gift-ready", party.id, new Date().toISOString().slice(0, 10)),
 ) {
   const email = party.email.trim();
   const html = emailLayout(
     `<p style="font-size:12px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:#004AAD;margin:0">Your launch gift</p>
-<h1 style="font-size:24px;margin:8px 0 16px">${LAUNCH_GIFT_PLAN}, free for 3 months</h1>
-<p style="font-size:15px;line-height:1.6">Hi ${escapeHtml(party.legal_name || "there")}, thank you for signing our Photo, Video &amp; Testimonial Release. Came Through Audio is live, so your launch gift is ready: three free months of ${LAUNCH_GIFT_PLAN}.</p>
-<p style="font-size:15px;line-height:1.6">Nothing is counting down until you start it. Sign in, or create your free account, with this email address: <strong>${escapeHtml(email)}</strong> — the gift is tied to that one address. Then press "Start my 3 free months" and your three months begin that day.</p>
-<a href="${SITE_URL}/launch-gift" style="display:inline-block;background:#004AAD;color:#ffffff;text-decoration:none;font-weight:700;padding:14px 28px;border-radius:8px">Start my 3 free months</a>
-<p style="font-size:13px;line-height:1.6;color:#555">It ends on its own three months after you start it; you won't be charged, and nothing renews. Already signed up with a different address? Reply to this email and we'll move the gift for you.</p>
+<h1 style="font-size:24px;margin:8px 0 16px">${terms.plan}, free for ${terms.label}</h1>
+<p style="font-size:15px;line-height:1.6">Hi ${escapeHtml(party.legal_name || "there")}, thank you for signing our Photo, Video &amp; Testimonial Release. Came Through Audio is live, so your launch gift is ready: ${terms.label} of ${terms.plan}, free.</p>
+<p style="font-size:15px;line-height:1.6">Nothing is counting down until you start it. Sign in, or create your free account, with this email address: <strong>${escapeHtml(email)}</strong> — the gift is tied to that one address. Then press "Start my free ${terms.label}" and it begins that day.</p>
+<a href="${SITE_URL}/launch-gift" style="display:inline-block;background:#004AAD;color:#ffffff;text-decoration:none;font-weight:700;padding:14px 28px;border-radius:8px">Start my free ${terms.label}</a>
+<p style="font-size:13px;line-height:1.6;color:#555">It ends on its own ${terms.label} after you start it; you won't be charged, and nothing renews. Already signed up with a different address? Reply to this email and we'll move the gift for you.</p>
 `,
     {
       reason: `You're receiving this because you signed a testimonial release with ${COMPANY_LEGAL_NAME}, which includes this launch gift.`,
@@ -303,7 +315,7 @@ async function sendLaunchGiftEmail(
   const res = await sendMail({
     from: "collaborate",
     to: [email],
-    subject: `Your free 3 months of ${LAUNCH_GIFT_PLAN} are ready`,
+    subject: `Your free ${terms.label} of ${terms.plan} are ready`,
     html,
     key,
   });
@@ -338,6 +350,7 @@ async function giftRows(db: Db): Promise<LaunchGiftRow[]> {
         "user_id_by_email" as never,
         { _email: p.email.trim() } as never,
       );
+      const terms = launchGiftTerms(p.email);
       return {
         partyId: p.id,
         contractTitle: titles.get(p.contract_id) ?? "",
@@ -346,6 +359,8 @@ async function giftRows(db: Db): Promise<LaunchGiftRow[]> {
         signedAt: p.signed_at ?? "",
         hasAccount: !!uid,
         giftEndsAt: ends.get(launchGiftId(p.id)) ?? null,
+        giftPlan: terms.plan,
+        giftLabel: terms.label,
         launchEmailSentAt: emailed.emails.get(p.id) ?? null,
         emailLogReady: emailed.ready,
       };
@@ -362,7 +377,7 @@ export const listLaunchGifts = createServerFn({ method: "GET" })
 
 /**
  * Super admin: the launch-day send (founder, 2026-12-04). Emails every signer who has not started their gift that it is
- * ready and starts nothing — each one starts their own three months from /launch-gift. Nothing goes out until a super
+ * ready and starts nothing — each one starts their own gift from /launch-gift. Nothing goes out until a super
  * admin presses the button, so this is what turns on the gifts on launch day, and it is safe to press again: the email
  * carries one idempotency key per signer per day. Every accepted send is recorded in `launch_gift_emails`, which is what
  * lets the panel show who has actually been reached.
@@ -380,7 +395,7 @@ export const sendLaunchGifts = createServerFn({ method: "POST" })
         try {
           // A started gift already has its active email; sending again is the row's own button, not the launch send.
           if (await giftRow(db, party.id)) continue;
-          if (await sendLaunchGiftEmail(party)) {
+          if (await sendLaunchGiftEmail(party, launchGiftTerms(party.email))) {
             sent += 1;
             await markGiftEmailed(db, party.id, actor);
           } else failed += 1;
@@ -394,7 +409,7 @@ export const sendLaunchGifts = createServerFn({ method: "POST" })
     },
   );
 
-/** What the signed-in person sees on /launch-gift: their signed release, and whether their 3 months are waiting. */
+/** What the signed-in person sees on /launch-gift: their signed release, its terms, and whether the gift is waiting. */
 export const myLaunchGift = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }): Promise<MyLaunchGift | null> => {
@@ -403,10 +418,13 @@ export const myLaunchGift = createServerFn({ method: "GET" })
     const party = parties[0];
     if (!party) return null;
     const gift = await giftRow(db, party.id);
+    const terms = launchGiftTerms(party.email);
     return {
       contractTitle: titles.get(party.contract_id) ?? "",
       name: party.legal_name,
       signedAt: party.signed_at ?? "",
+      plan: terms.plan,
+      label: terms.label,
       startsAt: gift?.current_period_start ?? null,
       endsAt: gift?.current_period_end ?? null,
     };
@@ -430,7 +448,7 @@ export const redeemLaunchGift = createServerFn({ method: "POST" })
   });
 
 /**
- * Super admin's override: starts the 3-month Catalog Management gift today for someone who signed a release, and emails
+ * Super admin's override: starts the signer's own launch gift today for someone who signed a release, and emails
  * them. Normally the signer presses Start themselves on /launch-gift, and that press is what starts the clock; this is
  * for a signer who asks us to do it for them. Once per signer.
  */
@@ -495,10 +513,11 @@ export const resendLaunchGiftEmail = createServerFn({ method: "POST" })
     if (!p || p.is_owner || !p.signed_at)
       throw new Error("Launch gifts are only for people who have signed a release.");
     const gift = await giftRow(db, p.id);
-    // Not started yet: the launch-day email is the one they need, and the three months still wait for their own Start.
+    // Not started yet: the launch-day email is the one they need, and the gift still waits for their own Start.
     if (!gift?.current_period_end) {
       const sent = await sendLaunchGiftEmail(
         p,
+        launchGiftTerms(p.email),
         mailKey("launch-gift-resend", p.id, Math.floor(Date.now() / 60_000)),
       );
       if (!sent)
@@ -521,6 +540,7 @@ export const resendLaunchGiftEmail = createServerFn({ method: "POST" })
       );
     const sent = await sendActiveGiftEmail(
       p,
+      launchGiftTerms(p.email),
       new Date(gift.current_period_end),
       mailKey("launch-gift-resend", p.id, Math.floor(Date.now() / 60_000)),
     );

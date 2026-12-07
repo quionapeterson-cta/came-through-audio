@@ -274,8 +274,9 @@ export const signByLink = createServerFn({ method: "POST" })
     }
 
     // A signed release carries the launch gift (§11), and nothing starts here (founder, 2026-12-04): the signature only
-    // reserves it. The gift is emailed on launch day and its three months begin the day the signer starts it on
-    // /launch-gift, so signing early never spends any of it.
+    // reserves it. The gift is emailed on launch day and its term begins the day the signer starts it on /launch-gift
+    // (three months of Catalog Management, or the terms their own release names), so signing early never spends any of
+    // it.
 
     return { ok: true };
   });

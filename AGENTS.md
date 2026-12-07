@@ -320,6 +320,23 @@ Script"`), `SIGNATURE_CSS` for the screen, `SIGNATURE_FILE` for the `.ttf` a PDF
 - **Beat buyers must have a PRO and an IPI** (or none at all only when the producer leaves both blank). A preview is a
   private signed URL; the price always comes from the tier column on the beat, never from the client.
 
+## Launch Gift (always follow)
+
+- **The gift a release promises is the gift that signer gets** (founder, 2026-12-07): three months of Catalog Management
+  is the standard, and a release that names its own terms gets those instead — the release signed by
+  DrewStarproductions@gmail.com promises 30 days of Catalog Plus, so `launchGiftTerms(email)` returns it and the gift row
+  carries `catalog_plus_yearly` (which `user_tier` reads as Plus). The terms live in `src/lib/launch-gift.ts`; never
+  type a plan or a length into an email, `/launch-gift`, the admin panel or the row itself.
+- **Launch day emails it; the signer starts it** (founder, 2026-12-04): signing and the launch send only reserve the
+  gift. `launchGiftEnd` counts from the redemption, never from the signature, the email or launch day; a release's §11
+  wording says the gift "start[s] on the day Participant starts the gift, which may be launch day or any day after
+  it" (the earlier release signed by DrewStarproductions@gmail.com was corrected to that wording on 2026-12-07 while it
+  was still unsigned).
+- **`/launch-gift` stays generic until the signer's terms load** (founder, 2026-12-07): while the lookup is running, or
+  for a signed-out visitor, the page names no plan and no length ("Your free launch gift", "free catalog access", "after
+  its term") — the plan and length appear only from `MyLaunchGift.plan`/`.label`. Never put a default like "3 months" in
+  the copy, or the 30-day signer reads the wrong gift.
+
 ## Badge Art Protocol (always follow)
 
 - Only the founder uploads badge art to the R2 bucket (founder, 2026-11-05). No other person, and no script, puts an

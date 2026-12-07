@@ -1324,9 +1324,11 @@ function Guides({
 }
 
 /**
- * Admin: the free 3-month Catalog Management promised in the testimonial release (§11). Lists everyone who signed a
- * release. The gifts are emailed on launch day and each signer starts their own three months; the server checks the
- * release, the account and that a gift is started only once.
+ * Admin: the free catalog gift promised in the testimonial release (§11) — three months of Catalog Management, or the
+ * shorter term a release names instead (founder, 2026-12-07: 30 days of Catalog Plus for the release signed by
+ * DrewStarproductions@gmail.com). Lists everyone who signed a release. The gifts are emailed on launch day and each
+ * signer starts their own from /launch-gift; the server checks the release, the account and that a gift is started only
+ * once.
  */
 /**
  * Beta testers (Phase 4 item 3): signed Beta Tester Agreements with Grant lifetime access, then every item's results
@@ -1706,13 +1708,13 @@ function LaunchGifts() {
   }, []);
   /**
    * The launch-day send (founder, 2026-12-04): emails every signer whose gift hasn't been started. Nothing starts here —
-   * each signer starts their own three months, so the gift still runs its full length whenever they come back.
+   * each signer starts their own gift, so it still runs its full length whenever they come back.
    */
   const sendAllNow = async () => {
     if (
       !(await confirmAction({
         title: "Send the launch gift to every signer?",
-        text: "Every signer of a release who hasn't started their gift gets one email today telling them it's ready. Their three months begin the day they start it, not today, and gifts already running are left alone.",
+        text: "Every signer of a release who hasn't started their gift gets one email today telling them it's ready. Their gift begins the day they start it, not today, and gifts already running are left alone.",
         action: "Send gifts",
       }))
     )
@@ -1736,7 +1738,7 @@ function LaunchGifts() {
     if (
       !(await confirmAction({
         title: `Start ${r.name}'s launch gift for them?`,
-        text: `This starts the three months today on the account for ${r.email} — use it only when they ask you to, since they can start it themselves and keep the full three months. We email them that it's active. It ends on its own.`,
+        text: `This starts their ${r.giftLabel} of ${r.giftPlan} today on the account for ${r.email} — use it only when they ask you to, since they can start it themselves and keep the full ${r.giftLabel}. We email them that it's active. It ends on its own.`,
         action: "Start gift",
       }))
     )
@@ -1753,8 +1755,8 @@ function LaunchGifts() {
     }
   };
   /**
-   * Sends one person's gift email again: the launch-day email if their three months haven't started, the active one if
-   * they have. The three months are untouched either way — only the message goes again.
+   * Sends one person's gift email again: the launch-day email if their gift hasn't started, the active one if it has.
+   * The gift is untouched either way — only the message goes again.
    */
   const sendAgain = async (r: LaunchGiftRow) => {
     setBusy(r.partyId);
@@ -1774,17 +1776,19 @@ function LaunchGifts() {
     <section className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <p className="max-w-3xl text-sm text-muted-foreground">
-          Everyone who signed a testimonial release gets 3 months of Catalog Management free
-          (release §11). Signing only reserves it: nothing runs and nothing is emailed until you
-          press Send launch gifts on launch day, and even then the three months don't start — each
-          signer starts their own from the link in that email, so the clock begins the day they
-          redeem it, whenever that is. The gift goes on the free account that uses the email they
-          signed with, and the email names that address so an account created later still matches.
-          Opening this page only reads the list. Each row says whether that signer's launch email
-          has actually gone out, so a press that never reached them is never mistaken for a gift
-          that was delivered. Send email re-sends one person's message (the launch email if they
-          haven't started, the active one if they have) without restarting or extending anything;
-          Start for them is only for a signer who asks you to start it.
+          Everyone who signed a testimonial release gets the launch gift its §11 promises — three
+          months of Catalog Management, or the shorter term a release names instead (30 days of
+          Catalog Plus on the release signed by DrewStarproductions@gmail.com). Signing only
+          reserves it: nothing runs and nothing is emailed until you press Send launch gifts on
+          launch day, and even then the gift doesn't start — each signer starts their own from the
+          link in that email, so the clock begins the day they redeem it, whenever that is. The gift
+          goes on the free account that uses the email they signed with, and the email names that
+          address so an account created later still matches. Opening this page only reads the list.
+          Each row says whether that signer's launch email has actually gone out, so a press that
+          never reached them is never mistaken for a gift that was delivered. Send email re-sends
+          one person's message (the launch email if they haven't started, the active one if they
+          have) without restarting or extending anything; Start for them is only for a signer who
+          asks you to start it.
         </p>
         <Button size="sm" variant="outline" disabled={catching} onClick={() => void sendAllNow()}>
           {catching ? <Loader2 className="h-4 w-4 animate-spin" /> : <Gift className="h-4 w-4" />}
@@ -1817,7 +1821,7 @@ function LaunchGifts() {
                       variant="outline"
                       disabled={busy === r.partyId}
                       onClick={() => void sendAgain(r)}
-                      title="Send the active-gift email again — the three months are not restarted"
+                      title="Send the active-gift email again — the gift is not restarted"
                     >
                       {busy === r.partyId ? (
                         <Loader2 className="h-4 w-4 animate-spin" />
@@ -1835,7 +1839,7 @@ function LaunchGifts() {
                   <Badge
                     variant="outline"
                     className={r.launchEmailSentAt ? "border-primary text-primary" : undefined}
-                    title="The last launch-gift email that went out to this signer — it never starts their three months"
+                    title="The last launch-gift email that went out to this signer — it never starts their gift"
                   >
                     {!r.emailLogReady
                       ? "Launch email record unavailable"
@@ -1845,7 +1849,7 @@ function LaunchGifts() {
                   </Badge>
                   <span className="text-sm text-muted-foreground">
                     {r.hasAccount
-                      ? "Not started · their three months begin when they start it"
+                      ? `Not started · their ${r.giftLabel} of ${r.giftPlan} begin when they start it`
                       : "No account with this email yet · the email asks them to sign up with it"}
                   </span>
                   <Button
@@ -1867,7 +1871,7 @@ function LaunchGifts() {
                       size="sm"
                       disabled={busy === r.partyId}
                       onClick={() => void give(r)}
-                      title="Starts their three months today — only when the signer asks you to"
+                      title={`Starts their ${r.giftLabel} of ${r.giftPlan} today — only when the signer asks you to`}
                     >
                       {busy === r.partyId ? (
                         <Loader2 className="h-4 w-4 animate-spin" />

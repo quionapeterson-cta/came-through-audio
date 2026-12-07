@@ -17,13 +17,13 @@ export const Route = createFileRoute("/launch-gift")({
       {
         name: "description",
         content:
-          "The free 3 months of Catalog Management included with the Photo, Video & Testimonial Release you signed.",
+          "The free catalog gift included with the Photo, Video & Testimonial Release you signed.",
       },
       { property: "og:title", content: "Your launch gift is waiting" },
       {
         property: "og:description",
         content:
-          "3 months of Catalog Management, free with the release you signed. Start it whenever you're ready — the three months begin that day.",
+          "The catalog gift your release promises, free. Start it whenever you're ready — it begins that day.",
       },
       { name: "robots", content: "noindex" },
     ],
@@ -35,10 +35,12 @@ const day = (d: string) =>
   new Date(d).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
 
 /**
- * Where a release signer starts their launch gift (founder, 2026-12-04): 3 months of Catalog Management, reserved by
- * their signature and emailed on launch day, and started by them here. The three months begin on that press, so a
- * signer who comes back months later still gets all three. The gift is matched to the account by the email the release
- * was signed with, so the page only ever shows someone their own.
+ * Where a release signer starts their launch gift (founder, 2026-12-04): the plan and length their own release promises
+ * — three months of Catalog Management, or the shorter term a release names (founder, 2026-12-07: a 30-day Catalog Plus
+ * account for the release signed by DrewStarproductions@gmail.com). Signing reserves it, launch day emails it, and the
+ * signer starts it here; the clock begins on that press, so someone who comes back later still gets the whole gift. The
+ * gift is matched to the account by the email the release was signed with, so the page only ever shows someone their
+ * own.
  */
 function LaunchGiftPage() {
   const { user, loading } = useAuth();
@@ -67,7 +69,7 @@ function LaunchGiftPage() {
     setBusy(true);
     try {
       const r = await claim();
-      toast.success(`Your 3 months of Catalog Management are active through ${day(r.endsAt)}.`);
+      toast.success(`Your free launch gift is active through ${day(r.endsAt)}.`);
       load();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "The gift couldn't be started.");
@@ -93,21 +95,32 @@ function LaunchGiftPage() {
             <p className="text-xs font-bold uppercase tracking-[2px] text-brand-electric">
               Your launch gift
             </p>
+            {/* Until the signer's own release loads, the page says nothing about a plan or a length: a 30-day signer
+             * must never read "3 months" while the lookup is still running (founder, 2026-12-07). */}
             <h1 className="mt-2 text-3xl font-bold">
-              {gift?.endsAt ? "Your 3 months are running" : "3 months of Catalog Management, free"}
+              {gift?.endsAt
+                ? `Your free ${gift.label} of ${gift.plan} are running`
+                : gift
+                  ? `${gift.label} of ${gift.plan}, free`
+                  : "Your free launch gift"}
             </h1>
             <p className="mt-3 text-sm text-ink-muted">
-              You signed our Photo, Video &amp; Testimonial Release, and section 11 includes a free
-              3-month Catalog Management account.{" "}
-              <b className="text-ink-foreground">Nothing is counting down yet</b>: your three months
-              begin the day you start them here, on the account that uses the email you signed with.
-              If your account isn't there yet, create it with that address and start it then.
+              You signed our Photo, Video &amp; Testimonial Release, and its launch-gift section
+              includes free catalog access.{" "}
+              <b className="text-ink-foreground">Nothing is counting down yet</b>: the gift begins
+              the day you start it here, on the account that uses the email you signed with. If your
+              account isn't there yet, create it with that address and start it then.
             </p>
+            {gift ? (
+              <p className="mt-2 text-sm font-semibold">
+                Your release promises {gift.label} of {gift.plan}.
+              </p>
+            ) : null}
             <p className="mt-3 text-sm">
               <Gift className="mr-1 inline h-4 w-4 align-[-2px] text-brand-electric" />
-              Catalog Management unlocks everything: your catalog, metadata embedding, your master
-              vault, contracts and blueprints. It ends on its own after 3 months, and you won't be
-              charged.
+              {gift
+                ? `${gift.plan} unlocks your catalog, metadata embedding, your master vault, contracts and blueprints. It ends on its own after ${gift.label}, and you won't be charged.`
+                : "The catalog plan unlocks your catalog, metadata embedding, your master vault, contracts and blueprints. It ends on its own after its term, and you won't be charged."}
             </p>
             {gift && (
               <p className="mt-2 text-xs text-ink-muted">
@@ -143,7 +156,7 @@ function LaunchGiftPage() {
               </p>
               <Button
                 variant="outline"
-                className="mt-3"
+                className="mt-3 text-ink"
                 onClick={() => void supabase.auth.signOut().then(load)}
               >
                 Sign in with another email
@@ -156,8 +169,8 @@ function LaunchGiftPage() {
                 Active through {day(gift.endsAt)}
               </p>
               <p className="mt-2 text-sm text-ink-muted">
-                Everything in Catalog Management is open. When it ends you keep your catalog, songs
-                and splits; only the paid tools close.
+                Everything in {gift.plan} is open. When it ends you keep your catalog, songs and
+                splits; only the paid tools close.
               </p>
               <Button asChild className="mt-4">
                 <Link to="/workspace">Open my workspace</Link>
@@ -168,10 +181,10 @@ function LaunchGiftPage() {
               <p className="text-sm">Signed in as {user.email}.</p>
               <Button className="mt-3" disabled={busy} onClick={() => void start()}>
                 {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Gift className="h-4 w-4" />}
-                Start my 3 free months
+                Start my free {gift.label}
               </Button>
               <p className="mt-2 text-xs text-ink-muted">
-                This starts today and runs for 3 months. Claim it whenever you like.
+                This starts today and runs for {gift.label}. Claim it whenever you like.
               </p>
             </div>
           )}
@@ -179,7 +192,7 @@ function LaunchGiftPage() {
           <p className="flex items-start gap-2 text-xs text-ink-muted">
             <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-brand-electric" />
             Your name, songs and splits are always yours. The gift only decides which tools are open
-            for 3 months.
+            for its term.
           </p>
         </div>
       </main>
