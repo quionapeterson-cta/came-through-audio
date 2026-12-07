@@ -95,18 +95,6 @@ const MIDI_BY_LETTER = new Map<string, number>(
 
 const WHITE_PX = 26;
 const BLACK_PX = 16;
-const MAX_VOICES = 16;
-
-/** The partials of a struck string, quieting as they climb, plus a soft sub for the body. */
-const PARTIALS = [
-  { ratio: 1, gain: 0.55, detune: 0 },
-  { ratio: 2.003, gain: 0.3, detune: 2 },
-  { ratio: 3.002, gain: 0.15, detune: -3 },
-  { ratio: 4.01, gain: 0.085, detune: 3 },
-  { ratio: 5.02, gain: 0.045, detune: -4 },
-  { ratio: 6.03, gain: 0.025, detune: 4 },
-  { ratio: 0.5, gain: 0.09, detune: 0 },
-] as const;
 
 function isTypingTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;

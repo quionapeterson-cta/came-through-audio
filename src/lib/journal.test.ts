@@ -26,6 +26,7 @@ import {
   weekdayLetterFromIndex,
   WEEKDAY_NAMES,
   weekdayIndexFromStored,
+  type GenreVoicing,
   type RootNote,
   type ScaleMode,
 } from "./journal";
@@ -72,6 +73,30 @@ describe("the key and chord engine", () => {
     expect(isInKey(59, "G", "Natural Minor")).toBe(false); // B3
     expect(isInKey(60, "G", "Natural Minor")).toBe(true); // C4
     expect(isInKey(69, "G", "Natural Minor")).toBe(true); // A4
+  });
+
+  it("keeps every chord pad — and the root an octave below it — on the 88-key piano", () => {
+    // Pads play through the same sampled grand as the keys, so no voicing may fall outside A0–C8
+    // (or below A0 once the pad adds its root an octave down, the way the piano plays it).
+    const modes = [
+      "Major",
+      "Natural Minor",
+      "Harmonic Minor",
+      "Melodic Minor",
+      "Dorian",
+      "Mixolydian",
+      "Phrygian",
+    ] as ScaleMode[];
+    const roots = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"] as RootNote[];
+    const genres = ["Pop", "Hip Hop", "Neo-Soul", "Gospel", "R&B"] as GenreVoicing[];
+    for (const root of roots)
+      for (const mode of modes)
+        for (const genre of genres)
+          for (const pad of buildChordPads(root, mode, genre)) {
+            expect(pad.notes[0]! - 12).toBeGreaterThanOrEqual(21);
+            expect(Math.min(...pad.notes) - 12).toBeGreaterThanOrEqual(21);
+            expect(Math.max(...pad.notes)).toBeLessThanOrEqual(108);
+          }
   });
 
   it("covers every root and mode without a gap", () => {

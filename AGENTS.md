@@ -180,8 +180,11 @@ Script"`), `SIGNATURE_CSS` for the screen, `SIGNATURE_FILE` for the `.ttf` a PDF
   with it, so a loop opens sounding the way it was written; *Piano Tone* pills sit in the piano's own controls.
   Pianist perspective is `panForMidi` (−0.25 at the bass to +0.25 at the treble, middle C centred) and a note is
   released over a 0.42 s damper (`DAMPER_RELEASE_SEC`), never cut off. **The piano must always sound**: if the CDN is
-  unreachable or a sample has not arrived, `modelVoice` plays layered harmonics plus a hammer thump through the same
-  tone chain, so no network state leaves a silent keyboard. Never replace the scheduler with the sampler's own clock:
+  unreachable or a sample has not arrived,   `modelVoice` plays layered harmonics plus a hammer thump through the same
+  tone chain, so no network state leaves a silent keyboard. **The chord pads are
+  that same instrument**: `playPad` calls the piano's own `startNote`/`releaseNote`, so a pad
+  plays in the selected tone, records into an idea exactly like keys, and must never grow a
+  second voice. Every voicing, and its root an octave down, stays inside A0–C8 (a test pins this). Never replace the scheduler with the sampler's own clock:
   `playIdea` still fires every note at its saved millisecond offset, which is what keeps tempo and sequencing exact.
 - **The count-in starts inside the tap, from one shared hook** (founder, 2026-12-07, fixing silent clicks in Safari and on
   iOS): `useCountIn` (`src/hooks/useCountIn.ts`) is the only count-in the piano idea, the voice memo and the demo stems
