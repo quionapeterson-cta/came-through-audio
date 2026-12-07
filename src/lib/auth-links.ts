@@ -30,6 +30,15 @@ export function authLink(tokenHash: string, kind: AuthLinkKind, next?: string): 
   return `${base}&next=${encodeURIComponent(safeRedirectPath(next, "/workspace"))}`;
 }
 
+/**
+ * The provider's answer when someone tries to sign in before confirming their address (founder, 2026-12-07). It is not a
+ * wrong password and not a lost account, so the sign-in pages give it its own words and a way to send the link again
+ * instead of printing "Email not confirmed" at them.
+ */
+export function emailNeedsConfirmation(message?: string | null): boolean {
+  return /email not confirmed/i.test(message ?? "");
+}
+
 /** What an answer from the token exchange means for the page that asked. */
 export type VerifyVerdict = "open" | "half" | "expired";
 

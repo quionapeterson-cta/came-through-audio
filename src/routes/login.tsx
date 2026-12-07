@@ -9,7 +9,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/hooks/useAuth";
 import { forgetLoginEmail, lastLoginEmail, rememberLoginEmail } from "@/lib/login-memory";
-import { sendPasswordResetEmail } from "@/lib/auth-emails.functions";
+import { sendPasswordResetEmail, sendSignupConfirmation } from "@/lib/auth-emails.functions";
+import { emailNeedsConfirmation } from "@/lib/auth-links";
 import { GoogleButton } from "@/components/GoogleButton";
 import { usePrelaunchGuard } from "@/hooks/usePrelaunchGuard";
 
@@ -44,6 +45,9 @@ function Login() {
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [resetSent, setResetSent] = useState(false);
+  // The address exists but was never confirmed: the provider's own answer is "Email not confirmed", which tells a member
+  // nothing and offers no way forward (founder, 2026-12-07).
+  const [needsConfirm, setNeedsConfirm] = useState(false);
   const passwordRef = useRef<HTMLInputElement>(null);
   // Google opens an account on the first visit, so it waits with the sign-up form until launch (founder, 2026-11-20).
   const guard = usePrelaunchGuard();
@@ -65,6 +69,7 @@ function Login() {
   async function submit(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
+    setNeedsConfirm(false);
     try {
       const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
       if (error) throw error;
@@ -72,9 +77,30 @@ function Login() {
       // The effect above takes the member on once the session is in hand. Navigating here as well fired a second
       // navigation over the first, and the workspace could be left asking for the password again (founder, 2026-12-06).
     } catch (err) {
-      toast.error(
-        err instanceof Error ? err.message : "Couldn't log in. Check your email and password.",
-      );
+      const message = err instanceof Error ? err.message : "";
+      if (emailNeedsConfirmation(message)) {
+        setNeedsConfirm(true);
+        toast.error("Confirm your email first — the link is in your inbox.");
+      } else {
+        toast.error(message || "Couldn't log in. Check your email and password.");
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** The same link the sign-up screen sends, from the page they are stuck on. Nothing on the account changes. */
+  async function resendConfirm() {
+    if (!email.trim()) {
+      toast.error("Type the email on your account first.");
+      return;
+    }
+    setBusy(true);
+    try {
+      await sendSignupConfirmation({ data: { email: email.trim(), next: "/workspace" } });
+      toast.success(`Sent again to ${email.trim()}.`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Couldn't send it again. Try once more.");
     } finally {
       setBusy(false);
     }
@@ -210,6 +236,26 @@ function Login() {
               <Button type="submit" className="h-12 w-full text-base font-semibold" disabled={busy}>
                 {busy ? "Please wait…" : "Log in"}
               </Button>
+              {needsConfirm && (
+                <div
+                  role="status"
+                  className="rounded-xl border border-primary/30 bg-primary/5 p-3 text-sm"
+                >
+                  <p className="font-semibold">Confirm your email first</p>
+                  <p className="mt-1 text-muted-foreground">
+                    This address hasn&apos;t been confirmed yet. Open the link we emailed you, then
+                    log in. Your account and anything you picked are waiting — nothing is lost.
+                  </p>
+                  <button
+                    type="button"
+                    className="mt-2 font-semibold text-primary disabled:opacity-60"
+                    disabled={busy}
+                    onClick={() => void resendConfirm()}
+                  >
+                    Send the confirmation link again
+                  </button>
+                </div>
+              )}
               <p className="text-center text-sm text-muted-foreground">
                 New here?{" "}
                 <Link to="/" className="font-semibold text-primary">

@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { authLanding, authLink, verifyVerdict } from "./auth-links";
+import { authLanding, authLink, emailNeedsConfirmation, verifyVerdict } from "./auth-links";
 import { SITE_URL } from "./email-layout";
 
 /** Every file in the app, so the rule is checked against the whole codebase rather than one module. */
@@ -12,6 +12,16 @@ function sourceFiles(dir: string): string[] {
     return /\.(ts|tsx)$/.test(name) ? [path] : [];
   });
 }
+
+describe("signing in before the address is confirmed", () => {
+  it("hears the provider's answer as a step, not a bad password", () => {
+    expect(emailNeedsConfirmation("Email not confirmed")).toBe(true);
+    expect(emailNeedsConfirmation("email not confirmed ")).toBe(true);
+    expect(emailNeedsConfirmation("Invalid login credentials")).toBe(false);
+    expect(emailNeedsConfirmation("Email rate limit exceeded")).toBe(false);
+    expect(emailNeedsConfirmation(undefined)).toBe(false);
+  });
+});
 
 describe("links in member-facing mail", () => {
   it("puts an auth link on our own address, never the provider's", () => {

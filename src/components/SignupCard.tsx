@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { passwordValid, rememberReturn } from "@/lib/password";
 import { sendPasswordResetEmail, sendSignupConfirmation } from "@/lib/auth-emails.functions";
+import { emailNeedsConfirmation } from "@/lib/auth-links";
 import { rememberLoginEmail } from "@/lib/login-memory";
 import { logPlatformActivity } from "@/lib/platform-activity";
 import { PasswordField } from "@/components/PasswordField";
@@ -40,6 +41,8 @@ export function SignupCard({
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
+  // Logging in before the confirmation link was opened: say what to do instead of the provider's "Email not confirmed".
+  const [needsConfirm, setNeedsConfirm] = useState(false);
   // Pre-launch: sign-up waits for launch unless this browser is a tester (link, passkey or a signed-in session).
   const guard = usePrelaunchGuard();
   const [passkeyOpen, setPasskeyOpen] = useState(false);
@@ -129,6 +132,7 @@ export function SignupCard({
     }
     if (returnPath) rememberReturn(returnPath);
     setBusy(true);
+    setNeedsConfirm(false);
     try {
       if (mode === "forgot") {
         // Our own branded mail, from our own address (founder, 2026-11-05): the provider's default template is never sent.
@@ -175,7 +179,13 @@ export function SignupCard({
         await afterAuth();
       }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Something went wrong");
+      const message = err instanceof Error ? err.message : "";
+      if (emailNeedsConfirmation(message)) {
+        setNeedsConfirm(true);
+        toast.error("Confirm your email first — the link is in your inbox.");
+      } else {
+        toast.error(message || "Something went wrong");
+      }
     } finally {
       setBusy(false);
     }
@@ -439,6 +449,26 @@ export function SignupCard({
                     ? "Send reset link"
                     : "Log in"}
             </Button>
+            {mode === "login" && needsConfirm && (
+              <div
+                role="status"
+                className="rounded-xl border border-primary/30 bg-primary/5 p-3 text-sm"
+              >
+                <p className="font-semibold">Confirm your email first</p>
+                <p className="mt-1 text-muted-foreground">
+                  This address hasn&apos;t been confirmed yet. Open the link we emailed you, then
+                  log in. Your account and anything you picked are waiting — nothing is lost.
+                </p>
+                <button
+                  type="button"
+                  className="mt-2 font-semibold text-primary disabled:opacity-60"
+                  disabled={busy}
+                  onClick={() => void resendConfirmation()}
+                >
+                  Send the confirmation link again
+                </button>
+              </div>
+            )}
             {mode === "signup" &&
               (paid ? (
                 <p className="text-center text-xs text-muted-foreground">
