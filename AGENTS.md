@@ -130,7 +130,11 @@ Script"`), `SIGNATURE_CSS` for the screen, `SIGNATURE_FILE` for the `.ttf` a PDF
   with its signed URL) or a saved piano idea looping for 1–15 minutes (`MAX_PIANO_LOOP_MINUTES`); stems are microphone
   takes or the loop bounced to a stem, capped at 12 (`MAX_DEMO_STEMS`). Audio never travels through a server function:
   `createJournalMemoUpload` issues a signed upload into the private `journal-memos` bucket for an editor, and `readPage`
-  hands every accepted co-writer and producer a short-lived signed URL, so they hear the whole idea. The save validator
+  hands every accepted co-writer and producer a short-lived signed URL, so they hear the whole idea. **The bed is swapped
+  in place** (founder, 2026-12-07): with a bed set, an editor gets "Change the bed", which opens the same beat/piano
+  chooser and replaces the bed on save — never make them Remove first, and never touch the stems, which stay on the page
+  through the swap. Stems are microphone takes or the loop bounced, recorded through `MediaRecorder` and stored beside
+  the words; a hollow-looking stem card means its signed URL did not come back. The save validator
   in `journal.functions.ts` must carry `demo` (a plain `z.object` strips it); the bucket's allowed MIME types must keep
   `audio/wav` and `audio/x-wav` or a WAV beat fails the signed upload with a bare 400.
 - **A piano idea loops on request** (founder, 2026-12-07): the idea row carries a loop control and a shared 1–15 minute
@@ -167,6 +171,11 @@ Script"`), `SIGNATURE_CSS` for the screen, `SIGNATURE_FILE` for the `.ttf` a PDF
 - **The split-sheet bridge is a gate, not a generator.** The Journal shows the accepted writers and shares and sends the
   member to the existing Catalog split-sheet flow; it does not write split-sheet rows itself, because those are tied to
   a catalog track. Keep it that way until catalog songs and journal songs are deliberately linked.
+- **A producer can list an instrumental already in My Catalog** (founder, 2026-12-07): "List a beat" offers "Upload a
+  file" or "Use a catalog instrumental", which lists the songs whose `details.audioPath` is set. Listing reads that master
+  from the private `catalog-files` bucket in the browser and copies it into the producer's own `producer-beats` preview
+  path under a signed upload, so nothing big travels through a server function and the catalog entry is never changed.
+  The catalog entry keeps its own master; removing the beat never removes the song.
 - **Beat buyers must have a PRO and an IPI** (or none at all only when the producer leaves both blank). A preview is a
   private signed URL; the price always comes from the tier column on the beat, never from the client.
 

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import {
   AlertCircle,
+  ArrowLeftRight,
   Download,
   Loader2,
   Mic,
@@ -107,6 +108,7 @@ export function JournalDemo({
   const [stage, setStage] = useState("");
   const [error, setError] = useState("");
   const [bedPlaying, setBedPlaying] = useState(false);
+  const [changing, setChanging] = useState(false);
   const [loopMinutes, setLoopMinutes] = useState(2);
   const [ideaId, setIdeaId] = useState<string>(ideas[0]?.id ?? "");
 
@@ -416,7 +418,8 @@ export function JournalDemo({
         ...stored,
         bed: { kind: "beat", label: file.name.slice(0, 120), key: target.path },
       });
-      toast.success("Beat added to this entry.");
+      setChanging(false);
+      toast.success(bed ? "Beat swapped in for this demo." : "Beat added to this entry.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Couldn't add that beat. Try again.");
     } finally {
@@ -443,7 +446,10 @@ export function JournalDemo({
           loopMinutes: Math.min(MAX_PIANO_LOOP_MINUTES, Math.max(1, loopMinutes)),
         },
       });
-      toast.success("Piano loop set as the demo bed.");
+      setChanging(false);
+      toast.success(
+        bed ? "Piano loop swapped in for this demo." : "Piano loop set as the demo bed.",
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Couldn't set that loop. Try again.");
     } finally {
@@ -552,7 +558,28 @@ export function JournalDemo({
             />
           ) : null}
         </div>
-      ) : canEdit ? (
+      ) : null}
+
+      {/* An editor swaps the bed in place — a beat for a piano loop, or the other way round — and the stems stay put. */}
+      {bed && canEdit ? (
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <Button
+            size="sm"
+            variant="outline"
+            aria-expanded={changing}
+            onClick={() => setChanging(!changing)}
+          >
+            <ArrowLeftRight className="h-4 w-4" /> {changing ? "Keep this bed" : "Change the bed"}
+          </Button>
+          {changing ? (
+            <span className="text-[11px] text-muted-foreground">
+              Switching keeps your {demo.stems.length} stem{demo.stems.length === 1 ? "" : "s"}.
+            </span>
+          ) : null}
+        </div>
+      ) : null}
+
+      {canEdit && (!bed || changing) ? (
         <div className="mt-3 grid gap-2 rounded-xl border border-dashed border-border p-3 sm:grid-cols-2">
           <label className="flex cursor-pointer flex-col gap-1 rounded-lg border border-border bg-background/40 p-2.5 text-sm hover:border-[#FFD700]/60">
             <span className="flex items-center gap-1.5 font-semibold">
@@ -579,7 +606,7 @@ export function JournalDemo({
             </span>
             {ideas.length ? (
               <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                <Select value={ideaId} onValueChange={setIdeaId}>
+                <Select value={ideaId || ideas[0]?.id || ""} onValueChange={setIdeaId}>
                   <SelectTrigger
                     className="h-8 min-w-0 flex-1 text-xs"
                     aria-label="Piano idea for the demo"
@@ -629,12 +656,14 @@ export function JournalDemo({
             </span>
           </div>
         </div>
-      ) : (
+      ) : null}
+
+      {!bed && !canEdit ? (
         <p className="mt-3 rounded-xl border border-dashed border-border p-3 text-sm text-muted-foreground">
           The writer hasn't started the demo yet. Once they set a beat or a piano loop, their stems
           appear here.
         </p>
-      )}
+      ) : null}
 
       {/* Stems: microphone takes, or the piano loop itself bounced to a stem. */}
       {canEdit ? (
@@ -706,7 +735,11 @@ export function JournalDemo({
               className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-background/50 px-2 py-1.5"
             >
               <span className="grid h-6 w-6 place-items-center rounded-full bg-[#004AAD]/20 text-[#4D8CFF]">
-                <Mic className="h-3 w-3" />
+                {stem.kind === "piano" ? (
+                  <Music className="h-3 w-3" />
+                ) : (
+                  <Mic className="h-3 w-3" />
+                )}
               </span>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-semibold">{stem.label}</p>

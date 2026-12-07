@@ -138,7 +138,9 @@ export async function deleteTrack(id: string, ownerId?: string) {
   }
 }
 
-const BUCKET = "catalog-files";
+/** The private bucket a member's masters and covers live in, under `<userId>/<trackId>/`. */
+export const CATALOG_BUCKET = "catalog-files";
+const BUCKET = CATALOG_BUCKET;
 
 /** "Therapy" + "Clean" → "Therapy (Clean)"; an untitled song still gets a name. */
 export const versionTitle = (title: string, version: string) =>
