@@ -111,9 +111,10 @@ Script"`), `SIGNATURE_CSS` for the screen, `SIGNATURE_FILE` for the `.ttf` a PDF
   from either path.
 - **The circled day is saved by its index** ("0"–"6"), never the letter (founder, 2026-12-07): the first build stored
   the letter, so tapping T lit Tuesday and Thursday together and the column's check allowed only one of `'M','T','W','F','S'`.
-  `weekdayIndexFromStored` reads both, `saveSong` keeps pages saving by falling back to the letter if the widening
-  migration (`20261207150000_journal-day-circles.sql`) has not been applied yet, and that migration must be applied for
-  Tuesday and Thursday to survive a reload.
+  `weekdayIndexFromStored` reads both and `saveSong` falls back to the letter only where the widening migration is
+  missing. `20261207150000_journal-day-circles.sql` was applied to this project on 2026-12-07 (the constraint accepts
+  `'0'`–`'6'` and the old letters), and a Thursday saved as `'3'` now comes back selected after a reload; a new
+  environment still needs that migration before Tuesday and Thursday can be stored apart.
 - **Sticker decals sit above the cover and page** (founder, 2026-12-07): the layer is always `pointer-events-none` with
   each sticker and its toolbar `pointer-events-auto`, so a decal can be picked up wherever it was left and drag, resize
   and rotate still reach it. Keep the cover's tall empty space (`min-h-[440px]`, `sm:min-h-[560px]`) for them. **A page
