@@ -122,8 +122,11 @@ Script"`), `SIGNATURE_CSS` for the screen, `SIGNATURE_FILE` for the `.ttf` a PDF
   the page layer covers the lyrics column and passes `overlay={false}`, because the words must stay clickable — its bar's
   × or Escape deselects. The sticker bar is **movable (grip) and minimizable** (its folded state is remembered in
   `cta.stickerBar`), so it never parks over the same lyric twice. A member's own cover colour is saved in their account
-  metadata (`journal_cover_custom`, plus `journal_cover_saved` for three), and the swatch row stays one line on the cover
-  view.
+  metadata (`journal_cover_custom`, plus   `journal_cover_saved` for three), and the swatch row stays one line on the cover view. **The picker saves only the
+  colour the member settles on**: the native input hands over a colour on every frame of a drag, so `applyCustom`
+  previews each step on the cover and writes the account 600 ms after the last one (`saveCustom`). Saving every frame
+  filled all three saved swatches with three shades of one colour (founder, 2026-12-07). A colour already in the row
+  keeps its place instead of being duplicated, and choosing a preset clears any save still pending.
 - **Every entry has a demo room: a beat or a piano loop, and up to twelve stems** (founder, 2026-12-07): a page's demo
   lives beside the piano in the same `lyrics_json` (`lyrics_json.demo`, normalized by `normalizeDemo`), so one save
   carries words, ideas and the demo together. The bed is either an uploaded instrumental (the writer downloads it back

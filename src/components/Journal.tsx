@@ -432,6 +432,11 @@ function Cover({
   }, []);
 
   const applyPreset = async (id: string) => {
+    // A colour still waiting to be saved must not land after this and pull the cover back to it.
+    if (saveTimer.current) {
+      window.clearTimeout(saveTimer.current);
+      saveTimer.current = null;
+    }
     try {
       await onTheme(id);
       if (customCover) {
@@ -443,12 +448,33 @@ function Cover({
     }
   };
 
-  const applyCustom = async (value: string) => {
+  /** The newest saved list, so a save that follows another one does not work from a stale render. */
+  const savedRef = useRef<string[]>([]);
+  useEffect(() => {
+    savedRef.current = savedCovers;
+  }, [savedCovers]);
+  const saveTimer = useRef<number | null>(null);
+
+  /**
+   * The native picker hands over a colour on every frame of a drag (founder, 2026-12-07): the cover follows each step
+   * at once, but only the colour the member settles on is saved. Saving every step filled all three saved swatches
+   * with three shades of the same colour.
+   */
+  const applyCustom = (value: string) => {
     const hex = normalizeCoverHex(value);
     if (!hex) return;
-    const next = [hex, ...savedCovers.filter((color) => color !== hex)].slice(0, 3);
     setCustomCover(hex);
+    if (saveTimer.current) window.clearTimeout(saveTimer.current);
+    saveTimer.current = window.setTimeout(() => void saveCustom(hex), 600);
+  };
+
+  const saveCustom = async (hex: string) => {
+    // A colour already in the row keeps its place; a new one takes the first slot and the oldest falls away.
+    const next = savedRef.current.includes(hex)
+      ? savedRef.current
+      : [hex, ...savedRef.current.filter((color) => color !== hex)].slice(0, 3);
     setSavedCovers(next);
+    savedRef.current = next;
     const { error } = await supabase.auth.updateUser({
       data: { journal_cover_custom: hex, journal_cover_saved: next },
     });
@@ -648,7 +674,7 @@ function Cover({
               value={customCover ?? "#004AAD"}
               aria-label="Custom cover colour"
               className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-              onChange={(event) => void applyCustom(event.target.value)}
+              onChange={(event) => applyCustom(event.target.value)}
             />
           </label>
         </div>
