@@ -173,6 +173,13 @@ Script"`), `SIGNATURE_CSS` for the screen, `SIGNATURE_FILE` for the `.ttf` a PDF
   staging passcode's open list** (`__root.tsx`, beside `/share/`): a stranger pasting that link has no passcode, so
   leaving it out dead-ends the one page built to be shared. The gate is `/beat/<slug>` alone — the server read still
   returns `null` for anything not both published and public, so opening the path shares nothing else.
+- **A beat link previews as the beat** (founder, 2026-12-07): the page's `loader` reads the beat before render, so
+  `head` (`src/lib/beat-preview.ts`) writes its own `<title>`, `og:`/`twitter:` title, description and cover image —
+  a crawler never runs the page's JavaScript. The preview picture is `/beat/<slug>/cover`, a server route that streams
+  the cover from the private bucket only for a published *and* public beat (404 otherwise), because a signed storage
+  link expires and leaves a broken card behind. A beat with no cover art gets no picture at all. The signed-in CTA
+  deep-links to `/workspace?tab=journal&journal=beats&beat=<id>`, and `BeatHub` scrolls that card into view and opens
+  its license sheet (never on the producer's own listing).
 - **Every recording tool counts in, and the count-in is one small pill** (founder, 2026-12-07): four clicks, two clicks
   or off, cycled with one tap (`CountInBadge`) and remembered in `cta.countIn`; the clicks and the visual 4-3-2-1 come
   from `playCountIn` in `src/lib/count-in.ts`, so the demo stems, the voice memos and the piano idea all start on the

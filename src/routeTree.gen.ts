@@ -50,6 +50,7 @@ import { Route as VerifyIdRouteImport } from './routes/verify.$id'
 import { Route as ApiCalendarFeedRouteImport } from './routes/api/calendar/feed'
 import { Route as ApiInboxFileRouteImport } from './routes/api/inbox/file'
 import { Route as ApiStaffFileRouteImport } from './routes/api/staff/file'
+import { Route as BeatSlugCoverRouteImport } from './routes/beat.$slug.cover'
 import { Route as JournalDealTokenRouteImport } from './routes/journal.deal.$token'
 import { Route as JournalInviteTokenRouteImport } from './routes/journal.invite.$token'
 import { Route as ShareOwnerCardRouteImport } from './routes/share.$owner.$card'
@@ -268,6 +269,11 @@ const ApiStaffFileRoute = ApiStaffFileRouteImport.update({
   path: '/api/staff/file',
   getParentRoute: () => rootRouteImport,
 } as any)
+const BeatSlugCoverRoute = BeatSlugCoverRouteImport.update({
+  id: '/cover',
+  path: '/cover',
+  getParentRoute: () => BeatSlugRoute,
+} as any)
 const JournalDealTokenRoute = JournalDealTokenRouteImport.update({
   id: '/journal/deal/$token',
   path: '/journal/deal/$token',
@@ -364,7 +370,7 @@ export interface FileRoutesByFullPath {
   '/admin/staff': typeof AdminStaffRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/auth/verify': typeof AuthVerifyRoute
-  '/beat/$slug': typeof BeatSlugRoute
+  '/beat/$slug': typeof BeatSlugRouteWithChildren
   '/contract/$partyId': typeof ContractPartyIdRoute
   '/dev/fill': typeof DevFillRoute
   '/dev/sky': typeof DevSkyRoute
@@ -378,6 +384,7 @@ export interface FileRoutesByFullPath {
   '/api/calendar/feed': typeof ApiCalendarFeedRoute
   '/api/inbox/file': typeof ApiInboxFileRoute
   '/api/staff/file': typeof ApiStaffFileRoute
+  '/beat/$slug/cover': typeof BeatSlugCoverRoute
   '/journal/deal/$token': typeof JournalDealTokenRoute
   '/journal/invite/$token': typeof JournalInviteTokenRoute
   '/share/$owner/$card': typeof ShareOwnerCardRoute
@@ -419,7 +426,7 @@ export interface FileRoutesByTo {
   '/admin/staff': typeof AdminStaffRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/auth/verify': typeof AuthVerifyRoute
-  '/beat/$slug': typeof BeatSlugRoute
+  '/beat/$slug': typeof BeatSlugRouteWithChildren
   '/contract/$partyId': typeof ContractPartyIdRoute
   '/dev/fill': typeof DevFillRoute
   '/dev/sky': typeof DevSkyRoute
@@ -433,6 +440,7 @@ export interface FileRoutesByTo {
   '/api/calendar/feed': typeof ApiCalendarFeedRoute
   '/api/inbox/file': typeof ApiInboxFileRoute
   '/api/staff/file': typeof ApiStaffFileRoute
+  '/beat/$slug/cover': typeof BeatSlugCoverRoute
   '/journal/deal/$token': typeof JournalDealTokenRoute
   '/journal/invite/$token': typeof JournalInviteTokenRoute
   '/share/$owner/$card': typeof ShareOwnerCardRoute
@@ -475,7 +483,7 @@ export interface FileRoutesById {
   '/admin_/staff': typeof AdminStaffRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/auth/verify': typeof AuthVerifyRoute
-  '/beat/$slug': typeof BeatSlugRoute
+  '/beat/$slug': typeof BeatSlugRouteWithChildren
   '/contract/$partyId': typeof ContractPartyIdRoute
   '/dev/fill': typeof DevFillRoute
   '/dev/sky': typeof DevSkyRoute
@@ -489,6 +497,7 @@ export interface FileRoutesById {
   '/api/calendar/feed': typeof ApiCalendarFeedRoute
   '/api/inbox/file': typeof ApiInboxFileRoute
   '/api/staff/file': typeof ApiStaffFileRoute
+  '/beat/$slug/cover': typeof BeatSlugCoverRoute
   '/journal/deal/$token': typeof JournalDealTokenRoute
   '/journal/invite/$token': typeof JournalInviteTokenRoute
   '/share/$owner/$card': typeof ShareOwnerCardRoute
@@ -546,6 +555,7 @@ export interface FileRouteTypes {
     | '/api/calendar/feed'
     | '/api/inbox/file'
     | '/api/staff/file'
+    | '/beat/$slug/cover'
     | '/journal/deal/$token'
     | '/journal/invite/$token'
     | '/share/$owner/$card'
@@ -601,6 +611,7 @@ export interface FileRouteTypes {
     | '/api/calendar/feed'
     | '/api/inbox/file'
     | '/api/staff/file'
+    | '/beat/$slug/cover'
     | '/journal/deal/$token'
     | '/journal/invite/$token'
     | '/share/$owner/$card'
@@ -656,6 +667,7 @@ export interface FileRouteTypes {
     | '/api/calendar/feed'
     | '/api/inbox/file'
     | '/api/staff/file'
+    | '/beat/$slug/cover'
     | '/journal/deal/$token'
     | '/journal/invite/$token'
     | '/share/$owner/$card'
@@ -698,7 +710,7 @@ export interface RootRouteChildren {
   AdminStaffRoute: typeof AdminStaffRoute
   AuthCallbackRoute: typeof AuthCallbackRoute
   AuthVerifyRoute: typeof AuthVerifyRoute
-  BeatSlugRoute: typeof BeatSlugRoute
+  BeatSlugRoute: typeof BeatSlugRouteWithChildren
   ContractPartyIdRoute: typeof ContractPartyIdRoute
   DevFillRoute: typeof DevFillRoute
   DevSkyRoute: typeof DevSkyRoute
@@ -1015,6 +1027,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiStaffFileRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/beat/$slug/cover': {
+      id: '/beat/$slug/cover'
+      path: '/cover'
+      fullPath: '/beat/$slug/cover'
+      preLoaderRoute: typeof BeatSlugCoverRouteImport
+      parentRoute: typeof BeatSlugRoute
+    }
     '/journal/deal/$token': {
       id: '/journal/deal/$token'
       path: '/journal/deal/$token'
@@ -1102,6 +1121,18 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface BeatSlugRouteChildren {
+  BeatSlugCoverRoute: typeof BeatSlugCoverRoute
+}
+
+const BeatSlugRouteChildren: BeatSlugRouteChildren = {
+  BeatSlugCoverRoute: BeatSlugCoverRoute,
+}
+
+const BeatSlugRouteWithChildren = BeatSlugRoute._addFileChildren(
+  BeatSlugRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AdminRoute: AdminRoute,
@@ -1130,7 +1161,7 @@ const rootRouteChildren: RootRouteChildren = {
   AdminStaffRoute: AdminStaffRoute,
   AuthCallbackRoute: AuthCallbackRoute,
   AuthVerifyRoute: AuthVerifyRoute,
-  BeatSlugRoute: BeatSlugRoute,
+  BeatSlugRoute: BeatSlugRouteWithChildren,
   ContractPartyIdRoute: ContractPartyIdRoute,
   DevFillRoute: DevFillRoute,
   DevSkyRoute: DevSkyRoute,

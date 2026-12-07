@@ -168,6 +168,9 @@ export const Route = createFileRoute("/workspace")({
     trail?: string | undefined;
     song?: string | undefined;
     report?: string | undefined;
+    // The Journal's own hub, and the one beat a shared beat page sends a member to.
+    journal?: string | undefined;
+    beat?: string | undefined;
     welcome?: string | undefined;
   } => {
     const str = (key: string) => (typeof s[key] === "string" ? (s[key] as string) : undefined);
@@ -192,6 +195,8 @@ export const Route = createFileRoute("/workspace")({
       trail: str("trail"),
       song: str("song"),
       report: str("report"),
+      journal: str("journal"),
+      beat: str("beat"),
       // Set by the seat invite after it is accepted; opens the onboarding walkthrough once.
       welcome: str("welcome"),
     };

@@ -139,6 +139,8 @@ export function Journal({ userId, onUpgrade }: { userId: string; onUpgrade: () =
   const [hub, setHub] = useState<Hub>("journal");
   const [loading, setLoading] = useState(true);
   const [songId, setSongId] = useState<string | null>(null);
+  // A beat's own page deep-links into the store, so the CTA opens that beat rather than the top of the list.
+  const [focusBeatId, setFocusBeatId] = useState<string | null>(null);
 
   const fnCover = useServerFn(getJournalCover);
   const fnPage = useServerFn(getJournalPage);
@@ -194,6 +196,7 @@ export function Journal({ userId, onUpgrade }: { userId: string; onUpgrade: () =
     const wantNew = params.get("new") === "1";
     const dealId = params.get("deal");
     const orderId = params.get("order");
+    const beatId = params.get("beat");
     const sessionId = params.get("session_id");
     void (async () => {
       try {
@@ -215,6 +218,10 @@ export function Journal({ userId, onUpgrade }: { userId: string; onUpgrade: () =
         }
         if (requestedHub === "deals") setHub("deals");
         if (requestedHub === "beats") setHub("beats");
+        if (beatId) {
+          setHub("beats");
+          setFocusBeatId(beatId);
+        }
         if (dealId && sessionId) {
           setHub("deals");
           await fnConfirmDeal({ data: { dealId, sessionId } });
@@ -347,7 +354,7 @@ export function Journal({ userId, onUpgrade }: { userId: string; onUpgrade: () =
       ) : hub === "deals" ? (
         <DealHub userId={userId} onOpenSong={openSong} />
       ) : (
-        <BeatHub userId={userId} />
+        <BeatHub userId={userId} focusBeatId={focusBeatId} />
       )}
     </div>
   );
@@ -2469,7 +2476,7 @@ function DealRoom({
 
 // ------------------------------------------------------------------ beat store
 
-function BeatHub({ userId }: { userId: string }) {
+function BeatHub({ userId, focusBeatId }: { userId: string; focusBeatId?: string | null }) {
   const fn = useServerFn(listBeatStore);
   const fnDelete = useServerFn(deleteProducerBeat);
   const fnPublic = useServerFn(setProducerBeatPublic);
@@ -2488,6 +2495,27 @@ function BeatHub({ userId }: { userId: string }) {
       toast.error(e instanceof Error ? e.message : "Couldn't load the store."),
     );
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Landing from a beat's own page: find that card, open its license sheet (never on your own listing) and bring it
+  // into view, so the tap the visitor just made does not drop them at the top of a store they have never seen.
+  const jumpedTo = useRef(false);
+  useEffect(() => {
+    if (!focusBeatId || !beats.length) return;
+    const hit = beats.find((b) => b.id === focusBeatId);
+    if (!hit) return;
+    if (!jumpedTo.current) {
+      jumpedTo.current = true;
+      if (!hit.isMine) setBuy(hit);
+    }
+    // Cover art and the header settle after the first paint and can push the card back out of view, so the jump is
+    // taken twice: once as the list lands and once after the layout has stopped moving.
+    const jump = () =>
+      document
+        .getElementById(`beat-${hit.id}`)
+        ?.scrollIntoView({ block: "center", behavior: "smooth" });
+    const timers = [120, 700].map((ms) => window.setTimeout(jump, ms));
+    return () => timers.forEach((t) => window.clearTimeout(t));
+  }, [beats, focusBeatId]);
 
   /** One tap publishes a beat to its own page; the link is the same one it always has. */
   const togglePublic = async (beat: BeatView) => {
@@ -2532,7 +2560,13 @@ function BeatHub({ userId }: { userId: string }) {
       ) : (
         <div className="grid gap-3 md:grid-cols-2">
           {beats.map((b) => (
-            <div key={b.id} className="overflow-hidden rounded-xl border border-border bg-card">
+            <div
+              key={b.id}
+              id={`beat-${b.id}`}
+              className={`overflow-hidden rounded-xl border bg-card ${
+                b.id === focusBeatId ? "border-primary ring-2 ring-primary/40" : "border-border"
+              }`}
+            >
               {b.coverUrl ? (
                 <img
                   src={b.coverUrl}
