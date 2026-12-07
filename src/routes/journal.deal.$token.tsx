@@ -50,7 +50,7 @@ function DealInvitePage() {
       const joined = await accept({ data: { token } });
       sessionStorage.removeItem("cta.journal.deal");
       toast.success("You're in the deal room.");
-      window.location.assign(`/workspace?tab=learn&journal=deals&deal=${joined.dealId}`);
+      window.location.assign(`/workspace?tab=journal&journal=deals&deal=${joined.dealId}`);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Couldn't join that room.");
       setJoining(false);

@@ -153,6 +153,7 @@ export function RoyaltyHealthCheck({
   onEmbed,
   onExpert,
   onSplitSheet,
+  onReportReady,
   start,
 }: {
   userId: string;
@@ -176,6 +177,8 @@ export function RoyaltyHealthCheck({
   onEmbed: () => void;
   onExpert?: () => void;
   onSplitSheet?: ((trackId: string) => void) | undefined;
+  /** The scan just handed to the report: the workspace can take a free member on to their next step (2026-12-07). */
+  onReportReady?: (() => void) | undefined;
   start?: HealthStart | undefined;
 }) {
   const [tracks, setTracks] = useState<CatalogTrack[]>();
@@ -1177,7 +1180,10 @@ export function RoyaltyHealthCheck({
               ? `Looked up ${running.done} of ${running.total} songs on streaming…`
               : undefined
           }
-          onDone={() => setView({ kind: "report", scope: view.scope, baseline: view.baseline })}
+          onDone={() => {
+            setView({ kind: "report", scope: view.scope, baseline: view.baseline });
+            onReportReady?.();
+          }}
         />
       </div>
     );

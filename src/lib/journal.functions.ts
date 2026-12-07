@@ -675,8 +675,8 @@ export const startDealCheckout = createServerFn({ method: "POST" })
           quantity: 1,
         },
       ],
-      success_url: `${base}/workspace?tab=learn&journal=deals&deal=${deal.id}&session_id={CHECKOUT_SESSION_ID}`,
-      cancel_url: `${base}/workspace?tab=learn&journal=deals&deal=${deal.id}`,
+      success_url: `${base}/workspace?tab=journal&journal=deals&deal=${deal.id}&session_id={CHECKOUT_SESSION_ID}`,
+      cancel_url: `${base}/workspace?tab=journal&journal=deals&deal=${deal.id}`,
       client_reference_id: context.userId,
       metadata: { kind: "journal_deal", dealId: deal.id, userId: context.userId },
       payment_intent_data: {
@@ -859,8 +859,8 @@ export const buyProducerBeat = createServerFn({ method: "POST" })
           quantity: 1,
         },
       ],
-      success_url: `${base}/workspace?tab=learn&journal=beats&order=${order.id}&session_id={CHECKOUT_SESSION_ID}`,
-      cancel_url: `${base}/workspace?tab=learn&journal=beats`,
+      success_url: `${base}/workspace?tab=journal&journal=beats&order=${order.id}&session_id={CHECKOUT_SESSION_ID}`,
+      cancel_url: `${base}/workspace?tab=journal&journal=beats`,
       client_reference_id: context.userId,
       metadata: { kind: "beat_order", orderId: order.id, beatId: beat.id, userId: context.userId },
       payment_intent_data: {

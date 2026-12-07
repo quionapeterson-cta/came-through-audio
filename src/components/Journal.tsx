@@ -48,9 +48,14 @@ import {
   ROOT_NOTES,
   SCALE_MODES,
   SONG_STATUSES,
+  WEEKDAY_CIRCLES,
+  WEEKDAY_NAMES,
   beatPrice,
   formatCents,
+  journalCoverFromHex,
   journalTheme,
+  normalizeCoverHex,
+  weekdayIndexFromStored,
   newBlock,
   normalizeLyrics,
   rhymesFor,
@@ -154,7 +159,7 @@ export function Journal({ userId, onUpgrade }: { userId: string; onUpgrade: () =
       const next = await fnPage({ data: { songId: id } });
       setPage(next);
       setSongId(id);
-      window.history.replaceState(null, "", `?tab=learn&journal=1&entry=${id}`);
+      window.history.replaceState(null, "", `?tab=journal&journal=1&entry=${id}`);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Couldn't open that page.");
     } finally {
@@ -178,6 +183,8 @@ export function Journal({ userId, onUpgrade }: { userId: string; onUpgrade: () =
     const params = new URLSearchParams(window.location.search);
     const requestedHub = params.get("journal");
     const requestedSong = params.get("entry");
+    // A free member who picked "write a new song" on the way in lands in a blank page, not on the cover.
+    const wantNew = params.get("new") === "1";
     const dealId = params.get("deal");
     const orderId = params.get("order");
     const sessionId = params.get("session_id");
@@ -212,6 +219,11 @@ export function Journal({ userId, onUpgrade }: { userId: string; onUpgrade: () =
           toast.success("Payment confirmed. Your license is on file.");
         }
         if (requestedSong) await openSong(requestedSong);
+        else if (wantNew) {
+          const created = await fnCreateSong({ data: {} });
+          await loadCover();
+          await openSong(created.id);
+        }
         // Back from Stripe's payout setup: re-read the account so the card says ready, not "unfinished".
         if (params.get("payout")) {
           setHub("deals");
@@ -248,7 +260,7 @@ export function Journal({ userId, onUpgrade }: { userId: string; onUpgrade: () =
         onBack={() => {
           setPage(null);
           setSongId(null);
-          window.history.replaceState(null, "", "?tab=learn&journal=1");
+          window.history.replaceState(null, "", "?tab=journal");
           void loadCover();
         }}
         onRefresh={refreshPage}
@@ -354,17 +366,64 @@ function Cover({
   onDeleteSong: (id: string) => Promise<void>;
   onStickerSaved: () => Promise<void>;
 }) {
-  const theme = journalTheme(cover.book.theme);
   const [title, setTitle] = useState(cover.book.title);
   const [editing, setEditing] = useState(false);
   const [side, setSide] = useState<"mine" | "shared">("mine");
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("all");
   const [savingSticker, setSavingSticker] = useState(false);
+  const [customCover, setCustomCover] = useState<string | null>(null);
+  const [savedCovers, setSavedCovers] = useState<string[]>([]);
+  const colorInput = useRef<HTMLInputElement>(null);
   const fnStickerDelete = useServerFn(deleteJournalSticker);
   const saveSticker = useServerFn(saveJournalSticker);
+  const theme = customCover ? journalCoverFromHex(customCover) : journalTheme(cover.book.theme);
 
   useEffect(() => setTitle(cover.book.title), [cover.book.title]);
+
+  // A custom cover is the member's own colour, kept with their account (three saved) so it follows them to any browser.
+  useEffect(() => {
+    let alive = true;
+    void supabase.auth.getUser().then(({ data }) => {
+      if (!alive) return;
+      const meta = (data.user?.user_metadata ?? {}) as Record<string, unknown>;
+      setCustomCover(normalizeCoverHex(meta["journal_cover_custom"]));
+      const saved = Array.isArray(meta["journal_cover_saved"])
+        ? meta["journal_cover_saved"]
+            .map((value) => normalizeCoverHex(value))
+            .filter((value): value is string => !!value)
+            .slice(0, 3)
+        : [];
+      setSavedCovers(saved);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const applyPreset = async (id: string) => {
+    try {
+      await onTheme(id);
+      if (customCover) {
+        setCustomCover(null);
+        await supabase.auth.updateUser({ data: { journal_cover_custom: null } });
+      }
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't change the cover.");
+    }
+  };
+
+  const applyCustom = async (value: string) => {
+    const hex = normalizeCoverHex(value);
+    if (!hex) return;
+    const next = [hex, ...savedCovers.filter((color) => color !== hex)].slice(0, 3);
+    setCustomCover(hex);
+    setSavedCovers(next);
+    const { error } = await supabase.auth.updateUser({
+      data: { journal_cover_custom: hex, journal_cover_saved: next },
+    });
+    if (error) toast.error("That colour couldn't be saved to your account.");
+  };
 
   const songs = side === "mine" ? cover.owned : cover.shared;
   const filtered = songs.filter((s) => {
@@ -380,12 +439,11 @@ function Cover({
   return (
     <div className="space-y-6">
       <div
-        className="relative overflow-hidden rounded-[28px] border-2 p-6 pb-20 shadow-2xl sm:p-10"
+        className="relative min-h-[440px] overflow-hidden rounded-[28px] border-2 p-6 pb-24 shadow-2xl sm:min-h-[560px] sm:p-10"
         style={{
           background: theme.paper,
           borderColor: theme.stitch,
           color: theme.ink,
-          minHeight: 260,
         }}
       >
         <div
@@ -485,49 +543,88 @@ function Cover({
               <Plus className="h-4 w-4" /> New song
             </Button>
             <a href="#journal-toc">
-              <Button variant="outline" style={{ color: theme.ink, borderColor: theme.stitch }}>
+              <Button
+                variant="outline"
+                className="bg-transparent hover:bg-black/5"
+                style={{ color: theme.ink, borderColor: theme.stitch }}
+              >
                 <BookOpen className="h-4 w-4" /> Open the index
               </Button>
             </a>
           </div>
         </div>
         {savingSticker ? (
-          <span className="absolute bottom-3 right-3 z-10 text-[10px] opacity-60">
+          <span className="absolute bottom-3 left-3 z-10 text-[10px] opacity-60">
             Saving sticker…
           </span>
         ) : null}
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h3 className="text-lg font-bold">Cover</h3>
-          <p className="text-sm text-muted-foreground">
-            Pick the leather the journal lives in. It is saved to your account.
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {JOURNAL_THEMES.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              title={t.note}
-              aria-label={t.label}
-              onClick={() => void onTheme(t.id)}
-              className="flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold transition"
-              style={{
-                borderColor: cover.book.theme === t.id ? "#FFD700" : "var(--border)",
-                background: cover.book.theme === t.id ? "rgba(255,215,0,0.10)" : "transparent",
-                color: "inherit",
-              }}
-            >
-              <span
-                className="h-4 w-4 rounded-full border"
-                style={{ background: t.cover, borderColor: t.stitch }}
+      {/* One row of cover swatches, on the cover view: the four presets, three saved colours of their own, and the picker. */}
+      <div className="flex items-center gap-3 rounded-2xl border border-border bg-card/60 px-3 py-2">
+        <span className="shrink-0 text-[11px] font-bold uppercase tracking-[0.18em] text-muted-foreground">
+          Cover
+        </span>
+        <div className="flex flex-1 items-center gap-2 overflow-x-auto py-0.5">
+          {JOURNAL_THEMES.map((preset) => {
+            const active = !customCover && cover.book.theme === preset.id;
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                title={`${preset.label} — ${preset.note}`}
+                aria-label={preset.label}
+                aria-pressed={active}
+                onClick={() => void applyPreset(preset.id)}
+                className="h-7 w-7 shrink-0 rounded-full border transition hover:scale-105"
+                style={{
+                  background: preset.cover,
+                  borderColor: active ? "#FFD700" : "var(--border)",
+                  boxShadow: active ? "0 0 0 2px rgba(255,215,0,0.5)" : undefined,
+                }}
               />
-              {t.label}
-            </button>
-          ))}
+            );
+          })}
+          {savedCovers.map((hex) => {
+            const active = customCover === hex;
+            return (
+              <button
+                key={hex}
+                type="button"
+                title={`Saved colour ${hex}`}
+                aria-label={`Saved cover colour ${hex}`}
+                aria-pressed={active}
+                onClick={() => void applyCustom(hex)}
+                className="h-7 w-7 shrink-0 rounded-full border transition hover:scale-105"
+                style={{
+                  background: hex,
+                  borderColor: active ? "#FFD700" : "var(--border)",
+                  boxShadow: active ? "0 0 0 2px rgba(255,215,0,0.5)" : undefined,
+                }}
+              />
+            );
+          })}
+          <button
+            type="button"
+            title="Pick your own cover colour"
+            aria-label="Pick your own cover colour"
+            onClick={() => colorInput.current?.click()}
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-dashed border-border text-muted-foreground transition hover:scale-105 hover:text-foreground"
+          >
+            <Plus className="h-3.5 w-3.5" />
+          </button>
+          <input
+            ref={colorInput}
+            type="color"
+            value={customCover ?? "#004AAD"}
+            aria-label="Custom cover colour"
+            className="sr-only"
+            onChange={(event) => void applyCustom(event.target.value)}
+          />
         </div>
+        <span className="hidden shrink-0 text-[11px] text-muted-foreground sm:inline">
+          {theme.label} · saved to your account
+        </span>
       </div>
 
       <div id="journal-toc" className={card}>
@@ -752,7 +849,7 @@ function SongSheet({
   const [genre, setGenre] = useState<GenreVoicing>("Hip Hop");
   const [bpm, setBpm] = useState(song.bpm ? String(song.bpm) : "");
   const [dateStamp, setDateStamp] = useState(song.dateStamp);
-  const [day, setDay] = useState<string | null>(song.dateCircleDay);
+  const [day, setDay] = useState<number | null>(() => weekdayIndexFromStored(song.dateCircleDay));
   const [lyrics, setLyrics] = useState<LyricsDoc>(normalizeLyrics(song.lyrics));
   const [scratchpad, setScratchpad] = useState(song.scratchpad);
   const [focusBlock, setFocusBlock] = useState<string | null>(null);
@@ -790,7 +887,7 @@ function SongSheet({
     setMode((SCALE_MODES.find((m) => song.musicalKey.includes(m)) ?? "Major") as ScaleMode);
     setBpm(song.bpm ? String(song.bpm) : "");
     setDateStamp(song.dateStamp);
-    setDay(song.dateCircleDay);
+    setDay(weekdayIndexFromStored(song.dateCircleDay));
     setLyrics(normalizeLyrics(song.lyrics));
     setScratchpad(song.scratchpad);
   }, [song.id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -807,7 +904,7 @@ function SongSheet({
           bpm: bpm ? Number(bpm) : null,
           status,
           dateStamp,
-          dateCircleDay: day,
+          dateCircleDay: day === null ? null : String(day),
           lyrics,
           scratchpad,
         },
@@ -852,7 +949,7 @@ function SongSheet({
       destination: "general",
       contextType: "custom",
       contextId: song.id,
-      href: `/workspace?tab=learn&journal=1&entry=${song.id}`,
+      href: `/workspace?tab=journal&journal=1&entry=${song.id}`,
     });
     setRemindOpen(false);
     toast.success(`Reminder set for ${new Date(dueAt).toLocaleDateString()}.`);
@@ -943,22 +1040,22 @@ function SongSheet({
         </div>
 
         <div className="mt-4 flex flex-wrap items-center gap-1.5" aria-label="Day tracker">
-          {["M", "T", "W", "T", "F", "S", "S"].map((d, i) => (
+          {WEEKDAY_CIRCLES.map((letter, index) => (
             <button
-              key={`${d}-${i}`}
+              key={WEEKDAY_NAMES[index]}
               type="button"
               disabled={!page.canEdit}
-              onClick={() =>
-                setDay(day === d && i === ["M", "T", "W", "T", "F", "S", "S"].indexOf(d) ? null : d)
-              }
+              aria-label={WEEKDAY_NAMES[index]}
+              aria-pressed={day === index}
+              onClick={() => setDay((current) => (current === index ? null : index))}
               className="flex h-8 w-8 items-center justify-center rounded-full border text-xs font-bold transition"
               style={{
-                borderColor: day === d ? theme.accent : theme.stitch,
+                borderColor: day === index ? theme.accent : theme.stitch,
                 color: theme.ink,
-                boxShadow: day === d ? `inset 0 0 0 2px ${theme.accent}` : undefined,
+                boxShadow: day === index ? `inset 0 0 0 2px ${theme.accent}` : undefined,
               }}
             >
-              {d}
+              {letter}
             </button>
           ))}
           <span className="ml-2 text-[11px] opacity-70">
@@ -1025,6 +1122,9 @@ function SongSheet({
             {page.isOwner ? (
               <Button
                 variant="outline"
+                aria-label="Delete this page"
+                className="bg-transparent hover:bg-black/5"
+                style={{ color: theme.ink, borderColor: theme.stitch }}
                 onClick={() => {
                   if (window.confirm("Remove this page and its version history?"))
                     void fnDeleteSong({ data: { songId: song.id } }).then(onDeleted);
@@ -1195,7 +1295,7 @@ function SongSheet({
             <p className="mt-1 text-xs text-muted-foreground">
               Drag a decal onto the page. It stays where you leave it.
             </p>
-            <div className="relative mt-3 h-40 rounded-xl border border-dashed border-border bg-muted/40">
+            <div className="relative mt-3 h-64 rounded-xl border border-dashed border-border bg-muted/40">
               <JournalStickerLayer
                 stickers={page.stickers.map((s) => ({
                   id: s.id,

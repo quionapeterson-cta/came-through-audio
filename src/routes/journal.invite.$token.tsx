@@ -56,7 +56,7 @@ function JournalInvitePage() {
       const joined = await accept({ data: { token } });
       sessionStorage.removeItem("cta.journal.invite");
       toast.success("You're on the song. It is under Shared With Me in your journal.");
-      window.location.assign(`/workspace?tab=learn&journal=journal&song=${joined.songId}`);
+      window.location.assign(`/workspace?tab=journal&journal=1&entry=${joined.songId}`);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Couldn't join that song.");
       setJoining(false);

@@ -13,6 +13,13 @@ import {
   slantRhyme,
   validShare,
   beatPrice,
+  coverLuminance,
+  journalCoverFromHex,
+  normalizeCoverHex,
+  WEEKDAY_CIRCLES,
+  weekdayLetterFromIndex,
+  WEEKDAY_NAMES,
+  weekdayIndexFromStored,
   type RootNote,
   type ScaleMode,
 } from "./journal";
@@ -111,5 +118,64 @@ describe("deals and licenses", () => {
     expect(beatPrice(beat, "trackout")).toBe(9999);
     expect(beatPrice(beat, "exclusive")).toBe(49900);
     expect(formatCents(50000)).toBe("$500.00");
+  });
+});
+
+describe("the day tracker", () => {
+  it("keeps Tuesday and Thursday apart, though both are drawn T", () => {
+    expect(WEEKDAY_CIRCLES[1]).toBe("T");
+    expect(WEEKDAY_CIRCLES[3]).toBe("T");
+    expect(WEEKDAY_NAMES[1]).toBe("Tuesday");
+    expect(WEEKDAY_NAMES[3]).toBe("Thursday");
+    expect(weekdayIndexFromStored("1")).toBe(1);
+    expect(weekdayIndexFromStored("3")).toBe(3);
+  });
+
+  it("reads an older letter as the first day with that letter", () => {
+    expect(weekdayIndexFromStored("M")).toBe(0);
+    expect(weekdayIndexFromStored("T")).toBe(1);
+    expect(weekdayIndexFromStored("s")).toBe(5);
+  });
+
+  it("ignores anything that is not a day", () => {
+    expect(weekdayIndexFromStored(null)).toBeNull();
+    expect(weekdayIndexFromStored("")).toBeNull();
+    expect(weekdayIndexFromStored("7")).toBeNull();
+    expect(weekdayIndexFromStored("q")).toBeNull();
+  });
+});
+
+describe("a cover in your own colour", () => {
+  it("accepts only a six-digit hex colour", () => {
+    expect(normalizeCoverHex("#aabbcc")).toBe("#AABBCC");
+    expect(normalizeCoverHex(" #112233 ")).toBe("#112233");
+    expect(normalizeCoverHex("#abc")).toBeNull();
+    expect(normalizeCoverHex("red")).toBeNull();
+    expect(normalizeCoverHex(null)).toBeNull();
+  });
+
+  it("keeps the ink readable on a light and on a dark cover", () => {
+    const light = journalCoverFromHex("#F4E3B2");
+    const dark = journalCoverFromHex("#12223A");
+    expect(coverLuminance(light.cover)).toBeGreaterThan(0.42);
+    expect(coverLuminance(dark.cover)).toBeLessThan(0.42);
+    expect(light.ink).toBe("#121212");
+    expect(dark.ink).toBe("#F5F3EE");
+    expect(light.stitch).not.toBe(light.cover);
+    expect(light.paper).toContain("#F4E3B2");
+  });
+
+  it("falls back to the obsidian colour when nothing usable is saved", () => {
+    expect(journalCoverFromHex("nope").cover).toBe("#0B0B0B");
+    expect(journalCoverFromHex(null).cover).toBe("#0B0B0B");
+  });
+});
+
+describe("the day saved for the database", () => {
+  it("writes an index, and can fall back to the older letter", () => {
+    expect(weekdayLetterFromIndex(1)).toBe("T");
+    expect(weekdayLetterFromIndex(3)).toBe("T");
+    expect(weekdayLetterFromIndex(null)).toBeNull();
+    expect(weekdayLetterFromIndex(9)).toBeNull();
   });
 });

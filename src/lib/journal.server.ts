@@ -20,6 +20,8 @@ import {
   lyricsSearchText,
   normalizeLyrics,
   statusMeta,
+  weekdayIndexFromStored,
+  weekdayLetterFromIndex,
   type BeatTier,
   type DealStatus,
   type LyricsDoc,
@@ -491,22 +493,37 @@ export async function saveSong(
   const found = await requireSong(db, userId, input.id, "edit");
   const lyrics = normalizeLyrics(input.lyrics);
   const changed = JSON.stringify(lyrics) !== JSON.stringify(found.song.lyrics_json);
+  const patch = {
+    title: input.title.trim().slice(0, 120),
+    musical_key: input.musicalKey.trim().slice(0, 20),
+    bpm: input.bpm,
+    status: statusMeta(input.status).id,
+    date_stamp: /^\d{4}-\d{2}-\d{2}$/.test(input.dateStamp)
+      ? input.dateStamp
+      : found.song.date_stamp,
+    lyrics_json: lyrics,
+    scratchpad_notes: input.scratchpad.slice(0, 20000),
+  };
   const { error } = await db
     .from("journal_songs")
-    .update({
-      title: input.title.trim().slice(0, 120),
-      musical_key: input.musicalKey.trim().slice(0, 20),
-      bpm: input.bpm,
-      status: statusMeta(input.status).id,
-      date_stamp: /^\d{4}-\d{2}-\d{2}$/.test(input.dateStamp)
-        ? input.dateStamp
-        : found.song.date_stamp,
-      date_circle_day: input.dateCircleDay,
-      lyrics_json: lyrics,
-      scratchpad_notes: input.scratchpad.slice(0, 20000),
-    })
+    .update({ ...patch, date_circle_day: input.dateCircleDay })
     .eq("id", input.id);
-  if (error) throw new Error("Couldn't save the page. Try again.");
+  // The first build's column only accepts one letter, so it cannot tell Tuesday from Thursday ("T"). Until the widening
+  // migration is applied, a refused day falls back to its letter and the rest of the page still saves.
+  const dayRefused =
+    !!error && error.code === "23514" && /date_circle_day/.test(error.message ?? "");
+  if (dayRefused) {
+    const { error: fallback } = await db
+      .from("journal_songs")
+      .update({
+        ...patch,
+        date_circle_day: weekdayLetterFromIndex(weekdayIndexFromStored(input.dateCircleDay)),
+      })
+      .eq("id", input.id);
+    if (fallback) throw new Error("Couldn't save the page. Try again.");
+  } else if (error) {
+    throw new Error("Couldn't save the page. Try again.");
+  }
   if (changed) {
     await db.from("journal_song_versions").insert({
       song_id: input.id,

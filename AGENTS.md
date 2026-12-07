@@ -95,10 +95,27 @@ Script"`), `SIGNATURE_CSS` for the screen, `SIGNATURE_FILE` for the `.ttf` a PDF
 
 ## Songwriter's Journal (always follow)
 
-- **The Journal is free and it lives inside Contracts & Blueprints**, immediately before Working On: one book per member,
-  a possessive title from their own name, four themes, a table of contents and a page per song. Never put it behind a tier,
-  and never split it into a separate workspace tab — it is a Free feature in the plan chart (`PLAN_FEATURES`) and opens
-  for a Free account like any other tab.
+- **The Journal is free and it has its own workspace tab, fourth and before Split Sheets** (founder, 2026-12-07,
+  replacing the earlier rule that kept it inside Contracts & Blueprints): one book per member, a possessive title from
+  their own name, four themes, a table of contents and a page per song. Never put it behind a tier — it is a Free
+  feature in the plan chart (`PLAN_FEATURES`) and opens for a Free account like any other tab. Deep links that still
+  say `?tab=learn&journal=…` open the Journal tab, and the Journal's own addresses use `?tab=journal`.
+- **A free member picks their first door** (founder, 2026-12-07): the first time a Free account opens the workspace,
+  `FreeStartChooser` names what is actually free — the Journal (with "Write a new song"), a Royalty Health Check and
+  signing a split sheet — and nothing moves until they click their choice. The choice is remembered per account in that
+  browser (`cta.freeStart.<id>`), so it is a welcome, not a recurring prompt. When a free member's Royalty Health Check
+  finishes, the workspace opens the Journal once and says the report is saved; never auto-open a paid tab or a checkout
+  from either path.
+- **The circled day is saved by its index** ("0"–"6"), never the letter (founder, 2026-12-07): the first build stored
+  the letter, so tapping T lit Tuesday and Thursday together and the column's check allowed only one of `'M','T','W','F','S'`.
+  `weekdayIndexFromStored` reads both, `saveSong` keeps pages saving by falling back to the letter if the widening
+  migration (`20261207150000_journal-day-circles.sql`) has not been applied yet, and that migration must be applied for
+  Tuesday and Thursday to survive a reload.
+- **Sticker decals sit above the cover and page** (founder, 2026-12-07): the layer is always `pointer-events-none` with
+  each sticker and its toolbar `pointer-events-auto`, so a decal can be picked up wherever it was left and drag, resize
+  and rotate still reach it. Keep the cover's tall empty space (`min-h-[440px]`, `sm:min-h-[560px]`) for them, and keep
+  the page's sticker canvas at least `h-64`. A member's own cover colour is saved in their account metadata
+  (`journal_cover_custom`, plus `journal_cover_saved` for three), and the swatch row stays one line on the cover view.
 - **A song is private until an invite is accepted.** An invite names one song, carries an email, a proposed share and a
   permission (`edit` or `comment`), and grants nothing until the invited account accepts it. Shares on a song must sum to
   100 or less. The owner and accepted co-writers can listen to shared memos and read margin notes; only `edit` lets a
@@ -1072,5 +1089,6 @@ rules keep it consistent as features are added.
 - **MP3s stay private** (founder, 2026-12-07): the browser uploads straight to the private `soundcloud-submissions`
   bucket with a signed URL the server issues for the artist's own folder, and playback uses a short-lived signed link.
   The file never travels through a server function's payload, and no bucket is made public for a player.
-- **The official playlist link arrives later**: keep `SOUNDCLOUD_PLAYLIST_URL` empty until the founder provides it, and
-  let the page say it is coming rather than inventing an address.
+- **The official playlist link is the founder's** (given 2026-12-07): it lives in `SOUNDCLOUD_PLAYLIST_URL`
+  (`src/lib/soundcloud.ts`) and appears on the A&R page for staff and on the submission page for artists, and pre-fills
+  the publish form's playlist field. Never invent a second address or a different playlist for the Spotlight.

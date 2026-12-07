@@ -151,8 +151,8 @@ export async function startPayoutOnboarding(
   const stripe = await stripeClient();
   const link = await stripe.accountLinks.create({
     account: account.stripe_account_id,
-    refresh_url: `${origin}/workspace?tab=learn&journal=deals&payout=refresh`,
-    return_url: `${origin}/workspace?tab=learn&journal=deals&payout=return`,
+    refresh_url: `${origin}/workspace?tab=journal&journal=deals&payout=refresh`,
+    return_url: `${origin}/workspace?tab=journal&journal=deals&payout=return`,
     type: "account_onboarding",
   });
   if (!link.url) throw new Error("Stripe didn't return a setup link.");

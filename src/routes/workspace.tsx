@@ -21,6 +21,7 @@ import {
   PenLine,
   LifeBuoy,
   ChevronDown,
+  Star,
 } from "lucide-react";
 import { IosInstallHelp, useInstallApp } from "@/components/InstallApp";
 import {
@@ -53,6 +54,8 @@ import { MetadataUploader, type CatalogFocus } from "@/components/MetadataUpload
 import { AIProtectionHub } from "@/components/AIProtectionHub";
 import { SplitSheets } from "@/components/SplitSheets";
 import { Contracts } from "@/components/Contracts";
+import { Journal } from "@/components/Journal";
+import { FreeStartChooser, type FreeStartPick } from "@/components/FreeStartChooser";
 import { BrandLogo } from "@/components/BrandLogo";
 import type { CatalogTrack } from "@/lib/catalog";
 import { ArtistAvatar, ArtistOnboarding } from "@/components/ArtistOnboarding";
@@ -198,9 +201,12 @@ export const Route = createFileRoute("/workspace")({
 
 const tabs = [
   // Order (founder, 2026-10-25): the Hub sits right after My Catalog (they work together), Split Sheets right before Contracts.
+  // The Songwriter's Journal is its own tab, fourth and before Split Sheets (founder, 2026-12-07): it was inside
+  // Contracts & Blueprints, where a free member had to find it before they could write anything down.
   { id: "embed", label: "Embed Metadata", icon: FileAudio },
   { id: "catalog", label: "My Catalog", icon: Disc3 },
   { id: "health", label: "Royalties and Registrations", icon: Activity },
+  { id: "journal", label: "Songwriter's Journal", icon: Star },
   { id: "protect", label: "AI Protection Hub", icon: ShieldCheck },
   { id: "splits", label: "Split Sheets", icon: FileSignature },
   { id: "learn", label: "Contracts & Blueprints", icon: GraduationCap },
@@ -214,6 +220,7 @@ const TAB_BADGES: Record<string, BadgeTab> = {
   embed: "embed",
   catalog: "catalog",
   health: "health",
+  journal: "learn",
   protect: "protect",
   splits: "splits",
   learn: "learn",
@@ -225,7 +232,14 @@ function Workspace() {
   const { user, loading } = useAuth();
   const navigate = useNavigate();
   const search = Route.useSearch();
-  const [tab, setTab] = useState(search.tab ?? "embed");
+  const [tab, setTab] = useState(() => {
+    const asked = search.tab ?? "embed";
+    // Links written before the Journal had its own tab say `?tab=learn&journal=…`; they open the Journal now.
+    const legacyJournal =
+      typeof window !== "undefined" && !!new URLSearchParams(window.location.search).get("journal");
+    if (legacyJournal && asked !== "journal") return "journal";
+    return asked;
+  });
   const [splitTrackId, setSplitTrackId] = useState<string>();
   const [catalogKey, setCatalogKey] = useState(0);
   const [protectTrack, setProtectTrack] = useState<CatalogTrack>();
@@ -556,6 +570,65 @@ function Workspace() {
     setTimeout(
       () => document.getElementById("quick-check")?.scrollIntoView({ behavior: "smooth" }),
       50,
+    );
+  };
+  /** The Journal tab, optionally on a blank page. The address follows it, so a reload lands in the same place. */
+  const goJournal = (newSong = false) => {
+    window.history.replaceState(null, "", newSong ? "?tab=journal&new=1" : "?tab=journal");
+    setTab("journal");
+  };
+  /**
+   * A free member's first choice (founder, 2026-12-07): three doors that are actually free, opened only by a click.
+   * Asked once per account — the flag is this browser's, like the rest of the workspace's first-run memory.
+   */
+  const [freeStart, setFreeStart] = useState(false);
+  const freeStartAsked = useRef(false);
+  useEffect(() => {
+    if (!user || !billingLoaded || !onboardSynced || freeStartAsked.current) return;
+    if (hasTier(realTier, "plus")) {
+      freeStartAsked.current = true;
+      return;
+    }
+    // Never stack it over the setup walkthrough or a seat welcome that is already asking for an answer.
+    if (profileOpen || seatsOpen || seatWelcome) return;
+    freeStartAsked.current = true;
+    let seen: string | null = null;
+    try {
+      seen = localStorage.getItem(`cta.freeStart.${user.id}`);
+    } catch {
+      // Storage blocked: the prompt simply comes back next visit instead of failing.
+      return;
+    }
+    if (!seen) setFreeStart(true);
+  }, [user, billingLoaded, onboardSynced, realTier, profileOpen, seatsOpen, seatWelcome]);
+  const chooseFreeStart = (where: FreeStartPick) => {
+    if (user) {
+      try {
+        localStorage.setItem(`cta.freeStart.${user.id}`, "done");
+      } catch {
+        /* storage blocked: nothing to remember, the prompt simply comes back */
+      }
+    }
+    setFreeStart(false);
+    if (where === "health") {
+      openQuickCheck();
+      return;
+    }
+    if (where === "splits") {
+      setTab("splits");
+      return;
+    }
+    goJournal(where === "journal-new");
+  };
+  // After a free member's Royalty Health Check finishes, the Journal is where the next step lives (founder,
+  // 2026-12-07). Once per visit, so a second check does not pull them away from the report a second time.
+  const freeReportRouted = useRef(false);
+  const routeFreeReportToJournal = () => {
+    if (hasTier(realTier, "plus") || freeReportRouted.current) return;
+    freeReportRouted.current = true;
+    goJournal();
+    toast.info(
+      "Your report is saved in My reports. The Songwriter's Journal is free — it's open for you now.",
     );
   };
   const studio = useStudioMode();
@@ -909,6 +982,8 @@ function Workspace() {
           />
         )}
         <BadgeWatcher userId={user.id} artist={names.artist} eagle={tier === "management"} />
+        {/* A free member's first door: three free places, opened by their own click (founder, 2026-12-07). */}
+        <FreeStartChooser open={freeStart} onOpenChange={setFreeStart} onPick={chooseFreeStart} />
         <main className="mx-auto max-w-7xl px-6 py-8 max-md:px-4 max-md:py-6">
           {audit && (tab === "catalog" || tab === "health") && (
             <AuditBar
@@ -1133,8 +1208,12 @@ function Workspace() {
                   setSplitTrackId(id);
                   setTab("splits");
                 }}
+                onReportReady={routeFreeReportToJournal}
                 start={healthStart}
               />
+            </TabsContent>
+            <TabsContent value="journal">
+              <Journal userId={user.id} onUpgrade={upgrade} />
             </TabsContent>
             <TabsContent value="learn">
               <Learn
@@ -1379,6 +1458,7 @@ function Health({
   canUtility,
   onUpgrade,
   onSplitSheet,
+  onReportReady,
   start,
 }: {
   startView: "check" | "expert";
@@ -1401,6 +1481,8 @@ function Health({
   onAddSong: (title: string, artist?: string) => void;
   onEmbed: () => void;
   onSplitSheet: (trackId: string) => void;
+  /** A free member's report just opened: the workspace moves them on to the Journal (founder, 2026-12-07). */
+  onReportReady?: (() => void) | undefined;
   start?: HealthStart | undefined;
 }) {
   // Three tools, one at a time, switched like Contracts & Blueprints.
@@ -1442,6 +1524,7 @@ function Health({
           openReport={openReport}
           onEmbed={onEmbed}
           onSplitSheet={canCatalog ? onSplitSheet : undefined}
+          {...(onReportReady ? { onReportReady } : {})}
           onExpert={() => {
             setView("expert");
             window.scrollTo({ top: 0, behavior: "smooth" });

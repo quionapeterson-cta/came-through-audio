@@ -368,14 +368,16 @@ export function JournalStickerLayer({
   return (
     <div
       ref={layerRef}
-      className={cn("absolute inset-0", selected ? "z-20" : "pointer-events-none", className)}
+      /* Always painted above the cover or page, and never swallowing taps: only the stickers and the toolbar take input,
+         so a sticker can be picked up wherever it sits and the journal's own buttons still work underneath. */
+      className={cn("pointer-events-none absolute inset-0 z-20", className)}
       aria-label="Journal stickers"
     >
       {selected ? (
         <button
           type="button"
           aria-label="Deselect sticker"
-          className="absolute inset-0 cursor-default bg-transparent"
+          className="pointer-events-auto absolute inset-0 cursor-default bg-transparent"
           onPointerDown={() => setSelectedId(null)}
         />
       ) : null}

@@ -69,8 +69,97 @@ export const JOURNAL_THEMES = [
 export type JournalTheme = (typeof JOURNAL_THEMES)[number];
 export type JournalThemeId = JournalTheme["id"];
 
-export function journalTheme(id: string | null | undefined): JournalTheme {
+/** The four presets and a member's own colour are drawn from the same fields, so one shape serves both. */
+export type JournalCover = { [K in keyof JournalTheme]: string };
+
+export function journalTheme(id: string | null | undefined): JournalCover {
   return JOURNAL_THEMES.find((t) => t.id === id) ?? JOURNAL_THEMES[0];
+}
+
+/** The seven day circles, in the order they are drawn. */
+export const WEEKDAY_CIRCLES = ["M", "T", "W", "T", "F", "S", "S"] as const;
+export const WEEKDAY_NAMES = [
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+  "Sunday",
+] as const;
+
+/**
+ * The circled-day column used to hold the letter itself, and a letter cannot tell Tuesday from Thursday: tapping either
+ * T lit both. New saves write the day's index ("1"), and an older letter reads as the first day with that letter.
+ */
+export function weekdayIndexFromStored(value: string | null | undefined): number | null {
+  if (!value) return null;
+  const trimmed = value.trim();
+  if (/^[0-6]$/.test(trimmed)) return Number(trimmed);
+  const index = WEEKDAY_CIRCLES.indexOf(trimmed.toUpperCase() as (typeof WEEKDAY_CIRCLES)[number]);
+  return index >= 0 ? index : null;
+}
+
+/** The letter for a day index, for the older database column that only accepts a letter. */
+export function weekdayLetterFromIndex(index: number | null | undefined): string | null {
+  if (index === null || index === undefined) return null;
+  return WEEKDAY_CIRCLES[index] ?? null;
+}
+
+/** A hex colour, upper-cased, or null when the value is not one. */
+export function normalizeCoverHex(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return /^#[0-9a-fA-F]{6}$/.test(trimmed) ? trimmed.toUpperCase() : null;
+}
+
+function coverRgb(hex: string): [number, number, number] {
+  return [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16)) as [number, number, number];
+}
+
+function coverHex(rgb: number[]): string {
+  return `#${rgb
+    .map((n) =>
+      Math.max(0, Math.min(255, Math.round(n)))
+        .toString(16)
+        .padStart(2, "0"),
+    )
+    .join("")}`.toUpperCase();
+}
+
+/** Moves a colour a fraction of the way toward another, for the edge and the stitching. */
+export function mixCoverColor(base: string, toward: string, amount: number): string {
+  const a = coverRgb(base);
+  const b = coverRgb(toward);
+  return coverHex(a.map((n, i) => n + (b[i]! - n) * amount));
+}
+
+/** Relative luminance (0 dark, 1 light), so the ink and the stitching stay readable on any colour. */
+export function coverLuminance(hex: string): number {
+  const channels = coverRgb(hex).map((n) => {
+    const s = n / 255;
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * channels[0]! + 0.7152 * channels[1]! + 0.0722 * channels[2]!;
+}
+
+/** A member's own cover colour, with ink, stitching and an edge worked out from how light it is. */
+export function journalCoverFromHex(input: string | null | undefined): JournalCover {
+  const color = normalizeCoverHex(input) ?? "#0B0B0B";
+  const dark = coverLuminance(color) < 0.42;
+  const toward = dark ? "#FFFFFF" : "#000000";
+  return {
+    id: `custom:${color}`,
+    label: `Custom ${color}`,
+    note: "Your own cover colour.",
+    cover: color,
+    coverEdge: mixCoverColor(color, toward, 0.14),
+    page: dark ? "#121212" : "#FFFFFF",
+    ink: dark ? "#F5F3EE" : "#121212",
+    accent: dark ? "#FFD700" : "#004AAD",
+    stitch: mixCoverColor(color, toward, 0.3),
+    paper: `linear-gradient(145deg, ${mixCoverColor(color, "#FFFFFF", 0.07)} 0%, ${color} 55%, ${mixCoverColor(color, "#000000", 0.12)} 100%)`,
+  };
 }
 
 /** Karma's, Chris', James's: an s already ends the possessive, any other name takes 's. */
