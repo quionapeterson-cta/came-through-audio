@@ -116,6 +116,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     // Password reset links stay reachable so the one-time token in the link isn't lost on a detour through /unlock —
     // both the page itself and /auth/verify, the address the emailed token actually lands on (founder, 2026-12-04).
     // Invite opt-out links stay reachable so anyone who got an invite can stop them without a passcode.
+    // A producer's shared beat link (/beat/<slug>) stays reachable too: the page itself shows only a beat the producer
+    // has both published and made public, and a stranger paste-ing that link has no passcode to get past.
     // Company agreement links (/contract/<id>?t=<private token>) stay reachable: the signer has no account or passcode,
     // and the token plus the emailed 6-digit code already protect them.
     const companyLink =
@@ -127,6 +129,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       location.pathname === "/auth/verify" ||
       location.pathname === "/invites/stop" ||
       location.pathname.startsWith("/share/") ||
+      location.pathname.startsWith("/beat/") ||
       location.pathname.startsWith("/verify/")
     )
       return { siteLocked: false };

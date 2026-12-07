@@ -59,6 +59,18 @@ describe("App routing", () => {
     }
   });
 
+  it("opens a producer's shared beat page to a visitor with no passcode", async () => {
+    const beforeLoad = RootRoute.options.beforeLoad as unknown as (
+      ctx: unknown,
+    ) => Promise<unknown>;
+    const path = "/beat/night-drive-abc123";
+    await expect(beforeLoad({ location: { pathname: path, href: path } })).resolves.toEqual({
+      siteLocked: false,
+    });
+    // The beat's own server read is still the lock: only a published *and* public beat comes back.
+    expect(gateStatus).not.toHaveBeenCalled();
+  });
+
   it("opens only the pages a payment provider reviews, with signup still locked", async () => {
     const beforeLoad = RootRoute.options.beforeLoad as unknown as (
       ctx: unknown,

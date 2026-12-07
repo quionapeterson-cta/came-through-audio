@@ -169,7 +169,10 @@ Script"`), `SIGNATURE_CSS` for the screen, `SIGNATURE_FILE` for the `.ttf` a PDF
   `is_public` is the producer's switch. `/beat/$slug` is signed-out (`getPublicBeat`, no auth middleware, service-role
   read) and shows only a beat that is **both** `is_published` and `is_public`; it exposes the signed preview and cover
   links, the three prices and a sign-in CTA — never a storage key or the store around it. The share link is
-  `SITE_URL/beat/<slug>` (`beatShareUrl`), shown on the producer's own card with a copy button.
+  `SITE_URL/beat/<slug>` (`beatShareUrl`), shown on the producer's own card with a copy button. **`/beat/` is on the
+  staging passcode's open list** (`__root.tsx`, beside `/share/`): a stranger pasting that link has no passcode, so
+  leaving it out dead-ends the one page built to be shared. The gate is `/beat/<slug>` alone — the server read still
+  returns `null` for anything not both published and public, so opening the path shares nothing else.
 - **Every recording tool counts in, and the count-in is one small pill** (founder, 2026-12-07): four clicks, two clicks
   or off, cycled with one tap (`CountInBadge`) and remembered in `cta.countIn`; the clicks and the visual 4-3-2-1 come
   from `playCountIn` in `src/lib/count-in.ts`, so the demo stems, the voice memos and the piano idea all start on the
