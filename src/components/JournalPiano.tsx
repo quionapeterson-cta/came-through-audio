@@ -53,56 +53,15 @@ import {
  * opening on middle C). Everything is synthesized in the browser with the Web Audio API, so the suite works offline and
  * no sample downloads sit between a writer and an idea.
  *
- * The keybed scrolls sideways; the QWERTY letters stay on C3–B4 so a computer keyboard can still play, and the piano
- * records what it hears into a progression the member can name, replay and save onto the song's page.
+ * The keybed scrolls sideways and is played with a pointer (founder, 2026-12-07: the QWERTY letters on the keys were
+ * confusing, so they and the hidden computer-keyboard shortcuts are gone). Notes inside the chosen key are darkened on
+ * the white keys and gold-edged on the black ones, and the piano records what it hears into a progression the member can
+ * name, replay and save onto the song's page.
  */
-const QWERTY_MAP = [
-  "z",
-  "s",
-  "x",
-  "d",
-  "c",
-  "v",
-  "g",
-  "b",
-  "h",
-  "n",
-  "j",
-  "m",
-  "q",
-  "2",
-  "w",
-  "3",
-  "e",
-  "r",
-  "5",
-  "t",
-  "6",
-  "y",
-  "7",
-  "u",
-] as const;
-
-const KEYS = pianoKeys();
-/** The two octaves the computer keyboard covers, C3–B4. */
-const TYPING_FIRST_MIDI = 48;
-const KEY_LABEL = new Map<number, string>(
-  QWERTY_MAP.map((letter, index) => [TYPING_FIRST_MIDI + index, letter]),
-);
-const MIDI_BY_LETTER = new Map<string, number>(
-  QWERTY_MAP.map((letter, index) => [letter, TYPING_FIRST_MIDI + index]),
-);
-
 const WHITE_PX = 26;
 const BLACK_PX = 16;
 
-function isTypingTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  const tag = target.tagName;
-  return (
-    tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable === true
-  );
-}
+const KEYS = pianoKeys();
 
 function clock(ms: number): string {
   const seconds = Math.max(0, ms / 1000);
@@ -395,29 +354,6 @@ export function JournalPiano({
     }
   };
 
-  // Keyboard play is desktop-only by nature, and never steals typing from a form.
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
-      if (isTypingTarget(event.target)) return;
-      const midi = MIDI_BY_LETTER.get(event.key.toLowerCase());
-      if (midi === undefined) return;
-      event.preventDefault();
-      pressKey(midi);
-    };
-    const onKeyUp = (event: KeyboardEvent) => {
-      const midi = MIDI_BY_LETTER.get(event.key.toLowerCase());
-      if (midi === undefined) return;
-      liftKey(midi);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    window.addEventListener("keyup", onKeyUp);
-    return () => {
-      window.removeEventListener("keydown", onKeyDown);
-      window.removeEventListener("keyup", onKeyUp);
-    };
-  }, [liftKey, pressKey]);
-
   // Open on middle C, so the first hand-sized window is the one a writer reaches for.
   useEffect(() => {
     const scroller = scrollRef.current;
@@ -546,7 +482,6 @@ export function JournalPiano({
               {whites.map((key) => {
                 const inKey = isInKey(key.midi, root, mode);
                 const held = pressed.has(key.midi);
-                const label = KEY_LABEL.get(key.midi);
                 return (
                   <button
                     key={key.midi}
@@ -569,20 +504,15 @@ export function JournalPiano({
                       held
                         ? "translate-y-[2px] bg-[#4D8CFF]"
                         : inKey
-                          ? "bg-[#E5E4E2] shadow-[inset_0_-5px_0_#4D8CFF]"
-                          : "bg-[#E5E4E2]/45 opacity-60",
+                          ? "bg-[#a3987f]"
+                          : "bg-[#E5E4E2]",
                     )}
                   >
-                    <span className="absolute inset-x-0 bottom-2 flex flex-col items-center gap-0.5">
-                      {label ? (
-                        <span className="text-[8px] font-semibold uppercase tracking-wide text-[#0b0b0b]/50">
-                          {label}
-                        </span>
-                      ) : null}
-                      {key.name.startsWith("C") ? (
-                        <span className="text-[9px] font-bold text-[#0b0b0b]/70">{key.name}</span>
-                      ) : null}
-                    </span>
+                    {key.name.startsWith("C") ? (
+                      <span className="absolute inset-x-0 bottom-2 text-center text-[9px] font-bold text-[#0b0b0b]/70">
+                        {key.name}
+                      </span>
+                    ) : null}
                   </button>
                 );
               })}
@@ -611,16 +541,14 @@ export function JournalPiano({
                     onPointerCancel={() => liftKey(key.midi)}
                     onLostPointerCapture={() => liftKey(key.midi)}
                     className={cn(
-                      "pointer-events-auto absolute top-0 flex h-full items-end justify-center rounded-b-md border border-black/60 pb-2 text-[8px] font-semibold transition-transform duration-75",
+                      "pointer-events-auto absolute top-0 h-full rounded-b-md border transition-transform duration-75",
                       held
-                        ? "translate-y-[2px] bg-[#004AAD] text-white"
+                        ? "translate-y-[2px] border-[#4D8CFF] bg-[#004AAD]"
                         : inKey
-                          ? "bg-[#0b0b0b] text-[#FFD700] shadow-[inset_0_-5px_0_#FFD700]"
-                          : "bg-[#0b0b0b]/70 text-white/35",
+                          ? "border-[#D4AF37] bg-[#241d0e] shadow-[inset_0_-5px_0_#D4AF37]"
+                          : "border-black/70 bg-[#0b0b0b]",
                     )}
-                  >
-                    <span>{KEY_LABEL.get(key.midi) ?? ""}</span>
-                  </button>
+                  />
                 );
               })}
             </div>
@@ -635,6 +563,14 @@ export function JournalPiano({
           <ChevronRight className="h-4 w-4" />
         </button>
       </div>
+
+      <p className="mt-2 flex items-center gap-1.5 text-[10px] text-muted-foreground">
+        <span
+          aria-hidden
+          className="inline-block h-2.5 w-2.5 rounded-sm bg-[#a79c85] shadow-[inset_0_-1.5px_0_#D4AF37]"
+        />
+        Darkened keys play {root} {mode}; gold-edged black keys do too.
+      </p>
 
       {/* Ideas: the piano listens, the member names what they played, and the page keeps it with the lyrics. */}
       <div className="mt-3 rounded-xl border border-border bg-background/40 p-2">

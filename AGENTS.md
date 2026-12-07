@@ -178,7 +178,10 @@ Script"`), `SIGNATURE_CSS` for the screen, `SIGNATURE_FILE` for the `.ttf` a PDF
   choice. `JournalPiano` repeats its own engine, and the demo room renders its bed from `renderPianoIdea` (the same
   voice, offline) so a loop can sit in the same mix as a beat and the vocals.
 - **The reference piano is a full 88 keys and it remembers what it hears** (founder, 2026-12-07): A0–C8
-  (`pianoKeys()`), scrolling sideways and opening on middle C; the QWERTY letters stay on C3–B4. Record captures the
+  (`pianoKeys()`), scrolling sideways and opening on middle C. It is played with a pointer only — the QWERTY letters on
+  the keys and the hidden computer-keyboard shortcuts were removed (founder, 2026-12-07: they were confusing). The keys
+  of the chosen root and mode are darkened on the white keys and gold-edged on the black ones, with a legend under the
+  keybed saying so, so the scale reads at a glance. Record captures the
   notes played on the keys and the chord pads into a named idea that replays, and ideas are stored in the page's own
   document (`lyrics_json.piano`, normalized by `normalizePianoIdeas`, max 12 ideas / 160 notes), so one save keeps the
   words and the progression together. The save validator in `journal.functions.ts` must carry `piano` and each idea's
