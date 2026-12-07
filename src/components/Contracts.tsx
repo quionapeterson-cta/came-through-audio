@@ -425,7 +425,9 @@ export function Contracts({
                 role="tab"
                 aria-selected={view === id}
                 size="sm"
-                className="max-sm:w-full"
+                // A two-column board on a phone cannot hold "Drafts & out for signature" on one line: the nowrap label
+                // widened its column past the board, so the right edge of that tab was cut off (founder, 2026-12-07).
+                className="max-sm:h-auto max-sm:w-full max-sm:min-w-0 max-sm:whitespace-normal max-sm:break-words max-sm:py-2 max-sm:text-center max-sm:leading-tight"
                 variant={view === id ? "default" : "ghost"}
                 onClick={() => {
                   setFocusGuide(undefined);

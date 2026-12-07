@@ -389,6 +389,12 @@ export function JournalStickerLayer({
     if (handled) event.preventDefault();
   };
 
+  // A fresh drawer starts at the top of the catalog: a query left over from last time used to open the drawer showing
+  // its search box and no stickers (founder, 2026-12-07).
+  useEffect(() => {
+    if (drawerOpen) setSearch("");
+  }, [drawerOpen]);
+
   // The bar remembers it was folded away, so it never sits over the same lyric twice.
   useEffect(() => {
     try {
@@ -686,66 +692,74 @@ export function JournalStickerLayer({
       ) : null}
 
       <Dialog open={!readOnly && drawerOpen} onOpenChange={setDrawerOpen}>
-        <DialogContent className="max-w-2xl border-white/15 bg-[#0b0b0b] text-white">
-          <DialogHeader>
-            <DialogTitle className="font-serif text-2xl">Sticker drawer</DialogTitle>
-            <DialogDescription className="text-white/65">
-              Crowns and milestone decals. Pick one, then drag it where it belongs.
-            </DialogDescription>
-          </DialogHeader>
-          <label className="relative block">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white/40" />
-            <input
-              type="search"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="Search stickers"
-              className="h-10 w-full rounded-md border border-white/15 bg-white/5 pl-9 pr-3 text-sm text-white placeholder:text-white/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FFD700]"
-            />
-          </label>
+        {/* Full screen on a phone (founder, 2026-12-07): the drawer is the picker, so it gets the whole screen and one
+            scrolling grid instead of a card inside a page that also scrolls. A desktop gets a large panel. */}
+        <DialogContent className="border-white/15 bg-[#0b0b0b] text-white max-md:h-[100dvh] max-md:max-h-[100dvh] max-md:w-screen max-md:max-w-none max-md:rounded-none max-md:border-0 max-md:p-4 max-md:overflow-hidden h-[100dvh] w-screen max-w-none rounded-none border-0 p-4 sm:h-[90vh] sm:max-h-[90vh] sm:w-full sm:max-w-4xl sm:rounded-xl sm:border sm:p-6 sm:overflow-hidden">
+          <div className="flex h-full min-h-0 flex-col gap-4">
+            <DialogHeader>
+              <DialogTitle className="font-serif text-2xl">Sticker drawer</DialogTitle>
+              <DialogDescription className="text-white/65">
+                Crowns and milestone decals. Pick one, then drag it where it belongs.
+              </DialogDescription>
+            </DialogHeader>
+            <label className="relative block shrink-0">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white/40" />
+              <input
+                type="search"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="Search stickers"
+                className="h-10 w-full rounded-md border border-white/15 bg-white/5 pl-9 pr-3 text-sm text-white placeholder:text-white/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FFD700]"
+              />
+            </label>
 
-          <div className="max-h-[55vh] space-y-5 overflow-y-auto overscroll-contain pr-1">
-            {(!search.trim() || crowns.some((s) => filtered.includes(s))) && (
-              <section aria-label="Crowns">
-                <h3 className="mb-2 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.18em] text-[#FFD700]">
-                  <Sparkles className="h-3 w-3" /> Crowns
+            <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain pr-1">
+              {(!search.trim() || crowns.some((s) => filtered.includes(s))) && (
+                <section aria-label="Crowns">
+                  <h3 className="mb-2 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.18em] text-[#FFD700]">
+                    <Sparkles className="h-3 w-3" /> Crowns
+                  </h3>
+                  <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+                    {crowns
+                      .filter((s) => filtered.includes(s))
+                      .map((sticker) => (
+                        <StickerChoice
+                          key={sticker.slug}
+                          slug={sticker.slug}
+                          title={sticker.title}
+                          art={sticker.art}
+                          onPick={addSticker}
+                          eager
+                        />
+                      ))}
+                  </div>
+                </section>
+              )}
+              <section aria-label="All stickers">
+                <h3 className="mb-2 text-[11px] font-bold uppercase tracking-[0.18em] text-white/45">
+                  All stickers
                 </h3>
                 <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
-                  {crowns
-                    .filter((s) => filtered.includes(s))
-                    .map((sticker) => (
-                      <StickerChoice
-                        key={sticker.slug}
-                        slug={sticker.slug}
-                        title={sticker.title}
-                        art={sticker.art}
-                        onPick={addSticker}
-                      />
-                    ))}
+                  {rest.map((sticker, index) => (
+                    <StickerChoice
+                      key={sticker.slug}
+                      slug={sticker.slug}
+                      title={sticker.title}
+                      art={sticker.art}
+                      onPick={addSticker}
+                      // The first rows are on screen when the drawer opens, so their art is requested at once; the rest
+                      // stays lazy so a phone is not asked for a hundred and thirty pictures to open a drawer.
+                      eager={index < 12}
+                    />
+                  ))}
                 </div>
+                {filtered.length === 0 ? (
+                  <p className="py-6 text-center text-sm text-white/55">
+                    No sticker matches “{search.trim()}”.
+                  </p>
+                ) : null}
               </section>
-            )}
-            <section aria-label="All stickers">
-              <h3 className="mb-2 text-[11px] font-bold uppercase tracking-[0.18em] text-white/45">
-                All stickers
-              </h3>
-              <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
-                {rest.map((sticker) => (
-                  <StickerChoice
-                    key={sticker.slug}
-                    slug={sticker.slug}
-                    title={sticker.title}
-                    art={sticker.art}
-                    onPick={addSticker}
-                  />
-                ))}
-              </div>
-              {filtered.length === 0 ? (
-                <p className="py-6 text-center text-sm text-white/55">
-                  No sticker matches “{search.trim()}”.
-                </p>
-              ) : null}
-            </section>
+            </div>
           </div>
         </DialogContent>
       </Dialog>
@@ -790,11 +804,13 @@ function StickerChoice({
   title,
   art,
   onPick,
+  eager = false,
 }: {
   slug: string;
   title: string;
   art: string;
   onPick: (slug: string) => void;
+  eager?: boolean;
 }) {
   return (
     <button
@@ -805,7 +821,9 @@ function StickerChoice({
       <img
         src={artUrl(art)}
         alt={title}
-        loading="lazy"
+        loading={eager ? "eager" : "lazy"}
+        fetchPriority={eager ? "high" : "auto"}
+        decoding="async"
         draggable={false}
         className="h-16 w-16 object-contain transition-transform group-hover:scale-105"
       />
