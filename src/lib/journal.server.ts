@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { DemoView } from "./journal-types";
 import type {
+  BeatOffer,
   BeatOrder,
   JournalCollaborator,
   JournalDatabase,
@@ -17,6 +18,7 @@ import {
   beatFileKeyAllowed,
   type BeatFileKind,
 } from "./beat-delivery";
+import { canTransitionOffer, checkOffer } from "./beat-offers";
 import {
   BEAT_PLATFORM_FEE_BPS,
   BEAT_TIER_LABELS,
@@ -1581,6 +1583,8 @@ export async function openOrder(
     legalName: string;
     pro: string;
     ipi: string;
+    /** The accepted offer this order comes from, when a producer took one instead of the listed price. */
+    offerId?: string | undefined;
   },
 ): Promise<BeatOrder> {
   if (input.beat.producer_id === userId) throw new Error("You can't buy your own beat.");
@@ -1596,11 +1600,138 @@ export async function openOrder(
       buyer_legal_name: input.legalName.trim().slice(0, 160),
       buyer_pro: input.pro.trim().slice(0, 40),
       buyer_ipi: input.ipi.trim().slice(0, 40),
+      ...(input.offerId ? { offer_id: input.offerId } : {}),
     })
     .select("*")
     .single();
   if (error || !data) throw new Error("Couldn't open that order. Try again.");
   return data;
+}
+
+/**
+ * Offers (20261207233000_beat-offers.sql): a buyer names a price for one licence and the producer answers it. Every
+ * status write is a conditional update from `pending`, so a double click answers an offer once, and an answered offer is
+ * never reopened. RLS lets the two parties read their rows; these checks are what let them write one.
+ */
+export async function createBeatOffer(
+  db: Db,
+  userId: string,
+  input: {
+    beatId: string;
+    tier: BeatTier;
+    amountCents: number;
+    legalName: string;
+    pro: string;
+    ipi: string;
+    message: string;
+  },
+): Promise<BeatOffer> {
+  const beat = await getBeat(db, input.beatId);
+  const visible = beat.is_published && !!beat.is_public;
+  if (!visible) throw new Error("That beat isn't for sale.");
+  if (beat.producer_id === userId) throw new Error("You can't make an offer on your own beat.");
+  if (beat.require_buyer_pro_ipi && (!input.pro.trim() || !input.ipi.trim()))
+    throw new Error("This producer needs your PRO and IPI number before a licence is issued.");
+  const checked = checkOffer({
+    tier: input.tier,
+    amountCents: input.amountCents,
+    message: input.message,
+    beat,
+  });
+  if (!checked.ok) throw new Error(checked.error);
+  const { data, error } = await db
+    .from("beat_offers")
+    .insert({
+      beat_id: beat.id,
+      buyer_id: userId,
+      producer_id: beat.producer_id,
+      license_tier: input.tier,
+      amount_cents: checked.amountCents,
+      buyer_legal_name: input.legalName.trim().slice(0, 160),
+      buyer_pro: input.pro.trim().slice(0, 40),
+      buyer_ipi: input.ipi.trim().slice(0, 40),
+      message: checked.message,
+      status: "pending",
+    })
+    .select("*")
+    .single();
+  if (error || !data) {
+    if (error?.code === "23505") throw new Error("You already have an offer waiting on this beat.");
+    throw new Error("Couldn't send that offer. Try again.");
+  }
+  return data as BeatOffer;
+}
+
+async function answerOffer(
+  db: Db,
+  id: string,
+  side: "producer" | "buyer",
+  userId: string,
+  to: "accepted" | "declined" | "withdrawn",
+): Promise<BeatOffer> {
+  const { data: offer } = await db.from("beat_offers").select("*").eq("id", id).maybeSingle();
+  const row = offer as BeatOffer | null;
+  if (!row) throw new Error("That offer doesn't exist.");
+  const owner = side === "producer" ? row.producer_id : row.buyer_id;
+  if (owner !== userId)
+    throw new Error(
+      side === "producer"
+        ? "Only the producer can answer this offer."
+        : "Only the buyer can withdraw this offer.",
+    );
+  if (!canTransitionOffer(row.status as "pending", to))
+    throw new Error("That offer has already been answered.");
+  const { data: claimed } = await db
+    .from("beat_offers")
+    .update({ status: to, responded_at: new Date().toISOString() })
+    .eq("id", id)
+    .eq("status", "pending")
+    .select("*")
+    .maybeSingle();
+  if (!claimed) throw new Error("That offer has already been answered.");
+  return claimed as BeatOffer;
+}
+
+export function acceptBeatOffer(db: Db, userId: string, id: string) {
+  return answerOffer(db, id, "producer", userId, "accepted");
+}
+
+export function declineBeatOffer(db: Db, userId: string, id: string) {
+  return answerOffer(db, id, "producer", userId, "declined");
+}
+
+export function withdrawBeatOffer(db: Db, userId: string, id: string) {
+  return answerOffer(db, id, "buyer", userId, "withdrawn");
+}
+
+/** The producer's inbox: every offer on their own beats, newest first, with the beat's title for the list. */
+export async function listProducerBeatOffers(db: Db, userId: string) {
+  const { data } = await db
+    .from("beat_offers")
+    .select("*")
+    .eq("producer_id", userId)
+    .order("created_at", { ascending: false });
+  return withBeatTitles(db, (data ?? []) as BeatOffer[]);
+}
+
+/** The buyer's own offers, so they can see what was answered and withdraw one still waiting. */
+export async function listBuyerBeatOffers(db: Db, userId: string) {
+  const { data } = await db
+    .from("beat_offers")
+    .select("*")
+    .eq("buyer_id", userId)
+    .order("created_at", { ascending: false });
+  return withBeatTitles(db, (data ?? []) as BeatOffer[]);
+}
+
+async function withBeatTitles(db: Db, offers: BeatOffer[]) {
+  const ids = [...new Set(offers.map((o) => o.beat_id))];
+  if (!ids.length) return offers.map((offer) => ({ ...offer, beatTitle: "Beat" }));
+  const { data } = await db.from("producer_beats").select("id, title").in("id", ids);
+  const titles = new Map<string, string>(
+    ((data ?? []) as { id: string; title: string }[]).map((b) => [b.id, b.title]),
+  );
+  return offers.map((offer) => ({ ...offer, beatTitle: titles.get(offer.beat_id) ?? "Beat" }));
 }
 
 export async function markOrderPaid(

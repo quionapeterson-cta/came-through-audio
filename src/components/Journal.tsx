@@ -76,8 +76,10 @@ import {
   type ScaleMode,
 } from "@/lib/journal";
 import {
+  acceptBeatLicenseOffer,
   acceptJournalInvite,
   acceptProducerDealInvite,
+  declineBeatLicenseOffer,
   addJournalComment,
   buyProducerBeat,
   confirmBeatOrder,
@@ -98,6 +100,7 @@ import {
   inviteJournalCollaborator,
   journalSplitSheet,
   listBeatStore,
+  listMyBeatOffers,
   listProducerDeals,
   recordDealStems,
   refreshJournalPayoutStatus,
@@ -135,6 +138,7 @@ import {
   type CoverArtGroupId,
 } from "@/lib/journal-cover-art";
 import { BEAT_GENRES, BEAT_KEYS, BEAT_PRICE_DEFAULTS } from "@/lib/beat-form";
+import { offerStatusLabel, type BeatOfferStatus } from "@/lib/beat-offers";
 import { PAYOUT_STATE } from "@/lib/payouts";
 import type { PayoutSummary } from "@/lib/payouts.server";
 
@@ -142,6 +146,19 @@ const field = "mt-1 w-full rounded-md border border-border bg-background px-3 py
 const card = "rounded-2xl border border-border bg-card p-4 sm:p-5";
 
 type Hub = "journal" | "deals" | "beats";
+
+/** One offer as the producer's inbox reads it: the row plus the beat title the list joins on. */
+type OfferRow = {
+  id: string;
+  beat_id: string;
+  beatTitle: string;
+  license_tier: string;
+  amount_cents: number;
+  buyer_legal_name: string;
+  message: string;
+  status: string;
+  created_at: string;
+};
 
 /**
  * The Songwriter's Journal (founder spec, 2026-12-07). Free to every member and every invited writer.
@@ -2663,10 +2680,18 @@ function BeatHub({ userId, focusBeatId }: { userId: string; focusBeatId?: string
   const [listing, setListing] = useState(false);
   // Editing an existing listing reuses the same form, prefilled (founder, 2026-12-07).
   const [editing, setEditing] = useState<BeatView | null>(null);
+  // Offers buyers made on the producer's beats (founder, 2026-12-07): the producer answers them here, and an accepted
+  // one sends the buyer to the ordinary checkout at the amount they named.
+  const fnOffers = useServerFn(listMyBeatOffers);
+  const fnAcceptOffer = useServerFn(acceptBeatLicenseOffer);
+  const fnDeclineOffer = useServerFn(declineBeatLicenseOffer);
+  const [offers, setOffers] = useState<OfferRow[]>([]);
+  const [offerBusy, setOfferBusy] = useState<string | null>(null);
   const load = async () => {
     const data = await fn();
     setBeats(data.beats);
     setOrders(data.orders);
+    setOffers(await fnOffers());
   };
   useEffect(() => {
     void load().catch((e) =>
@@ -2709,6 +2734,33 @@ function BeatHub({ userId, focusBeatId }: { userId: string; focusBeatId?: string
     }
   };
 
+  /** Accepting takes the producer straight to Stripe; the order stays unpaid until the buyer pays there. */
+  const acceptOffer = async (id: string) => {
+    setOfferBusy(id);
+    try {
+      const { url } = await fnAcceptOffer({ data: { id } });
+      toast.success("Offer accepted. The buyer is being sent to checkout now.");
+      await load();
+      window.location.assign(url);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Couldn't accept that offer.");
+      setOfferBusy(null);
+    }
+  };
+
+  const declineOffer = async (id: string) => {
+    setOfferBusy(id);
+    try {
+      await fnDeclineOffer({ data: { id } });
+      await load();
+      toast.success("Offer declined.");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Couldn't decline that offer.");
+    } finally {
+      setOfferBusy(null);
+    }
+  };
+
   const copyShareLink = async (url: string) => {
     try {
       await navigator.clipboard.writeText(url);
@@ -2731,6 +2783,66 @@ function BeatHub({ userId, focusBeatId }: { userId: string; focusBeatId?: string
           <Plus className="h-4 w-4" /> List a beat
         </Button>
       </div>
+      {offers.length ? (
+        <div className={card}>
+          <h4 className="flex items-center gap-2 font-bold">
+            <Mail className="h-4 w-4" /> Offers on your beats
+          </h4>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Accepting sends the buyer to checkout at the amount they offered. Nothing is charged
+            until they pay.
+          </p>
+          <ul className="mt-2 divide-y divide-border text-sm">
+            {[...offers]
+              .sort(
+                (a, b) =>
+                  Number(b.status === "pending") - Number(a.status === "pending") ||
+                  b.created_at.localeCompare(a.created_at),
+              )
+              .map((o) => (
+                <li key={o.id} className="flex flex-wrap items-start justify-between gap-3 py-3">
+                  <div className="min-w-0">
+                    <p className="font-semibold">
+                      {o.beatTitle} · {o.license_tier.replace(/_/g, " ")} ·{" "}
+                      {formatCents(o.amount_cents)}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {o.buyer_legal_name} · {new Date(o.created_at).toLocaleDateString()} ·{" "}
+                      {offerStatusLabel(o.status as BeatOfferStatus)}
+                    </p>
+                    {o.message ? (
+                      <p className="mt-1 text-xs italic text-muted-foreground">“{o.message}”</p>
+                    ) : null}
+                  </div>
+                  {o.status === "pending" ? (
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        size="sm"
+                        disabled={offerBusy === o.id}
+                        onClick={() => void acceptOffer(o.id)}
+                      >
+                        {offerBusy === o.id ? (
+                          <Loader2 className="h-3 w-3 animate-spin" />
+                        ) : (
+                          <Check className="h-3 w-3" />
+                        )}{" "}
+                        Accept
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={offerBusy === o.id}
+                        onClick={() => void declineOffer(o.id)}
+                      >
+                        Decline
+                      </Button>
+                    </div>
+                  ) : null}
+                </li>
+              ))}
+          </ul>
+        </div>
+      ) : null}
       {beats.length === 0 ? (
         <p className="rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
           No beats listed yet.

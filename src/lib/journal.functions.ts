@@ -26,6 +26,7 @@ import {
 import type { Db } from "@/lib/journal.server";
 import { BEAT_FILE_MAX_BYTES, beatFileKind, beatFileTypeAllowed } from "@/lib/beat-delivery";
 import {
+  acceptBeatOffer,
   acceptDeal,
   acceptJournalInviteToken,
   addComment,
@@ -39,12 +40,16 @@ import {
   deleteBeat,
   deleteMemo,
   deleteSong,
+  createBeatOffer,
+  declineBeatOffer,
   deleteSticker,
   displayName,
   getBeat,
   inviteByToken,
   listBeatDownloads,
   listBeats,
+  listProducerBeatOffers,
+  listBuyerBeatOffers,
   listDeals,
   listOrders,
   markDealFunded,
@@ -67,6 +72,7 @@ import {
   setReminder,
   setTheme,
   splitWriters,
+  withdrawBeatOffer,
 } from "@/lib/journal.server";
 
 /**
@@ -1030,6 +1036,59 @@ export const createBeatPreviewUpload = createServerFn({ method: "POST" })
     return { path, token: signed.token };
   });
 
+/**
+ * One Checkout Session for one beat order, shared by the listed price and an accepted offer (founder, 2026-12-07): the
+ * amount is always a server-decided number — the tier column or the offer's stored cents — never one from the browser.
+ */
+async function beatCheckout(input: {
+  beat: { id: string; title: string; producer_id: string };
+  tier: BeatTier;
+  amountCents: number;
+  buyerId: string;
+  orderId: string;
+  offerId?: string | undefined;
+}) {
+  const base = await origin();
+  const stripe = await stripeForCheckout();
+  const client = await db();
+  const session = await stripe.checkout.sessions.create({
+    mode: "payment",
+    line_items: [
+      {
+        price_data: {
+          currency: "usd",
+          product_data: {
+            name: `${input.beat.title} · ${input.tier.replace(/_/g, " ")}`,
+            description: `Beat license from ${await displayName(client, input.beat.producer_id)}.`,
+          },
+          unit_amount: input.amountCents,
+        },
+        quantity: 1,
+      },
+    ],
+    success_url: `${base}/workspace?tab=journal&journal=beats&order=${input.orderId}&session_id={CHECKOUT_SESSION_ID}`,
+    cancel_url: `${base}/workspace?tab=journal&journal=beats`,
+    client_reference_id: input.buyerId,
+    metadata: {
+      kind: "beat_order",
+      orderId: input.orderId,
+      beatId: input.beat.id,
+      userId: input.buyerId,
+      ...(input.offerId ? { offerId: input.offerId } : {}),
+    },
+    payment_intent_data: {
+      description: `Came Through Audio beat license · ${input.beat.title}`,
+      metadata: { kind: "beat_order", orderId: input.orderId },
+    },
+  });
+  if (!session.url) throw new Error("Stripe didn't return a checkout link.");
+  await client
+    .from("beat_orders")
+    .update({ stripe_session_id: session.id })
+    .eq("id", input.orderId);
+  return { url: session.url, orderId: input.orderId };
+}
+
 export const buyProducerBeat = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: unknown) =>
@@ -1058,36 +1117,96 @@ export const buyProducerBeat = createServerFn({ method: "POST" })
       pro: data.pro,
       ipi: data.ipi,
     });
-    const base = await origin();
-    const stripe = await stripeForCheckout();
-    const session = await stripe.checkout.sessions.create({
-      mode: "payment",
-      line_items: [
-        {
-          price_data: {
-            currency: "usd",
-            product_data: {
-              name: `${beat.title} · ${data.tier.replace(/_/g, " ")}`,
-              description: `Beat license from ${await displayName(client, beat.producer_id)}.`,
-            },
-            unit_amount: amount,
-          },
-          quantity: 1,
-        },
-      ],
-      success_url: `${base}/workspace?tab=journal&journal=beats&order=${order.id}&session_id={CHECKOUT_SESSION_ID}`,
-      cancel_url: `${base}/workspace?tab=journal&journal=beats`,
-      client_reference_id: context.userId,
-      metadata: { kind: "beat_order", orderId: order.id, beatId: beat.id, userId: context.userId },
-      payment_intent_data: {
-        description: `Came Through Audio beat license · ${beat.title}`,
-        metadata: { kind: "beat_order", orderId: order.id },
-      },
+    return beatCheckout({
+      beat,
+      tier: data.tier as BeatTier,
+      amountCents: amount,
+      buyerId: context.userId,
+      orderId: order.id,
     });
-    if (!session.url) throw new Error("Stripe didn't return a checkout link.");
-    await client.from("beat_orders").update({ stripe_session_id: session.id }).eq("id", order.id);
-    return { url: session.url, orderId: order.id };
   });
+
+/** A buyer's price for a licence, sent to the producer instead of paying the listed one (founder, 2026-12-07). */
+export const offerBeatLicense = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) =>
+    z
+      .object({
+        beatId: uuid,
+        tier: z.enum(["non_exclusive", "trackout", "exclusive"]),
+        amountCents: z.number().int().min(100, "Name an offer of at least $1.").max(10_000_000),
+        legalName: z.string().trim().min(1, "Add your legal name").max(160),
+        pro: z.string().trim().max(40).default(""),
+        ipi: z.string().trim().max(40).default(""),
+        message: z.string().trim().max(500).default(""),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    const client = await db();
+    const offer = await createBeatOffer(client, context.userId, {
+      beatId: data.beatId,
+      tier: data.tier as BeatTier,
+      amountCents: data.amountCents,
+      legalName: data.legalName,
+      pro: data.pro,
+      ipi: data.ipi,
+      message: data.message,
+    });
+    return offer;
+  });
+
+/**
+ * The producer takes the offer: the offer is claimed once, and the buyer gets the ordinary beat Checkout at the amount
+ * they named. The order is unpaid until Stripe says otherwise, and the files wait for that payment like any other.
+ */
+export const acceptBeatLicenseOffer = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ id: uuid }).parse(d))
+  .handler(async ({ data, context }) => {
+    const client = await db();
+    const offer = await acceptBeatOffer(client, context.userId, data.id);
+    const beat = await getBeat(client, offer.beat_id);
+    if (!beat.is_published) throw new Error("That beat isn't for sale anymore.");
+    if (beat.require_buyer_pro_ipi && (!offer.buyer_pro.trim() || !offer.buyer_ipi.trim()))
+      throw new Error("That buyer hasn't given a PRO and IPI yet.");
+    const order = await openOrder(client, offer.buyer_id, {
+      beat,
+      tier: offer.license_tier as BeatTier,
+      amountCents: offer.amount_cents,
+      legalName: offer.buyer_legal_name,
+      pro: offer.buyer_pro,
+      ipi: offer.buyer_ipi,
+      offerId: offer.id,
+    });
+    return beatCheckout({
+      beat,
+      tier: offer.license_tier as BeatTier,
+      amountCents: offer.amount_cents,
+      buyerId: offer.buyer_id,
+      orderId: order.id,
+      offerId: offer.id,
+    });
+  });
+
+export const declineBeatLicenseOffer = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ id: uuid }).parse(d))
+  .handler(async ({ data, context }) => declineBeatOffer(await db(), context.userId, data.id));
+
+export const withdrawBeatLicenseOffer = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ id: uuid }).parse(d))
+  .handler(async ({ data, context }) => withdrawBeatOffer(await db(), context.userId, data.id));
+
+/** The producer's inbox of offers, and the buyer's own list. Each returns only the caller's rows. */
+export const listMyBeatOffers = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => listProducerBeatOffers(await db(), context.userId));
+
+export const listOffersIMade = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => listBuyerBeatOffers(await db(), context.userId));
 
 export const confirmBeatOrder = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])

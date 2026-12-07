@@ -1,9 +1,21 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useState } from "react";
-import { Headphones, Loader2, Music, Tag } from "lucide-react";
+import { useEffect, useState } from "react";
+import { useServerFn } from "@tanstack/react-start";
+import { toast } from "sonner";
+import { DollarSign, Headphones, Loader2, Music, Tag } from "lucide-react";
 import { BrandLogo } from "@/components/BrandLogo";
 import { BeatLeaseTermsDialog } from "@/components/BeatLeaseTerms";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { useAuth } from "@/hooks/useAuth";
 import {
   BEAT_PREVIEW_MISSING_DESCRIPTION,
@@ -15,7 +27,13 @@ import {
 } from "@/lib/beat-preview";
 import { formatCents, type BeatTier } from "@/lib/journal";
 import { BEAT_LEASE_TERMS, beatTierOffers } from "@/lib/beat-lease-terms";
-import { getPublicBeat } from "@/lib/journal.functions";
+import { MIN_OFFER_CENTS, offerStatusLabel, type BeatOfferStatus } from "@/lib/beat-offers";
+import {
+  getPublicBeat,
+  listOffersIMade,
+  offerBeatLicense,
+  withdrawBeatLicenseOffer,
+} from "@/lib/journal.functions";
 
 type Beat = NonNullable<Awaited<ReturnType<typeof getPublicBeat>>>;
 
@@ -89,6 +107,33 @@ function PublicBeatPage() {
   const { user, loading } = useAuth();
   // Which lease's terms are open, so a buyer can read what they are paying for before signing in (founder, 2026-12-07).
   const [termsTier, setTermsTier] = useState<BeatTier | null>(null);
+  // A buyer can name their own price instead of paying the listed one (founder, 2026-12-07); the producer answers it.
+  const [offerOpen, setOfferOpen] = useState(false);
+  const [myOffers, setMyOffers] = useState<OfferRow[]>([]);
+  const fnMine = useServerFn(listOffersIMade);
+  const fnWithdraw = useServerFn(withdrawBeatLicenseOffer);
+  const loadMyOffers = async () => {
+    if (!user || !beat) return setMyOffers([]);
+    try {
+      const rows = await fnMine();
+      setMyOffers(rows.filter((row) => row.beat_id === beat.id));
+    } catch {
+      // A buyer with no offers reads an empty list; a read failure must not break the beat page.
+    }
+  };
+  useEffect(() => {
+    void loadMyOffers();
+  }, [user?.id, beat?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const withdrawOffer = async (id: string) => {
+    try {
+      await fnWithdraw({ data: { id } });
+      toast.success("Offer withdrawn.");
+      await loadMyOffers();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Couldn't withdraw that offer.");
+    }
+  };
 
   const next = `/beat/${encodeURIComponent(slug)}`;
   const offers = beat ? beatTierOffers(beat) : [];
@@ -205,15 +250,51 @@ function PublicBeatPage() {
                   <Loader2 className="h-5 w-5 animate-spin" />
                 </div>
               ) : user ? (
-                <Link
-                  to="/workspace"
-                  search={{ tab: "journal", journal: "beats", beat: beat.id }}
-                  className="mt-5 block"
-                >
-                  <Button className="w-full bg-[#004AAD] text-white hover:bg-[#004AAD]/90">
-                    <Headphones className="h-4 w-4" /> Open the beat in your journal
+                <div className="mt-5 space-y-2">
+                  <Link
+                    to="/workspace"
+                    search={{ tab: "journal", journal: "beats", beat: beat.id }}
+                    className="block"
+                  >
+                    <Button className="w-full bg-[#004AAD] text-white hover:bg-[#004AAD]/90">
+                      <Headphones className="h-4 w-4" /> Open the beat in your journal
+                    </Button>
+                  </Link>
+                  <Button
+                    variant="outline"
+                    className="w-full border-[#FFD700]/40 bg-transparent text-[#FFD700] hover:bg-[#FFD700]/10 hover:text-[#FFD700]"
+                    onClick={() => setOfferOpen(true)}
+                  >
+                    <DollarSign className="h-4 w-4" /> Make an offer for a license
                   </Button>
-                </Link>
+                  {myOffers.length ? (
+                    <ul className="space-y-1 rounded-xl border border-white/10 p-3 text-xs">
+                      {myOffers.map((offer) => (
+                        <li
+                          key={offer.id}
+                          className="flex flex-wrap items-center justify-between gap-2"
+                        >
+                          <span>
+                            {offer.license_tier.replace(/_/g, " ")} ·{" "}
+                            {formatCents(offer.amount_cents)} ·{" "}
+                            <span className="text-[#E5E4E2]/60">
+                              {offerStatusLabel(offer.status as BeatOfferStatus)}
+                            </span>
+                          </span>
+                          {offer.status === "pending" ? (
+                            <button
+                              type="button"
+                              className="font-semibold text-[#FFD700] underline underline-offset-2"
+                              onClick={() => void withdrawOffer(offer.id)}
+                            >
+                              Withdraw
+                            </button>
+                          ) : null}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                </div>
               ) : (
                 <Link to="/login" search={{ next }} className="mt-5 block">
                   <Button className="w-full bg-[#004AAD] text-white hover:bg-[#004AAD]/90">
@@ -228,6 +309,18 @@ function PublicBeatPage() {
           </div>
         )}
         {beat ? (
+          <MakeOfferDialog
+            beat={beat}
+            offers={offers}
+            open={offerOpen}
+            onClose={() => setOfferOpen(false)}
+            onMade={async () => {
+              setOfferOpen(false);
+              await loadMyOffers();
+            }}
+          />
+        ) : null}
+        {beat ? (
           <BeatLeaseTermsDialog
             terms={openTerms ? BEAT_LEASE_TERMS[openTerms.tier] : null}
             priceCents={openTerms?.cents ?? 0}
@@ -240,5 +333,178 @@ function PublicBeatPage() {
         ) : null}
       </div>
     </main>
+  );
+}
+
+/** One offer as this page reads it: the offer row the server returns, with the beat title joined on. */
+type OfferRow = {
+  id: string;
+  beat_id: string;
+  license_tier: string;
+  amount_cents: number;
+  status: string;
+};
+
+/**
+ * A buyer names their own price for a licence (founder, 2026-12-07). An offer is not a sale: it waits on the producer,
+ * and only their acceptance opens the ordinary checkout at the offered amount. Nothing here can charge a card.
+ */
+function MakeOfferDialog({
+  beat,
+  offers,
+  open,
+  onClose,
+  onMade,
+}: {
+  beat: Beat;
+  offers: ReturnType<typeof beatTierOffers>;
+  open: boolean;
+  onClose: () => void;
+  onMade: () => Promise<void>;
+}) {
+  const fn = useServerFn(offerBeatLicense);
+  const available = offers.filter((offer) => offer.available);
+  const [tier, setTier] = useState<BeatTier>(available[0]?.tier ?? "non_exclusive");
+  const [amount, setAmount] = useState("");
+  const [legalName, setLegalName] = useState("");
+  const [pro, setPro] = useState("");
+  const [ipi, setIpi] = useState("");
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const submit = () => {
+    const dollars = Number(amount);
+    const cents = Math.round(dollars * 100);
+    if (!Number.isFinite(dollars) || cents < MIN_OFFER_CENTS) {
+      setError("Name an offer of at least $1.");
+      return;
+    }
+    if (!legalName.trim()) {
+      setError("Add your legal name — it goes on the license.");
+      return;
+    }
+    setError(null);
+    setBusy(true);
+    void fn({
+      data: {
+        beatId: beat.id,
+        tier,
+        amountCents: cents,
+        legalName,
+        pro,
+        ipi,
+        message,
+      },
+    })
+      .then(async () => {
+        toast.success(`Offer sent to ${beat.producerName}.`);
+        await onMade();
+        setAmount("");
+        setMessage("");
+      })
+      .catch((e) => setError(e instanceof Error ? e.message : "Couldn't send that offer."))
+      .finally(() => setBusy(false));
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto border-[#FFD700]/25 bg-[#111] text-[#E5E4E2] sm:max-w-md">
+        <DialogHeader>
+          <p className="text-[10px] font-bold uppercase tracking-[0.25em] text-[#FFD700]">
+            Make an offer
+          </p>
+          <DialogTitle className="text-left text-xl font-black text-[#E5E4E2]">
+            {beat.title}
+          </DialogTitle>
+          <DialogDescription className="text-left text-[#E5E4E2]/70">
+            Name the price you want to pay for one license. {beat.producerName} accepts or declines
+            it; nothing is charged unless they accept and you finish checkout.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-3">
+          <div>
+            <Label className="text-[#E5E4E2]/80">License</Label>
+            <select
+              value={tier}
+              onChange={(e) => setTier(e.target.value as BeatTier)}
+              className="mt-1 w-full rounded-md border border-white/15 bg-[#0b0b0b] px-3 py-2 text-sm text-[#E5E4E2]"
+            >
+              {available.map((offer) => (
+                <option key={offer.tier} value={offer.tier}>
+                  {BEAT_LEASE_TERMS[offer.tier].name} · listed {formatCents(offer.cents!)}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <Label className="text-[#E5E4E2]/80">Your offer (USD)</Label>
+            <Input
+              inputMode="decimal"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              placeholder="25.00"
+              className="mt-1 border-white/15 bg-[#0b0b0b] text-[#E5E4E2]"
+            />
+            <p className="mt-1 text-[11px] text-[#E5E4E2]/50">Minimum $1. Whole cents only.</p>
+          </div>
+          <div>
+            <Label className="text-[#E5E4E2]/80">Legal name</Label>
+            <Input
+              value={legalName}
+              onChange={(e) => setLegalName(e.target.value)}
+              className="mt-1 border-white/15 bg-[#0b0b0b] text-[#E5E4E2]"
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <Label className="text-[#E5E4E2]/80">PRO</Label>
+              <Input
+                value={pro}
+                onChange={(e) => setPro(e.target.value)}
+                placeholder="BMI"
+                className="mt-1 border-white/15 bg-[#0b0b0b] text-[#E5E4E2]"
+              />
+            </div>
+            <div>
+              <Label className="text-[#E5E4E2]/80">IPI</Label>
+              <Input
+                value={ipi}
+                onChange={(e) => setIpi(e.target.value)}
+                className="mt-1 border-white/15 bg-[#0b0b0b] text-[#E5E4E2]"
+              />
+            </div>
+          </div>
+          <div>
+            <Label className="text-[#E5E4E2]/80">Note to the producer (optional)</Label>
+            <Textarea
+              value={message}
+              onChange={(e) => setMessage(e.target.value)}
+              rows={3}
+              maxLength={500}
+              className="mt-1 border-white/15 bg-[#0b0b0b] text-[#E5E4E2]"
+            />
+          </div>
+          {error ? (
+            <p role="alert" className="text-sm text-red-400">
+              {error}
+            </p>
+          ) : null}
+          <Button
+            className="w-full bg-[#004AAD] text-white hover:bg-[#004AAD]/90"
+            disabled={busy || !available.length}
+            onClick={submit}
+          >
+            {busy ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <DollarSign className="h-4 w-4" />
+            )}{" "}
+            Send offer
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }
