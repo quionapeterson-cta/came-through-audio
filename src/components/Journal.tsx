@@ -47,6 +47,7 @@ import {
   JOURNAL_THEMES,
   PRODUCER_BEAT_BUCKET,
   ROOT_NOTES,
+  SHARE_TOTAL,
   normalizeRoot,
   SCALE_MODES,
   SONG_STATUSES,
@@ -98,6 +99,7 @@ import {
   recordDealStems,
   refreshJournalPayoutStatus,
   removeJournalCollaborator,
+  updateJournalCollaboratorShare,
   renameJournalBook,
   retryJournalPayout,
   saveJournalSong,
@@ -1015,6 +1017,31 @@ function SongSheet({
   const fnReminder = useServerFn(setJournalReminder);
   const fnInvite = useServerFn(inviteJournalCollaborator);
   const fnRemoveCollaborator = useServerFn(removeJournalCollaborator);
+  const fnUpdateShare = useServerFn(updateJournalCollaboratorShare);
+  // What the owner has typed into a writer's share box, before it is saved to the page.
+  const [shareDrafts, setShareDrafts] = useState<Record<string, string>>({});
+
+  /** Change a co-writer's share after the fact: the page keeps its writers, only the number moves. */
+  const saveShare = async (collaboratorId: string, fallback: number) => {
+    const raw = shareDrafts[collaboratorId] ?? String(fallback);
+    const value = Number(raw);
+    if (!Number.isFinite(value)) {
+      toast.error("Type a percentage first.");
+      return;
+    }
+    try {
+      const saved = await fnUpdateShare({ data: { collaboratorId, share: value } });
+      setShareDrafts((drafts) => {
+        const next = { ...drafts };
+        delete next[collaboratorId];
+        return next;
+      });
+      await onRefresh();
+      toast.success(`Share changed to ${saved.share}%.`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't change that share.");
+    }
+  };
   const fnSplit = useServerFn(journalSplitSheet);
   const fnComment = useServerFn(addJournalComment);
   const fnDeleteSong = useServerFn(deleteJournalSong);
@@ -1462,6 +1489,13 @@ function SongSheet({
             <div className="flex items-center justify-between">
               <h4 className="flex items-center gap-2 font-bold">
                 <Users className="h-4 w-4" /> Writers
+                {page.collaborators.length ? (
+                  <span className="text-[11px] font-normal text-muted-foreground">
+                    {Math.round(page.collaborators.reduce((n, c) => n + c.proposedShare, 0) * 10) /
+                      10}
+                    % of {SHARE_TOTAL}% given
+                  </span>
+                ) : null}
               </h4>
               {page.isOwner ? (
                 <Button size="sm" variant="ghost" onClick={() => setInviteOpen(true)}>
@@ -1484,6 +1518,36 @@ function SongSheet({
                       <p className="text-[11px] text-muted-foreground">
                         {c.status === "accepted" ? "Accepted" : "Invite pending"}
                       </p>
+                      {page.isOwner ? (
+                        <div className="mt-1 flex items-center gap-1">
+                          <Input
+                            type="number"
+                            min={0}
+                            max={SHARE_TOTAL}
+                            step={1}
+                            aria-label={`${c.legalName} share`}
+                            value={shareDrafts[c.id] ?? String(c.proposedShare)}
+                            onChange={(e) =>
+                              setShareDrafts((drafts) => ({ ...drafts, [c.id]: e.target.value }))
+                            }
+                            className="h-7 w-16 px-2 text-xs"
+                          />
+                          <span className="text-[11px] text-muted-foreground">%</span>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="h-7 px-2 text-[11px]"
+                            aria-label={`Save ${c.legalName}'s share`}
+                            disabled={
+                              (shareDrafts[c.id] ?? String(c.proposedShare)) ===
+                              String(c.proposedShare)
+                            }
+                            onClick={() => void saveShare(c.id, c.proposedShare)}
+                          >
+                            Save
+                          </Button>
+                        </div>
+                      ) : null}
                     </div>
                     {page.isOwner ? (
                       <Button

@@ -16,6 +16,7 @@ import {
   BEAT_TIER_LABELS,
   JOURNAL_MEMO_BUCKET,
   JOURNAL_THEMES,
+  SHARE_TOTAL,
   dealStatusLabel,
   emptyLyrics,
   journalTitle,
@@ -898,6 +899,48 @@ export async function removeCollaborator(db: Db, userId: string, collaboratorId:
   const { error } = await db.from("journal_collaborators").delete().eq("id", collaboratorId);
   if (error) throw new Error("Couldn't remove that collaborator. Try again.");
   return { ok: true as const };
+}
+
+/**
+ * Changes a co-writer's proposed share later (founder, 2026-12-07): a page that started with two writers can gain a
+ * third, and the owner needs to move the numbers without deleting and re-inviting anyone. Only the writer who invited
+ * them may change it, and the collaborators can never add up to more than the whole song.
+ */
+export async function updateCollaboratorShare(
+  db: Db,
+  userId: string,
+  input: { collaboratorId: string; share: number },
+) {
+  const { data: row } = await db
+    .from("journal_collaborators")
+    .select("id, song_id, inviter_id")
+    .eq("id", input.collaboratorId)
+    .maybeSingle();
+  if (!row || row.inviter_id !== userId)
+    throw new Error("Only the songwriter who invited them can change their share.");
+  const share = Math.round(input.share * 10) / 10;
+  if (!Number.isFinite(share) || share < 0 || share > SHARE_TOTAL)
+    throw new Error(`A share is between 0 and ${SHARE_TOTAL}%.`);
+  const { data: others } = await db
+    .from("journal_collaborators")
+    .select("id, proposed_share")
+    .eq("song_id", row.song_id)
+    .neq("id", input.collaboratorId);
+  const used = ((others ?? []) as { proposed_share: number }[]).reduce(
+    (total, c) => total + Number(c.proposed_share),
+    0,
+  );
+  const rounded = Math.round(used * 10) / 10;
+  if (used + share > SHARE_TOTAL + 0.001)
+    throw new Error(
+      `The other writers already hold ${rounded}%. That leaves ${Math.round((SHARE_TOTAL - rounded) * 10) / 10}% for this writer.`,
+    );
+  const { error } = await db
+    .from("journal_collaborators")
+    .update({ proposed_share: share })
+    .eq("id", input.collaboratorId);
+  if (error) throw new Error("Couldn't change that share. Try again.");
+  return { share };
 }
 
 export async function saveSticker(

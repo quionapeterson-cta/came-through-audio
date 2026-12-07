@@ -54,6 +54,7 @@ import {
   recordStems,
   removeCollaborator,
   renameBook,
+  updateCollaboratorShare,
   requireSong,
   saveBeat,
   saveSong,
@@ -466,6 +467,13 @@ export const removeJournalCollaborator = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) =>
     removeCollaborator(await db(), context.userId, data.collaboratorId),
   );
+
+export const updateJournalCollaboratorShare = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) =>
+    z.object({ collaboratorId: uuid, share: z.number().min(0).max(SHARE_TOTAL) }).parse(d),
+  )
+  .handler(async ({ data, context }) => updateCollaboratorShare(await db(), context.userId, data));
 
 export const addJournalComment = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
