@@ -11,6 +11,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { forgetLoginEmail, lastLoginEmail, rememberLoginEmail } from "@/lib/login-memory";
 import { sendPasswordResetEmail, sendSignupConfirmation } from "@/lib/auth-emails.functions";
 import { emailNeedsConfirmation } from "@/lib/auth-links";
+import { safeRedirectPath } from "@/lib/safe-redirect";
 import { GoogleButton } from "@/components/GoogleButton";
 import { usePrelaunchGuard } from "@/hooks/usePrelaunchGuard";
 
@@ -51,6 +52,11 @@ function Login() {
   const passwordRef = useRef<HTMLInputElement>(null);
   // Google opens an account on the first visit, so it waits with the sign-up form until launch (founder, 2026-11-20).
   const guard = usePrelaunchGuard();
+  // A page that sent someone here to buy or sign something passes ?next=: once the session exists they go back to it,
+  // instead of landing in the workspace and having to find the beat again (founder, 2026-12-07).
+  const [nextPath] = useState(() =>
+    safeRedirectPath(new URLSearchParams(window.location.search).get("next"), "/workspace"),
+  );
 
   useEffect(() => {
     const saved = lastLoginEmail();
@@ -63,8 +69,10 @@ function Login() {
 
   // Already signed in (a bookmark, or a second tab): go straight to the workspace.
   useEffect(() => {
-    if (!loading && user) navigate({ to: "/workspace", search: { tab: undefined }, replace: true });
-  }, [loading, user, navigate]);
+    if (loading || !user) return;
+    if (nextPath !== "/workspace") window.location.replace(nextPath);
+    else navigate({ to: "/workspace", search: { tab: undefined }, replace: true });
+  }, [loading, user, navigate, nextPath]);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
