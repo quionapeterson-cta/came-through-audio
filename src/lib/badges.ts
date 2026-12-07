@@ -1019,7 +1019,7 @@ const CORE: BadgeDef[] = [
     every: 1,
     src: `${H}/ascap-matched.webp`,
     description:
-      "ASCAP has the work on file. Each song you find there is another one collecting performance money instead of sitting unclaimed.",
+      "ASCAP has the work on file. Each song you find there is one that's registered and in line for its performance money, not sitting unclaimed.",
     popup: "ASCAP matched! Your song is on the books.",
     repeatPopup: "ASCAP matched again: your {nth} song.",
   },
@@ -1035,7 +1035,7 @@ const CORE: BadgeDef[] = [
     every: 1,
     src: `${H}/bmi-matched.webp`,
     description:
-      "BMI has the work on file. Each song you find there is another one collecting performance money instead of sitting unclaimed.",
+      "BMI has the work on file. Each song you find there is one that's registered and in line for its performance money, not sitting unclaimed.",
     popup: "BMI matched! Your song is on the books.",
     repeatPopup: "BMI matched again: your {nth} song.",
   },
@@ -1051,7 +1051,7 @@ const CORE: BadgeDef[] = [
     every: 1,
     src: `${H}/sesac-matched.webp`,
     description:
-      "SESAC has the work on file. Each song you find there is another one collecting performance money instead of sitting unclaimed.",
+      "SESAC has the work on file. Each song you find there is one that's registered and in line for its performance money, not sitting unclaimed.",
     popup: "SESAC matched! Your song is on the books.",
     repeatPopup: "SESAC matched again: your {nth} song.",
   },
@@ -1067,7 +1067,7 @@ const CORE: BadgeDef[] = [
     every: 1,
     src: `${H}/mlc-matched.webp`,
     description:
-      "The MLC has the work on file for mechanical and streaming pay. Each song matched is another one collecting what it earned.",
+      "The MLC has the work on file for mechanical and streaming pay. Each match is one more song in line for what it earned, not one you're still guessing about.",
     popup: "The MLC matched! Your song is on the books.",
     repeatPopup: "The MLC matched again: your {nth} song.",
   },
@@ -1083,7 +1083,7 @@ const CORE: BadgeDef[] = [
     every: 1,
     src: `${H}/soundexchange-matched.webp`,
     description:
-      "SoundExchange has the recording on file for digital-radio pay. Each song matched is another one collecting what it earned.",
+      "SoundExchange has the recording on file for digital-radio pay. Each match is one more recording in line for what it earned.",
     popup: "SoundExchange matched! Your recording is on the books.",
     repeatPopup: "SoundExchange matched again: your {nth} song.",
   },
@@ -1442,7 +1442,7 @@ const SPLITS: BadgeDef[] = [
     goal: 1,
     src: `${SP}/three_way_collab.jpg`,
     description:
-      "Three minds, one song, zero confusion. You made sure everyone in the room gets paid.",
+      "Three minds, one song, zero confusion. Every share is registered on the same signed sheet, so when the money comes, everyone in the room gets paid.",
     popup: "Three-way! Every collaborator's share is on paper.",
   },
   {

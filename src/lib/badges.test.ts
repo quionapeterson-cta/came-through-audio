@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { BADGES, BADGE_TAB, BADGE_TABS, badgeTab, badgesInTab, limitText } from "@/lib/badges";
+import {
+  BADGES,
+  BADGE_TAB,
+  BADGE_TABS,
+  METRIC_UNIT,
+  badgeTab,
+  badgesInTab,
+  limitText,
+} from "@/lib/badges";
 
 // A goal is not a limit (founder, 2026-11-21): only a badge that declares a real ceiling prints a fraction.
 describe("limitText", () => {
@@ -15,6 +23,25 @@ describe("limitText", () => {
 
   it("leaves every live badge without a limit today", () => {
     expect(BADGES.filter((b) => b.limit)).toEqual([]);
+  });
+});
+
+// Every badge's progress line names the count behind it. A metric with no unit printed a bare number in Admin → Badges →
+// Repeatable badges and "next step" in the header capsule, so a new badge cannot ship without one. The founder badges
+// are left out on purpose: nothing awards them, so they never show a progress line.
+describe("badge progress units", () => {
+  it("names a count for every live badge's metric", () => {
+    const missing = BADGES.filter((b) => !METRIC_UNIT[b.metric]).map(
+      (b) => `${b.id} (${b.metric})`,
+    );
+    expect(missing).toEqual([]);
+  });
+
+  it("gives every unit a singular and a plural, never an empty string", () => {
+    const empty = Object.entries(METRIC_UNIT)
+      .filter(([, pair]) => !pair[0].trim() || !pair[1].trim())
+      .map(([metric]) => metric);
+    expect(empty).toEqual([]);
   });
 });
 
