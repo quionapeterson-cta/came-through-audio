@@ -937,6 +937,160 @@ export type Database = {
         }
         Relationships: []
       }
+      beat_offers: {
+        Row: {
+          amount_cents: number
+          beat_id: string
+          buyer_id: string
+          buyer_ipi: string
+          buyer_legal_name: string
+          buyer_pro: string
+          created_at: string
+          id: string
+          license_tier: string
+          message: string
+          producer_id: string
+          responded_at: string | null
+          status: string
+          stripe_session_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          amount_cents: number
+          beat_id: string
+          buyer_id: string
+          buyer_ipi?: string
+          buyer_legal_name: string
+          buyer_pro?: string
+          created_at?: string
+          id?: string
+          license_tier: string
+          message?: string
+          producer_id: string
+          responded_at?: string | null
+          status?: string
+          stripe_session_id?: string | null
+        }
+        Update: {
+          amount_cents?: number
+          beat_id?: string
+          buyer_id?: string
+          buyer_ipi?: string
+          buyer_legal_name?: string
+          buyer_pro?: string
+          created_at?: string
+          id?: string
+          license_tier?: string
+          message?: string
+          producer_id?: string
+          responded_at?: string | null
+          status?: string
+          stripe_session_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "beat_offers_beat_id_fkey"
+            columns: ["beat_id"]
+            isOneToOne: false
+            referencedRelation: "producer_beats"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      beat_orders: {
+        Row: {
+          amount_cents: number
+          beat_id: string
+          buyer_id: string
+          buyer_ipi: string
+          buyer_legal_name: string
+          buyer_pro: string
+          charge_mode: string
+          created_at: string
+          delivered_at: string | null
+          id: string
+          license_email_sent_at: string | null
+          license_tier: string
+          offer_id: string | null
+          paid_at: string | null
+          paid_out_at: string | null
+          payout_error: string | null
+          payout_status: string
+          platform_fee_bps: number
+          producer_id: string
+          stripe_account_id: string | null
+          stripe_payment_intent_id: string | null
+          stripe_session_id: string | null
+          stripe_transfer_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          amount_cents: number
+          beat_id: string
+          buyer_id: string
+          buyer_ipi?: string
+          buyer_legal_name: string
+          buyer_pro?: string
+          charge_mode?: string
+          created_at?: string
+          delivered_at?: string | null
+          id?: string
+          license_email_sent_at?: string | null
+          license_tier: string
+          offer_id?: string | null
+          paid_at?: string | null
+          paid_out_at?: string | null
+          payout_error?: string | null
+          payout_status?: string
+          platform_fee_bps?: number
+          producer_id: string
+          stripe_account_id?: string | null
+          stripe_payment_intent_id?: string | null
+          stripe_session_id?: string | null
+          stripe_transfer_id?: string | null
+        }
+        Update: {
+          amount_cents?: number
+          beat_id?: string
+          buyer_id?: string
+          buyer_ipi?: string
+          buyer_legal_name?: string
+          buyer_pro?: string
+          charge_mode?: string
+          created_at?: string
+          delivered_at?: string | null
+          id?: string
+          license_email_sent_at?: string | null
+          license_tier?: string
+          offer_id?: string | null
+          paid_at?: string | null
+          paid_out_at?: string | null
+          payout_error?: string | null
+          payout_status?: string
+          platform_fee_bps?: number
+          producer_id?: string
+          stripe_account_id?: string | null
+          stripe_payment_intent_id?: string | null
+          stripe_session_id?: string | null
+          stripe_transfer_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "beat_orders_beat_id_fkey"
+            columns: ["beat_id"]
+            isOneToOne: false
+            referencedRelation: "producer_beats"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "beat_orders_offer_id_fkey"
+            columns: ["offer_id"]
+            isOneToOne: true
+            referencedRelation: "beat_offers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       beta_feedback: {
         Row: {
           item_id: string
@@ -1073,6 +1227,37 @@ export type Database = {
           show_footer?: boolean
           style?: string
           tagline?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      buyer_cards: {
+        Row: {
+          brand: string | null
+          last4: string | null
+          payment_method_id: string | null
+          stripe_account_id: string
+          stripe_customer_id: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          brand?: string | null
+          last4?: string | null
+          payment_method_id?: string | null
+          stripe_account_id?: string
+          stripe_customer_id: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          brand?: string | null
+          last4?: string | null
+          payment_method_id?: string | null
+          stripe_account_id?: string
+          stripe_customer_id?: string
           updated_at?: string
           user_id?: string
         }
@@ -1893,6 +2078,8 @@ export type Database = {
         Row: {
           id: string
           ipi_request_id: string | null
+          journal_collaborator_id: string | null
+          journal_deal_id: string | null
           recipient_email: string
           sender_id: string
           sent_at: string
@@ -1902,6 +2089,8 @@ export type Database = {
         Insert: {
           id?: string
           ipi_request_id?: string | null
+          journal_collaborator_id?: string | null
+          journal_deal_id?: string | null
           recipient_email: string
           sender_id: string
           sent_at?: string
@@ -1910,6 +2099,8 @@ export type Database = {
         Update: {
           id?: string
           ipi_request_id?: string | null
+          journal_collaborator_id?: string | null
+          journal_deal_id?: string | null
           recipient_email?: string
           sender_id?: string
           sent_at?: string
@@ -1965,6 +2156,302 @@ export type Database = {
           writer_name?: string
         }
         Relationships: []
+      }
+      journal_books: {
+        Row: {
+          created_at: string
+          id: string
+          theme: string
+          title: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          theme?: string
+          title: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          theme?: string
+          title?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      journal_collaborators: {
+        Row: {
+          created_at: string
+          email: string
+          id: string
+          invite_token: string
+          invitee_user_id: string | null
+          inviter_id: string
+          legal_name: string
+          permission: string
+          proposed_share: number
+          song_id: string
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          email: string
+          id?: string
+          invite_token: string
+          invitee_user_id?: string | null
+          inviter_id: string
+          legal_name: string
+          permission?: string
+          proposed_share?: number
+          song_id: string
+          status?: string
+        }
+        Update: {
+          created_at?: string
+          email?: string
+          id?: string
+          invite_token?: string
+          invitee_user_id?: string | null
+          inviter_id?: string
+          legal_name?: string
+          permission?: string
+          proposed_share?: number
+          song_id?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "journal_collaborators_song_id_fkey"
+            columns: ["song_id"]
+            isOneToOne: false
+            referencedRelation: "journal_songs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      journal_comments: {
+        Row: {
+          block_index: number
+          comment_text: string
+          created_at: string
+          id: string
+          song_id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          block_index?: number
+          comment_text: string
+          created_at?: string
+          id?: string
+          song_id: string
+          user_id: string
+        }
+        Update: {
+          block_index?: number
+          comment_text?: string
+          created_at?: string
+          id?: string
+          song_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "journal_comments_song_id_fkey"
+            columns: ["song_id"]
+            isOneToOne: false
+            referencedRelation: "journal_songs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      journal_song_versions: {
+        Row: {
+          author_id: string
+          created_at: string
+          id: string
+          lyrics_snapshot: NonNullable<Json>
+          song_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          author_id: string
+          created_at?: string
+          id?: string
+          lyrics_snapshot: NonNullable<Json>
+          song_id: string
+        }
+        Update: {
+          author_id?: string
+          created_at?: string
+          id?: string
+          lyrics_snapshot?: NonNullable<Json>
+          song_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "journal_song_versions_song_id_fkey"
+            columns: ["song_id"]
+            isOneToOne: false
+            referencedRelation: "journal_songs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      journal_songs: {
+        Row: {
+          book_id: string
+          bpm: number | null
+          created_at: string
+          date_circle_day: string | null
+          date_stamp: string
+          id: string
+          lyrics_json: NonNullable<Json>
+          musical_key: string
+          reminder_at: string | null
+          scratchpad_notes: string
+          status: string
+          title: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          book_id: string
+          bpm?: number | null
+          created_at?: string
+          date_circle_day?: string | null
+          date_stamp?: string
+          id?: string
+          lyrics_json?: NonNullable<Json>
+          musical_key?: string
+          reminder_at?: string | null
+          scratchpad_notes?: string
+          status?: string
+          title?: string
+          updated_at?: string
+        }
+        Update: {
+          book_id?: string
+          bpm?: number | null
+          created_at?: string
+          date_circle_day?: string | null
+          date_stamp?: string
+          id?: string
+          lyrics_json?: NonNullable<Json>
+          musical_key?: string
+          reminder_at?: string | null
+          scratchpad_notes?: string
+          status?: string
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "journal_songs_book_id_fkey"
+            columns: ["book_id"]
+            isOneToOne: false
+            referencedRelation: "journal_books"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      journal_stickers: {
+        Row: {
+          book_id: string
+          created_at: string
+          id: string
+          pos_x: number
+          pos_y: number
+          rotation: number
+          scale: number
+          song_id: string | null
+          sticker_asset: string
+          target_location: string
+        }
+        ComputedFields: never
+        Insert: {
+          book_id: string
+          created_at?: string
+          id?: string
+          pos_x?: number
+          pos_y?: number
+          rotation?: number
+          scale?: number
+          song_id?: string | null
+          sticker_asset: string
+          target_location?: string
+        }
+        Update: {
+          book_id?: string
+          created_at?: string
+          id?: string
+          pos_x?: number
+          pos_y?: number
+          rotation?: number
+          scale?: number
+          song_id?: string | null
+          sticker_asset?: string
+          target_location?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "journal_stickers_book_id_fkey"
+            columns: ["book_id"]
+            isOneToOne: false
+            referencedRelation: "journal_books"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "journal_stickers_song_id_fkey"
+            columns: ["song_id"]
+            isOneToOne: false
+            referencedRelation: "journal_songs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      journal_voice_memos: {
+        Row: {
+          created_at: string
+          duration_sec: number
+          id: string
+          label: string
+          r2_key: string
+          song_id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          duration_sec?: number
+          id?: string
+          label: string
+          r2_key: string
+          song_id: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          duration_sec?: number
+          id?: string
+          label?: string
+          r2_key?: string
+          song_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "journal_voice_memos_song_id_fkey"
+            columns: ["song_id"]
+            isOneToOne: false
+            referencedRelation: "journal_songs"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       launch_backup_20261130: {
         Row: {
@@ -2074,6 +2561,46 @@ export type Database = {
           section?: string
           updated_at?: string
           updated_by?: string | null
+        }
+        Relationships: []
+      }
+      lifetime_memberships: {
+        Row: {
+          email: string
+          granted_at: string
+          granted_by: string | null
+          granted_by_email: string | null
+          id: string
+          note: string | null
+          revoked_at: string | null
+          revoked_by: string | null
+          tier: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          email: string
+          granted_at?: string
+          granted_by?: string | null
+          granted_by_email?: string | null
+          id?: string
+          note?: string | null
+          revoked_at?: string | null
+          revoked_by?: string | null
+          tier: string
+          user_id: string
+        }
+        Update: {
+          email?: string
+          granted_at?: string
+          granted_by?: string | null
+          granted_by_email?: string | null
+          id?: string
+          note?: string | null
+          revoked_at?: string | null
+          revoked_by?: string | null
+          tier?: string
+          user_id?: string
         }
         Relationships: []
       }
@@ -2339,6 +2866,7 @@ export type Database = {
           user_id: string | null
           user_role: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           device_type?: string | null
@@ -2368,6 +2896,239 @@ export type Database = {
           tier?: string | null
           user_id?: string | null
           user_role?: string | null
+        }
+        Relationships: []
+      }
+      producer_beats: {
+        Row: {
+          bpm: number | null
+          cover_r2_key: string
+          created_at: string
+          exclusive_price_cents: number
+          genre: string
+          id: string
+          is_public: boolean
+          is_published: boolean
+          master_mp3_key: string
+          master_wav_key: string
+          musical_key: string
+          non_exclusive_price_cents: number
+          preview_r2_key: string
+          producer_id: string
+          public_slug: string
+          require_buyer_pro_ipi: boolean
+          tagged_preview: boolean
+          title: string
+          trackout_price_cents: number
+          trackout_zip_key: string
+        }
+        ComputedFields: never
+        Insert: {
+          bpm?: number | null
+          cover_r2_key?: string
+          created_at?: string
+          exclusive_price_cents?: number
+          genre?: string
+          id?: string
+          is_public?: boolean
+          is_published?: boolean
+          master_mp3_key?: string
+          master_wav_key?: string
+          musical_key?: string
+          non_exclusive_price_cents?: number
+          preview_r2_key?: string
+          producer_id: string
+          public_slug: string
+          require_buyer_pro_ipi?: boolean
+          tagged_preview?: boolean
+          title: string
+          trackout_price_cents?: number
+          trackout_zip_key?: string
+        }
+        Update: {
+          bpm?: number | null
+          cover_r2_key?: string
+          created_at?: string
+          exclusive_price_cents?: number
+          genre?: string
+          id?: string
+          is_public?: boolean
+          is_published?: boolean
+          master_mp3_key?: string
+          master_wav_key?: string
+          musical_key?: string
+          non_exclusive_price_cents?: number
+          preview_r2_key?: string
+          producer_id?: string
+          public_slug?: string
+          require_buyer_pro_ipi?: boolean
+          tagged_preview?: boolean
+          title?: string
+          trackout_price_cents?: number
+          trackout_zip_key?: string
+        }
+        Relationships: []
+      }
+      producer_deal_messages: {
+        Row: {
+          action_type: string
+          amount_cents: number | null
+          created_at: string
+          deal_id: string
+          id: string
+          license_type: string | null
+          note: string
+          sender_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          action_type: string
+          amount_cents?: number | null
+          created_at?: string
+          deal_id: string
+          id?: string
+          license_type?: string | null
+          note?: string
+          sender_id: string
+        }
+        Update: {
+          action_type?: string
+          amount_cents?: number | null
+          created_at?: string
+          deal_id?: string
+          id?: string
+          license_type?: string | null
+          note?: string
+          sender_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "producer_deal_messages_deal_id_fkey"
+            columns: ["deal_id"]
+            isOneToOne: false
+            referencedRelation: "producer_deals"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      producer_deals: {
+        Row: {
+          created_at: string
+          current_offer_cents: number
+          delivered_r2_keys: NonNullable<Json>
+          id: string
+          invite_token: string
+          license_type: string
+          paid_out_at: string | null
+          payout_error: string | null
+          payout_status: string
+          platform_fee_bps: number
+          producer_email: string
+          producer_id: string | null
+          proposed_by_id: string
+          share_key_bpm: boolean
+          share_lyrics: boolean
+          share_memo: boolean
+          song_id: string
+          songwriter_id: string
+          status: string
+          stripe_payment_intent_id: string | null
+          stripe_session_id: string | null
+          stripe_transfer_id: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          current_offer_cents?: number
+          delivered_r2_keys?: NonNullable<Json>
+          id?: string
+          invite_token: string
+          license_type?: string
+          paid_out_at?: string | null
+          payout_error?: string | null
+          payout_status?: string
+          platform_fee_bps?: number
+          producer_email: string
+          producer_id?: string | null
+          proposed_by_id: string
+          share_key_bpm?: boolean
+          share_lyrics?: boolean
+          share_memo?: boolean
+          song_id: string
+          songwriter_id: string
+          status?: string
+          stripe_payment_intent_id?: string | null
+          stripe_session_id?: string | null
+          stripe_transfer_id?: string | null
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          current_offer_cents?: number
+          delivered_r2_keys?: NonNullable<Json>
+          id?: string
+          invite_token?: string
+          license_type?: string
+          paid_out_at?: string | null
+          payout_error?: string | null
+          payout_status?: string
+          platform_fee_bps?: number
+          producer_email?: string
+          producer_id?: string | null
+          proposed_by_id?: string
+          share_key_bpm?: boolean
+          share_lyrics?: boolean
+          share_memo?: boolean
+          song_id?: string
+          songwriter_id?: string
+          status?: string
+          stripe_payment_intent_id?: string | null
+          stripe_session_id?: string | null
+          stripe_transfer_id?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "producer_deals_song_id_fkey"
+            columns: ["song_id"]
+            isOneToOne: false
+            referencedRelation: "journal_songs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      producer_payout_accounts: {
+        Row: {
+          charges_enabled: boolean
+          country: string
+          created_at: string
+          details_submitted: boolean
+          payouts_enabled: boolean
+          stripe_account_id: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          charges_enabled?: boolean
+          country?: string
+          created_at?: string
+          details_submitted?: boolean
+          payouts_enabled?: boolean
+          stripe_account_id: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          charges_enabled?: boolean
+          country?: string
+          created_at?: string
+          details_submitted?: boolean
+          payouts_enabled?: boolean
+          stripe_account_id?: string
+          updated_at?: string
+          user_id?: string
         }
         Relationships: []
       }
@@ -3996,6 +4757,7 @@ export type Database = {
           user_id: string
         }[]
       }
+      deal_party: { Args: { deal: string; member: string }; Returns: boolean }
       fix_contract_party_email: {
         Args: { _email: string; _party_id: string }
         Returns: Json
@@ -4047,6 +4809,15 @@ export type Database = {
         Returns: boolean
       }
       is_staff: { Args: { _user_id: string }; Returns: boolean }
+      journal_book_access: {
+        Args: { book: string; member: string }
+        Returns: string
+      }
+      journal_book_owner: { Args: { book: string }; Returns: string }
+      journal_song_access: {
+        Args: { member: string; song: string }
+        Returns: string
+      }
       my_contract_invites: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -4072,10 +4843,7 @@ export type Database = {
         }
         Returns: Json
       }
-      platform_insights: {
-        Args: { _days?: number | null }
-        Returns: Json
-      }
+      platform_insights: { Args: { _days?: number }; Returns: Json }
       reopen_contract: { Args: { _contract_id: string }; Returns: undefined }
       request_contract_changes: {
         Args: { _contract_id: string; _note: string }
