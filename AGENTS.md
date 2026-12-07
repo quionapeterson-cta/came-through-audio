@@ -180,8 +180,14 @@ Script"`), `SIGNATURE_CSS` for the screen, `SIGNATURE_FILE` for the `.ttf` a PDF
 - **The reference piano is a full 88 keys and it remembers what it hears** (founder, 2026-12-07): A0–C8
   (`pianoKeys()`), scrolling sideways and opening on middle C. It is played with a pointer only — the QWERTY letters on
   the keys and the hidden computer-keyboard shortcuts were removed (founder, 2026-12-07: they were confusing). The keys
-  of the chosen root and mode are darkened on the white keys and gold-edged on the black ones, with a legend under the
-  keybed saying so, so the scale reads at a glance. Record captures the
+  of the chosen root and mode are darkened on the white keys and gold-edged on the black ones, and a gold dot marks the
+  root in every octave, so the scale and the tonic both read at a glance. **A key with no accidentals is handled
+  separately** (founder, 2026-12-07): C major, A natural minor and the modes on those seven notes use every white key,
+  so darkening all of them says nothing — there the keybed stays bright and the legend reads "No sharps or flats".
+  `keySignature()` decides it, `rootPitchClass()` places the dot, and both live in `journal.ts`. The octave arrows move
+  exactly one octave (`WHITE_PX * 7`, never 12 white keys), and **the chord pads follow the octave in the middle of the
+  keybed** (`transposeChordPads`, folding any note that would leave A0–C8 back inside it), so a progression plays in
+  whatever octave the member has scrolled to; the pads header shows that octave. Record captures the
   notes played on the keys and the chord pads into a named idea that replays, and ideas are stored in the page's own
   document (`lyrics_json.piano`, normalized by `normalizePianoIdeas`, max 12 ideas / 160 notes), so one save keeps the
   words and the progression together. The save validator in `journal.functions.ts` must carry `piano` and each idea's

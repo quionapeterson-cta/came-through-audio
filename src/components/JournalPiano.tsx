@@ -35,12 +35,16 @@ import {
   GENRE_VOICINGS,
   MAX_PIANO_LOOP_MINUTES,
   MAX_PIANO_NOTES,
+  PIANO_FIRST_MIDI,
   PIANO_MIDDLE_C,
   ROOT_NOTES,
   SCALE_MODES,
   buildChordPads,
   isInKey,
+  keySignature,
   pianoKeys,
+  rootPitchClass,
+  transposeChordPads,
   type GenreVoicing,
   type PianoIdea,
   type PianoNote,
@@ -125,7 +129,14 @@ export function JournalPiano({
   const draftRef = useRef<PianoNote[]>([]);
   const timerRef = useRef<number | null>(null);
 
-  const pads = buildChordPads(root, mode, genre);
+  // The pads follow the octave the keybed is showing, so a progression can be played anywhere on the 88 keys.
+  const [viewOctave, setViewOctave] = useState(4);
+  const pads = useMemo(
+    () => transposeChordPads(buildChordPads(root, mode, genre), viewOctave),
+    [root, mode, genre, viewOctave],
+  );
+  const signature = useMemo(() => keySignature(root, mode), [root, mode]);
+  const rootPc = rootPitchClass(root);
   const whites = useMemo(() => KEYS.filter((key) => !key.black), []);
   const blacks = useMemo(() => KEYS.filter((key) => key.black), []);
   const whiteIndexById = useMemo(
@@ -224,7 +235,10 @@ export function JournalPiano({
       }, 750);
 
       // Root in the bass plus the pad's own voicing, spread just enough to sound played rather than triggered.
-      const notes = [pad.notes[0]! - 12, ...pad.notes];
+      const bassNote = pad.notes[0]! - 12;
+      const notes = [
+        ...new Set(bassNote >= PIANO_FIRST_MIDI ? [bassNote, ...pad.notes] : pad.notes),
+      ];
       notes.forEach((note, index) => {
         schedule(() => {
           startNote(note);
@@ -378,7 +392,7 @@ export function JournalPiano({
   }, []);
 
   const shiftOctave = (direction: 1 | -1) => {
-    scrollRef.current?.scrollBy({ left: direction * WHITE_PX * 12, behavior: "smooth" });
+    scrollRef.current?.scrollBy({ left: direction * WHITE_PX * 7, behavior: "smooth" });
   };
 
   return (
@@ -469,6 +483,15 @@ export function JournalPiano({
         </button>
         <div
           ref={scrollRef}
+          onScroll={() => {
+            const el = scrollRef.current;
+            if (!el) return;
+            // The octave in the middle of the keybed is the one the pads play in.
+            const index = Math.floor((el.scrollLeft + el.clientWidth / 2) / WHITE_PX);
+            const key = whites[Math.max(0, Math.min(whites.length - 1, index))]!;
+            const octave = Math.floor(key.midi / 12) - 1;
+            setViewOctave((current) => (current === octave ? current : octave));
+          }}
           className="min-w-0 flex-1 touch-pan-x overflow-x-auto overscroll-x-contain pb-1"
         >
           <div
@@ -482,12 +505,13 @@ export function JournalPiano({
               {whites.map((key) => {
                 const inKey = isInKey(key.midi, root, mode);
                 const held = pressed.has(key.midi);
+                const isRoot = key.midi % 12 === rootPc;
                 return (
                   <button
                     key={key.midi}
                     type="button"
                     data-midi={key.midi}
-                    aria-label={`${key.name}${inKey ? ", in key" : ""}`}
+                    aria-label={`${key.name}${isRoot ? ", root" : ""}${inKey ? ", in key" : ""}`}
                     aria-pressed={held}
                     style={{ width: WHITE_PX }}
                     onPointerDown={(event) => {
@@ -503,11 +527,19 @@ export function JournalPiano({
                       "relative shrink-0 rounded-b-md border border-black/25 transition-[transform,background-color] duration-75",
                       held
                         ? "translate-y-[2px] bg-[#4D8CFF]"
-                        : inKey
+                        : inKey && !signature.allNaturals
                           ? "bg-[#a3987f]"
                           : "bg-[#E5E4E2]",
                     )}
                   >
+                    {isRoot ? (
+                      <span
+                        aria-hidden
+                        className="absolute inset-x-0 bottom-6 grid place-items-center"
+                      >
+                        <span className="h-1.5 w-1.5 rounded-full bg-[#D4AF37] shadow-[0_0_6px_rgba(212,175,55,0.9)]" />
+                      </span>
+                    ) : null}
                     {key.name.startsWith("C") ? (
                       <span className="absolute inset-x-0 bottom-2 text-center text-[9px] font-bold text-[#0b0b0b]/70">
                         {key.name}
@@ -522,13 +554,14 @@ export function JournalPiano({
               {blacks.map((key) => {
                 const inKey = isInKey(key.midi, root, mode);
                 const held = pressed.has(key.midi);
+                const isRoot = key.midi % 12 === rootPc;
                 const before = whiteIndexById.get(key.midi - 1) ?? 0;
                 const left = before * WHITE_PX + WHITE_PX - BLACK_PX / 2;
                 return (
                   <button
                     key={key.midi}
                     type="button"
-                    aria-label={`${key.name}${inKey ? ", in key" : ""}`}
+                    aria-label={`${key.name}${isRoot ? ", root" : ""}${inKey ? ", in key" : ""}`}
                     aria-pressed={held}
                     style={{ left, width: BLACK_PX }}
                     onPointerDown={(event) => {
@@ -548,7 +581,16 @@ export function JournalPiano({
                           ? "border-[#D4AF37] bg-[#241d0e] shadow-[inset_0_-5px_0_#D4AF37]"
                           : "border-black/70 bg-[#0b0b0b]",
                     )}
-                  />
+                  >
+                    {isRoot ? (
+                      <span
+                        aria-hidden
+                        className="absolute inset-x-0 bottom-2.5 grid place-items-center"
+                      >
+                        <span className="h-1 w-1 rounded-full bg-[#FFD700] shadow-[0_0_5px_rgba(255,215,0,0.9)]" />
+                      </span>
+                    ) : null}
+                  </button>
                 );
               })}
             </div>
@@ -567,9 +609,12 @@ export function JournalPiano({
       <p className="mt-2 flex items-center gap-1.5 text-[10px] text-muted-foreground">
         <span
           aria-hidden
-          className="inline-block h-2.5 w-2.5 rounded-sm bg-[#a79c85] shadow-[inset_0_-1.5px_0_#D4AF37]"
+          className="inline-block h-2.5 w-2.5 rounded-full bg-[#D4AF37] shadow-[0_0_5px_rgba(212,175,55,0.8)]"
         />
-        Darkened keys play {root} {mode}; gold-edged black keys do too.
+        Gold dot marks {root}.{" "}
+        {signature.allNaturals
+          ? `No sharps or flats: every white key plays ${root} ${mode}.`
+          : `Darkened keys play ${root} ${mode}; gold-edged black keys do too.`}
       </p>
 
       {/* Ideas: the piano listens, the member names what they played, and the page keeps it with the lyrics. */}
@@ -757,7 +802,10 @@ export function JournalPiano({
           <h4 className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
             Diatonic chord pads
           </h4>
-          <span className="text-[10px] text-muted-foreground">{genre}</span>
+          <span className="text-[10px] text-muted-foreground">
+            {genre} · {root}
+            {viewOctave}
+          </span>
         </div>
         <div className="mt-2 grid grid-cols-4 gap-2 sm:grid-cols-7">
           {pads.map((pad) => {

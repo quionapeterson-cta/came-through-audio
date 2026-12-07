@@ -7,6 +7,9 @@ import {
   formatCents,
   isInKey,
   journalTitle,
+  keySignature,
+  rootPitchClass,
+  transposeChordPads,
   legacyJournalTitle,
   normalizeDemo,
   lyricsToText,
@@ -97,6 +100,27 @@ describe("the key and chord engine", () => {
             expect(Math.min(...pad.notes) - 12).toBeGreaterThanOrEqual(21);
             expect(Math.max(...pad.notes)).toBeLessThanOrEqual(108);
           }
+  });
+
+  it("marks the key's signature, and knows when every note is a natural", () => {
+    expect(keySignature("C", "Major")).toEqual({ accidentals: 0, allNaturals: true });
+    expect(keySignature("A", "Natural Minor")).toEqual({ accidentals: 0, allNaturals: true });
+    expect(keySignature("G", "Major")).toEqual({ accidentals: 1, allNaturals: false });
+    expect(keySignature("C#", "Major").accidentals).toBe(5);
+    expect(rootPitchClass("C")).toBe(0);
+    expect(rootPitchClass("C#")).toBe(1);
+  });
+
+  it("moves the pads to the keybed's octave and keeps every note on the 88 keys", () => {
+    const home = buildChordPads("C", "Major", "Hip Hop");
+    expect(transposeChordPads(home, 4)).toBe(home);
+    expect(transposeChordPads(home, 5)[0]!.notes).toEqual(home[0]!.notes.map((n) => n + 12));
+    for (const octave of [0, 1, 2, 3, 5, 6, 7, 8]) {
+      for (const pad of transposeChordPads(home, octave)) {
+        expect(Math.min(...pad.notes)).toBeGreaterThanOrEqual(21);
+        expect(Math.max(...pad.notes)).toBeLessThanOrEqual(108);
+      }
+    }
   });
 
   it("covers every root and mode without a gap", () => {

@@ -875,6 +875,23 @@ export const PIANO_FIRST_MIDI = 21;
 export const PIANO_LAST_MIDI = 108;
 export const PIANO_MIDDLE_C = 60;
 
+/** The pitch class (0 = C) of a root, so the keybed can mark it. */
+export function rootPitchClass(root: RootNote): number {
+  return PITCH_CLASS[root] ?? 0;
+}
+
+/**
+ * The key's signature on a piano: how many of its seven notes are black keys. C major and A natural minor use all
+ * seven naturals, so every white key is already in the key and darkening the whole keybed says nothing.
+ */
+export function keySignature(
+  root: RootNote,
+  mode: ScaleMode,
+): { accidentals: number; allNaturals: boolean } {
+  const accidentals = scaleSteps(root, mode).filter((pc) => BLACK.has(pc)).length;
+  return { accidentals, allNaturals: accidentals === 0 };
+}
+
 export function pianoKeys(): { midi: number; name: string; black: boolean }[] {
   const keys: { midi: number; name: string; black: boolean }[] = [];
   for (let midi = PIANO_FIRST_MIDI; midi <= PIANO_LAST_MIDI; midi += 1) {
@@ -919,6 +936,28 @@ function chordQuality(intervals: number[]): {
  * Seven diatonic pads for a key. A genre that lives on sevenths gets the seventh; a bass-forward genre gets the root
  * doubled an octave down in `notes`, so one tap sounds like the records the writer is aiming at.
  */
+/** The pads are voiced around middle C, so octave 4 is their home. */
+export const PAD_BASE_OCTAVE = 4;
+
+/**
+ * Moves the pads to the octave the keybed is showing, so a progression can be played anywhere on the 88 keys. A note
+ * that would leave A0–C8 is folded back inside it by octaves, so every pad still sounds at every octave.
+ */
+export function transposeChordPads(pads: ChordPad[], octave: number): ChordPad[] {
+  const target = Math.max(0, Math.min(8, Math.round(octave)));
+  const shift = (target - PAD_BASE_OCTAVE) * 12;
+  if (shift === 0) return pads;
+  return pads.map((pad) => {
+    const notes = pad.notes.map((note) => {
+      let moved = note + shift;
+      while (moved > PIANO_LAST_MIDI) moved -= 12;
+      while (moved < PIANO_FIRST_MIDI) moved += 12;
+      return moved;
+    });
+    return { ...pad, notes: [...new Set(notes)].sort((a, b) => a - b) };
+  });
+}
+
 export function buildChordPads(
   root: RootNote,
   mode: ScaleMode,
