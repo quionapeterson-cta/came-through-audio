@@ -187,7 +187,12 @@ Script"`), `SIGNATURE_CSS` for the screen, `SIGNATURE_FILE` for the `.ttf` a PDF
   `keySignature()` decides it, `rootPitchClass()` places the dot, and both live in `journal.ts`. The octave arrows move
   exactly one octave (`WHITE_PX * 7`, never 12 white keys), and **the chord pads follow the octave in the middle of the
   keybed** (`transposeChordPads`, folding any note that would leave A0–C8 back inside it), so a progression plays in
-  whatever octave the member has scrolled to; the pads header shows that octave. Record captures the
+  whatever octave the member has scrolled to; the pads header shows that octave. **Keys light when they sound** (founder,
+  2026-12-07): pad chords and played ideas fill their keys gold through `activeNotes`, so the progression is visible under
+  the hands. **Key labels are a choice** (founder, 2026-12-07): *Root only* is the default and names just the root plus the
+  C octaves; *Note names* names every key as the key spells it (`keyNoteNames` — Bb in F major, C# in D major). **A piano
+  loop stops for real**: the visible *Stop loop* pill (and the row toggle) clears the loop timer, cancels every pending
+  note start in `ideaTimersRef` and silences the player, so a stop is not just "no next pass". Record captures the
   notes played on the keys and the chord pads into a named idea that replays, and ideas are stored in the page's own
   document (`lyrics_json.piano`, normalized by `normalizePianoIdeas`, max 12 ideas / 160 notes), so one save keeps the
   words and the progression together. The save validator in `journal.functions.ts` must carry `piano` and each idea's

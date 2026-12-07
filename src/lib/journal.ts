@@ -880,6 +880,11 @@ export function rootPitchClass(root: RootNote): number {
   return PITCH_CLASS[root] ?? 0;
 }
 
+/** Note names as the chosen key spells them: flats for flat keys, sharps otherwise. */
+export function keyNoteNames(root: RootNote, mode: ScaleMode): string[] {
+  return prefersFlats(root, mode) ? FLAT_LABEL : NOTE_LABEL;
+}
+
 /**
  * The key's signature on a piano: how many of its seven notes are black keys. C major and A natural minor use all
  * seven naturals, so every white key is already in the key and darkening the whole keybed says nothing.

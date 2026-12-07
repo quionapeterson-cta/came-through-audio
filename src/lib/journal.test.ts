@@ -7,6 +7,7 @@ import {
   formatCents,
   isInKey,
   journalTitle,
+  keyNoteNames,
   keySignature,
   rootPitchClass,
   transposeChordPads,
@@ -109,6 +110,13 @@ describe("the key and chord engine", () => {
     expect(keySignature("C#", "Major").accidentals).toBe(5);
     expect(rootPitchClass("C")).toBe(0);
     expect(rootPitchClass("C#")).toBe(1);
+  });
+
+  it("spells note names the way the chosen key does", () => {
+    expect(keyNoteNames("C", "Major")[1]).toBe("C#");
+    expect(keyNoteNames("F", "Major")[10]).toBe("Bb");
+    expect(keyNoteNames("G", "Natural Minor")[3]).toBe("Eb");
+    expect(keyNoteNames("D", "Major")[1]).toBe("C#");
   });
 
   it("moves the pads to the keybed's octave and keeps every note on the 88 keys", () => {

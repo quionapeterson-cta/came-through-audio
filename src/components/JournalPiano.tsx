@@ -41,6 +41,7 @@ import {
   SCALE_MODES,
   buildChordPads,
   isInKey,
+  keyNoteNames,
   keySignature,
   pianoKeys,
   rootPitchClass,
@@ -103,6 +104,10 @@ export function JournalPiano({
   const scrollRef = useRef<HTMLDivElement>(null);
   const [pressed, setPressed] = useState<ReadonlySet<number>>(() => new Set());
   const [activePads, setActivePads] = useState<ReadonlySet<number>>(() => new Set());
+  const [activeNotes, setActiveNotes] = useState<ReadonlySet<number>>(() => new Set());
+  const activeNotesRef = useRef<Set<number>>(new Set());
+  const ideaTimersRef = useRef<Set<number>>(new Set());
+  const [labelMode, setLabelMode] = useState<"root" | "names">("root");
   const [audioReady, setAudioReady] = useState(false);
 
   const [recording, setRecording] = useState(false);
@@ -137,6 +142,7 @@ export function JournalPiano({
   );
   const signature = useMemo(() => keySignature(root, mode), [root, mode]);
   const rootPc = rootPitchClass(root);
+  const noteNames = useMemo(() => keyNoteNames(root, mode), [root, mode]);
   const whites = useMemo(() => KEYS.filter((key) => !key.black), []);
   const blacks = useMemo(() => KEYS.filter((key) => key.black), []);
   const whiteIndexById = useMemo(
@@ -150,6 +156,7 @@ export function JournalPiano({
       run();
     }, delay);
     timersRef.current.add(id);
+    return id;
   }, []);
 
   const releaseNote = useCallback((midi: number) => {
@@ -222,6 +229,24 @@ export function JournalPiano({
     [releaseNote],
   );
 
+  // Progression playback lights the keys it sounds, so the player sees the chord move under their hands.
+  const holdNote = useCallback((midi: number) => {
+    if (activeNotesRef.current.has(midi)) return;
+    activeNotesRef.current.add(midi);
+    setActiveNotes(new Set(activeNotesRef.current));
+  }, []);
+
+  const dropNote = useCallback((midi: number) => {
+    if (!activeNotesRef.current.delete(midi)) return;
+    setActiveNotes(new Set(activeNotesRef.current));
+  }, []);
+
+  const clearActiveNotes = useCallback(() => {
+    if (!activeNotesRef.current.size) return;
+    activeNotesRef.current.clear();
+    setActiveNotes(new Set());
+  }, []);
+
   const playPad = useCallback(
     (pad: { degree: number; notes: number[] }) => {
       setActivePads((current) => new Set(current).add(pad.degree));
@@ -242,11 +267,15 @@ export function JournalPiano({
       notes.forEach((note, index) => {
         schedule(() => {
           startNote(note);
-          schedule(() => releaseNote(note), 1050);
+          holdNote(note);
+          schedule(() => {
+            releaseNote(note);
+            dropNote(note);
+          }, 1050);
         }, index * 45);
       });
     },
-    [releaseNote, schedule, startNote],
+    [dropNote, holdNote, releaseNote, schedule, startNote],
   );
 
   const stopRecording = useCallback(() => {
@@ -305,24 +334,45 @@ export function JournalPiano({
       setPlayingId(idea.id);
       const last = idea.notes.reduce((end, note) => Math.max(end, note.at + note.dur), 0);
       for (const note of idea.notes) {
-        schedule(() => startNote(note.midi, false), note.at);
-        schedule(() => releaseNote(note.midi), note.at + note.dur);
+        const onId = schedule(() => {
+          ideaTimersRef.current.delete(onId);
+          startNote(note.midi, false);
+          holdNote(note.midi);
+        }, note.at);
+        const offId = schedule(() => {
+          ideaTimersRef.current.delete(offId);
+          releaseNote(note.midi);
+          dropNote(note.midi);
+        }, note.at + note.dur);
+        ideaTimersRef.current.add(onId);
+        ideaTimersRef.current.add(offId);
       }
-      schedule(() => {
+      const endId = schedule(() => {
+        ideaTimersRef.current.delete(endId);
         setPlayingId(null);
       }, last + 400);
+      ideaTimersRef.current.add(endId);
     },
-    [chooseTone, releaseNote, schedule, startNote],
+    [chooseTone, dropNote, holdNote, releaseNote, schedule, startNote],
   );
 
+  /** Stop is a real stop: no next pass, no pending note starts, no held voices. */
   const stopLoop = useCallback(() => {
     if (loopTimerRef.current !== null) {
       window.clearTimeout(loopTimerRef.current);
       loopTimerRef.current = null;
     }
     loopEndsAtRef.current = 0;
+    for (const id of ideaTimersRef.current) {
+      window.clearTimeout(id);
+      timersRef.current.delete(id);
+    }
+    ideaTimersRef.current.clear();
+    playerRef.current?.stopAll();
+    clearActiveNotes();
+    setPlayingId(null);
     setLoopingId(null);
-  }, []);
+  }, [clearActiveNotes]);
 
   // "Loop the piano" (founder, 2026-12-07): the chosen idea repeats until its minutes run out, fifteen at most.
   const startLoop = useCallback(
@@ -380,9 +430,12 @@ export function JournalPiano({
   // One cleanup for the whole suite: pending chord releases and the shared piano itself.
   useEffect(() => {
     const timers = timersRef.current;
+    const ideaTimers = ideaTimersRef.current;
     return () => {
       for (const id of timers) window.clearTimeout(id);
       timers.clear();
+      for (const id of ideaTimers) window.clearTimeout(id);
+      ideaTimers.clear();
       if (timerRef.current !== null) window.clearInterval(timerRef.current);
       if (loopTimerRef.current !== null) window.clearTimeout(loopTimerRef.current);
       const player = playerRef.current;
@@ -505,6 +558,7 @@ export function JournalPiano({
               {whites.map((key) => {
                 const inKey = isInKey(key.midi, root, mode);
                 const held = pressed.has(key.midi);
+                const active = activeNotes.has(key.midi);
                 const isRoot = key.midi % 12 === rootPc;
                 return (
                   <button
@@ -527,9 +581,11 @@ export function JournalPiano({
                       "relative shrink-0 rounded-b-md border border-black/25 transition-[transform,background-color] duration-75",
                       held
                         ? "translate-y-[2px] bg-[#4D8CFF]"
-                        : inKey && !signature.allNaturals
-                          ? "bg-[#a3987f]"
-                          : "bg-[#E5E4E2]",
+                        : active
+                          ? "bg-[#D4AF37] shadow-[inset_0_-4px_0_#a8861f]"
+                          : inKey && !signature.allNaturals
+                            ? "bg-[#a3987f]"
+                            : "bg-[#E5E4E2]",
                     )}
                   >
                     {isRoot ? (
@@ -540,7 +596,13 @@ export function JournalPiano({
                         <span className="h-1.5 w-1.5 rounded-full bg-[#D4AF37] shadow-[0_0_6px_rgba(212,175,55,0.9)]" />
                       </span>
                     ) : null}
-                    {key.name.startsWith("C") ? (
+                    {labelMode === "names" || isRoot ? (
+                      <span className="absolute inset-x-0 bottom-2 text-center text-[9px] font-bold text-[#0b0b0b]/70">
+                        {key.name.startsWith("C")
+                          ? key.name
+                          : noteNames[((key.midi % 12) + 12) % 12]}
+                      </span>
+                    ) : key.name.startsWith("C") ? (
                       <span className="absolute inset-x-0 bottom-2 text-center text-[9px] font-bold text-[#0b0b0b]/70">
                         {key.name}
                       </span>
@@ -554,6 +616,7 @@ export function JournalPiano({
               {blacks.map((key) => {
                 const inKey = isInKey(key.midi, root, mode);
                 const held = pressed.has(key.midi);
+                const active = activeNotes.has(key.midi);
                 const isRoot = key.midi % 12 === rootPc;
                 const before = whiteIndexById.get(key.midi - 1) ?? 0;
                 const left = before * WHITE_PX + WHITE_PX - BLACK_PX / 2;
@@ -577,17 +640,29 @@ export function JournalPiano({
                       "pointer-events-auto absolute top-0 h-full rounded-b-md border transition-transform duration-75",
                       held
                         ? "translate-y-[2px] border-[#4D8CFF] bg-[#004AAD]"
-                        : inKey
-                          ? "border-[#D4AF37] bg-[#241d0e] shadow-[inset_0_-5px_0_#D4AF37]"
-                          : "border-black/70 bg-[#0b0b0b]",
+                        : active
+                          ? "border-[#FFD700] bg-[#D4AF37] shadow-[inset_0_-4px_0_#a8861f]"
+                          : inKey
+                            ? "border-[#D4AF37] bg-[#241d0e] shadow-[inset_0_-5px_0_#D4AF37]"
+                            : "border-black/70 bg-[#0b0b0b]",
                     )}
                   >
                     {isRoot ? (
                       <span
                         aria-hidden
-                        className="absolute inset-x-0 bottom-2.5 grid place-items-center"
+                        className="absolute inset-x-0 top-1.5 grid place-items-center"
                       >
                         <span className="h-1 w-1 rounded-full bg-[#FFD700] shadow-[0_0_5px_rgba(255,215,0,0.9)]" />
+                      </span>
+                    ) : null}
+                    {labelMode === "names" || isRoot ? (
+                      <span
+                        className={cn(
+                          "absolute inset-x-0 bottom-3 text-center text-[7px] font-semibold",
+                          active ? "text-[#0b0b0b]" : "text-[#E5E4E2]/85",
+                        )}
+                      >
+                        {noteNames[((key.midi % 12) + 12) % 12]}
                       </span>
                     ) : null}
                   </button>
@@ -606,16 +681,45 @@ export function JournalPiano({
         </button>
       </div>
 
-      <p className="mt-2 flex items-center gap-1.5 text-[10px] text-muted-foreground">
-        <span
-          aria-hidden
-          className="inline-block h-2.5 w-2.5 rounded-full bg-[#D4AF37] shadow-[0_0_5px_rgba(212,175,55,0.8)]"
-        />
-        Gold dot marks {root}.{" "}
-        {signature.allNaturals
-          ? `No sharps or flats: every white key plays ${root} ${mode}.`
-          : `Darkened keys play ${root} ${mode}; gold-edged black keys do too.`}
-      </p>
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+        <p className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
+          <span
+            aria-hidden
+            className="inline-block h-2.5 w-2.5 rounded-full bg-[#D4AF37] shadow-[0_0_5px_rgba(212,175,55,0.8)]"
+          />
+          Gold dot marks {root}.{" "}
+          {signature.allNaturals
+            ? `No sharps or flats: every white key plays ${root} ${mode}.`
+            : `Darkened keys play ${root} ${mode}; gold-edged black keys do too.`}
+        </p>
+        <div
+          className="flex items-center gap-1 rounded-full border border-border p-0.5"
+          role="group"
+          aria-label="Piano key labels"
+        >
+          {(
+            [
+              ["root", "Root only"],
+              ["names", "Note names"],
+            ] as const
+          ).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              onClick={() => setLabelMode(value)}
+              aria-pressed={labelMode === value}
+              className={cn(
+                "rounded-full px-2 py-1 text-[10px] font-semibold transition-colors",
+                labelMode === value
+                  ? "bg-[#004AAD] text-white"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
 
       {/* Ideas: the piano listens, the member names what they played, and the page keeps it with the lyrics. */}
       <div className="mt-3 rounded-xl border border-border bg-background/40 p-2">
@@ -654,6 +758,15 @@ export function JournalPiano({
           )}
           {canEdit && !recording && countDown === 0 ? (
             <CountInBadge value={countIn} onChange={changeCountIn} />
+          ) : null}
+          {loopingId ? (
+            <button
+              type="button"
+              onClick={stopLoop}
+              className="flex items-center gap-1.5 rounded-full border border-red-400/60 bg-red-500/15 px-2.5 py-1 text-[11px] font-bold text-red-300 hover:bg-red-500/25"
+            >
+              <Square className="h-3 w-3 fill-current" /> Stop loop
+            </button>
           ) : null}
           <span className="text-[10px] text-muted-foreground">
             {recording
