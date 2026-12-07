@@ -189,8 +189,11 @@ Script"`), `SIGNATURE_CSS` for the screen, `SIGNATURE_FILE` for the `.ttf` a PDF
   keybed** (`transposeChordPads`, folding any note that would leave A0–C8 back inside it), so a progression plays in
   whatever octave the member has scrolled to; the pads header shows that octave. **Keys light when they sound** (founder,
   2026-12-07): pad chords and played ideas fill their keys gold through `activeNotes`, so the progression is visible under
-  the hands. **Key labels are a choice** (founder, 2026-12-07): *Root only* is the default and names just the root plus the
-  C octaves; *Note names* names every key as the key spells it (`keyNoteNames` — Bb in F major, C# in D major). **A piano
+  the hands. **Key labels are a choice** (founder, 2026-12-07): *Root only* is the default and names the chosen root with
+  its octave on every root key (D1…D7 in D major), never C on every octave; *Note names* names every key as the key spells
+  it (`keyNoteNames` — Bb in F major, C# in D major). A sharp root is spelled with sharps in the labels and the chord pads
+  too, so an F# major panel never says F# in one place and Gb in another; natural roots keep the classical flats (F major
+  reads Bb). **A piano
   loop stops for real**: the visible *Stop loop* pill (and the row toggle) clears the loop timer, cancels every pending
   note start in `ideaTimersRef` and silences the player, so a stop is not just "no next pass". Record captures the
   notes played on the keys and the chord pads into a named idea that replays, and ideas are stored in the page's own
