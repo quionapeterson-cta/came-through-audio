@@ -64,6 +64,7 @@ import {
   type LyricBlock,
   type LyricsDoc,
   type PianoIdea,
+  type SongDemo,
   type RootNote,
   type ScaleMode,
 } from "@/lib/journal";
@@ -110,6 +111,7 @@ import {
 } from "@/lib/journal.functions";
 import { JournalPiano } from "@/components/JournalPiano";
 import { JournalRecorder } from "@/components/JournalRecorder";
+import { JournalDemo } from "@/components/JournalDemo";
 import { JournalStickerLayer, type StickerView } from "@/components/JournalStickerLayer";
 import { PAYOUT_STATE } from "@/lib/payouts";
 import type { PayoutSummary } from "@/lib/payouts.server";
@@ -535,17 +537,18 @@ function Cover({
           <p className="mt-3 text-sm opacity-75">
             Ideas, hooks and drafts — written before the paperwork, kept as evidence after it.
           </p>
-          <div className="mt-5 flex flex-wrap justify-center gap-2">
+          {/* Two even buttons on a phone, side by side from sm up (founder, 2026-12-07: aligned, not wrapped). */}
+          <div className="mx-auto mt-5 flex w-full max-w-sm flex-col items-stretch justify-center gap-2 sm:max-w-none sm:flex-row sm:items-center">
             <Button
               onClick={() => void onNewSong()}
-              className="bg-[#004AAD] text-white hover:bg-[#004AAD]/90"
+              className="w-full justify-center bg-[#004AAD] text-white hover:bg-[#004AAD]/90 sm:w-auto"
             >
               <Plus className="h-4 w-4" /> New song
             </Button>
-            <a href="#journal-toc">
+            <a href="#journal-toc" className="block sm:inline-block">
               <Button
                 variant="outline"
-                className="bg-transparent hover:bg-black/5"
+                className="w-full justify-center bg-transparent hover:bg-black/5 sm:w-auto"
                 style={{ color: theme.ink, borderColor: theme.stitch }}
               >
                 <BookOpen className="h-4 w-4" /> Open the index
@@ -930,6 +933,12 @@ function SongSheet({
     await persist({ ...lyrics, piano: next });
   };
 
+  const changeDemo = async (next: SongDemo) => {
+    if (!page.canEdit) throw new Error("Only an editor can change the demo.");
+    setLyrics((current) => ({ ...current, demo: next }));
+    await persist({ ...lyrics, demo: next });
+  };
+
   const setBlock = (id: string, text: string) =>
     setLyrics((current) => ({
       blocks: current.blocks.map((b) => (b.id === id ? { ...b, text } : b)),
@@ -1167,6 +1176,14 @@ function SongSheet({
           onDeleteIdea={(id) => changePianoIdeas(pianoIdeas.filter((idea) => idea.id !== id))}
         />
       </div>
+
+      <JournalDemo
+        songId={song.id}
+        demo={page.demo}
+        ideas={pianoIdeas}
+        canEdit={page.canEdit}
+        onPersist={changeDemo}
+      />
 
       <div className="grid gap-4 lg:grid-cols-[1fr_280px]">
         <div className="relative space-y-4">

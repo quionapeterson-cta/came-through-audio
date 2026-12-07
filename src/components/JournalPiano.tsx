@@ -6,6 +6,7 @@ import {
   Loader2,
   Music2,
   Play,
+  Repeat,
   Save,
   Square,
   Trash2,
@@ -23,6 +24,7 @@ import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import {
   GENRE_VOICINGS,
+  MAX_PIANO_LOOP_MINUTES,
   MAX_PIANO_NOTES,
   PIANO_MIDDLE_C,
   ROOT_NOTES,
@@ -182,6 +184,10 @@ export function JournalPiano({
   const [name, setName] = useState("");
   const [saving, setSaving] = useState(false);
   const [playingId, setPlayingId] = useState<string | null>(null);
+  const [loopingId, setLoopingId] = useState<string | null>(null);
+  const [loopMinutes, setLoopMinutes] = useState(2);
+  const loopTimerRef = useRef<number | null>(null);
+  const loopEndsAtRef = useRef(0);
 
   const recordingRef = useRef(false);
   const startAtRef = useRef(0);
@@ -438,6 +444,37 @@ export function JournalPiano({
     [releaseNote, schedule, startNote],
   );
 
+  const stopLoop = useCallback(() => {
+    if (loopTimerRef.current !== null) {
+      window.clearTimeout(loopTimerRef.current);
+      loopTimerRef.current = null;
+    }
+    loopEndsAtRef.current = 0;
+    setLoopingId(null);
+  }, []);
+
+  // "Loop the piano" (founder, 2026-12-07): the chosen idea repeats until its minutes run out, fifteen at most.
+  const startLoop = useCallback(
+    (idea: PianoIdea) => {
+      stopLoop();
+      const minutes = Math.min(MAX_PIANO_LOOP_MINUTES, Math.max(1, loopMinutes));
+      loopEndsAtRef.current = Date.now() + minutes * 60_000;
+      setLoopingId(idea.id);
+      const tick = () => {
+        if (!loopEndsAtRef.current || Date.now() >= loopEndsAtRef.current) {
+          stopLoop();
+          return;
+        }
+        const last = idea.notes.reduce((end, note) => Math.max(end, note.at + note.dur), 0);
+        playIdea(idea);
+        loopTimerRef.current = window.setTimeout(tick, Math.max(600, last + 300));
+      };
+      tick();
+      toast.success(`Looping “${idea.name}” for ${minutes} min.`);
+    },
+    [loopMinutes, playIdea, stopLoop],
+  );
+
   const saveIdea = async () => {
     const notes = draft;
     if (!notes?.length) return;
@@ -498,6 +535,7 @@ export function JournalPiano({
       for (const id of timers) window.clearTimeout(id);
       timers.clear();
       if (timerRef.current !== null) window.clearInterval(timerRef.current);
+      if (loopTimerRef.current !== null) window.clearTimeout(loopTimerRef.current);
       const engine = engineRef.current;
       engineRef.current = null;
       if (!engine) return;
@@ -739,6 +777,23 @@ export function JournalPiano({
               ? "Play a progression — it is being caught"
               : `${ideas.length} saved on this page`}
           </span>
+          <span className="ml-auto flex items-center gap-1 text-[10px] text-muted-foreground">
+            <Repeat className="h-3 w-3" /> Loop
+            <input
+              type="number"
+              min={1}
+              max={MAX_PIANO_LOOP_MINUTES}
+              value={loopMinutes}
+              aria-label="Loop minutes"
+              onChange={(event) =>
+                setLoopMinutes(
+                  Math.min(MAX_PIANO_LOOP_MINUTES, Math.max(1, Number(event.target.value) || 1)),
+                )
+              }
+              className="h-6 w-11 rounded border border-border bg-background px-1 text-[11px]"
+            />
+            min
+          </span>
         </div>
 
         {draft ? (
@@ -799,6 +854,22 @@ export function JournalPiano({
                 </button>
                 <span className="max-w-[9rem] truncate text-[11px]">{idea.name}</span>
                 <span className="text-[9px] text-muted-foreground">{idea.notes.length}n</span>
+                <button
+                  type="button"
+                  onClick={() => (loopingId === idea.id ? stopLoop() : startLoop(idea))}
+                  aria-label={
+                    loopingId === idea.id ? `Stop looping ${idea.name}` : `Loop ${idea.name}`
+                  }
+                  className={`grid h-5 w-5 place-items-center rounded-full hover:bg-[#004AAD]/20 ${
+                    loopingId === idea.id ? "text-[#FFD700]" : "text-muted-foreground"
+                  }`}
+                >
+                  {loopingId === idea.id ? (
+                    <Square className="h-2.5 w-2.5 fill-current" />
+                  ) : (
+                    <Repeat className="h-3 w-3" />
+                  )}
+                </button>
                 <button
                   type="button"
                   onClick={() => {

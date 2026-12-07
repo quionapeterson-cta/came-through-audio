@@ -1,4 +1,5 @@
 import type { Database } from "@/integrations/supabase/types";
+import type { DemoBed, DemoStem } from "./journal";
 
 /**
  * The journal, deal-room and beat-store tables, kept beside the generated schema instead of inside it.
@@ -196,4 +197,12 @@ export type JournalTables = {
 /** The generated Database with the journal tables folded in, so `.from("journal_books")` is typed. */
 export type JournalDatabase = Database & {
   public: Database["public"] & { Tables: Tables & JournalTables };
+};
+
+/** A demo as the page reads it: stored keys, plus a signed listen URL for each audio file. */
+export type DemoStemView = DemoStem & { url: string | null };
+export type DemoView = {
+  bed: DemoBed | null;
+  bedUrl: string | null;
+  stems: DemoStemView[];
 };

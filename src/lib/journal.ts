@@ -169,7 +169,14 @@ export function possessiveName(name: string): string {
   return /s$/i.test(clean) ? `${clean}’` : `${clean}’s`;
 }
 
+/** "Karma Came Hits" (founder, 2026-12-07): the member's own hits, named after them and renamed whenever they like. */
 export function journalTitle(artistName: string): string {
+  const clean = artistName.trim().replace(/\s+/g, " ");
+  return clean ? `${clean} Hits` : "My Hits";
+}
+
+/** The title the first build gave a book, so a member's existing journal can be renamed onto the new default once. */
+export function legacyJournalTitle(artistName: string): string {
   const owner = possessiveName(artistName);
   return owner === "My" ? "My Songwriting Journal" : `${owner} Songwriting Journal`;
 }
@@ -202,8 +209,86 @@ export type PianoIdea = { id: string; name: string; notes: PianoNote[]; createdA
 
 export const MAX_PIANO_IDEAS = 12;
 export const MAX_PIANO_NOTES = 160;
+/** A demo is a beat (or a looped piano idea) with up to twelve recorded stems over it. */
+export const MAX_DEMO_STEMS = 12;
+export const MAX_PIANO_LOOP_MINUTES = 15;
 
-export type LyricsDoc = { blocks: LyricBlock[]; piano?: PianoIdea[] };
+export type DemoBed =
+  | { kind: "beat"; label: string; key: string }
+  | { kind: "piano"; label: string; ideaId: string; loopMinutes: number };
+
+export type DemoStem = {
+  id: string;
+  label: string;
+  kind: "vocal" | "piano";
+  key: string;
+  durationSec: number;
+  createdAt: string;
+};
+
+export type SongDemo = { bed: DemoBed | null; stems: DemoStem[] };
+
+export const EMPTY_DEMO: SongDemo = { bed: null, stems: [] };
+
+/** Anything read back from the database goes through here, so a malformed demo cannot break the page. */
+export function normalizeDemo(value: unknown): SongDemo {
+  if (!value || typeof value !== "object") return EMPTY_DEMO;
+  const raw = value as Record<string, unknown>;
+  let bed: DemoBed | null = null;
+  const rawBed = raw["bed"];
+  if (rawBed && typeof rawBed === "object") {
+    const b = rawBed as Record<string, unknown>;
+    if (b["kind"] === "beat" && typeof b["key"] === "string" && b["key"].trim()) {
+      bed = {
+        kind: "beat",
+        label:
+          typeof b["label"] === "string" && b["label"].trim()
+            ? b["label"].trim().slice(0, 120)
+            : "Beat",
+        key: b["key"].trim().slice(0, 500),
+      };
+    } else if (b["kind"] === "piano" && typeof b["ideaId"] === "string") {
+      const minutes = Number(b["loopMinutes"]);
+      bed = {
+        kind: "piano",
+        label:
+          typeof b["label"] === "string" && b["label"].trim()
+            ? b["label"].trim().slice(0, 120)
+            : "Piano loop",
+        ideaId: b["ideaId"].slice(0, 80),
+        loopMinutes: Number.isFinite(minutes)
+          ? Math.min(MAX_PIANO_LOOP_MINUTES, Math.max(1, Math.round(minutes)))
+          : 2,
+      };
+    }
+  }
+  const stems: DemoStem[] = [];
+  if (Array.isArray(raw["stems"])) {
+    for (const item of raw["stems"]) {
+      if (!item || typeof item !== "object") continue;
+      const s = item as Record<string, unknown>;
+      if (typeof s["key"] !== "string" || !s["key"].trim()) continue;
+      stems.push({
+        id: typeof s["id"] === "string" && s["id"] ? s["id"] : `stem-${crypto.randomUUID()}`,
+        label:
+          typeof s["label"] === "string" && s["label"].trim()
+            ? s["label"].trim().slice(0, 60)
+            : "Stem",
+        kind: s["kind"] === "piano" ? "piano" : "vocal",
+        key: s["key"].trim().slice(0, 500),
+        durationSec: Math.max(0, Math.min(3600, Math.round(Number(s["durationSec"]) || 0))),
+        createdAt:
+          typeof s["createdAt"] === "string" && s["createdAt"]
+            ? s["createdAt"]
+            : new Date().toISOString(),
+      });
+      if (stems.length >= MAX_DEMO_STEMS) break;
+    }
+  }
+  return { bed, stems };
+}
+
+export type LyricsDoc = { blocks: LyricBlock[]; piano?: PianoIdea[]; demo?: SongDemo };
 
 export const BLOCK_TYPES: LyricBlockType[] = ["Verse", "Pre-Chorus", "Chorus", "Bridge", "Outro"];
 
@@ -264,8 +349,13 @@ export function normalizePianoIdeas(value: unknown): PianoIdea[] {
 export function normalizeLyrics(value: unknown): LyricsDoc {
   if (!value || typeof value !== "object") return emptyLyrics();
   const piano = normalizePianoIdeas((value as { piano?: unknown }).piano);
+  const demo = normalizeDemo((value as { demo?: unknown }).demo);
+  const extras = {
+    ...(piano.length ? { piano } : {}),
+    ...(demo.bed || demo.stems.length ? { demo } : {}),
+  };
   const raw = (value as { blocks?: unknown }).blocks;
-  if (!Array.isArray(raw)) return { ...emptyLyrics(), ...(piano.length ? { piano } : {}) };
+  if (!Array.isArray(raw)) return { ...emptyLyrics(), ...extras };
   const blocks: LyricBlock[] = [];
   for (const item of raw) {
     if (!item || typeof item !== "object") continue;
@@ -281,7 +371,7 @@ export function normalizeLyrics(value: unknown): LyricsDoc {
   }
   return {
     blocks: blocks.length ? blocks : emptyLyrics().blocks,
-    ...(piano.length ? { piano } : {}),
+    ...extras,
   };
 }
 

@@ -5,6 +5,8 @@ import {
   formatCents,
   isInKey,
   journalTitle,
+  legacyJournalTitle,
+  normalizeDemo,
   lyricsToText,
   normalizeLyrics,
   normalizePianoIdeas,
@@ -31,8 +33,9 @@ describe("the journal title", () => {
     expect(possessiveName("Karma")).toBe("Karma’s");
     expect(possessiveName("Chris")).toBe("Chris’");
     expect(possessiveName("James")).toBe("James’");
-    expect(journalTitle("Karma")).toBe("Karma’s Songwriting Journal");
-    expect(journalTitle("  ")).toBe("My Songwriting Journal");
+    expect(journalTitle("Karma Came")).toBe("Karma Came Hits");
+    expect(journalTitle("  ")).toBe("My Hits");
+    expect(legacyJournalTitle("Karma Came")).toBe("Karma Came’s Songwriting Journal");
   });
 });
 
@@ -228,5 +231,42 @@ describe("piano ideas on the page", () => {
     expect(doc.blocks[0]!.text).toBe("line");
     expect(doc.piano?.[0]?.name).toBe("Hook");
     expect(normalizeLyrics(doc).piano).toHaveLength(1);
+  });
+});
+
+describe("a journal's demo", () => {
+  it("keeps a beat bed and drops stems with no file", () => {
+    const demo = normalizeDemo({
+      bed: { kind: "beat", label: "  night drive  ", key: "user/song/beat.mp3" },
+      stems: [
+        {
+          id: "s1",
+          label: "Lead",
+          kind: "vocal",
+          key: "user/song/a.webm",
+          durationSec: 62,
+          createdAt: "2026-12-07T00:00:00.000Z",
+        },
+        { id: "s2", label: "No file", kind: "vocal", key: "", durationSec: 3 },
+      ],
+    });
+    expect(demo.bed).toMatchObject({ kind: "beat", label: "night drive" });
+    expect(demo.stems.map((stem) => stem.id)).toEqual(["s1"]);
+    expect(demo.stems[0]!.durationSec).toBe(62);
+  });
+
+  it("clamps a piano loop to fifteen minutes and defaults it to two", () => {
+    expect(
+      normalizeDemo({ bed: { kind: "piano", label: "Loop", ideaId: "i1", loopMinutes: 99 } }).bed,
+    ).toMatchObject({ kind: "piano", loopMinutes: 15 });
+    expect(
+      normalizeDemo({ bed: { kind: "piano", label: "Loop", ideaId: "i1", loopMinutes: "nope" } })
+        .bed,
+    ).toMatchObject({ loopMinutes: 2 });
+  });
+
+  it("reads an empty or malformed demo as no demo", () => {
+    expect(normalizeDemo(null)).toEqual({ bed: null, stems: [] });
+    expect(normalizeDemo({ bed: { kind: "beat" }, stems: "x" })).toEqual({ bed: null, stems: [] });
   });
 });

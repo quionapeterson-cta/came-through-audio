@@ -96,8 +96,11 @@ Script"`), `SIGNATURE_CSS` for the screen, `SIGNATURE_FILE` for the `.ttf` a PDF
 ## Songwriter's Journal (always follow)
 
 - **The Journal is free and it has its own workspace tab, fourth and before Split Sheets** (founder, 2026-12-07,
-  replacing the earlier rule that kept it inside Contracts & Blueprints): one book per member, a possessive title from
-  their own name, four themes, a table of contents and a page per song. Never put it behind a tier — it is a Free
+  replacing the earlier rule that kept it inside Contracts & Blueprints): one book per member, four themes, a table of
+  contents and a page per song. **The book is named `"<Artist name> Hits"` by default** (founder, 2026-12-07, e.g.
+  "Karma Came Hits", or "My Hits" with no artist name) and the member can rename it with the pencil; `journalTitle()`
+  owns the default, `legacyJournalTitle()` is only for the one-time rename of a book created as "<Name>'s Songwriting
+  Journal" in `ensureBook`, and a member's own rename is never overwritten again. Never put it behind a tier — it is a Free
   feature in the plan chart (`PLAN_FEATURES`) and opens for a Free account like any other tab. Deep links that still
   say `?tab=learn&journal=…` open the Journal tab, and the Journal's own addresses use `?tab=journal`.
 - **A free member picks their first door** (founder, 2026-12-07): the first time a Free account opens the workspace,
@@ -120,6 +123,18 @@ Script"`), `SIGNATURE_CSS` for the screen, `SIGNATURE_FILE` for the `.ttf` a PDF
   `cta.stickerBar`), so it never parks over the same lyric twice. A member's own cover colour is saved in their account
   metadata (`journal_cover_custom`, plus `journal_cover_saved` for three), and the swatch row stays one line on the cover
   view.
+- **Every entry has a demo room: a beat or a piano loop, and up to twelve stems** (founder, 2026-12-07): a page's demo
+  lives beside the piano in the same `lyrics_json` (`lyrics_json.demo`, normalized by `normalizeDemo`), so one save
+  carries words, ideas and the demo together. The bed is either an uploaded instrumental (the writer downloads it back
+  with its signed URL) or a saved piano idea looping for 1–15 minutes (`MAX_PIANO_LOOP_MINUTES`); stems are microphone
+  takes or the loop bounced to a stem, capped at 12 (`MAX_DEMO_STEMS`). Audio never travels through a server function:
+  `createJournalMemoUpload` issues a signed upload into the private `journal-memos` bucket for an editor, and `readPage`
+  hands every accepted co-writer and producer a short-lived signed URL, so they hear the whole idea. The save validator
+  in `journal.functions.ts` must carry `demo` (a plain `z.object` strips it); the bucket's allowed MIME types must keep
+  `audio/wav` and `audio/x-wav` or a WAV beat fails the signed upload with a bare 400.
+- **A piano idea loops on request** (founder, 2026-12-07): the idea row carries a loop control and a shared 1–15 minute
+  choice. `JournalPiano` repeats its own engine, and the demo room repeats the bed through `piano-audio.ts`; both stop at
+  the chosen minute, and a bounce records the loop onto a stem so vocals stack over it.
 - **The reference piano is a full 88 keys and it remembers what it hears** (founder, 2026-12-07): A0–C8
   (`pianoKeys()`), scrolling sideways and opening on middle C; the QWERTY letters stay on C3–B4. Record captures the
   notes played on the keys and the chord pads into a named idea that replays, and ideas are stored in the page's own

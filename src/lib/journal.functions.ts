@@ -300,6 +300,38 @@ export const saveJournalSong = createServerFn({ method: "POST" })
             )
             .max(12)
             .default([]),
+          // The demo: its bed (a beat or a looped piano idea) and the stems recorded over it.
+          demo: z
+            .object({
+              bed: z
+                .union([
+                  z.object({
+                    kind: z.literal("beat"),
+                    label: z.string().max(120),
+                    key: z.string().max(500),
+                  }),
+                  z.object({
+                    kind: z.literal("piano"),
+                    label: z.string().max(120),
+                    ideaId: z.string().max(80),
+                    loopMinutes: z.number().int().min(1).max(15),
+                  }),
+                ])
+                .nullable(),
+              stems: z
+                .array(
+                  z.object({
+                    id: z.string().max(80),
+                    label: z.string().max(60),
+                    kind: z.enum(["vocal", "piano"]),
+                    key: z.string().max(500),
+                    durationSec: z.number().min(0).max(3600),
+                    createdAt: z.string().max(40),
+                  }),
+                )
+                .max(12),
+            })
+            .default({ bed: null, stems: [] }),
         }),
         scratchpad: z.string().max(20000),
       })

@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type { DemoView } from "./journal-types";
 import type {
   BeatOrder,
   JournalCollaborator,
@@ -17,7 +18,9 @@ import {
   dealStatusLabel,
   emptyLyrics,
   journalTitle,
+  legacyJournalTitle,
   lyricsSearchText,
+  normalizeDemo,
   normalizeLyrics,
   statusMeta,
   weekdayIndexFromStored,
@@ -157,6 +160,8 @@ export type SongPage = {
     reminderAt: string | null;
     theme: string;
   };
+  /** The demo: the beat or piano loop it started from, and the stems the member recorded over it. */
+  demo: DemoView;
   memos: MemoView[];
   versions: VersionView[];
   comments: CommentView[];
@@ -251,7 +256,21 @@ export async function ensureBook(
     .select("id, title, theme")
     .eq("user_id", userId)
     .maybeSingle();
-  if (existing) return existing;
+  if (existing) {
+    // A book made by the first build keeps its "…'s Songwriting Journal" title until it is renamed onto "<Artist> Hits".
+    if (/^(My Songwriting Journal|.*(?:’|')s? Songwriting Journal)$/.test(existing.title)) {
+      const fallback = artistName?.trim() || (await displayName(db, userId));
+      if (existing.title === legacyJournalTitle(fallback)) {
+        const next = journalTitle(fallback);
+        const { error } = await db
+          .from("journal_books")
+          .update({ title: next })
+          .eq("id", existing.id);
+        if (!error) return { ...existing, title: next };
+      }
+    }
+    return existing;
+  }
   const fallback = artistName?.trim() || (await displayName(db, userId));
   const { data, error } = await db
     .from("journal_books")
@@ -603,6 +622,20 @@ export async function readPage(db: Db, userId: string, songId: string): Promise<
     })),
   );
 
+  // A demo's beat and stems live in the private memo bucket; anyone who can read the page gets a signed listen link.
+  const demoDoc = normalizeDemo((song.lyrics_json as { demo?: unknown } | null)?.demo);
+  const demo: DemoView = {
+    bed: demoDoc.bed,
+    bedUrl:
+      demoDoc.bed?.kind === "beat" ? await signed(db, JOURNAL_MEMO_BUCKET, demoDoc.bed.key) : null,
+    stems: await Promise.all(
+      demoDoc.stems.map(async (stem) => ({
+        ...stem,
+        url: await signed(db, JOURNAL_MEMO_BUCKET, stem.key),
+      })),
+    ),
+  };
+
   let deal: DealView | null = null;
   if (dealRes.data) {
     deal = await buildDeal(db, userId, dealRes.data as ProducerDeal);
@@ -624,6 +657,7 @@ export async function readPage(db: Db, userId: string, songId: string): Promise<
       reminderAt: song.reminder_at,
       theme: (book as { theme?: string } | null)?.theme ?? JOURNAL_THEMES[0].id,
     },
+    demo,
     memos,
     versions: (
       (versionRes.data ?? []) as { id: string; created_at: string; author_id: string }[]
