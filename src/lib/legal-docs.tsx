@@ -192,7 +192,7 @@ export const TERMS: LegalDoc = {
       heading: "11. AI Protection Hub Certificates",
       body: (
         <p>
-          AI Protection certificates are made to help you show proof. A certificate records
+          AI Protection Certificates are made to help you show proof. A certificate records
           fingerprints of the files you provide, your sworn attestation and an independent Bitcoin
           timestamp. It is evidence that those files existed in that exact form by that date. It is
           not proof of ownership or authorship, not a copyright registration, not legal advice and
@@ -332,7 +332,7 @@ export const TERMS: LegalDoc = {
             Came Through Audio is not a law firm, accounting firm or financial adviser, and nothing
             in a badge, award, status eagle, share card or its description is legal, financial or
             tax advice. The same goes for every other tool, diagnostic and template in the Service:
-            a Royalty Health Check, a health report, an AI Protection certificate, a split sheet or
+            a Royalty Health Check, a health report, an AI Protection Certificate, a split sheet or
             contract template, or a converter or calculator (see section 7; certificates are also
             covered by section 11). TO THE FULLEST EXTENT PERMITTED BY LAW, CAME THROUGH AUDIO
             ACCEPTS NO LIABILITY FOR ANY LOSS, DAMAGE, COST OR CLAIM OF ANY KIND, INCLUDING LOST OR
@@ -574,7 +574,7 @@ export const PRIVACY: LegalDoc = {
           files, and without one those files (masters, artwork and anything else in storage) and the
           catalog entries are deleted on the date. An account that never signs in is deleted with
           its files. After a deletion we email that address once, so a new account can be started at
-          any time. Signed and unsigned split sheets, contracts, AI Protection certificates,
+          any time. Signed and unsigned split sheets, contracts, AI Protection Certificates,
           blueprints and Working On stay with the account on the Free plan for as long as it exists;
           they are removed only if the account itself is deleted. When data is no longer needed, or
           after you close your account, we delete or anonymise it unless we must keep it by law.
@@ -631,7 +631,7 @@ export const PRIVACY: LegalDoc = {
             withdrawn by the artist while the seat runs.
           </p>
           <p>
-            A seat never gives the account holder AI Protection certificates, registration records,
+            A seat never gives the account holder AI Protection Certificates, registration records,
             payment details or support messages, and never lets them send, sign or alter a contract.
             Ending a seat does not delete the artist's account or catalog.
           </p>

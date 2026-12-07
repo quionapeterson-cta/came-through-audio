@@ -202,7 +202,7 @@ export function releaseItems(
     },
     {
       id: "ai",
-      title: "AI Protection certificate (optional)",
+      title: "AI Protection Certificate (optional)",
       auto: false,
       optional: true,
       tick: RELEASE_TICK.ai,

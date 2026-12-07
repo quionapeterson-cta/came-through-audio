@@ -84,7 +84,7 @@ export const SUPPORT_SCRIPTS: readonly SupportScript[] = [
     department: "billing",
     title: "Keeping a catalog on Free",
     when: "A member's plan has ended and they ask what happens to their catalog, or whether they have to pay to keep it.",
-    body: "Hi {{first_name}},\n\nYour plan has ended, so your catalog is read-only on the Free plan. Nothing is emptied: your songs, masters and artwork stay exactly where they are, and you can download them or start a paid plan whenever you're ready.\n\nSigned split sheets, contracts and AI Protection certificates are always kept, and a plan ending never deletes your account.\n\nCame Through Audio",
+    body: "Hi {{first_name}},\n\nYour plan has ended, so your catalog is read-only on the Free plan. Nothing is emptied: your songs, masters and artwork stay exactly where they are, and you can download them or start a paid plan whenever you're ready.\n\nSigned split sheets, contracts and AI Protection Certificates are always kept, and a plan ending never deletes your account.\n\nCame Through Audio",
   },
 
   // ── Support ────────────────────────────────────────────────────────────────────────────────────────────────────

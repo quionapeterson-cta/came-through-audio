@@ -120,7 +120,7 @@ export const SCORECARD: Record<
   },
   ai: {
     goals: [
-      g("AI Protection certificates processed", 100, "certificates"),
+      g("AI Protection Certificates processed", 100, "certificates"),
       g("Timestamp errors", 0, "errors", true),
       g("Hours from upload to certificate", 1, "hours", true),
     ],

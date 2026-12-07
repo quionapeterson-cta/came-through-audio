@@ -110,7 +110,7 @@ const ASKED: HelpAnswer[] = [
   {
     id: "price-ai",
     title: "How much does AI Protection cost?",
-    text: `AI Protection certificates are one-time purchases: ${PACKAGES.map((p) => `${p.label.split(" ·")[0]} ${money(p.price)}${p.id === "Single" ? " per song" : ` for up to ${p.songs} songs`}`).join(", ")}. Each song gets a time-stamped certificate you can download and anyone can verify.`,
+    text: `AI Protection Certificates are one-time purchases: ${PACKAGES.map((p) => `${p.label.split(" ·")[0]} ${money(p.price)}${p.id === "Single" ? " per song" : ` for up to ${p.songs} songs`}`).join(", ")}. Each song gets a time-stamped certificate you can download and anyone can verify.`,
     link: { label: "Open the AI Protection Hub", to: "/workspace?tab=protect" },
     source: "FAQ",
   },

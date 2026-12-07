@@ -19,7 +19,7 @@ ${paragraphs.map((p) => `<p style="font-size:15px;line-height:1.6">${p}</p>`).jo
 ${cta ? button(cta[0], cta[1]) : ""}`;
 
 const KEPT =
-  "Your account, badges, signed split sheets, signed contracts and AI Protection certificates are kept.";
+  "Your account, badges, signed split sheets, signed contracts and AI Protection Certificates are kept.";
 
 /** "Need to change or update your card on file?" with the steps, in the renewal reminder (founder, 2026-11-05). */
 const cardSteps = () => `<b>Need to change or update your card on file?</b>

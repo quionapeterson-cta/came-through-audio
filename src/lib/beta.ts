@@ -62,7 +62,7 @@ export const BETA_ITEMS: BetaItem[] = [
     id: "ai-protection",
     tier: "free",
     area: "AI Protection",
-    title: "AI Protection certificate",
+    title: "AI Protection Certificate",
     how: "Buy a Single, record the two proof videos, issue the certificate, scan its QR code.",
   },
   // Catalog Plus

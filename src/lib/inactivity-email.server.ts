@@ -30,7 +30,7 @@ const KEPT = [
   "your account, still on Free",
   "every split sheet, signed or not",
   "every contract, and the Signed Vault",
-  "every AI Protection certificate: its PDF, its fingerprint and its Bitcoin proof",
+  "every AI Protection Certificate: its PDF, its fingerprint and its Bitcoin proof",
   "your blueprints, and everything in Working On",
 ];
 const LOST_ACCOUNT = [

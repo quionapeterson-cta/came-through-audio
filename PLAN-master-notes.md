@@ -343,6 +343,12 @@ it down for things only a released song can have. Plan to write and approve befo
   STRIPE_TAX on once Stripe Tax is active · turn off Stripe's own renewal emails · lawyer review (contracts, blueprints, AI
   certificate wording, authorisation agreement) · grant launch gifts · new app icon · SX Direct + MLC Portal rep logins ·
   re-run Lovable security scan · run db-check.sql and every missing migration · create billing@ mailbox.
+- **The Terms wording still needs attorney sign-off** (2026-12-07): the section 7 and section 20 wording that badges,
+  awards, status eagles, share cards, Royalty Health Checks, AI Protection Certificates, split sheets and every other
+  tool, diagnostic and template are not literal promises of payment and not legal, financial or tax advice, and the
+  all-caps operative sentences in sections 15, 16 and 20 now shipped for conspicuousness, are our own drafts. No lawyer
+  has reviewed them, so none of it is settled: treat the limitation of liability as **undecided until that review is
+  recorded here**, and change the copy the moment the review lands.
 - **MLC composition data lookup:** part of the Super Admin plans once the company passes **$4,000 in earnings**
   (founder, 2026-12-05). The MLC's Data Access Hub membership is the only authority for a work's registration, so until
   it is active every song result is **Not yet verified** — never "check with The MLC" — and the field offers **Add your

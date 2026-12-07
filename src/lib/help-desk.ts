@@ -405,7 +405,7 @@ KNOWLEDGE.push(
   },
   {
     id: "aiprotection",
-    title: "AI Protection certificates and prices",
+    title: "AI Protection Certificates and prices",
     text: "AI Protection is one-time per release: $2.99 per song (up to 3), EP $9.99 up to 6 songs, Album $16.99 up to 12, and Album+ $24.99 up to 20. It fingerprints your session recordings, adds a sworn human-authorship attestation and timestamps them on the Bitcoin blockchain. It's evidence a file existed by a date, not proof of ownership by itself.",
     terms: [
       "ai",
