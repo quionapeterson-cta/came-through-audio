@@ -233,6 +233,13 @@ check is one request: `curl -H "apikey: <the key the built bundle carries>" http
 (Supabase → Project Settings → API keys), and both the committed `.env` and the Worker's runtime variable have to carry it;
 changing `.env` alone leaves server-side rendering on the dead one.
 
+**The build refuses a dead key now** (2026-12-08, after the same overwrite landed a second time): Lovable's "Work in
+progress" save (`3ab56610`, 2026-12-07) put the retired key back in `.env`, `main` carried it, and the deployed bundles
+answered sign-in with `401 Unregistered API key` for every browser. `npm run build` and `npm run build:vercel` now run
+`scripts/check-supabase-key.mjs` first: it reads the key exactly as Vite will (a build variable wins over `.env`), asks
+`<project>/auth/v1/settings`, and exits 1 on a `401`/`403`, so a deploy cannot ship a sign-in that fails. An unreachable
+project only warns — an outage is not a dead key. The rules live in `src/lib/supabase-key.ts` with their test.
+
 ### Domain challenge (measured 2026-11-30)
 
 - **Resolved 2026-12-01:** Bot Fight Mode is off and no path answers `cf-mitigated: challenge` any more (checked on `/`, `/pricing`, `/share/x/y`, the live webhook, the cron route and the Resend webhook). The measurement below is the history of why it had to be off.

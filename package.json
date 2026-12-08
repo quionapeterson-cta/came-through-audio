@@ -5,9 +5,10 @@
   "type": "module",
   "scripts": {
     "dev": "vite dev",
-    "build": "vite build && node scripts/prune-served-art.mjs",
+    "build": "node scripts/check-supabase-key.mjs && vite build && node scripts/prune-served-art.mjs",
     "build:dev": "vite build --mode development",
-    "build:vercel": "VERCEL=1 vite build && node scripts/prune-served-art.mjs",
+    "build:vercel": "node scripts/check-supabase-key.mjs && VERCEL=1 vite build && node scripts/prune-served-art.mjs",
+    "check:supabase-key": "node scripts/check-supabase-key.mjs",
     "deploy:cloudflare": "npx wrangler deploy",
     "preview": "vite preview",
     "lint": "eslint .",
