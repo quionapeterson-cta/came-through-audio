@@ -9,10 +9,14 @@ import {
   keyVerdict,
   keyWrites,
   layerEnvFiles,
+  legacyServiceKeys,
   overrideFileName,
   parseEnvFile,
   publishableKeysIn,
   SERVER_KEY_VAR,
+  SERVICE_KEY_VAR,
+  serviceKeyKind,
+  serviceKeySources,
   settingsUrl,
   withEnvValue,
   type KeySource,
@@ -322,6 +326,61 @@ describe("publishableKeysIn / foreignKeys", () => {
   it("names the keys the project does not use", () => {
     expect(foreignKeys([LIVE, RETIRED, RETIRED], LIVE)).toEqual([RETIRED]);
     expect(foreignKeys([LIVE], LIVE)).toEqual([]);
+  });
+});
+
+describe("serviceKeyKind", () => {
+  const secret = "sb_secret_example0000000000000000000000";
+  const legacy =
+    "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoic2VydmljZV9yb2xlIn0.c2lnbmF0dXJl";
+
+  it("calls sb_secret_ the current secret key and a three-part eyJ the legacy JWT", () => {
+    expect(serviceKeyKind(secret)).toBe("secret");
+    expect(serviceKeyKind(legacy)).toBe("legacy-jwt");
+    expect(serviceKeyKind(` ${legacy}\n`)).toBe("legacy-jwt");
+  });
+
+  it("calls anything else unknown instead of guessing", () => {
+    expect(serviceKeyKind("")).toBe("unknown");
+    expect(serviceKeyKind("eyJhbGciOiJIUzI1NiJ9")).toBe("unknown");
+    expect(serviceKeyKind("not-a-key")).toBe("unknown");
+  });
+});
+
+describe("serviceKeySources / legacyServiceKeys", () => {
+  const legacy =
+    "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoic2VydmljZV9yb2xlIn0.c2lnbmF0dXJl";
+  const secret = "sb_secret_example0000000000000000000000";
+
+  it("names the build environment's copy and the env file's copy separately", () => {
+    const sources = serviceKeySources(
+      { [SERVICE_KEY_VAR]: legacy },
+      { [SERVICE_KEY_VAR]: secret },
+      { [SERVICE_KEY_VAR]: ".env.local" },
+    );
+    expect(sources).toEqual([
+      { name: SERVICE_KEY_VAR, key: legacy, from: "Cloudflare build environment" },
+      { name: SERVICE_KEY_VAR, key: secret, from: ".env.local" },
+    ]);
+  });
+
+  it("reports nothing where no copy is set", () => {
+    expect(serviceKeySources({}, {})).toEqual([]);
+    expect(legacyServiceKeys([])).toEqual([]);
+  });
+
+  it("warns only about the copies that are the legacy JWT", () => {
+    const sources = serviceKeySources(
+      { [SERVICE_KEY_VAR]: legacy },
+      { [SERVICE_KEY_VAR]: secret },
+      { [SERVICE_KEY_VAR]: ".env.local" },
+    );
+    expect(legacyServiceKeys(sources)).toEqual([
+      { name: SERVICE_KEY_VAR, key: legacy, from: "Cloudflare build environment" },
+    ]);
+    expect(legacyServiceKeys(serviceKeySources({}, { [SERVICE_KEY_VAR]: legacy }))).toEqual([
+      { name: SERVICE_KEY_VAR, key: legacy, from: ".env" },
+    ]);
   });
 });
 

@@ -24,6 +24,9 @@
  *   5. `--verify-build` scans the JavaScript Vite actually emitted and fails unless it carries the selected key.
  *      Unused legacy variables can inject another publishable key into Vite's env object; those are not the
  *      sign-in client's key and must not fail an otherwise correct build.
+ *   6. Warns when `SUPABASE_SERVICE_ROLE_KEY`, wherever the build can see it, is the legacy `service_role` JWT rather
+ *      than the project's `sb_secret_…` key. It warns instead of failing: the bundle never carries that key, and only
+ *      Supabase can say when legacy JWT keys stop being accepted.
  *
  * The rules live in src/lib/supabase-key.ts with their test; this file only reads, writes, asks and prints.
  * Exits 0 when the bundle has a usable key, 1 when it cannot, and 2 when the build has no key or no URL at all.
@@ -114,7 +117,9 @@ async function probe(url, key) {
 const {
   CLIENT_KEY_VAR,
   EXPECTED_PUBLISHABLE_KEY,
+  legacyServiceKeys,
   SERVER_KEY_VAR,
+  SERVICE_KEY_VAR,
   chooseShippedKey,
   envFileNames,
   keySources,
@@ -123,6 +128,7 @@ const {
   layerEnvFiles,
   overrideFileName,
   publishableKeysIn,
+  serviceKeySources,
   settingsUrl,
   withEnvValue,
 } = await loadRules();
@@ -135,6 +141,27 @@ const readEnvChain = () =>
 
 let chain = readEnvChain();
 let layered = layerEnvFiles(chain);
+
+// The service-role key is never in the bundle, so a legacy copy cannot break the build — it breaks the Worker the day
+// Supabase retires legacy JWT keys. `--verify-build` runs after Vite and says nothing about configuration, so this
+// warning belongs to the pass before it.
+if (!VERIFY_BUILD) {
+  for (const source of legacyServiceKeys(serviceKeySources(env, layered.values, layered.files))) {
+    console.warn(
+      [
+        `[supabase-key] ${SERVICE_KEY_VAR} (${source.from}) is the legacy service_role JWT, not the project's secret key.`,
+        "Supabase still accepts it today, but it stops working when legacy JWT keys are retired — then every catalog",
+        "read, webhook and server-side sign-in check answers 401. The browser bundle never carries this key, so this",
+        "warning does not block the build. Replace the legacy JWT with the project's Secret key (sb_secret_…) in:",
+        "  Workers & Pages → came-through-audio → Settings → Variables and Secrets (the Worker's own copy)",
+        "  Settings → Build → Build variables and secrets (the copy a build sees)",
+        source.from === "Cloudflare build environment"
+          ? "  any env file on a machine that builds this repo — a gitignored .env.local included, so no clone starts\n  from a legacy copy either."
+          : `  ${source.from} on this machine, so the next build starts from the secret key too.`,
+      ].join("\n"),
+    );
+  }
+}
 
 // The key Vite will bake in: its environment, then the highest-precedence file (which is where step 3 writes).
 const bundleKeyFrom = () =>

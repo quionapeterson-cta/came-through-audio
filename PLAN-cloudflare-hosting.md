@@ -265,10 +265,38 @@ deployed bundles answered sign-in with `401 Unregistered API key` for every brow
   it, server-side sign-in reads the Worker's runtime copy from Settings → Variables and Secrets, and a build cannot
   change that either.
 - **The emitted JavaScript is checked, not just the inputs** (2026-12-08): `node scripts/check-supabase-key.mjs
-  --verify-build` runs after `vite build` and scans `.output/public/assets` (and the Vercel static dir) for every
-  `sb_publishable_…` string, failing if the key this build set is missing or a different one is there. It is the last
-  place a wrong key could hide, after a build variable, a mode file or a Vite config change. The rules live in
-  `src/lib/supabase-key.ts` with their test.
+  --verify-build` runs after `vite build` and scans `dist/client/assets` (Vite 8 + Nitro's Cloudflare output),
+  `.output/public/assets` and the Vercel static dir for every `sb_publishable_…` string. It fails unless the key this
+  build set is in the bundle; another key beside it is tolerated (`cad93b12`), because an unused legacy variable can
+  leak into Vite's env object without being the sign-in client's key. It is the last place a wrong key could hide,
+  after a build variable, a mode file or a Vite config change. The rules live in `src/lib/supabase-key.ts` with their
+  test.
+- **A service-role copy that is the legacy JWT is warned about, never fatal** (2026-12-08): `SUPABASE_SERVICE_ROLE_KEY`
+  is never in the bundle, so it cannot make a build wrong — but the legacy `service_role` JWT stops working the day
+  Supabase retires legacy JWT keys, and then every server-side catalog read, webhook and sign-in check answers `401`.
+  `serviceKeyKind` (`sb_secret_…` is the secret key, a three-part `eyJ…` is the legacy JWT, anything else is unknown) and
+  `legacyServiceKeys` in `src/lib/supabase-key.ts`, with their test, name every copy the build can see; the pass before
+  Vite prints one warning per legacy copy, naming the Worker's runtime setting, the build settings and the env file of
+  the copy it found. `--verify-build` stays silent about it, because the built JavaScript is not where that key lives.
+  The warning prints no value, and the exit code is unchanged.
+
+### Every other secret the build and the Worker use (audited 2026-12-08)
+
+Asked after the second `.env` overwrite: which of the other secrets could be a retired copy too? Measured from the
+Supabase project's key inventory, the live Worker's answers, its telemetry and the built bundle; no secret value was
+read, and nothing in the repo changed except the warning above.
+
+| Secret | Where a copy lives | Verdict 2026-12-08 |
+| --- | --- | --- |
+| `SUPABASE_SERVICE_ROLE_KEY` | Worker secret, Cloudflare **build** variable, gitignored `.env.local`, and its own GitHub Actions secret (`.github/workflows/backup.yml`, backups only) | **No retired copy can exist.** The project `wkdzqbkzcspkkkttwrpf` holds exactly one secret key (`default`, `sb_secret_…`, created 2026-10-09 with the project, never rotated), so there is no old `sb_secret_…` to hold. The Worker's copy is live: `GET /api/calendar/feed?token=<48 hex zeros>` answers **404** (the query ran; `503` would mean unset or rejected), and `/beat/<slug>/cover` answers `404` too. The **legacy JWT is the outstanding one**: `.env.local` holds a legacy `service_role` JWT that answers `200` on `GET /rest/v1/` today, and dies when Supabase turns legacy JWT keys off (they are still `enabled: true`). Replace it with the `sb_secret_…` key before then; the build now warns about it. |
+| `STRIPE_LIVE_SECRET_KEY`, `STRIPE_LIVE_API_KEY`, `STRIPE_SANDBOX_SECRET_KEY` | Worker secrets only — **no `STRIPE_*` in any env file** | **Nothing for Lovable to overwrite, and no evidence of a dead copy.** Both webhook endpoints answer `400 Missing signature or body` (so both signing secrets are bound), the live bundle carries `pk_live_51U2…`, and Worker telemetry for 5–8 Dec held **zero `Invalid API Key` events** over ~14M rows. The founder's Admin → Price List read "All 16 sold prices are right in live Stripe" (2026-12-03). Values are write-only and no Stripe integration is connected here, so liveness cannot be re-proven from this repo: the honest check is Admin → Price List again, whose failure reads `Invalid API Key provided`. `STRIPE_SECRET_KEY` is still bound and still read by nothing ("Misnamed or dead" above). |
+| `SESSION_SECRET` | Worker secret and Cloudflare **build** variable; in **no** env file | **No retired-after-rotation problem.** It is our own HMAC key, not one a provider issues and rotates, so "retired" has no meaning for it, and because no file holds it Lovable cannot rewrite it. Changing its value on purpose is the only thing that invalidates the pre-launch cookie and signing links already emailed. |
+| `VITE_*` build keys (`VITE_SUPABASE_PUBLISHABLE_KEY`, `VITE_SUPABASE_URL`, `VITE_PAYMENTS_CLIENT_TOKEN`, the three `VITE_CTA_*` hosts, `VITE_ART_BASE`) | `.env` / `.env.production` and the Cloudflare build settings | The publishable key is the guarded one above. The rest are hosts or a `pk_live_` client token, checked by `--verify-build` and by the deployed bundle carrying `art.`/`help.`/`contract.`/`tax.camethroughaudio.com`. Only `VITE_` names reach Vite at all: `SUPABASE_SERVICE_ROLE_KEY`, `SESSION_SECRET` and `STRIPE_LIVE_API_KEY` sitting under Settings → **Build** do nothing to the bundle, so a stale one of those cannot reach a visitor. |
+
+What this leaves open: Stripe's liveness is the founder's check (the only unattended Stripe caller, the daily
+`catalog-lapses` cron, had no run in the three days measured), a signature-verified delivery is what proves a webhook
+secret byte-for-byte, and the legacy `service_role` JWT in `.env.local` should be replaced with the project's
+`sb_secret_…` key before Supabase retires legacy JWT keys.
 
 ### Domain challenge (measured 2026-11-30)
 

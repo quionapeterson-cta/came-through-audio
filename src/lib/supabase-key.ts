@@ -20,6 +20,11 @@
  * `.env`. A build never rewrites a live key either: a retired value in a tracked env file is repaired in place,
  * and a differing live key from Cloudflare goes to the gitignored override (`.env.<mode>.local`), which Vite reads
  * last. The rules live here with their test; `scripts/check-supabase-key.mjs` reads, writes and prints.
+ *
+ * The Worker's `SUPABASE_SERVICE_ROLE_KEY` never reaches the bundle, so it can never fail a build — but a legacy
+ * `service_role` JWT copy stops working the day Supabase retires legacy JWT keys, and every server-side read that uses
+ * the service role answers 401. `serviceKeyKind` / `legacyServiceKeys` below name every copy a build can see, and the
+ * script warns about each one instead of waiting for that 401.
  */
 
 export type EnvRecord = Record<string, string | undefined>;
@@ -247,6 +252,48 @@ export function keyWrites(
   }
 
   return writes;
+}
+
+/** The Worker's service-role variable: server-side reads only, never in the browser bundle. */
+export const SERVICE_KEY_VAR = "SUPABASE_SERVICE_ROLE_KEY";
+
+/** How a service-role key is spelled right now. */
+export type ServiceKeyKind = "secret" | "legacy-jwt" | "unknown";
+
+/**
+ * `sb_secret_…` is the project's current secret key; a three-part `eyJ…` is the legacy `service_role` JWT, which
+ * Supabase still accepts today and stops accepting when legacy JWT keys are retired. Anything else is not guessed at.
+ */
+export function serviceKeyKind(key: string): ServiceKeyKind {
+  const value = key.trim();
+  if (value.startsWith("sb_secret_")) return "secret";
+  if (value.startsWith("eyJ") && value.split(".").length === 3) return "legacy-jwt";
+  return "unknown";
+}
+
+/** Every service-role key a build can see, with the dashboard or env file each copy came from. */
+export function serviceKeySources(
+  env: EnvRecord,
+  file: EnvRecord,
+  files: Record<string, string> = {},
+): KeySource[] {
+  const sources: KeySource[] = [];
+  const fromEnvironment = env[SERVICE_KEY_VAR]?.trim();
+  if (fromEnvironment)
+    sources.push({
+      name: SERVICE_KEY_VAR,
+      key: fromEnvironment,
+      from: "Cloudflare build environment",
+    });
+  const fromFile = file[SERVICE_KEY_VAR]?.trim();
+  if (fromFile)
+    sources.push({ name: SERVICE_KEY_VAR, key: fromFile, from: files[SERVICE_KEY_VAR] ?? ".env" });
+  return sources;
+}
+
+/** The copies that die when Supabase retires legacy JWT keys, in the order a build should name them. */
+export function legacyServiceKeys(sources: KeySource[]): KeySource[] {
+  return sources.filter((source) => serviceKeyKind(source.key) === "legacy-jwt");
 }
 
 /** The project's own auth settings: one request that answers whether a publishable key is still live. */
