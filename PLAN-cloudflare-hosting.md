@@ -253,10 +253,13 @@ deployed bundles answered sign-in with `401 Unregistered API key` for every brow
   `EXPECTED_PUBLISHABLE_KEY` as an offline last resort. It chooses by **liveness, not precedence**, so a stale Cloudflare
   value never blocks a deploy that has a working key in the repo, and a working Cloudflare value always beats a dead or
   different one in the repo. An unreachable project falls back the same way — an outage is not a dead key.
-- **The build writes the chosen key where Vite reads it** (2026-12-08): the guard runs before Vite and rewrites the
-  `VITE_SUPABASE_PUBLISHABLE_KEY` line (and the `SUPABASE_PUBLISHABLE_KEY` line, when the file has one) in the file Vite
-  actually reads, so Cloudflare's value reaches the bundle even while Lovable's `.env` carries one of its retired keys;
-  the log names the file and asks for it to be committed. The one absolute is Cloudflare's own `VITE_…` build variable,
+- **A build repairs a dead key and overrides a live one, never rewrites it** (2026-12-08): the guard runs before Vite
+  and touches a tracked env file only when the key in it is retired — the one case where that copy is the thing that is
+  wrong — rewriting the `VITE_SUPABASE_PUBLISHABLE_KEY` line (and a retired `SUPABASE_PUBLISHABLE_KEY` line) where it
+  lives. When Cloudflare's live key differs from a live key in the file, it is written to the gitignored
+  `.env.production.local` instead, which Vite reads last, so Cloudflare still wins the build and Lovable's `.env` is left
+  exactly as it is; the log names which file was repaired (commit it) and which was only overridden (never commit it).
+  The one absolute is Cloudflare's own `VITE_…` build variable,
   because Vite's environment beats every file: when that one is retired the build stops with the dashboard step, since
   nothing in the repo can override it. A dead Cloudflare `SUPABASE_PUBLISHABLE_KEY` only warns — the bundle never carries
   it, server-side sign-in reads the Worker's runtime copy from Settings → Variables and Secrets, and a build cannot

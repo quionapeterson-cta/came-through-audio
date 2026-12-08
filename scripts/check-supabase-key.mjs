@@ -16,8 +16,9 @@
  *   2. Chooses the key the bundle should carry: a live one from Cloudflare first, then a live one from a file,
  *      then the pinned key — so a stale Cloudflare value never blocks a deploy with a working key elsewhere,
  *      and Cloudflare's working value always beats a dead or different one in the repo.
- *   3. Writes Cloudflare's chosen key into the env file Vite will read it from, so Lovable's `.env` cannot put a
- *      retired key in the browser. A clone heals to Cloudflare's value on the next build.
+ *   3. Repairs a retired key in the env file it lives in, so a clone heals on the next build. A live key is never
+ *      rewritten: when Cloudflare's live key differs, it is written to the gitignored `.env.<mode>.local`, which
+ *      Vite reads last, so Cloudflare wins without editing a tracked file.
  *   4. Stops the build only when Cloudflare's own browser key is retired, because Vite's environment beats every
  *      file and nothing here can replace it.
  *   5. `--verify-build` scans the JavaScript Vite actually emitted and fails if it carries any other key.
@@ -115,7 +116,9 @@ const {
   foreignKeys,
   keySources,
   keyVerdict,
+  keyWrites,
   layerEnvFiles,
+  overrideFileName,
   publishableKeysIn,
   settingsUrl,
   withEnvValue,
@@ -272,31 +275,32 @@ if (sources.envServer && verdictOf(sources.envServer.key) === "retired") {
   );
 }
 
-// The repo's copy is written to the key this build ships, so Vite bakes Cloudflare's value in even when Lovable's
-// `.env` says otherwise. Only lines that already exist are touched, plus the browser key when it is missing.
-const writes = [];
-const clientFile = sources.fileClient?.from ?? ".env";
-if (sources.fileClient?.key !== choice.key) {
-  writes.push({ file: clientFile, name: CLIENT_KEY_VAR });
-}
-if (sources.fileServer && sources.fileServer.key !== choice.key) {
-  writes.push({ file: sources.fileServer.from, name: SERVER_KEY_VAR });
-}
+// A retired value in a tracked env file is repaired in place, because that copy is the thing that is wrong. A live
+// one is never touched: Cloudflare's differing live key goes to the gitignored override file Vite reads last, so it
+// still wins the build while Lovable's `.env` stays as it is.
+const writes = keyWrites(sources, verdictOf, choice, overrideFileName(MODE));
 
 if (writes.length > 0) {
   const byFile = new Map();
   for (const write of writes) {
     const before = byFile.get(write.file) ?? readText(join(ROOT, write.file)) ?? "";
-    byFile.set(write.file, withEnvValue(before, write.name, choice.key));
+    byFile.set(write.file, withEnvValue(before, write.name, write.key));
   }
   for (const [file, text] of byFile) writeFileSync(join(ROOT, file), text);
-  console.log(
-    [
-      `[supabase-key] Wrote the key from ${choice.from} into ${[...byFile.keys()].join(", ")}, which Vite reads`,
-      "before it bakes the bundle. Cloudflare is the source of truth here, not the copy Lovable keeps rewriting;",
-      "commit the file so the next clone starts from the same key.",
-    ].join("\n"),
-  );
+  const repaired = [...new Set(writes.filter((w) => w.kind === "repair").map((w) => w.file))];
+  const overridden = [...new Set(writes.filter((w) => w.kind === "override").map((w) => w.file))];
+  const notes = [];
+  if (repaired.length > 0)
+    notes.push(
+      `[supabase-key] Repaired a retired key in ${repaired.join(", ")}, so it now carries ${choice.key}.`,
+      "Commit that file so the next clone starts from the same key.",
+    );
+  if (overridden.length > 0)
+    notes.push(
+      `[supabase-key] Wrote ${choice.key} from ${choice.from} into ${overridden.join(", ")} — a gitignored file Vite`,
+      "reads last — so the different live key in the tracked env file is left exactly as it is.",
+    );
+  if (notes.length > 0) console.log(notes.join("\n"));
 }
 
 process.exit(0);

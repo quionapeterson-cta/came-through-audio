@@ -7,7 +7,9 @@ import {
   foreignKeys,
   keySources,
   keyVerdict,
+  keyWrites,
   layerEnvFiles,
+  overrideFileName,
   parseEnvFile,
   publishableKeysIn,
   SERVER_KEY_VAR,
@@ -18,6 +20,7 @@ import {
 } from "./supabase-key";
 
 const LIVE = "sb_publishable_liveExampleKey000000000000000000";
+const OTHER_LIVE = "sb_publishable_otherLiveKey000000000000000000";
 const RETIRED = "sb_publishable_retiredExampleKey000000000000";
 
 const envClient = (key: string): KeySource => ({
@@ -187,6 +190,82 @@ describe("chooseShippedKey", () => {
       verdicts({ [LIVE]: "unknown", [EXPECTED_PUBLISHABLE_KEY]: "unknown" }),
     );
     expect(choice).toEqual({ kind: "ship", key: LIVE, from: ".env" });
+  });
+});
+
+describe("keyWrites", () => {
+  const override = overrideFileName("production");
+
+  it("names the gitignored file Vite reads last as the override", () => {
+    expect(override).toBe(".env.production.local");
+  });
+
+  it("overrides a different live key instead of rewriting the tracked file", () => {
+    const sources = { envClient: envClient(LIVE), fileClient: fileClient(OTHER_LIVE) };
+    const answers: Record<string, KeyVerdict> = { [LIVE]: "live", [OTHER_LIVE]: "live" };
+    const choice = chooseShippedKey(sources, verdicts(answers));
+    expect(keyWrites(sources, verdicts(answers), choice, override)).toEqual([
+      { file: override, name: CLIENT_KEY_VAR, key: LIVE, kind: "override" },
+    ]);
+  });
+
+  it("repairs a retired key in the tracked file it lives in", () => {
+    const sources = { envServer: envServer(LIVE), fileClient: fileClient(RETIRED) };
+    const answers: Record<string, KeyVerdict> = { [LIVE]: "live", [RETIRED]: "retired" };
+    const choice = chooseShippedKey(sources, verdicts(answers));
+    expect(keyWrites(sources, verdicts(answers), choice, override)).toEqual([
+      { file: ".env", name: CLIENT_KEY_VAR, key: LIVE, kind: "repair" },
+    ]);
+  });
+
+  it("repairs a retired server line without touching the live browser line", () => {
+    const sources = {
+      envClient: envClient(LIVE),
+      fileClient: fileClient(LIVE),
+      fileServer: fileServer(RETIRED),
+    };
+    const answers: Record<string, KeyVerdict> = { [LIVE]: "live", [RETIRED]: "retired" };
+    const choice = chooseShippedKey(sources, verdicts(answers));
+    expect(keyWrites(sources, verdicts(answers), choice, override)).toEqual([
+      { file: ".env", name: SERVER_KEY_VAR, key: LIVE, kind: "repair" },
+    ]);
+  });
+
+  it("shadows an unconfirmed file key with Cloudflare's live one instead of trusting either", () => {
+    const sources = { envClient: envClient(LIVE), fileClient: fileClient(OTHER_LIVE) };
+    const answers: Record<string, KeyVerdict> = { [LIVE]: "live", [OTHER_LIVE]: "unknown" };
+    const choice = chooseShippedKey(sources, verdicts(answers));
+    expect(keyWrites(sources, verdicts(answers), choice, override)).toEqual([
+      { file: override, name: CLIENT_KEY_VAR, key: LIVE, kind: "override" },
+    ]);
+  });
+
+  it("writes nothing when the file already carries the key the bundle ships", () => {
+    const sources = {
+      envClient: envClient(LIVE),
+      fileClient: fileClient(LIVE),
+      fileServer: fileServer(LIVE),
+    };
+    const answers: Record<string, KeyVerdict> = { [LIVE]: "live" };
+    const choice = chooseShippedKey(sources, verdicts(answers));
+    expect(keyWrites(sources, verdicts(answers), choice, override)).toEqual([]);
+  });
+
+  it("does not override with a Cloudflare key Supabase could not confirm", () => {
+    const sources = { envClient: envClient(OTHER_LIVE), fileClient: fileClient(LIVE) };
+    const answers: Record<string, KeyVerdict> = { [LIVE]: "live", [OTHER_LIVE]: "unknown" };
+    const choice = chooseShippedKey(sources, verdicts(answers));
+    expect(choice).toEqual({ kind: "ship", key: OTHER_LIVE, from: "Cloudflare build environment" });
+    expect(keyWrites(sources, verdicts(answers), choice, override)).toEqual([]);
+  });
+
+  it("writes nothing for a blocked or empty build", () => {
+    const blocked = chooseShippedKey(
+      { envClient: envClient(RETIRED), fileClient: fileClient(LIVE) },
+      verdicts({ [LIVE]: "live", [RETIRED]: "retired" }),
+    );
+    expect(keyWrites({}, () => "retired", blocked, override)).toEqual([]);
+    expect(keyWrites({}, () => "retired", { kind: "none" }, override)).toEqual([]);
   });
 });
 

@@ -10,14 +10,16 @@
  * The order a build resolves a key in:
  *   1. `VITE_SUPABASE_PUBLISHABLE_KEY` from the build environment (Cloudflare → Settings → Build). It wins over
  *      every file in Vite, so a dead one is the only case that stops the build.
- *   2. `SUPABASE_PUBLISHABLE_KEY` from the build environment, written into `.env.production.local` as the browser
+ *   2. `SUPABASE_PUBLISHABLE_KEY` from the build environment, written into the gitignored override as the browser
  *      key, so one Cloudflare setting drives both the bundle and the server.
  *   3. A live key from the env files Vite layers (`.env` … `.env.production.local`), which is Lovable's copy.
  *   4. `EXPECTED_PUBLISHABLE_KEY` below, the last resort for a build with no network and no Cloudflare value.
  *
  * A live key always wins over a dead one, whatever the source order, so a stale Cloudflare value cannot block a
  * deploy that has a working key elsewhere — and a working Cloudflare value cannot be overridden by Lovable's
- * `.env`. The rules live here with their test; `scripts/check-supabase-key.mjs` reads, writes and prints.
+ * `.env`. A build never rewrites a live key either: a retired value in a tracked env file is repaired in place,
+ * and a differing live key from Cloudflare goes to the gitignored override (`.env.<mode>.local`), which Vite reads
+ * last. The rules live here with their test; `scripts/check-supabase-key.mjs` reads, writes and prints.
  */
 
 export type EnvRecord = Record<string, string | undefined>;
@@ -72,6 +74,25 @@ export type KeyChoice =
   | { kind: "none" };
 
 export type EnvFileContents = { name: string; text: string };
+
+/**
+ * Where a build writes a key it chose.
+ *
+ * `repair` rewrites a retired value in the tracked file it lives in — the one case where that file is the thing
+ * that is wrong. `override` shadows a live value from the gitignored file Vite reads last, so Cloudflare's key
+ * wins without a tracked file being touched.
+ */
+export type KeyWrite = {
+  file: string;
+  name: string;
+  key: string;
+  kind: "repair" | "override";
+};
+
+/** The gitignored file a build writes an override into: Vite reads it last, and `*.local` keeps it out of git. */
+export function overrideFileName(mode: string): string {
+  return `.env.${mode}.local`;
+}
 
 export type LayeredEnv = {
   /** What the build reads, with later files winning. */
@@ -188,6 +209,44 @@ export function chooseShippedKey(sources: KeySources, verdictOf: VerdictOf): Key
     return { kind: "ship", key: EXPECTED_PUBLISHABLE_KEY, from: "the pinned key" };
 
   return { kind: "none" };
+}
+
+/**
+ * Where a build has to write the key it chose.
+ *
+ * A tracked file is rewritten only when its key is retired: that is a repair, and it is the one case where the
+ * repo's own copy is the thing that is wrong. A live key in a file is never touched — when Cloudflare ships a
+ * different live key, that key goes into the gitignored override, which Vite reads last, so Cloudflare wins the
+ * build and Lovable's file stays exactly as it is. Nothing is written when the build is blocked or has no key.
+ */
+export function keyWrites(
+  sources: KeySources,
+  verdictOf: VerdictOf,
+  choice: KeyChoice,
+  overrideFile: string,
+): KeyWrite[] {
+  if (choice.kind !== "ship") return [];
+  const writes: KeyWrite[] = [];
+
+  for (const source of [sources.fileClient, sources.fileServer]) {
+    if (!source) continue;
+    if (source.key === choice.key) continue;
+    if (verdictOf(source.key) === "retired")
+      writes.push({ file: source.from, name: source.name, key: choice.key, kind: "repair" });
+  }
+
+  const fileClient = sources.fileClient;
+  if (
+    fileClient &&
+    fileClient.key !== choice.key &&
+    verdictOf(fileClient.key) !== "retired" &&
+    verdictOf(choice.key) === "live" &&
+    choice.from === "Cloudflare build environment"
+  ) {
+    writes.push({ file: overrideFile, name: CLIENT_KEY_VAR, key: choice.key, kind: "override" });
+  }
+
+  return writes;
 }
 
 /** The project's own auth settings: one request that answers whether a publishable key is still live. */
