@@ -1,0 +1,27 @@
+# Refuses a migration that gives anon or authenticated a read on a server-only table (SERVER_ONLY_TABLES in
+# scripts/build-db-check.py, e.g. public.soundcloud_spotlights). The script also writes db-check.sql for the founder to
+# paste into the Supabase SQL editor; this job only reads the migrations, so it needs no secrets and no database.
+name: Migration checks
+on:
+  push:
+    branches: [main]
+    paths:
+      - "supabase/migrations/**"
+      - "scripts/build-db-check.py"
+      - ".github/workflows/db-check.yml"
+  pull_request:
+    paths:
+      - "supabase/migrations/**"
+      - "scripts/build-db-check.py"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: migration-checks
+jobs:
+  server-only-tables:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rebuild the migration report and refuse a re-granted read
+        run: python3 scripts/build-db-check.py
