@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   CLIENT_KEY_VAR,
+  chooseShippedKey,
   envFileNames,
   EXPECTED_PUBLISHABLE_KEY,
   foreignKeys,
-  keyAction,
+  keySources,
   keyVerdict,
-  keysInUse,
   layerEnvFiles,
   parseEnvFile,
   publishableKeysIn,
@@ -14,29 +14,30 @@ import {
   settingsUrl,
   withEnvValue,
   type KeySource,
+  type KeyVerdict,
 } from "./supabase-key";
 
 const LIVE = "sb_publishable_liveExampleKey000000000000000000";
 const RETIRED = "sb_publishable_retiredExampleKey000000000000";
 
-const fileKey = (key: string): KeySource => ({
+const envClient = (key: string): KeySource => ({
   name: CLIENT_KEY_VAR,
   key,
-  from: ".env",
-  bundle: true,
+  from: "Cloudflare build environment",
 });
-const buildKey = (key: string): KeySource => ({
-  name: CLIENT_KEY_VAR,
-  key,
-  from: "build environment",
-  bundle: true,
-});
-const serverBuildKey = (key: string): KeySource => ({
+const envServer = (key: string): KeySource => ({
   name: SERVER_KEY_VAR,
   key,
-  from: "build environment",
-  bundle: false,
+  from: "Cloudflare build environment",
 });
+const fileClient = (key: string): KeySource => ({ name: CLIENT_KEY_VAR, key, from: ".env" });
+const fileServer = (key: string): KeySource => ({ name: SERVER_KEY_VAR, key, from: ".env" });
+
+/** Every key the test names, answered from a map; a key it does not name is a retired one from Lovable. */
+const verdicts =
+  (answers: Record<string, KeyVerdict>) =>
+  (key: string): KeyVerdict =>
+    answers[key] ?? "retired";
 
 describe("parseEnvFile", () => {
   it("reads plain, quoted and exported assignments and skips comments", () => {
@@ -89,49 +90,103 @@ describe("layerEnvFiles", () => {
   });
 });
 
-describe("keysInUse", () => {
-  const file = {
-    [CLIENT_KEY_VAR]: LIVE,
-    [SERVER_KEY_VAR]: LIVE,
-    VITE_SUPABASE_URL: "https://wkdzqbkzcspkkkttwrpf.supabase.co",
-  };
-
-  it("reads both variables from the committed file when the build environment says nothing", () => {
-    expect(keysInUse({}, file)).toEqual([
-      { name: CLIENT_KEY_VAR, key: LIVE, from: ".env", bundle: true },
-      { name: SERVER_KEY_VAR, key: LIVE, from: ".env", bundle: false },
-    ]);
-  });
-
-  it("reports the file each variable came from", () => {
-    const layered = layerEnvFiles([{ name: ".env.production", text: `${CLIENT_KEY_VAR}=${LIVE}` }]);
-    expect(keysInUse({}, layered.values, layered.files)[0]?.from).toBe(".env.production");
-  });
-
-  it("lets a build variable win over .env, the way Vite does", () => {
-    const sources = keysInUse({ [CLIENT_KEY_VAR]: RETIRED }, file);
-    expect(sources).toHaveLength(2);
-    expect(sources[0]).toEqual({
-      name: CLIENT_KEY_VAR,
-      key: RETIRED,
-      from: "build environment",
-      bundle: true,
-    });
-    expect(sources[1]).toEqual({
-      name: SERVER_KEY_VAR,
-      key: LIVE,
-      from: ".env",
-      bundle: false,
+describe("keySources", () => {
+  it("separates the Cloudflare variables from the file's, and names the file", () => {
+    const sources = keySources(
+      { [CLIENT_KEY_VAR]: LIVE, [SERVER_KEY_VAR]: RETIRED },
+      { [CLIENT_KEY_VAR]: RETIRED, [SERVER_KEY_VAR]: LIVE },
+      { [CLIENT_KEY_VAR]: ".env.production" },
+    );
+    expect(sources).toEqual({
+      envClient: envClient(LIVE),
+      envServer: envServer(RETIRED),
+      fileClient: { name: CLIENT_KEY_VAR, key: RETIRED, from: ".env.production" },
+      fileServer: { name: SERVER_KEY_VAR, key: LIVE, from: ".env" },
     });
   });
 
-  it("falls back to the server variable for the client, like the app does", () => {
-    const sources = keysInUse({}, { [SERVER_KEY_VAR]: LIVE });
-    expect(sources).toEqual([{ name: SERVER_KEY_VAR, key: LIVE, from: ".env", bundle: true }]);
+  it("reports nothing where nothing is set", () => {
+    expect(keySources({}, {})).toEqual({
+      envClient: undefined,
+      envServer: undefined,
+      fileClient: undefined,
+      fileServer: undefined,
+    });
+  });
+});
+
+describe("chooseShippedKey", () => {
+  it("takes Cloudflare's browser key even when the file has a working one", () => {
+    const choice = chooseShippedKey(
+      { envClient: envClient(LIVE), fileClient: fileClient(RETIRED) },
+      verdicts({ [LIVE]: "live", [RETIRED]: "retired" }),
+    );
+    expect(choice).toEqual({ kind: "ship", key: LIVE, from: "Cloudflare build environment" });
   });
 
-  it("reports nothing when neither variable is set", () => {
-    expect(keysInUse({}, {})).toEqual([]);
+  it("stops when Cloudflare's browser key is retired, because no file can override it", () => {
+    const choice = chooseShippedKey(
+      { envClient: envClient(RETIRED), fileClient: fileClient(LIVE) },
+      verdicts({ [LIVE]: "live", [RETIRED]: "retired" }),
+    );
+    expect(choice).toEqual({ kind: "blocked", key: RETIRED, from: "Cloudflare build environment" });
+  });
+
+  it("uses Cloudflare's server key for the bundle when it is the live one", () => {
+    const choice = chooseShippedKey(
+      {
+        envServer: envServer(LIVE),
+        fileClient: fileClient(RETIRED),
+        fileServer: fileServer(RETIRED),
+      },
+      verdicts({ [LIVE]: "live", [RETIRED]: "retired" }),
+    );
+    expect(choice).toEqual({ kind: "ship", key: LIVE, from: "Cloudflare build environment" });
+  });
+
+  it("prefers a live file key over a retired Cloudflare one, so a stale setting cannot block a deploy", () => {
+    const choice = chooseShippedKey(
+      { envServer: envServer(RETIRED), fileClient: fileClient(LIVE) },
+      verdicts({ [LIVE]: "live", [RETIRED]: "retired" }),
+    );
+    expect(choice).toEqual({ kind: "ship", key: LIVE, from: ".env" });
+  });
+
+  it("takes the server variable from the file when the browser's is dead", () => {
+    const choice = chooseShippedKey(
+      { fileClient: fileClient(RETIRED), fileServer: fileServer(LIVE) },
+      verdicts({ [LIVE]: "live", [RETIRED]: "retired" }),
+    );
+    expect(choice).toEqual({ kind: "ship", key: LIVE, from: ".env" });
+  });
+
+  it("falls back to the pinned key when every other key is dead", () => {
+    const choice = chooseShippedKey(
+      { fileClient: fileClient(RETIRED), fileServer: fileServer("sb_publishable_olderRetired") },
+      verdicts({ [EXPECTED_PUBLISHABLE_KEY]: "live" }),
+    );
+    expect(choice).toEqual({ kind: "ship", key: EXPECTED_PUBLISHABLE_KEY, from: "the pinned key" });
+  });
+
+  it("ships nothing when every key it can see is retired", () => {
+    const choice = chooseShippedKey({ fileClient: fileClient(RETIRED) }, verdicts({}));
+    expect(choice).toEqual({ kind: "none" });
+  });
+
+  it("does not treat an unreachable project as a dead key", () => {
+    const choice = chooseShippedKey(
+      { envClient: envClient(LIVE) },
+      verdicts({ [LIVE]: "unknown" }),
+    );
+    expect(choice).toEqual({ kind: "ship", key: LIVE, from: "Cloudflare build environment" });
+  });
+
+  it("ships the most authoritative unconfirmed key when nothing can be confirmed", () => {
+    const choice = chooseShippedKey(
+      { envServer: envServer(RETIRED), fileClient: fileClient(LIVE) },
+      verdicts({ [LIVE]: "unknown", [EXPECTED_PUBLISHABLE_KEY]: "unknown" }),
+    );
+    expect(choice).toEqual({ kind: "ship", key: LIVE, from: ".env" });
   });
 });
 
@@ -146,36 +201,6 @@ describe("keyVerdict", () => {
     expect(keyVerdict({ unreachable: "fetch failed" })).toBe("unknown");
     expect(keyVerdict({ status: 429 })).toBe("unknown");
     expect(keyVerdict({ status: 503 })).toBe("unknown");
-  });
-});
-
-describe("keyAction", () => {
-  it("keeps a key Supabase accepts, even one the pin has not caught up with", () => {
-    expect(keyAction(fileKey(RETIRED), "live", "live")).toBe("keep");
-  });
-
-  it("repairs a rewritten file with the pinned key while that key is live", () => {
-    expect(keyAction(fileKey(RETIRED), "retired", "live")).toBe("repair");
-    expect(keyAction(fileKey(RETIRED), "unknown", "live")).toBe("repair");
-  });
-
-  it("stops a dead build variable the browser bundle would carry", () => {
-    expect(keyAction(buildKey(RETIRED), "retired", "live")).toBe("fail");
-  });
-
-  it("only warns about a dead server copy, which no build here can reach", () => {
-    expect(keyAction(serverBuildKey(RETIRED), "retired", "live")).toBe("warn");
-    expect(keyAction(serverBuildKey(RETIRED), "unknown", "live")).toBe("keep");
-  });
-
-  it("does not stop the build for an unreachable project", () => {
-    expect(keyAction(buildKey(RETIRED), "unknown", "live")).toBe("keep");
-    expect(keyAction(fileKey(EXPECTED_PUBLISHABLE_KEY), "unknown", "unknown")).toBe("keep");
-  });
-
-  it("stops when the pinned key is retired too, since there is nothing safe to write", () => {
-    expect(keyAction(fileKey(RETIRED), "retired", "retired")).toBe("fail");
-    expect(keyAction(fileKey(RETIRED), "retired", "unknown")).toBe("fail");
   });
 });
 

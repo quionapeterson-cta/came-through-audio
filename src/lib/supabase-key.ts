@@ -1,15 +1,23 @@
 /**
- * The Supabase publishable key a build will carry, and whether Supabase still accepts it.
+ * Which Supabase publishable key a build carries, and whether Supabase still accepts it.
  *
- * Lovable's "Work in progress" save rewrote `.env` with the pre-rotation key on 2026-12-06 and again on
- * 2026-12-07, and the founder hit the same sign-in failure both times. Supabase had retired that key, so every
- * sign-in answered `401 Unregistered API key` while the build itself succeeded — the one place a dead key is
- * invisible. The rules live here with their test; `scripts/check-supabase-key.mjs` reads the files, asks the
- * project and prints.
+ * Lovable's "Work in progress" save rewrote `.env` with a pre-rotation key on 2026-12-06 and again on 2026-12-07,
+ * and it will keep doing it: the key has been rotated several times since hosting moved to Cloudflare, so the
+ * copy in Lovable's `.env` is the least trustworthy one in the system. Cloudflare's build environment is the
+ * source of truth (founder, 2026-12-08) — the build reads the keys it is given there, writes them where Vite
+ * will find them, and refuses a dead key only when the browser would actually get it.
  *
- * Since 2026-12-08 the check also pins the live key (`EXPECTED_PUBLISHABLE_KEY`) and reads Vite's whole env
- * chain, so a rewritten file is repaired inside the build instead of only stopping it, and the built
- * JavaScript is scanned afterwards for anything the input checks could not see.
+ * The order a build resolves a key in:
+ *   1. `VITE_SUPABASE_PUBLISHABLE_KEY` from the build environment (Cloudflare → Settings → Build). It wins over
+ *      every file in Vite, so a dead one is the only case that stops the build.
+ *   2. `SUPABASE_PUBLISHABLE_KEY` from the build environment, written into `.env.production.local` as the browser
+ *      key, so one Cloudflare setting drives both the bundle and the server.
+ *   3. A live key from the env files Vite layers (`.env` … `.env.production.local`), which is Lovable's copy.
+ *   4. `EXPECTED_PUBLISHABLE_KEY` below, the last resort for a build with no network and no Cloudflare value.
+ *
+ * A live key always wins over a dead one, whatever the source order, so a stale Cloudflare value cannot block a
+ * deploy that has a working key elsewhere — and a working Cloudflare value cannot be overridden by Lovable's
+ * `.env`. The rules live here with their test; `scripts/check-supabase-key.mjs` reads, writes and prints.
  */
 
 export type EnvRecord = Record<string, string | undefined>;
@@ -21,10 +29,10 @@ export const CLIENT_KEY_VAR = "VITE_SUPABASE_PUBLISHABLE_KEY";
 export const SERVER_KEY_VAR = "SUPABASE_PUBLISHABLE_KEY";
 
 /**
- * The project's live publishable key. A publishable key is public — it ships in every page's JavaScript — so
- * pinning it here is safe, and it is what lets a build repair an env file an editor rewrote without asking
- * Supabase anything first. Update it in the same commit as a real key rotation; a rotation it does not know
- * about only warns, it never fails.
+ * The project's live publishable key, as a last resort for a build that has no Cloudflare value and cannot reach
+ * Supabase. A publishable key is public — it ships in every page's JavaScript — so pinning it is safe. It is not
+ * the source of truth: a live key from Cloudflare or a file always wins, so a rotation only makes this stale
+ * (which warns), never wrong.
  */
 export const EXPECTED_PUBLISHABLE_KEY = "sb_publishable_qfJc0jgjIItQC3CdARakNQ_hb_eLkgD";
 
@@ -32,24 +40,36 @@ export type KeySource = {
   /** The variable to point at when this key is wrong. */
   name: string;
   key: string;
-  /**
-   * `"build environment"` for a real environment variable — a Cloudflare build variable is how a dead key
-   * gets in even when the committed file is correct — or the env file the value came from.
-   */
+  /** `"Cloudflare build environment"`, or the env file the value came from. */
   from: string;
-  /**
-   * Whether the browser bundle carries this value. Only a key that would be baked into the JavaScript can make
-   * sign-in fail for a visitor; the server's own copy is read by the Worker at runtime, from the dashboard.
-   */
-  bundle: boolean;
 };
 
 export type KeyProbe = { status: number } | { unreachable: string };
 
 export type KeyVerdict = "live" | "retired" | "unknown";
 
-/** What the build should do about one key: ship it, rewrite it, warn about it, or stop. */
-export type KeyAction = "keep" | "repair" | "warn" | "fail";
+/** What Supabase says about one key. */
+export type VerdictOf = (key: string) => KeyVerdict;
+
+/** Every place a build could take its key from, most authoritative first. */
+export type KeySources = {
+  /** Cloudflare's browser key: it beats every file in Vite, so it is the only one that can stop a build. */
+  envClient?: KeySource | undefined;
+  /** Cloudflare's server key, which can be written into the browser's variable for the build. */
+  envServer?: KeySource | undefined;
+  /** The merged file value for the browser key (Lovable's copy, unless it was repaired). */
+  fileClient?: KeySource | undefined;
+  /** The merged file value for the server key. */
+  fileServer?: KeySource | undefined;
+};
+
+export type KeyChoice =
+  /** The bundle should carry this key. */
+  | { kind: "ship"; key: string; from: string }
+  /** Cloudflare's browser key is dead and wins over every file, so nothing can be done inside the build. */
+  | { kind: "blocked"; key: string; from: string }
+  /** There is no key anywhere, or none Supabase accepts. */
+  | { kind: "none" };
 
 export type EnvFileContents = { name: string; text: string };
 
@@ -93,8 +113,7 @@ export function envFileNames(mode: string): string[] {
 
 /**
  * Vite's own layering, in one place: `.env.local` beats `.env`, `.env.production` beats both, and
- * `.env.production.local` wins. A real environment variable still beats all of them (`keysInUse` applies that),
- * which is why a Cloudflare build variable can override a correct committed file.
+ * `.env.production.local` wins. A real environment variable still beats all of them, which `keySources` applies.
  */
 export function layerEnvFiles(files: EnvFileContents[]): LayeredEnv {
   const values: EnvRecord = {};
@@ -108,44 +127,67 @@ export function layerEnvFiles(files: EnvFileContents[]): LayeredEnv {
   return { values, files: origin };
 }
 
-function pick(
-  env: EnvRecord,
-  file: EnvRecord,
-  name: string,
-  serverFallback: boolean,
-  files: Record<string, string>,
-): Omit<KeySource, "bundle"> | undefined {
-  const fromEnvironment = env[name]?.trim();
-  if (fromEnvironment) return { name, key: fromEnvironment, from: "build environment" };
-  const fromFile = file[name]?.trim();
-  if (fromFile) return { name, key: fromFile, from: files[name] ?? ".env" };
-  if (!serverFallback) return undefined;
-  const fallbackEnvironment = env[SERVER_KEY_VAR]?.trim();
-  if (fallbackEnvironment)
-    return { name: SERVER_KEY_VAR, key: fallbackEnvironment, from: "build environment" };
-  const fallbackFile = file[SERVER_KEY_VAR]?.trim();
-  if (fallbackFile)
-    return { name: SERVER_KEY_VAR, key: fallbackFile, from: files[SERVER_KEY_VAR] ?? ".env" };
-  return undefined;
-}
-
 /**
- * The keys the build will use, read exactly as the app reads them: a real environment variable beats `.env`,
- * and the client falls back to the server's variable the way `src/integrations/supabase/client.ts` does. Each
- * variable appears once, so a file that lost both lines has both repaired rather than one hiding the other.
+ * The key variables a build can see, split by where they came from rather than pre-merged: joining them is
+ * `chooseShippedKey`'s job, because a live file key must be able to beat a stale Cloudflare one.
  */
-export function keysInUse(
+export function keySources(
   env: EnvRecord,
   file: EnvRecord,
   files: Record<string, string> = {},
-): KeySource[] {
-  const sources: KeySource[] = [];
-  const client = pick(env, file, CLIENT_KEY_VAR, true, files);
-  if (client) sources.push({ ...client, bundle: true });
-  const server = pick(env, file, SERVER_KEY_VAR, false, files);
-  if (server && !sources.some((source) => source.name === server.name))
-    sources.push({ ...server, bundle: false });
-  return sources;
+): KeySources {
+  const fromEnvironment = (name: string): KeySource | undefined => {
+    const key = env[name]?.trim();
+    return key ? { name, key, from: "Cloudflare build environment" } : undefined;
+  };
+  const fromFile = (name: string): KeySource | undefined => {
+    const key = file[name]?.trim();
+    return key ? { name, key, from: files[name] ?? ".env" } : undefined;
+  };
+  return {
+    envClient: fromEnvironment(CLIENT_KEY_VAR),
+    envServer: fromEnvironment(SERVER_KEY_VAR),
+    fileClient: fromFile(CLIENT_KEY_VAR),
+    fileServer: fromFile(SERVER_KEY_VAR),
+  };
+}
+
+/**
+ * The key this build should carry.
+ *
+ * Cloudflare's browser key comes first and is absolute: Vite's environment beats every file, so a dead one is
+ * `blocked` — nothing the build does can replace it. Everything after that is chosen by liveness, not by
+ * precedence, so a stale Cloudflare value never stops a deploy that has a working key in a file, and that working
+ * key in a file never beats a live one from Cloudflare. `EXPECTED_PUBLISHABLE_KEY` is the last resort, and an
+ * unreachable project falls back to the same order rather than failing: an outage is not a dead key.
+ */
+export function chooseShippedKey(sources: KeySources, verdictOf: VerdictOf): KeyChoice {
+  const { envClient, envServer, fileClient, fileServer } = sources;
+
+  if (envClient) {
+    return verdictOf(envClient.key) === "retired"
+      ? { kind: "blocked", key: envClient.key, from: envClient.from }
+      : { kind: "ship", key: envClient.key, from: envClient.from };
+  }
+
+  const candidates = [envServer, fileClient, fileServer];
+  for (const source of candidates) {
+    if (source && verdictOf(source.key) === "live")
+      return { kind: "ship", key: source.key, from: source.from };
+  }
+
+  if (verdictOf(EXPECTED_PUBLISHABLE_KEY) === "live")
+    return { kind: "ship", key: EXPECTED_PUBLISHABLE_KEY, from: "the pinned key" };
+
+  for (const source of candidates) {
+    if (source && verdictOf(source.key) === "unknown")
+      return { kind: "ship", key: source.key, from: source.from };
+  }
+
+  if (verdictOf(EXPECTED_PUBLISHABLE_KEY) === "unknown")
+    return { kind: "ship", key: EXPECTED_PUBLISHABLE_KEY, from: "the pinned key" };
+
+  return { kind: "none" };
 }
 
 /** The project's own auth settings: one request that answers whether a publishable key is still live. */
@@ -162,34 +204,6 @@ export function keyVerdict(probe: KeyProbe): KeyVerdict {
   if (probe.status === 200) return "live";
   if (probe.status === 401 || probe.status === 403) return "retired";
   return "unknown";
-}
-
-/**
- * Keep a key that works, repair a file that carries a dead one, warn about one this build cannot reach, and stop
- * only when a key that would reach the browser is dead.
- *
- * The distinction that matters is the bundle: `VITE_SUPABASE_PUBLISHABLE_KEY` is baked into the JavaScript, so a
- * dead one fails sign-in for every visitor and has to stop the build. The Worker's own
- * `SUPABASE_PUBLISHABLE_KEY` is a runtime secret set in the dashboard — a build here can neither ship it nor change
- * it, so a dead copy warns and names the setting instead of holding the deploy back (which is exactly how commit
- * `c6ae9642` went unpublished while the bundle it would have shipped carried a working key).
- *
- * A file is ours to rewrite: when the pinned key is live, the build writes it over a dead value, so an editor save
- * cannot take sign-in down again. `pinned` is what Supabase answered for `EXPECTED_PUBLISHABLE_KEY`.
- */
-export function keyAction(source: KeySource, verdict: KeyVerdict, pinned: KeyVerdict): KeyAction {
-  if (verdict === "live") return "keep";
-
-  // Nothing this build does reaches the Worker's runtime copy, and the browser never sees it either.
-  if (!source.bundle && source.from === "build environment")
-    return verdict === "retired" ? "warn" : "keep";
-
-  if (source.from !== "build environment") {
-    if (verdict === "unknown" && source.key === EXPECTED_PUBLISHABLE_KEY) return "keep";
-    if (pinned === "live") return "repair";
-  }
-
-  return verdict === "retired" ? "fail" : "keep";
 }
 
 /**

@@ -1,29 +1,29 @@
 #!/usr/bin/env node
 /**
- * Fails the build when the Supabase publishable key it would bake in is one Supabase has retired, and repairs an
- * env file that was rewritten with a dead one.
+ * Puts the right Supabase publishable key in a build, and proves the built JavaScript carries it.
  *
  *   npm run check:supabase-key            (run by `npm run build` before Vite, and on its own)
  *   npm run check:supabase-key -- --verify-build   (run by `npm run build` after Vite)
  *
- * Lovable's "Work in progress" save rewrote `.env` with the pre-rotation key on 2026-12-06 and again on
- * 2026-12-07. Supabase had retired that key, so every sign-in answered `401 Unregistered API key` while the
- * build itself succeeded and shipped — the founder found the same broken sign-in twice.
+ * The key has been rotated several times since hosting moved to Cloudflare, and Lovable's "Work in progress" save
+ * keeps rewriting `.env` with keys from before those rotations (2026-12-06, 2026-12-07, and it will again). So
+ * Cloudflare is the source of truth (founder, 2026-12-08): this reads the keys the build environment is given and
+ * writes them where Vite will use them, instead of trusting the copy in the repo.
  *
- * Three things this does, in the order they protect the deploy:
- *   1. It reads every env file Vite layers for a production build (`.env`, `.env.local`, `.env.production`,
- *      `.env.production.local`) and the real environment, so a rewrite of any of them is seen.
- *   2. A file carrying a key Supabase no longer accepts is rewritten in place with the project's pinned live
- *      key, so an editor save cannot take sign-in down again: the build ships the working key instead of
- *      failing, and says so. A dead **build variable** that the browser bundle would carry cannot be repaired
- *      from inside the build, so that one stops it; the Worker's own runtime copy only warns, because a build
- *      here can neither ship it nor change it.
- *   3. `--verify-build` scans the JavaScript Vite actually emitted for a publishable key that is not the
- *      project's, which is the last place a wrong key could hide.
+ * What it does, in order:
+ *   1. Reads `VITE_SUPABASE_PUBLISHABLE_KEY` and `SUPABASE_PUBLISHABLE_KEY` from the build environment (Cloudflare
+ *      → Settings → Build) and every env file Vite layers (`.env` … `.env.production.local`).
+ *   2. Chooses the key the bundle should carry: a live one from Cloudflare first, then a live one from a file,
+ *      then the pinned key — so a stale Cloudflare value never blocks a deploy with a working key elsewhere,
+ *      and Cloudflare's working value always beats a dead or different one in the repo.
+ *   3. Writes Cloudflare's chosen key into the env file Vite will read it from, so Lovable's `.env` cannot put a
+ *      retired key in the browser. A clone heals to Cloudflare's value on the next build.
+ *   4. Stops the build only when Cloudflare's own browser key is retired, because Vite's environment beats every
+ *      file and nothing here can replace it.
+ *   5. `--verify-build` scans the JavaScript Vite actually emitted and fails if it carries any other key.
  *
  * The rules live in src/lib/supabase-key.ts with their test; this file only reads, writes, asks and prints.
- * Exits 0 when every key is live or was repaired, 1 when a key is retired and cannot be repaired, and 2 when the
- * build has no key or no URL at all.
+ * Exits 0 when the bundle has a usable key, 1 when it cannot, and 2 when the build has no key or no URL at all.
  */
 import { readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -107,28 +107,46 @@ async function probe(url, key) {
 }
 
 const {
+  CLIENT_KEY_VAR,
   EXPECTED_PUBLISHABLE_KEY,
   SERVER_KEY_VAR,
+  chooseShippedKey,
   envFileNames,
   foreignKeys,
-  keyAction,
+  keySources,
   keyVerdict,
-  keysInUse,
   layerEnvFiles,
   publishableKeysIn,
   settingsUrl,
   withEnvValue,
 } = await loadRules();
 
+const env = process.env;
+const readEnvChain = () =>
+  envFileNames(MODE)
+    .map((name) => ({ name, text: readText(join(ROOT, name)) }))
+    .filter((file) => file.text !== undefined);
+
+let chain = readEnvChain();
+let layered = layerEnvFiles(chain);
+
+// The key Vite will bake in: its environment, then the highest-precedence file (which is where step 3 writes).
+const bundleKeyFrom = () =>
+  env[CLIENT_KEY_VAR]?.trim() ||
+  layered.values[CLIENT_KEY_VAR]?.trim() ||
+  env[SERVER_KEY_VAR]?.trim() ||
+  EXPECTED_PUBLISHABLE_KEY;
+
 if (VERIFY_BUILD) {
+  const expected = bundleKeyFrom();
   const found = new Set(
     BUILD_DIRS.flatMap((dir) =>
       javascriptUnder(join(ROOT, dir)).flatMap((file) => publishableKeysIn(readText(file) ?? "")),
     ),
   );
-  const foreign = foreignKeys([...found], EXPECTED_PUBLISHABLE_KEY);
+  const foreign = foreignKeys([...found], expected);
   if (found.size > 0 && foreign.length === 0) {
-    console.log("[supabase-key] The built JavaScript carries only the project's publishable key.");
+    console.log("[supabase-key] The built JavaScript carries the key this build set.");
     process.exit(0);
   }
   if (found.size === 0) {
@@ -139,22 +157,13 @@ if (VERIFY_BUILD) {
   }
   console.error(
     [
-      `[supabase-key] The built JavaScript carries a publishable key the project does not use: ${foreign.join(", ")}`,
-      `The project's key is ${EXPECTED_PUBLISHABLE_KEY}. A build variable (Cloudflare → Settings → Build) or a Vite`,
-      "config change is overriding the env files; fix that and rebuild.",
+      `[supabase-key] The built JavaScript carries a key this build did not set: ${foreign.join(", ")}`,
+      `This build set ${expected}. Something is overriding the env files — a Vite config change, or a`,
+      "build command that skipped this check; fix that and rebuild.",
     ].join("\n"),
   );
   process.exit(1);
 }
-
-const env = process.env;
-const readEnvChain = () =>
-  envFileNames(MODE)
-    .map((name) => ({ name, text: readText(join(ROOT, name)) }))
-    .filter((file) => file.text !== undefined);
-
-let chain = readEnvChain();
-let layered = layerEnvFiles(chain);
 
 const baseUrl =
   env.VITE_SUPABASE_URL?.trim() ||
@@ -171,123 +180,122 @@ if (!baseUrl) {
 
 const url = settingsUrl(baseUrl);
 
-let sources = keysInUse(env, layered.values, layered.files);
+const sources = keySources(env, layered.values, layered.files);
 
-if (sources.length === 0) {
+if (!sources.envClient && !sources.envServer && !sources.fileClient && !sources.fileServer) {
   console.error(
-    "[supabase-key] The build has no Supabase publishable key: set VITE_SUPABASE_PUBLISHABLE_KEY and SUPABASE_PUBLISHABLE_KEY in .env.",
+    [
+      "[supabase-key] The build has no Supabase publishable key at all.",
+      `Set ${CLIENT_KEY_VAR} in Cloudflare → Workers & Pages → came-through-audio → Settings → Build →`,
+      "Build variables and secrets (that is where the build's keys belong now), or add it to .env.",
+    ].join("\n"),
   );
   process.exit(2);
 }
 
-let pinnedVerdict;
-const pinned = async () => {
-  if (!pinnedVerdict) pinnedVerdict = keyVerdict(await probe(url, EXPECTED_PUBLISHABLE_KEY));
-  return pinnedVerdict;
-};
+const verdicts = new Map();
+const keysToProbe = new Set(
+  [
+    sources.envClient,
+    sources.envServer,
+    sources.fileClient,
+    sources.fileServer,
+    { key: EXPECTED_PUBLISHABLE_KEY },
+  ]
+    .filter(Boolean)
+    .map((source) => source.key),
+);
+for (const key of keysToProbe) verdicts.set(key, keyVerdict(await probe(url, key)));
+const verdictOf = (key) => verdicts.get(key) ?? "unknown";
 
-const repairs = [];
-const failures = [];
+const describe = (verdict) =>
+  verdict === "live"
+    ? "is live"
+    : verdict === "retired"
+      ? 'is RETIRED (Supabase answers 401, so a page signing in with it fails with "Unregistered API key")'
+      : "could not be confirmed with the project";
 
-for (const source of sources) {
-  const verdict = keyVerdict(await probe(url, source.key));
-  const action = verdict === "live" ? "keep" : keyAction(source, verdict, await pinned());
-
-  if (action === "keep") {
-    if (verdict === "live" && source.key !== EXPECTED_PUBLISHABLE_KEY) {
-      console.warn(
-        `[supabase-key] ${source.name} (${source.from}) is live but is not the pinned key; if this is a rotation, put it in EXPECTED_PUBLISHABLE_KEY (src/lib/supabase-key.ts).`,
-      );
-    } else if (verdict === "live") {
-      console.log(`[supabase-key] ${source.name} (${source.from}) is live.`);
-    } else {
-      console.warn(
-        `[supabase-key] Could not confirm ${source.name} (${source.from}) with ${url}; not treating an unreachable project as a dead key.`,
-      );
-    }
-    continue;
-  }
-
-  if (action === "repair") {
+for (const source of [
+  sources.envClient,
+  sources.envServer,
+  sources.fileClient,
+  sources.fileServer,
+]) {
+  if (source)
     console.log(
-      `[supabase-key] ${source.name} (${source.from}) is RETIRED: Supabase answers 401 for it, so every sign-in would fail with "Unregistered API key".`,
+      `[supabase-key] ${source.name} (${source.from}) ${describe(verdictOf(source.key))}.`,
     );
-    repairs.push({ file: source.from, name: source.name });
-    continue;
-  }
+}
 
-  if (action === "warn") {
-    console.warn(
-      [
-        `[supabase-key] ${source.name} (${source.from}) is RETIRED, but the browser bundle does not carry it:`,
-        "sign-in in a page still works, and this deploy is not held back.",
-        "Server-side sign-in reads the Worker's own copy, which only the dashboard holds:",
-        "  Workers & Pages → came-through-audio → Settings → Variables and Secrets",
-        `  replace ${source.name} with ${EXPECTED_PUBLISHABLE_KEY}, then Deploy once.`,
-      ].join("\n"),
-    );
-    continue;
-  }
+const choice = chooseShippedKey(sources, verdictOf);
 
-  failures.push(
+if (choice.kind === "blocked") {
+  console.error(
     [
-      `[supabase-key] ${source.name} (${source.from}) is RETIRED and this build cannot rewrite it: Supabase answers 401 for it, so every sign-in would fail with "Unregistered API key".`,
-      source.from === "build environment"
-        ? [
-            "It is a Cloudflare build variable that the browser bundle would carry, so the deploy is stopped.",
-            "  Workers & Pages → came-through-audio → Settings → Build → Build variables and secrets",
-            `  replace ${source.name} with ${EXPECTED_PUBLISHABLE_KEY}`,
-            "  Settings → Variables and Secrets (the Worker's runtime copy, which server-side sign-in reads)",
-            "  replace it there too, then Deployments → this failed build → Retry.",
-          ].join("\n")
-        : `Supabase does not accept the pinned key either, so there is nothing safe to write into ${source.from}. Update EXPECTED_PUBLISHABLE_KEY in src/lib/supabase-key.ts.`,
-      "",
+      `[supabase-key] ${CLIENT_KEY_VAR} in the Cloudflare build environment is RETIRED, and Vite's environment beats`,
+      "every file, so this build would ship a sign-in that fails for every visitor.",
+      "Fix it in Cloudflare — no code change can override it:",
+      "  Workers & Pages → came-through-audio → Settings → Build → Build variables and secrets",
+      `  replace ${CLIENT_KEY_VAR} with the project's live publishable key`,
+      "  Settings → Variables and Secrets (the Worker's runtime copy, which server-side sign-in reads)",
+      "  replace it there too, then Deployments → this failed build → Retry.",
+    ].join("\n"),
+  );
+  process.exit(1);
+}
+
+if (choice.kind === "none") {
+  console.error(
+    [
+      "[supabase-key] Every publishable key this build can see is retired, so there is nothing safe to ship.",
+      "Put the project's live key in Cloudflare → Settings → Build → Build variables and secrets as",
+      `${CLIENT_KEY_VAR}, or update EXPECTED_PUBLISHABLE_KEY in src/lib/supabase-key.ts.`,
+    ].join("\n"),
+  );
+  process.exit(1);
+}
+
+console.log(
+  `[supabase-key] The bundle will carry the key from ${choice.from} (${describe(verdictOf(choice.key))}).`,
+);
+
+// A stale Cloudflare server key cannot be fixed from inside the build, but it is worth naming every time.
+if (sources.envServer && verdictOf(sources.envServer.key) === "retired") {
+  console.warn(
+    [
+      `[supabase-key] ${SERVER_KEY_VAR} in the Cloudflare build environment is RETIRED. This build used`,
+      `${choice.from} instead, so browser sign-in works, but server-side sign-in reads the Worker's own copy:`,
+      "  Workers & Pages → came-through-audio → Settings → Variables and Secrets",
+      `  replace ${SERVER_KEY_VAR} with ${choice.key}`,
+      `  Settings → Build → Build variables and secrets: replace it there too, then Deploy once.`,
     ].join("\n"),
   );
 }
 
-if (repairs.length > 0) {
+// The repo's copy is written to the key this build ships, so Vite bakes Cloudflare's value in even when Lovable's
+// `.env` says otherwise. Only lines that already exist are touched, plus the browser key when it is missing.
+const writes = [];
+const clientFile = sources.fileClient?.from ?? ".env";
+if (sources.fileClient?.key !== choice.key) {
+  writes.push({ file: clientFile, name: CLIENT_KEY_VAR });
+}
+if (sources.fileServer && sources.fileServer.key !== choice.key) {
+  writes.push({ file: sources.fileServer.from, name: SERVER_KEY_VAR });
+}
+
+if (writes.length > 0) {
   const byFile = new Map();
-  for (const repair of repairs) {
-    const before = byFile.get(repair.file) ?? readText(join(ROOT, repair.file)) ?? "";
-    byFile.set(repair.file, withEnvValue(before, repair.name, EXPECTED_PUBLISHABLE_KEY));
+  for (const write of writes) {
+    const before = byFile.get(write.file) ?? readText(join(ROOT, write.file)) ?? "";
+    byFile.set(write.file, withEnvValue(before, write.name, choice.key));
   }
   for (const [file, text] of byFile) writeFileSync(join(ROOT, file), text);
-
-  const repairedNames = new Set(repairs.map((repair) => repair.name));
-  chain = readEnvChain();
-  layered = layerEnvFiles(chain);
-  sources = keysInUse(env, layered.values, layered.files);
-
-  for (const source of sources.filter((entry) => repairedNames.has(entry.name))) {
-    const verdict = keyVerdict(await probe(url, source.key));
-    if (verdict !== "live") {
-      failures.push(
-        `[supabase-key] ${source.name} (${source.from}) is still not live after the repair, so the build will not ship it.`,
-      );
-    }
-  }
-
-  if (failures.length === 0) {
-    console.log(
-      [
-        `[supabase-key] Repaired ${[...byFile.keys()].join(", ")} with the project's pinned live publishable key.`,
-        'This build carries the working key. An editor save (Lovable\'s "Work in progress") rewrote the file,',
-        "so commit the repaired one — otherwise the next clone starts from the dead value again.",
-      ].join("\n"),
-    );
-  }
-}
-
-if (failures.length > 0) {
-  console.error(failures.join("\n"));
-  process.exit(1);
-}
-
-// The repair wrote the key into an env file; say which variable the worker's runtime copy should match.
-if (repairs.length > 0) {
   console.log(
-    `[supabase-key] The Worker's runtime ${SERVER_KEY_VAR} should carry the same key: Cloudflare → Settings → Variables and Secrets.`,
+    [
+      `[supabase-key] Wrote the key from ${choice.from} into ${[...byFile.keys()].join(", ")}, which Vite reads`,
+      "before it bakes the bundle. Cloudflare is the source of truth here, not the copy Lovable keeps rewriting;",
+      "commit the file so the next clone starts from the same key.",
+    ].join("\n"),
   );
 }
 
