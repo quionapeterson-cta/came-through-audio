@@ -147,17 +147,23 @@ let layered = layerEnvFiles(chain);
 // warning belongs to the pass before it.
 if (!VERIFY_BUILD) {
   for (const source of legacyServiceKeys(serviceKeySources(env, layered.values, layered.files))) {
+    // Name the copy that was actually found. A build reads the environment and the env files, never the Worker's
+    // runtime secret, so sending someone to Cloudflare over a legacy `.env.local` points them at a setting that may
+    // already be right.
+    const where =
+      source.from === "Cloudflare build environment"
+        ? "the build environment this build reads — Cloudflare → Workers & Pages → came-through-audio → Settings → Build → Build variables and secrets, or whichever environment ran this build"
+        : `${source.from} on this machine, so the next build starts from the secret key too`;
     console.warn(
       [
         `[supabase-key] ${SERVICE_KEY_VAR} (${source.from}) is the legacy service_role JWT, not the project's secret key.`,
         "Supabase still accepts it today, but it stops working when legacy JWT keys are retired — then every catalog",
         "read, webhook and server-side sign-in check answers 401. The browser bundle never carries this key, so this",
-        "warning does not block the build. Replace the legacy JWT with the project's Secret key (sb_secret_…) in:",
-        "  Workers & Pages → came-through-audio → Settings → Variables and Secrets (the Worker's own copy)",
-        "  Settings → Build → Build variables and secrets (the copy a build sees)",
-        source.from === "Cloudflare build environment"
-          ? "  any env file on a machine that builds this repo — a gitignored .env.local included, so no clone starts\n  from a legacy copy either."
-          : `  ${source.from} on this machine, so the next build starts from the secret key too.`,
+        "warning does not block the build.",
+        "Replace it with the project's Secret key (Supabase → Project Settings → API keys → Secret keys, sb_secret_…)",
+        `in ${where}.`,
+        "The Worker's runtime secret (Settings → Variables and Secrets) has to carry the same key, but a build cannot",
+        "read it, so this warning is not about that copy.",
       ].join("\n"),
     );
   }

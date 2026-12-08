@@ -276,9 +276,11 @@ deployed bundles answered sign-in with `401 Unregistered API key` for every brow
   Supabase retires legacy JWT keys, and then every server-side catalog read, webhook and sign-in check answers `401`.
   `serviceKeyKind` (`sb_secret_…` is the secret key, a three-part `eyJ…` is the legacy JWT, anything else is unknown) and
   `legacyServiceKeys` in `src/lib/supabase-key.ts`, with their test, name every copy the build can see; the pass before
-  Vite prints one warning per legacy copy, naming the Worker's runtime setting, the build settings and the env file of
-  the copy it found. `--verify-build` stays silent about it, because the built JavaScript is not where that key lives.
-  The warning prints no value, and the exit code is unchanged.
+  Vite prints one warning per legacy copy, naming the one place that copy lives — the build environment, or the env
+  file it came from — and noting that the Worker's runtime secret, which a build cannot read, must carry the same key.
+  So a warning about a gitignored `.env.local` is not a reason to change a Cloudflare setting, and a warning about the
+  build environment is. `--verify-build` stays silent about it, because the built JavaScript is not where that key
+  lives. The warning prints no value, and the exit code is unchanged.
 
 ### Every other secret the build and the Worker use (audited 2026-12-08)
 
