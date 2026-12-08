@@ -11,6 +11,20 @@
 
 <!-- LOVABLE:END -->
 
+## Change Only What Was Asked (always follow)
+
+- **A message is a brief, not a rewrite** (founder, 2026-12-08): change the files the request names and the few that
+  must move with them. Never regenerate, re-format, re-order or "tidy" a file nobody asked about, never run a formatter
+  over the repo, never bump a dependency, and never rewrite a `PLAN-*.md`, a migration or `db-check.sql` because a
+  change of your own made it look stale. A diff that touches files the request never mentioned is the bug.
+- **`.env` and its siblings belong to the founder** (founder, 2026-12-08): `.env`, `.env.development`,
+  `.env.production` and `.env.local` are written by the founder and the providers. Never regenerate them, never reorder
+  their lines, never add, swap or "fix" a Supabase key (`sb_publishable_…`, `sb_secret_…` or a legacy `eyJ…` JWT). A key
+  that comes back as a legacy JWT is an outage, so leave the file exactly as found.
+- **When a change really does reach further**, say which extra files and why in the reply, and make the smallest diff
+  that keeps the branch working. A "Work in progress" commit that carries files the request never mentioned is the
+  thing to stop, not a side effect to accept.
+
 ## Every Signature Is One Cursive (always follow)
 
 - **Every signature is set in Dancing Script** (founder, 2026-11-16): the legible cursive approved for the company

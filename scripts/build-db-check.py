@@ -38,6 +38,26 @@ for f in FILES:
 def later(f, pattern):
     return any(re.search(pattern, strip_comments(open(g).read()), re.I) for g in FILES if g > f)
 
+# Tables that are server-only on purpose: anon and authenticated must not hold a read privilege on them. The newest
+# GRANT/REVOKE of a read privilege wins, the way the database applies them in order.
+SERVER_ONLY_TABLES = {"soundcloud_spotlights"}
+
+def read_rights():
+    """(table, role) -> (file, 'GRANT' | 'REVOKE') for the newest read privilege statement on that table."""
+    last = {}
+    for f in FILES:
+        sql = strip_comments(open(f).read())
+        for verb, privs, tables, roles in re.findall(r"(GRANT|REVOKE)\s+([A-Z, ]+?)\s+ON\s+(?:TABLE\s+)?((?:public\.)?\w+(?:\s*,\s*(?:public\.)?\w+)*)\s+(?:TO|FROM)\s+([\w ,]+)", sql, re.I):
+            if not re.search(r"\b(SELECT|ALL)\b", privs, re.I):
+                continue
+            for t in [x.replace("public.", "").strip() for x in tables.split(",")]:
+                for role in [r.strip().lower() for r in roles.split(",")]:
+                    if role:
+                        last[(t, role)] = (f, verb.upper())
+    return last
+
+READ_RIGHTS = read_rights()
+
 def checks(f):
     sql = strip_comments(open(f).read())
     out = []  # (label, boolean SQL)
@@ -73,8 +93,24 @@ def checks(f):
             # Only SELECT is checked: some files grant broadly, then revoke writes.
             if not re.search(r"\b(SELECT|ALL)\b", privs, re.I):
                 continue
+            # A later file that revokes or re-grants this pair is the statement that counts.
+            if READ_RIGHTS.get((t, role.strip().lower())) != (f, "GRANT"):
+                continue
             priv = "SELECT"
             out.append((f"{priv} grant on {t} to {role}", f"coalesce(has_table_privilege({q(role)}, to_regclass({q('public.' + t)}), {q(priv)}), false)"))
+    # A revoked read is checked the other way round: the migration that took it away is only satisfied while the role
+    # still cannot read the table. This is what keeps a server-only table from quietly becoming readable again.
+    for verb, privs, tables, roles in re.findall(r"(GRANT|REVOKE)\s+([A-Z, ]+?)\s+ON\s+(?:TABLE\s+)?((?:public\.)?\w+(?:\s*,\s*(?:public\.)?\w+)*)\s+(?:TO|FROM)\s+([\w ,]+)", sql, re.I):
+        if verb.upper() != "REVOKE" or not re.search(r"\b(SELECT|ALL)\b", privs, re.I):
+            continue
+        for t in [x.replace("public.", "").strip() for x in tables.split(",")]:
+            for role in [r.strip().lower() for r in roles.split(",")]:
+                if role not in ("anon", "authenticated", "service_role"):
+                    continue
+                if READ_RIGHTS.get((t, role)) != (f, "REVOKE"):
+                    continue
+                has = f"coalesce(has_table_privilege({q(role)}, to_regclass({q('public.' + t)}), 'SELECT'), false)"
+                out.append((f"no SELECT on {t} for {role}", f"(to_regclass({q('public.' + t)}) IS NOT NULL AND NOT {has})"))
     # New enum values (ALTER TYPE ... ADD VALUE).
     for typ, val in re.findall(r"ALTER\s+TYPE\s+(?:public\.)?" + ident + r"\s+ADD\s+VALUE\s+(?:IF\s+NOT\s+EXISTS\s+)?'([^']+)'", sql, re.I):
         out.append((f"{typ} value {val}", f"EXISTS (SELECT 1 FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid WHERE t.typname = {q(typ)} AND e.enumlabel = {q(val)})"))
@@ -121,3 +157,17 @@ ORDER BY (missing IS NULL), migration;
 """
 open("db-check.sql", "w").write(sql)
 print(f"db-check.sql: {len(FILES)} migrations")
+
+# Refuse to bless a migration that hands a server-only table back to the public roles. db-check.sql would report the
+# grant as applied; this makes the regression fail the build instead of passing quietly.
+reopened = sorted(
+    f"{t} to {role}"
+    for (t, role), (_, verb) in READ_RIGHTS.items()
+    if t in SERVER_ONLY_TABLES and role in ("anon", "authenticated") and verb == "GRANT"
+)
+if reopened:
+    raise SystemExit(
+        "error: a migration grants a read on a server-only table: "
+        + ", ".join(reopened)
+        + ". Server-only tables keep anon/authenticated revoked; read them through an access-checked server function instead."
+    )
