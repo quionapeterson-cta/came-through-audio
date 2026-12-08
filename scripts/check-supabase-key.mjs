@@ -15,8 +15,9 @@
  *      `.env.production.local`) and the real environment, so a rewrite of any of them is seen.
  *   2. A file carrying a key Supabase no longer accepts is rewritten in place with the project's pinned live
  *      key, so an editor save cannot take sign-in down again: the build ships the working key instead of
- *      failing, and says so. A dead **build variable** cannot be repaired from inside the build, so that one
- *      stops the build with the dashboard step.
+ *      failing, and says so. A dead **build variable** that the browser bundle would carry cannot be repaired
+ *      from inside the build, so that one stops it; the Worker's own runtime copy only warns, because a build
+ *      here can neither ship it nor change it.
  *   3. `--verify-build` scans the JavaScript Vite actually emitted for a publishable key that is not the
  *      project's, which is the last place a wrong key could hide.
  *
@@ -215,12 +216,25 @@ for (const source of sources) {
     continue;
   }
 
+  if (action === "warn") {
+    console.warn(
+      [
+        `[supabase-key] ${source.name} (${source.from}) is RETIRED, but the browser bundle does not carry it:`,
+        "sign-in in a page still works, and this deploy is not held back.",
+        "Server-side sign-in reads the Worker's own copy, which only the dashboard holds:",
+        "  Workers & Pages → came-through-audio → Settings → Variables and Secrets",
+        `  replace ${source.name} with ${EXPECTED_PUBLISHABLE_KEY}, then Deploy once.`,
+      ].join("\n"),
+    );
+    continue;
+  }
+
   failures.push(
     [
       `[supabase-key] ${source.name} (${source.from}) is RETIRED and this build cannot rewrite it: Supabase answers 401 for it, so every sign-in would fail with "Unregistered API key".`,
       source.from === "build environment"
         ? [
-            "It is a Cloudflare build variable, which only the dashboard holds. Fix it there:",
+            "It is a Cloudflare build variable that the browser bundle would carry, so the deploy is stopped.",
             "  Workers & Pages → came-through-audio → Settings → Build → Build variables and secrets",
             `  replace ${source.name} with ${EXPECTED_PUBLISHABLE_KEY}`,
             "  Settings → Variables and Secrets (the Worker's runtime copy, which server-side sign-in reads)",

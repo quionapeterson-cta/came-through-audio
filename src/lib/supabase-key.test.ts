@@ -19,11 +19,23 @@ import {
 const LIVE = "sb_publishable_liveExampleKey000000000000000000";
 const RETIRED = "sb_publishable_retiredExampleKey000000000000";
 
-const fileKey = (key: string): KeySource => ({ name: CLIENT_KEY_VAR, key, from: ".env" });
+const fileKey = (key: string): KeySource => ({
+  name: CLIENT_KEY_VAR,
+  key,
+  from: ".env",
+  bundle: true,
+});
 const buildKey = (key: string): KeySource => ({
   name: CLIENT_KEY_VAR,
   key,
   from: "build environment",
+  bundle: true,
+});
+const serverBuildKey = (key: string): KeySource => ({
+  name: SERVER_KEY_VAR,
+  key,
+  from: "build environment",
+  bundle: false,
 });
 
 describe("parseEnvFile", () => {
@@ -86,8 +98,8 @@ describe("keysInUse", () => {
 
   it("reads both variables from the committed file when the build environment says nothing", () => {
     expect(keysInUse({}, file)).toEqual([
-      { name: CLIENT_KEY_VAR, key: LIVE, from: ".env" },
-      { name: SERVER_KEY_VAR, key: LIVE, from: ".env" },
+      { name: CLIENT_KEY_VAR, key: LIVE, from: ".env", bundle: true },
+      { name: SERVER_KEY_VAR, key: LIVE, from: ".env", bundle: false },
     ]);
   });
 
@@ -99,13 +111,23 @@ describe("keysInUse", () => {
   it("lets a build variable win over .env, the way Vite does", () => {
     const sources = keysInUse({ [CLIENT_KEY_VAR]: RETIRED }, file);
     expect(sources).toHaveLength(2);
-    expect(sources[0]).toEqual({ name: CLIENT_KEY_VAR, key: RETIRED, from: "build environment" });
-    expect(sources[1]).toEqual({ name: SERVER_KEY_VAR, key: LIVE, from: ".env" });
+    expect(sources[0]).toEqual({
+      name: CLIENT_KEY_VAR,
+      key: RETIRED,
+      from: "build environment",
+      bundle: true,
+    });
+    expect(sources[1]).toEqual({
+      name: SERVER_KEY_VAR,
+      key: LIVE,
+      from: ".env",
+      bundle: false,
+    });
   });
 
   it("falls back to the server variable for the client, like the app does", () => {
     const sources = keysInUse({}, { [SERVER_KEY_VAR]: LIVE });
-    expect(sources).toEqual([{ name: SERVER_KEY_VAR, key: LIVE, from: ".env" }]);
+    expect(sources).toEqual([{ name: SERVER_KEY_VAR, key: LIVE, from: ".env", bundle: true }]);
   });
 
   it("reports nothing when neither variable is set", () => {
@@ -137,8 +159,13 @@ describe("keyAction", () => {
     expect(keyAction(fileKey(RETIRED), "unknown", "live")).toBe("repair");
   });
 
-  it("stops a dead build variable, because only the dashboard holds it", () => {
+  it("stops a dead build variable the browser bundle would carry", () => {
     expect(keyAction(buildKey(RETIRED), "retired", "live")).toBe("fail");
+  });
+
+  it("only warns about a dead server copy, which no build here can reach", () => {
+    expect(keyAction(serverBuildKey(RETIRED), "retired", "live")).toBe("warn");
+    expect(keyAction(serverBuildKey(RETIRED), "unknown", "live")).toBe("keep");
   });
 
   it("does not stop the build for an unreachable project", () => {

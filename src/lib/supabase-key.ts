@@ -37,14 +37,19 @@ export type KeySource = {
    * gets in even when the committed file is correct — or the env file the value came from.
    */
   from: string;
+  /**
+   * Whether the browser bundle carries this value. Only a key that would be baked into the JavaScript can make
+   * sign-in fail for a visitor; the server's own copy is read by the Worker at runtime, from the dashboard.
+   */
+  bundle: boolean;
 };
 
 export type KeyProbe = { status: number } | { unreachable: string };
 
 export type KeyVerdict = "live" | "retired" | "unknown";
 
-/** What the build should do about one key: ship it, rewrite it, or stop. */
-export type KeyAction = "keep" | "repair" | "fail";
+/** What the build should do about one key: ship it, rewrite it, warn about it, or stop. */
+export type KeyAction = "keep" | "repair" | "warn" | "fail";
 
 export type EnvFileContents = { name: string; text: string };
 
@@ -109,7 +114,7 @@ function pick(
   name: string,
   serverFallback: boolean,
   files: Record<string, string>,
-): KeySource | undefined {
+): Omit<KeySource, "bundle"> | undefined {
   const fromEnvironment = env[name]?.trim();
   if (fromEnvironment) return { name, key: fromEnvironment, from: "build environment" };
   const fromFile = file[name]?.trim();
@@ -136,9 +141,10 @@ export function keysInUse(
 ): KeySource[] {
   const sources: KeySource[] = [];
   const client = pick(env, file, CLIENT_KEY_VAR, true, files);
-  if (client) sources.push(client);
+  if (client) sources.push({ ...client, bundle: true });
   const server = pick(env, file, SERVER_KEY_VAR, false, files);
-  if (server && !sources.some((source) => source.name === server.name)) sources.push(server);
+  if (server && !sources.some((source) => source.name === server.name))
+    sources.push({ ...server, bundle: false });
   return sources;
 }
 
@@ -159,17 +165,31 @@ export function keyVerdict(probe: KeyProbe): KeyVerdict {
 }
 
 /**
- * Keep a key that works, repair a file that carries a dead one, and stop for anything the build cannot fix.
+ * Keep a key that works, repair a file that carries a dead one, warn about one this build cannot reach, and stop
+ * only when a key that would reach the browser is dead.
  *
- * A build variable is not ours to rewrite — only the dashboard holds it — so a dead one stops the build with the
- * instruction. A file is ours: when the pinned key is live, the build writes it over the dead value, so an editor
- * save cannot take sign-in down again. `pinned` is what Supabase answered for `EXPECTED_PUBLISHABLE_KEY`.
+ * The distinction that matters is the bundle: `VITE_SUPABASE_PUBLISHABLE_KEY` is baked into the JavaScript, so a
+ * dead one fails sign-in for every visitor and has to stop the build. The Worker's own
+ * `SUPABASE_PUBLISHABLE_KEY` is a runtime secret set in the dashboard — a build here can neither ship it nor change
+ * it, so a dead copy warns and names the setting instead of holding the deploy back (which is exactly how commit
+ * `c6ae9642` went unpublished while the bundle it would have shipped carried a working key).
+ *
+ * A file is ours to rewrite: when the pinned key is live, the build writes it over a dead value, so an editor save
+ * cannot take sign-in down again. `pinned` is what Supabase answered for `EXPECTED_PUBLISHABLE_KEY`.
  */
 export function keyAction(source: KeySource, verdict: KeyVerdict, pinned: KeyVerdict): KeyAction {
   if (verdict === "live") return "keep";
-  if (source.from === "build environment") return verdict === "retired" ? "fail" : "keep";
-  if (verdict === "unknown" && source.key === EXPECTED_PUBLISHABLE_KEY) return "keep";
-  return pinned === "live" ? "repair" : "fail";
+
+  // Nothing this build does reaches the Worker's runtime copy, and the browser never sees it either.
+  if (!source.bundle && source.from === "build environment")
+    return verdict === "retired" ? "warn" : "keep";
+
+  if (source.from !== "build environment") {
+    if (verdict === "unknown" && source.key === EXPECTED_PUBLISHABLE_KEY) return "keep";
+    if (pinned === "live") return "repair";
+  }
+
+  return verdict === "retired" ? "fail" : "keep";
 }
 
 /**

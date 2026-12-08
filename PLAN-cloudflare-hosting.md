@@ -251,8 +251,13 @@ deployed bundles answered sign-in with `401 Unregistered API key` for every brow
   pinning it is safe) and reads every file Vite layers for a build — `.env`, `.env.local`, `.env.production`,
   `.env.production.local` — with the real environment winning over all of them. A file carrying a key Supabase answers
   `401` for is rewritten in place with the pinned key and the build continues, so an editor save can no longer take
-  sign-in down; a dead **build variable** is still a failure, because only the dashboard holds it, and the build log now
-  names that exact path. A live key that is not the pinned one only warns, so a real rotation is never blocked.
+  sign-in down. A live key that is not the pinned one only warns, so a real rotation is never blocked.
+- **Only a key the browser would carry can stop a deploy** (2026-12-08, the same day): stopping on the Worker's dead
+  runtime copy was the second half of the mistake, because that copy never enters the bundle and a build cannot change
+  it — the deploy it held back was shipping a working browser key. The check now separates them: a dead
+  `VITE_SUPABASE_PUBLISHABLE_KEY` (or a build variable standing in for it) fails the build, since every page would sign
+  in with it; a dead `SUPABASE_PUBLISHABLE_KEY` in the build environment warns and names Settings → Variables and
+  Secrets, where the Worker's runtime copy lives, and the bundle ships anyway.
 - **The emitted JavaScript is checked, not just the inputs** (2026-12-08): `node scripts/check-supabase-key.mjs
   --verify-build` runs after `vite build` and scans `.output/public/assets` (and the Vercel static dir) for every
   `sb_publishable_…` string, failing if the project's key is missing or a different one is there. It is the last place a
