@@ -6,7 +6,6 @@ import {
   IS_PRELAUNCH,
   LOCKED_BY_TESTER,
   TESTER_EVENT,
-  UNLOCKED_BY_TESTER,
   readTesterState,
   testerUnlocked,
   writeTesterState,
@@ -79,8 +78,9 @@ export function usePrelaunchGuard() {
   }, [readAccess]);
 
   const unlock = useCallback(() => {
-    writeTesterState(UNLOCKED_BY_TESTER);
-    setStored(UNLOCKED_BY_TESTER);
+    // Clear only the public-view preference. The HTTP-only server session remains the proof of tester access.
+    writeTesterState(null);
+    setStored(null);
   }, []);
 
   /** The banner's Lock: show this browser the public view again, session or not. */

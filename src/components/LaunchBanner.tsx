@@ -3,8 +3,7 @@ import { useRouterState } from "@tanstack/react-router";
 import { usePrelaunchGuard } from "@/hooks/usePrelaunchGuard";
 import { IS_PRELAUNCH } from "@/lib/prelaunch";
 
-// The whole gate follows these two: set IS_PRELAUNCH to false on launch day (or empty TESTER_PASSKEY to close passkey
-// entry), and nothing in this file renders.
+// Set IS_PRELAUNCH to false on launch day and nothing in this file renders. Tester approval stays on the server.
 export { IS_PRELAUNCH };
 
 const WAVE_CSS = `

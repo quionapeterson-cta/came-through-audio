@@ -63,7 +63,7 @@ export function HelpChat() {
   const path = (route || "").split("?")[0] ?? "";
   if (HIDDEN.some((r) => r.test(path))) return null;
   // The locked homepage is the sign and one door; the desk would be a second way in on the only page without one
-  // (founder, 2026-12-03). A tester link or a signed-in session brings the desk back with the homepage.
+  // (founder, 2026-12-03). Server-approved tester access or a signed-in session brings the desk back with the homepage.
   if (path === "/" && guard.locked) return null;
 
   async function ask(e?: FormEvent, question = text) {

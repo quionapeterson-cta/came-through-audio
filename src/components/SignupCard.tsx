@@ -214,8 +214,8 @@ export function SignupCard({
 
   /**
    * Sign-up is shut before launch (founder, 2026-11-12). Signing in stays open at all times, because locking a returning
-   * member out of their own account would be a bug rather than a launch guard. A tester follows a ?preview=true link or
-   * types the passkey here, and the normal form appears the moment that works.
+   * member out of their own account would be a bug rather than a launch guard. A tester types the passkey here, and
+   * the normal form appears only after the server approves it.
    */
   // An invite link is its own key: a co-writer opening a split sheet, a seat holder or a contract signer was invited by
   // us or by another member, and that private token is not a public sign-up. Locking it would stall real paperwork.

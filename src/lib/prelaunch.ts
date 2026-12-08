@@ -15,17 +15,16 @@ import { supabase } from "@/integrations/supabase/client";
 export const IS_PRELAUNCH = true;
 
 const STORE_KEY = "cta.prelaunch.unlocked";
-/** Chosen from the banner to see the public view while still signed in. */
+/** Chosen from the banner to see the public view while still signed in. This is a display preference, never authority. */
 export const LOCKED_BY_TESTER = "locked";
-export const UNLOCKED_BY_TESTER = "unlocked";
 
 /** What a visitor reads when they try to pay before launch. Nothing is ever charged. */
 export const PRELAUNCH_CHECKOUT_CLOSED =
   "Checkout isn't open yet — Came Through Audio is still in pre-launch, so nothing was charged. Check back soon, or contact support and we'll help.";
 
 /**
- * A tester is unlocked by a link, the passkey or their own session — unless they picked the public view, which has to
- * win over a session or the Lock button on the banner would do nothing while signed in.
+ * A tester is unlocked by server approval or their own verified account session — unless they picked the public view,
+ * which has to win over a session or the Lock button on the banner would do nothing while signed in.
  */
 export function testerUnlocked(stored: string | null, signedIn: boolean, serverApproved = false): boolean {
   if (stored === LOCKED_BY_TESTER) return false;
@@ -48,7 +47,7 @@ export function readTesterState(): string | null {
 /** Fires in this tab when a tester unlocks or locks, so the banner and the sign-up card never disagree. */
 export const TESTER_EVENT = "cta:prelaunch-changed";
 
-/** Session-scoped on purpose: a tester link unlocks this browser for this sitting, not forever. */
+/** Remembers only the tester's public-view preference for this tab; it cannot grant homepage access. */
 export function writeTesterState(value: string | null) {
   try {
     if (value) window.sessionStorage.setItem(STORE_KEY, value);
@@ -62,14 +61,6 @@ export function writeTesterState(value: string | null) {
     window.dispatchEvent(new Event(TESTER_EVENT));
   } catch {
     /* No window (tests): nothing to notify. */
-  }
-}
-
-export function previewInLink(search: string): boolean {
-  try {
-    return new URLSearchParams(search).get("preview") === "true";
-  } catch {
-    return false;
   }
 }
 

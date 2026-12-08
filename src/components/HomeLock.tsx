@@ -13,8 +13,7 @@ import { sendPasswordResetEmail } from "@/lib/auth-emails.functions";
 /**
  * The locked homepage (founder, 2026-12-03): before launch a visitor meets the shop sign and a way in, never the
  * product. The sign is the same pre-launch notice the banner carries; the card beside it is the one door — a sign-in
- * for the founder, staff and testers. A tester link (`?preview=true`) or the passkey still opens the real homepage,
- * and anyone signed in sees it as before.
+ * for the founder, staff and testers. The server-checked passkey or a verified account session opens the real homepage.
  */
 /** The lock screen's header: the brand and the pre-launch badge, shared with the neutral first paint. */
 export function HomeLockHeader() {

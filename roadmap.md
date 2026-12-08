@@ -58,6 +58,7 @@
 - [ ] Super Legend flagship badge (award logic deferred). Popup copy (exact): "SUPER LEGEND. You didn't just come through — you CAME THROUGH. Crown on. Cape on. Pen charged. You hold albums, live players, early mornings, late nights. This is Came Through Audio at full power. You are the super."
 
 ## Current selected security fixes
-- [ ] Fix server authorization for company signing links and confirmed-email contract invites.
-- [ ] Secure tester passkey/session checks without browser-storage or preview-link bypasses.
-- [ ] Preserve company-wide staff visibility, notifications and confetti; exclude super-admin tasks.
+- [x] Require a current super admin for company signing links.
+- [x] Limit contract invites to the signed-in account's confirmed email (verified live).
+- [x] Secure tester passkey/session checks without browser-storage or preview-link bypasses; 14 tests and browser refusal checks passed.
+- [ ] Restrict direct Spotlight table reads (blocked: the database migration was declined).
