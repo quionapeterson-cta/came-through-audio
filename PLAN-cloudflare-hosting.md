@@ -233,12 +233,31 @@ check is one request: `curl -H "apikey: <the key the built bundle carries>" http
 (Supabase → Project Settings → API keys), and both the committed `.env` and the Worker's runtime variable have to carry it;
 changing `.env` alone leaves server-side rendering on the dead one.
 
-**The build refuses a dead key now** (2026-12-08, after the same overwrite landed a second time): Lovable's "Work in
-progress" save (`3ab56610`, 2026-12-07) put the retired key back in `.env`, `main` carried it, and the deployed bundles
-answered sign-in with `401 Unregistered API key` for every browser. `npm run build` and `npm run build:vercel` now run
-`scripts/check-supabase-key.mjs` first: it reads the key exactly as Vite will (a build variable wins over `.env`), asks
-`<project>/auth/v1/settings`, and exits 1 on a `401`/`403`, so a deploy cannot ship a sign-in that fails. An unreachable
-project only warns — an outage is not a dead key. The rules live in `src/lib/supabase-key.ts` with their test.
+**The build checks, repairs and verifies the key now** (2026-12-08, after the same overwrite landed a second time):
+Lovable's "Work in progress" save (`3ab56610`, 2026-12-07) put the retired key back in `.env`, `main` carried it, and the
+deployed bundles answered sign-in with `401 Unregistered API key` for every browser.
+
+- **The first version of the check stopped the fix from shipping, which is how it was found.** Build `c6255c5a` for
+  commit `c6ae9642` ran at 04:44 UTC and failed in 29 seconds: `VITE_SUPABASE_PUBLISHABLE_KEY (.env) is live` and
+  `SUPABASE_PUBLISHABLE_KEY (build environment) is RETIRED`, then `error: script "build" exited with code 1`, so
+  `npx wrangler deploy` never ran and the Worker stayed on the version built from `3ab56610` (`3b66a79c`, 23:39 UTC).
+  The second key is a **Cloudflare build variable** created 2026-11-30, before the rotation — it is not in the repo, no
+  commit can change it, and it also feeds the Worker's runtime copy that `auth-middleware.ts` reads. The dashboard fix is
+  Workers & Pages → `came-through-audio` → Settings → **Build** → Build variables and secrets, and Settings →
+  **Variables and Secrets**, each `SUPABASE_PUBLISHABLE_KEY` replaced with the live key, then Retry on the failed build.
+- **Lovable's rewrite is repaired, not just refused** (2026-12-08): a build that stopped on the committed file would
+  still leave the site broken until someone edited `.env` by hand, which is exactly the loop that cost two days. The check
+  now pins the project's key in `EXPECTED_PUBLISHABLE_KEY` (`src/lib/supabase-key.ts`; a publishable key is public, so
+  pinning it is safe) and reads every file Vite layers for a build — `.env`, `.env.local`, `.env.production`,
+  `.env.production.local` — with the real environment winning over all of them. A file carrying a key Supabase answers
+  `401` for is rewritten in place with the pinned key and the build continues, so an editor save can no longer take
+  sign-in down; a dead **build variable** is still a failure, because only the dashboard holds it, and the build log now
+  names that exact path. A live key that is not the pinned one only warns, so a real rotation is never blocked.
+- **The emitted JavaScript is checked, not just the inputs** (2026-12-08): `node scripts/check-supabase-key.mjs
+  --verify-build` runs after `vite build` and scans `.output/public/assets` (and the Vercel static dir) for every
+  `sb_publishable_…` string, failing if the project's key is missing or a different one is there. It is the last place a
+  wrong key could hide, after a build variable, a mode file or a Vite config change. An unreachable project still only
+  warns — an outage is not a dead key. The rules live in `src/lib/supabase-key.ts` with their test.
 
 ### Domain challenge (measured 2026-11-30)
 
