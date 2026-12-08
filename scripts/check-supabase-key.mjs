@@ -21,7 +21,9 @@
  *      Vite reads last, so Cloudflare wins without editing a tracked file.
  *   4. Stops the build only when Cloudflare's own browser key is retired, because Vite's environment beats every
  *      file and nothing here can replace it.
- *   5. `--verify-build` scans the JavaScript Vite actually emitted and fails if it carries any other key.
+ *   5. `--verify-build` scans the JavaScript Vite actually emitted and fails unless it carries the selected key.
+ *      Unused legacy variables can inject another publishable key into Vite's env object; those are not the
+ *      sign-in client's key and must not fail an otherwise correct build.
  *
  * The rules live in src/lib/supabase-key.ts with their test; this file only reads, writes, asks and prints.
  * Exits 0 when the bundle has a usable key, 1 when it cannot, and 2 when the build has no key or no URL at all.
@@ -36,6 +38,8 @@ const TIMEOUT_MS = 10_000;
 const MODE = "production";
 const VERIFY_BUILD = process.argv.includes("--verify-build");
 const BUILD_DIRS = [
+  // Vite 8 + Nitro's Cloudflare build emits the browser bundle here.
+  "dist/client/assets",
   ".output/public/assets",
   ".vercel/output/static/assets",
   ".vercel/output/public/assets",
@@ -113,7 +117,6 @@ const {
   SERVER_KEY_VAR,
   chooseShippedKey,
   envFileNames,
-  foreignKeys,
   keySources,
   keyVerdict,
   keyWrites,
@@ -147,8 +150,7 @@ if (VERIFY_BUILD) {
       javascriptUnder(join(ROOT, dir)).flatMap((file) => publishableKeysIn(readText(file) ?? "")),
     ),
   );
-  const foreign = foreignKeys([...found], expected);
-  if (found.size > 0 && foreign.length === 0) {
+  if (found.has(expected)) {
     console.log("[supabase-key] The built JavaScript carries the key this build set.");
     process.exit(0);
   }
@@ -160,7 +162,7 @@ if (VERIFY_BUILD) {
   }
   console.error(
     [
-      `[supabase-key] The built JavaScript carries a key this build did not set: ${foreign.join(", ")}`,
+      `[supabase-key] The built JavaScript does not carry the key this build set: ${[...found].join(", ")}`,
       `This build set ${expected}. Something is overriding the env files — a Vite config change, or a`,
       "build command that skipped this check; fix that and rebuild.",
     ].join("\n"),
