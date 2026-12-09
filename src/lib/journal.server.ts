@@ -1610,6 +1610,19 @@ export async function openOrder(
 }
 
 /**
+ * Drops an order that never reached Checkout, so a refused attempt leaves no dead "Awaiting payment" row in the buyer's
+ * orders. The filters keep a paid order and one that already has a session (founder, 2026-12-09).
+ */
+export async function discardOrder(db: Db, id: string) {
+  await db
+    .from("beat_orders")
+    .delete()
+    .eq("id", id)
+    .is("paid_at", null)
+    .is("stripe_session_id", null);
+}
+
+/**
  * Offers (20261207233000_beat-offers.sql): a buyer names a price for one licence and the producer answers it. Every
  * status write is a conditional update from `pending`, so a double click answers an offer once, and an answered offer is
  * never reopened. RLS lets the two parties read their rows; these checks are what let them write one.

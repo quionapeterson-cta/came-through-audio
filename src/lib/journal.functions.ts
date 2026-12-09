@@ -39,6 +39,7 @@ import {
   dealByToken,
   clearBeatFile,
   deleteBeat,
+  discardOrder,
   deleteMemo,
   deleteSong,
   createBeatOffer,
@@ -1169,6 +1170,11 @@ export const buyProducerBeat = createServerFn({ method: "POST" })
       amountCents: amount,
       buyerId: context.userId,
       orderId: order.id,
+    }).catch(async (error: unknown) => {
+      // The beat page stays put when the producer can't take money yet, so drop the order that never reached Stripe
+      // instead of stacking another "Awaiting payment" row (founder, 2026-12-09).
+      await discardOrder(client, order.id);
+      throw error;
     });
   });
 
