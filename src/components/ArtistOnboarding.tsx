@@ -33,6 +33,7 @@ import {
   type Metadata,
 } from "@/lib/metadata";
 import { isBadgeImage } from "@/lib/badges";
+import { artUrl } from "@/lib/art-url";
 import { isBmi } from "@/lib/audit";
 import { PUBLISHING_LABEL } from "@/lib/readiness";
 import {
@@ -99,11 +100,15 @@ export function ArtistAvatar({
   className?: string;
 }) {
   // Badges are shown whole so wide artwork is never cropped; photos stay round.
+  // The picture is asked for through artUrl (founder, 2026-12-09): a badge is stored as its literal /icons/ path, and
+  // only artUrl knows to read it from the bucket. Rendered raw, every choice drew as a broken image on the live site.
   if (isBadgeImage(src))
-    return <img src={src} alt="Profile badge" className={`${className} object-contain`} />;
+    return (
+      <img src={artUrl(src ?? "")} alt="Profile badge" className={`${className} object-contain`} />
+    );
   return src ? (
     <img
-      src={src}
+      src={artUrl(src)}
       alt="Profile"
       className={`${className} rounded-full border-2 border-primary bg-card object-cover`}
     />
@@ -158,6 +163,7 @@ export function ArtistOnboarding({
   welcome = false,
   seatArtist,
   canAddArtist = false,
+  canEmbed = true,
 }: {
   userId: string;
   open: boolean;
@@ -173,6 +179,8 @@ export function ArtistOnboarding({
   seatArtist?: { name: string } | null;
   /** Add-on artist seats are a paid feature: a free account has no one to add, so the option is never shown to it. */
   canAddArtist?: boolean;
+  /** A plan that can embed, so the last step may promise embedding; a Free account is told it saves its setup. */
+  canEmbed?: boolean;
 }) {
   // Another account's defaults: no name-change limit (that rule is the artist's own) and no write to their name columns.
   const other = seatArtist?.name ?? "";
@@ -466,7 +474,7 @@ export function ArtistOnboarding({
 
         {step === 0 && (
           <div className="space-y-4 text-center">
-            <img src={FIRST_BADGE} alt="Your first badge" className="mx-auto h-28 w-28" />
+            <img src={artUrl(FIRST_BADGE)} alt="Your first badge" className="mx-auto h-28 w-28" />
             <DialogHeader>
               <DialogTitle className="text-center text-2xl">
                 Hi {ob.stageName || "there"}!
@@ -652,7 +660,7 @@ export function ArtistOnboarding({
                   onClick={() => setOb((o) => ({ ...o, avatar: b.src }))}
                   className={`flex flex-col items-center gap-2 rounded-xl border-2 p-3 text-xs ${ob.avatar === b.src ? "border-primary bg-accent/40" : "border-border hover:border-primary"}`}
                 >
-                  <img src={b.src} alt="" className="h-10 w-10 object-contain" />
+                  <img src={artUrl(b.src)} alt="" className="h-10 w-10 object-contain" />
                   {b.label}
                 </button>
               ))}
@@ -668,7 +676,7 @@ export function ArtistOnboarding({
                   onClick={() => setOb((o) => ({ ...o, avatar: b.src }))}
                   className={`flex flex-col items-center gap-2 rounded-xl border-2 p-3 text-xs ${ob.avatar === b.src ? "border-primary bg-accent/40" : "border-border hover:border-primary"}`}
                 >
-                  <img src={b.src} alt="" className="h-10 w-10 object-contain" />
+                  <img src={artUrl(b.src)} alt="" className="h-10 w-10 object-contain" />
                   {b.label}
                 </button>
               ))}
@@ -1022,7 +1030,9 @@ export function ArtistOnboarding({
             <Nav
               onBack={() => setStep(3)}
               onNext={finish}
-              nextLabel={firstRun ? "Save & start embedding" : "Save & exit"}
+              nextLabel={
+                firstRun ? (canEmbed ? "Save & start embedding" : "Save & finish setup") : "Save & exit"
+              }
             />
           </div>
         )}

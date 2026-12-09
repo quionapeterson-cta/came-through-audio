@@ -193,7 +193,7 @@ function ProfilePage() {
             onClick={() =>
               ob?.avatar &&
               setViewing({
-                src: ob.avatar,
+                src: artUrl(ob.avatar),
                 name,
                 round: !isBadgeImage(ob.avatar),
                 share: { ctx: "profile", artist: names.artist, genre: profile?.primaryGenre },

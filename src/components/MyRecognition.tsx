@@ -3,6 +3,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { Lock } from "lucide-react";
 import { myRecognition } from "@/lib/recognition.functions";
 import type { StaffBadgeState } from "@/lib/staff-badges";
+import { artUrl } from "@/lib/art-url";
 
 const ORDER = ["Department", "Welcome", "Tenure"];
 
@@ -70,7 +71,7 @@ function Badge({ b }: { b: StaffBadgeState }) {
     <li className="flex flex-col items-center gap-2 text-center" title={b.how}>
       <span className="relative flex aspect-square w-full items-center justify-center">
         <img
-          src={b.src}
+          src={artUrl(b.src)}
           alt=""
           loading="lazy"
           className={`h-full w-full object-contain ${b.earned ? "drop-shadow-lg" : "opacity-30 grayscale"}`}

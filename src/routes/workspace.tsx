@@ -110,6 +110,7 @@ import {
 import { BadgeWatcher } from "@/components/Badges";
 import { Confetti } from "@/components/Confetti";
 import { celebrateReturn } from "@/lib/celebrate";
+import { artUrl } from "@/lib/art-url";
 import { rememberReturn } from "@/lib/password";
 import { BadgeViewer } from "@/components/BadgeViewer";
 import type { ShareInfo } from "@/components/BadgeCelebration";
@@ -563,12 +564,12 @@ function Workspace() {
       live = false;
     };
   }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  // The setup walkthrough (embed defaults, catalog profile) is for plans that can embed. Free accounts skip it and
-  // land on the Royalties and Registrations; it opens the first time they upgrade.
+  // The setup walkthrough (embed defaults, catalog profile) opens for every plan on the first visit that has no saved
+  // setup, Free included (founder, 2026-12-09). The Genesis Crown is claimed on its last step, so a Free account that
+  // never saw the walkthrough held no badge at all and had no way to claim one.
   useEffect(() => {
-    if (billingLoaded && onboardSynced && !onboard?.done && hasTier(tier, "plus"))
-      setProfileOpen(true);
-  }, [billingLoaded, onboardSynced, onboard?.done, tier]);
+    if (billingLoaded && onboardSynced && !onboard?.done) setProfileOpen(true);
+  }, [billingLoaded, onboardSynced, onboard?.done]);
   const upgrade = () => document.getElementById("plans-trigger")?.click();
   const openQuickCheck = () => {
     setTab("health");
@@ -594,7 +595,10 @@ function Workspace() {
       freeStartAsked.current = true;
       return;
     }
-    // Never stack it over the setup walkthrough or a seat welcome that is already asking for an answer.
+    // The setup walkthrough comes first (founder, 2026-12-09): the Genesis Crown is claimed on its last step, so the free
+    // doors never open on top of it or before it.
+    if (!onboard?.done) return;
+    // Never stack it over a seat welcome that is already asking for an answer.
     if (profileOpen || seatsOpen || seatWelcome) return;
     // A member who opened their Journal or a shared song has already picked a door: the welcome must never drop over
     // the work they are reading (founder, 2026-12-07, found with an invited co-writer on a shared page).
@@ -617,7 +621,7 @@ function Workspace() {
       return;
     }
     if (!seen) setFreeStart(true);
-  }, [user, billingLoaded, onboardSynced, realTier, profileOpen, seatsOpen, seatWelcome]);
+  }, [user, billingLoaded, onboardSynced, onboard?.done, realTier, profileOpen, seatsOpen, seatWelcome]);
   const chooseFreeStart = (where: FreeStartPick) => {
     if (user) {
       try {
@@ -974,6 +978,7 @@ function Workspace() {
           firstRun={!onboard?.done}
           welcome={seatWelcome}
           canAddArtist={realTier !== "free"}
+          canEmbed={canCatalog}
           onSaved={(o) => {
             setOnboard(o);
             setSeatWelcome(false);
@@ -1094,7 +1099,7 @@ function Workspace() {
             {/* Full-width, directly under the artist-name header; it stays until opened, snoozed or completed. */}
             <WorkspaceReminderStrip />
             <BadgeViewer
-              src={viewAvatar ? onboard?.avatar : undefined}
+              src={viewAvatar ? artUrl(onboard?.avatar ?? "") : undefined}
               round={!isBadgeImage(onboard?.avatar)}
               onClose={() => setViewAvatar(false)}
               about={(() => {

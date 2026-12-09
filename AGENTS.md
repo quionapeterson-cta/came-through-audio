@@ -117,6 +117,11 @@ Script"`), `SIGNATURE_CSS` for the screen, `SIGNATURE_FILE` for the `.ttf` a PDF
   Journal" in `ensureBook`, and a member's own rename is never overwritten again. Never put it behind a tier — it is a Free
   feature in the plan chart (`PLAN_FEATURES`) and opens for a Free account like any other tab. Deep links that still
   say `?tab=learn&journal=…` open the Journal tab, and the Journal's own addresses use `?tab=journal`.
+- **The profile setup opens for every plan, Free first** (founder, 2026-12-09): the walkthrough in the workspace is no
+  longer gated on `hasTier(tier, "plus")`, because the Genesis Crown is claimed on its last step and a Free account that
+  never saw it held no badge at all. It opens on the first visit with no saved setup, before `FreeStartChooser`, which
+  waits (`!onboard?.done`) instead of stacking over it. Its last button says "Save & finish setup" where the plan cannot
+  embed (`canEmbed`).
 - **A free member picks their first door** (founder, 2026-12-07): the first time a Free account opens the workspace,
   `FreeStartChooser` names what is actually free — the Journal (with "Write a new song"), a Royalty Health Check and
   signing a split sheet — and nothing moves until they click their choice. The choice is remembered per account in that
@@ -368,6 +373,13 @@ Script"`), `SIGNATURE_CSS` for the screen, `SIGNATURE_FILE` for the `.ttf` a PDF
   its test. Marking the art uploaded in R2 is still the founder's alone, because the upload is: nothing uploads itself.
   Until the founder seat is claimed the first super admin may decide, so a fresh environment is never locked out. Never
   let the submitter approve their own idea.
+- **Every badge picture is drawn through `artUrl()`** (founder, 2026-12-09): the profile-image choices, the welcome
+  badge, the header avatar and the staff shelf in `MyRecognition` rendered their literal `/icons/...png` paths, so with
+  `VITE_ART_BASE` set they asked the site for files the build prunes and drew as broken images. A badge saved as an
+  avatar is stored as the literal path and becomes a URL only in `artUrl()` — never render one raw.
+- **A picture that cannot load shows a clean plaque** (founder, 2026-12-09): `installArtFallback` tries the local copies,
+  then swaps in a soft grey SVG plaque (`data:image/svg+xml`), so a missing upload never shows the browser's
+  broken-picture mark. A badge's art still belongs in the bucket; the plaque is the safety net, not the fix.
 - **Every badge upload has a transparent background** (founder, 2026-11-05): no white box, no solid plate, no baked
   shadow or gradient behind the art, and no cropping the glyph to fill the canvas. A badge sits on the app's dark
   surface, so anything opaque reads as a square behind it. The same rule covers badge art on the homepage and in emails.
