@@ -130,6 +130,26 @@ export const MLC_ROLE: Record<WriterRole, string> = {
 export const writerRole = (r?: string): WriterRole =>
   (WRITER_ROLES as readonly string[]).includes(r ?? "") ? (r as WriterRole) : "Author/Composer";
 
+/**
+ * An IPI name number is 9 to 11 digits, or blank. This is the only rule for one (founder, 2026-12-09): the contributor
+ * rows and the message a save gives use it, so the catalog, the embed form and a profile default all read the same way.
+ */
+export const ipiWellFormed = (value: string | undefined) => !value?.trim() || /^\d{9,11}$/.test(value.trim());
+
+/** The rows whose IPI is not 9 to 11 digits, named the way the member reads them: "Writers: Ann Lee". */
+export function ipiProblems(m: Pick<Metadata, "writers" | "composers" | "publishers">): string[] {
+  const groups = [
+    ["Writers", m.writers],
+    ["Composers", m.composers],
+    ["Publishers", m.publishers],
+  ] as const;
+  return groups.flatMap(([label, rows]) =>
+    (rows ?? [])
+      .filter((r) => !ipiWellFormed(r.ipi))
+      .map((r) => `${label}: ${creditName(r) || "a contributor without a name"}`),
+  );
+}
+
 export const contributorSchema = z.object({
   /** Producer/publisher name. Writers use legalName; their `name` only holds entries saved before that (see withLegalName). */
   name: z.string().trim(),
@@ -139,7 +159,7 @@ export const contributorSchema = z.object({
     .string()
     .trim()
     .default("")
-    .refine((value) => !value || /^\d{9,11}$/.test(value), "IPI numbers are 9–11 digits."),
+    .refine(ipiWellFormed, "IPI numbers are 9–11 digits."),
   percentage: z
     .string()
     .trim()

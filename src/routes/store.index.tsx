@@ -33,13 +33,13 @@ export const Route = createFileRoute("/store/")({
       {
         name: "description",
         content:
-          "The official Came Through Audio Beat Store. Hear a preview, see the lease, trackout and exclusive prices, and license a beat from a Came Through Audio producer.",
+          "Pick a Beat, the official Came Through Audio shop. Hear a preview, see the lease, trackout and exclusive prices, and license a beat from a Came Through Audio producer.",
       },
       { property: "og:title", content: `${STORE_NAME} — Came Through Audio` },
       {
         property: "og:description",
         content:
-          "The official beat store: every public beat from Came Through Audio producers, with previews and license prices.",
+          "Every public beat from Came Through Audio producers, with previews and license prices.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
@@ -78,7 +78,7 @@ function StorePage() {
 
         <header className="mt-10 max-w-2xl">
           <p className="text-[10px] font-bold uppercase tracking-[0.3em] text-[#6f9dff]">
-            Official beat store
+            Pick a Beat
           </p>
           <h1 className="mt-2 text-3xl font-black leading-tight sm:text-4xl">{STORE_NAME}</h1>
           <p className="mt-3 text-sm leading-relaxed text-white/70">

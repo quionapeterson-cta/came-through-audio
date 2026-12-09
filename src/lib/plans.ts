@@ -262,7 +262,7 @@ export const PLAN_FEATURES: Feature[] = [
   {
     group: "Collaboration & registration",
     from: "free",
-    title: "Songwriter's Journal",
+    title: "CTA Studio",
     tip: "A songwriting book for every member at no cost: a cover and a page per song, lyric blocks with syllable counts, a piano and chord engine, voice memos, stickers, and co-writer invites with the writers' shares. Free on every plan, including Free.",
   },
   {

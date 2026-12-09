@@ -207,11 +207,12 @@ export const Route = createFileRoute("/workspace")({
 const tabs = [
   // Order (founder, 2026-10-25): the Hub sits right after My Catalog (they work together), Split Sheets right before Contracts.
   // The Songwriter's Journal is its own tab, fourth and before Split Sheets (founder, 2026-12-07): it was inside
-  // Contracts & Blueprints, where a free member had to find it before they could write anything down.
+  // Contracts & Blueprints, where a free member had to find it before they could write anything down. It is named
+  // CTA Studio (founder, 2026-12-09).
   { id: "embed", label: "Embed Metadata", icon: FileAudio },
   { id: "catalog", label: "My Catalog", icon: Disc3 },
   { id: "health", label: "Royalties and Registrations", icon: Activity },
-  { id: "journal", label: "Songwriter's Journal", icon: Star },
+  { id: "journal", label: "CTA Studio", icon: Star },
   { id: "protect", label: "AI Protection Hub", icon: ShieldCheck },
   { id: "splits", label: "Split Sheets", icon: FileSignature },
   { id: "learn", label: "Contracts & Blueprints", icon: GraduationCap },
@@ -648,7 +649,7 @@ function Workspace() {
     freeReportRouted.current = true;
     goJournal();
     toast.info(
-      "Your report is saved in My reports. The Songwriter's Journal is free — it's open for you now.",
+      "Your report is saved in My reports. CTA Studio is free — it's open for you now.",
     );
   };
   const studio = useStudioMode();

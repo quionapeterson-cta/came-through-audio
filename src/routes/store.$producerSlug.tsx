@@ -27,7 +27,7 @@ export const Route = createFileRoute("/store/$producerSlug")({
     if (!producer) {
       return {
         meta: [
-          { title: "Beat store — Came Through Audio" },
+          { title: "Pick a Beat — Came Through Audio" },
           { name: "robots", content: "noindex" },
         ],
       };

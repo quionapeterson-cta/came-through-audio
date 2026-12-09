@@ -298,20 +298,28 @@ export async function saveSeatArtistDefaults(
 
 const hasName = (rows?: Contributor[]) => (rows ?? []).filter(creditName);
 
-/** Fresh embed form with the saved profile applied (values stay editable). */
+/** Saved people with the IPI left out: the draft builder never puts one into the embed form. */
+const withoutIpi = (rows?: Contributor[]) => (rows ?? []).map((r) => ({ ...r, ipi: "" }));
+
+/**
+ * Fresh embed form with the saved profile applied (values stay editable). The IPI name number is a Catalog Defaults
+ * answer (founder, 2026-12-09): it is left out of the rows here, so the embed form has no IPI to check. A writer saved
+ * with no name under an IPI is left out of a fresh embed form too, because the form would draw no field for its IPI.
+ */
 export function withProfile(p: ArtistProfile | null): Metadata {
   const base = emptyMetadata();
   if (!p) return base;
   const rows = (r?: Contributor[]) => (hasName(r).length ? hasName(r) : [emptyContributor()]);
   // Blank profile answers keep the song's own defaults (e.g. a blank master share stays 100%, not empty).
   const set = Object.fromEntries(Object.entries(p).filter(([, v]) => v !== "" && v !== undefined));
+  const embedRows = (r?: Contributor[]) => withoutIpi(hasName(r));
   return {
     ...base,
     ...set,
-    writers: rows(p.writers),
-    composers: rows(p.composers),
-    producers: rows(p.producers),
-    publishers: rows(p.publishers),
+    writers: embedRows(p.writers).length ? embedRows(p.writers) : [emptyContributor()],
+    composers: embedRows(p.composers).length ? embedRows(p.composers) : [emptyContributor()],
+    producers: rows(withoutIpi(p.producers)),
+    publishers: embedRows(p.publishers).length ? embedRows(p.publishers) : [emptyContributor()],
   };
 }
 

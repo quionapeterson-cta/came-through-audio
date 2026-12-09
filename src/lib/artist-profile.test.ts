@@ -64,6 +64,29 @@ describe("withOwnWriter", () => {
   });
 });
 
+describe("the embed form's start", () => {
+  const profile = {
+    writers: [
+      { ...emptyContributor(), legalName: "Ann Lee", pro: "BMI", ipi: "12345678", percentage: "100" },
+      { ...emptyContributor(), pro: "BMI", ipi: "87654321" },
+    ],
+    publishers: [{ ...emptyContributor(), name: "Lee Songs", pro: "BMI", ipi: "12" }],
+  };
+  it("leaves the IPI out, so a catalog default's IPI never reaches the embed tab", async () => {
+    const { withProfile } = await import("@/lib/artist-profile");
+    const m = withProfile(profile);
+    expect(m.writers.map((w) => [w.legalName, w.pro, w.ipi, w.percentage])).toEqual([
+      ["Ann Lee", "BMI", "", "100"],
+    ]);
+    expect(m.publishers.map((p) => [p.name, p.ipi])).toEqual([["Lee Songs", ""]]);
+  });
+  it("keeps a default writer with a name but never one with only an IPI", async () => {
+    const { withProfile } = await import("@/lib/artist-profile");
+    const m = withProfile(profile);
+    expect(m.writers.some((w) => !w.legalName && w.ipi)).toBe(false);
+  });
+});
+
 describe("withProfileFilled", () => {
   const profile = {
     label: "Came Through Audio",

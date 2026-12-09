@@ -354,7 +354,7 @@ export function Journal({ userId, onUpgrade }: { userId: string; onUpgrade: () =
             variant={hub === "beats" ? "default" : "outline"}
             onClick={() => setHub("beats")}
           >
-            <Music className="h-4 w-4" /> Beat store
+            <Music className="h-4 w-4" /> Pick a Beat
           </Button>
         </div>
         <p className="text-xs text-muted-foreground">
@@ -528,9 +528,9 @@ function Cover({
 
   return (
     <div className="space-y-6">
-      {/* The journal names itself above the book, not on it (founder, 2026-12-07). */}
+      {/* The journal names itself above the book, not on it (founder, 2026-12-07), as CTA Studio (founder, 2026-12-09). */}
       <p className="text-center text-[10px] font-bold uppercase tracking-[0.35em] text-muted-foreground">
-        Came Through Audio · Songwriter’s Journal
+        Came Through Audio · CTA Studio
       </p>
       <div
         className="relative min-h-[440px] overflow-hidden rounded-[28px] border-2 p-6 pb-24 shadow-2xl sm:min-h-[560px] sm:p-10"
@@ -1156,7 +1156,7 @@ function SongSheet({
     await fnReminder({ data: { songId: song.id, reminderAt: dueAt } });
     reminders?.add({
       title: `Revisit & polish “${title || "Untitled"}”`,
-      note: `${label} · Songwriter's Journal`,
+      note: `${label} · CTA Studio`,
       dueAt,
       destination: "general",
       contextType: "custom",
@@ -2824,7 +2824,7 @@ function BeatHub({ userId, focusBeatId }: { userId: string; focusBeatId?: string
       {beats.some((b) => b.isMine) ? <PayoutCard /> : null}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="text-lg font-bold">Beat store</h3>
+          <h3 className="text-lg font-bold">Pick a Beat</h3>
           <p className="text-sm text-muted-foreground">
             Lease or buy a beat with your legal name, PRO and IPI on the license.
           </p>

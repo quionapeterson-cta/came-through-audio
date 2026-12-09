@@ -128,7 +128,7 @@ describe("producer shelves", () => {
 
   it('names the shelf "[Stage Name] Beats"', () => {
     expect(producerStoreTitle("Karma Came")).toBe("Karma Came Beats");
-    expect(producerStoreTitle("")).toBe("Beat store");
+    expect(producerStoreTitle("")).toBe("Pick a Beat");
   });
 
   it("lists the signed roster first", () => {

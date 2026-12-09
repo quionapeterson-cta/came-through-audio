@@ -21,6 +21,7 @@ import {
   creditChoice,
   fromCreditChoice,
   emptyContributor,
+  emptyMetadata,
   GENRES,
   GENRE_GROUPS,
   MASTER_BASES,
@@ -28,6 +29,7 @@ import {
   RELEASE_TYPES,
   WRITER_ROLES,
   writerRole,
+  ipiProblems,
   percentInput,
   type Contributor,
   type Metadata,
@@ -263,6 +265,13 @@ export function ArtistOnboarding({
 
   async function save() {
     setConfirmName(false);
+    // The IPI name number is a Catalog Defaults answer (founder, 2026-12-09), so it is checked here, where its field sits.
+    const badIpi = ipiProblems({ ...emptyMetadata(), ...p });
+    if (badIpi.length) {
+      toast.error(`An IPI name number is 9 to 11 digits. Check ${badIpi.join(", ")}.`);
+      if (step !== 4) setStep(4);
+      return;
+    }
     const stage = newName();
     const final: Onboarding = { ...ob, stageName: stage, done: true, welcomed: true };
     // Artist name changes are limited (see artist_name_status); the database has the final say.
@@ -887,8 +896,9 @@ export function ArtistOnboarding({
                   The more you fill in now, the less you type later.
                 </span>{" "}
                 Your writer, publisher and registration details carry over to every catalog entry,
-                split sheet, agency export and Royalty Health Check. Missing a PRO, IPI or
-                publisher? Leave it blank and add it after you register.
+                split sheet, agency export and Royalty Health Check. The IPI name number is saved
+                here only, never in the embed form. Missing a PRO, IPI or publisher? Leave it blank
+                and add it after you register.
               </DialogDescription>
             </DialogHeader>
             <ProfileProgress ob={ob} p={p} />

@@ -1,14 +1,14 @@
 import { SITE_URL } from "./email-layout";
 
 /**
- * The beat storefronts (founder, 2026-12-07, extended 2026-12-08): `/store` is the official Came Through Audio Beat
- * Store, and `/store/<producer-slug>` is one producer's own shelf, named after their stage name. A beat's own page is
- * still `/beat/<slug>`; the stores are the shelves those cards sit on.
+ * The beat storefronts (founder, 2026-12-07, extended 2026-12-08): `/store` is the official shop, called Pick a Beat
+ * (founder, 2026-12-09), and `/store/<producer-slug>` is one producer's own shelf, named after their stage name. A
+ * beat's own page is still `/beat/<slug>`; the shelves are what those cards sit on.
  */
 export const STORE_PATH = "/store";
 
-/** The official label storefront's name. It is the brand, not a producer's shelf. */
-export const STORE_NAME = "Came Through Audio Beat Store";
+/** The official label shop's name, Pick a Beat. It is the brand, not a producer's shelf. */
+export const STORE_NAME = "Came Through Audio Pick a Beat";
 
 /** The one link a producer shares when they want the whole shelf, not one beat. */
 export function storeUrl(siteUrl: string = SITE_URL): string {
@@ -55,7 +55,7 @@ export function producerStoreUrl(slug: string, siteUrl: string = SITE_URL): stri
 /** "[Stage Name] Beats", the name a producer's shelf carries. */
 export function producerStoreTitle(name: string | null | undefined): string {
   const trimmed = (name ?? "").trim();
-  return trimmed ? `${trimmed} Beats` : "Beat store";
+  return trimmed ? `${trimmed} Beats` : "Pick a Beat";
 }
 
 /** What a store card needs — the same facts the beat's own page and its preview card carry. */
