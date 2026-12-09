@@ -677,6 +677,33 @@ async function checkoutCompleted(session: Stripe.Checkout.Session, env: StripeEn
   }
 }
 
+/**
+ * A refund or a chargeback on a beat license writes a negative row in `order_splits`; the sale's own row is never
+ * touched (founder, 2026-12-09). Every other charge has no ledger row and is left alone.
+ */
+async function recordBeatAdjustment(
+  env: StripeEnv,
+  kind: "refund" | "chargeback",
+  charge: string | Stripe.Charge | null,
+  note: string,
+) {
+  const paymentIntent =
+    typeof charge === "string" ? charge : typeof charge?.payment_intent === "string" ? charge.payment_intent : null;
+  if (!paymentIntent) return;
+  try {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const stripe = createStripeClient(env);
+    // A beat license's payment intent carries its order id, which is what the sale's ledger row is keyed by.
+    const intent = await stripe.paymentIntents.retrieve(paymentIntent);
+    const orderId = intent.metadata?.["kind"] === "beat_order" ? intent.metadata["orderId"] : null;
+    if (!orderId) return;
+    const { recordAdjustment } = await import("@/lib/order-ledger.server");
+    await recordAdjustment(supabaseAdmin as never, { orderId, kind, note });
+  } catch (e) {
+    console.error(`A beat ${kind} was not written to the ledger:`, e);
+  }
+}
+
 /** Marks the one-time purchase paid by this charge as refunded (kept for history, no longer unlocks anything). */
 async function markRefunded(env: StripeEnv, charge: Stripe.Charge) {
   const pi =
@@ -1011,6 +1038,13 @@ export const Route = createFileRoute("/api/public/payments/webhook")({
               const charge = event.data.object as Stripe.Charge;
               // Only a full refund ends the purchase; partial refunds keep access.
               if (charge.refunded) await markRefunded(env, charge);
+              // A beat license's ledger row stays as it was and the refund gets its own debit row (founder, 2026-12-09).
+              await recordBeatAdjustment(env, "refund", charge, "Refunded in Stripe");
+              break;
+            }
+            case "charge.dispute.created": {
+              const dispute = event.data.object as Stripe.Dispute;
+              await recordBeatAdjustment(env, "chargeback", dispute.charge, `Chargeback · ${dispute.reason}`);
               break;
             }
             default:

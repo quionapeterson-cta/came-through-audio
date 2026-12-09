@@ -5,7 +5,8 @@
  *
  * An offer is never a sale. Only an accepted offer opens a checkout, and only a paid checkout delivers files.
  */
-import type { BeatTier } from "./journal";
+import type { ShopTier } from "./beat-sales";
+import { tierPriceCents } from "./beat-sales";
 
 /** The checkout refuses an amount under a dollar (`amount < 100`), so an offer may not start below the same floor. */
 export const MIN_OFFER_CENTS = 100;
@@ -28,19 +29,16 @@ export function canTransitionOffer(from: BeatOfferStatus, to: BeatOfferStatus): 
 /** The listed price of the tier the buyer wants, or null when the producer does not offer that licence at all. */
 export function offeredTierPrice(
   beat: {
-    non_exclusive_price_cents: number;
-    trackout_price_cents: number;
-    exclusive_price_cents: number;
+    non_exclusive_price_cents?: number | null;
+    limited_non_exclusive_price_cents?: number | null;
+    limited_exclusive_price_cents?: number | null;
+    trackout_price_cents?: number | null;
+    exclusive_price_cents?: number | null;
   },
-  tier: BeatTier,
+  tier: ShopTier,
 ): number | null {
-  const cents =
-    tier === "exclusive"
-      ? beat.exclusive_price_cents
-      : tier === "trackout"
-        ? beat.trackout_price_cents
-        : beat.non_exclusive_price_cents;
-  return cents >= MIN_OFFER_CENTS ? cents : null;
+  const cents = tierPriceCents(beat, tier);
+  return cents !== null && cents >= MIN_OFFER_CENTS ? cents : null;
 }
 
 export type OfferCheck =
@@ -51,13 +49,15 @@ export type OfferCheck =
  * are trimmed and capped; no number here is a discount rule, because the producer alone decides what to accept.
  */
 export function checkOffer(input: {
-  tier: BeatTier;
+  tier: ShopTier;
   amountCents: number;
   message?: string | null;
   beat: {
-    non_exclusive_price_cents: number;
-    trackout_price_cents: number;
-    exclusive_price_cents: number;
+    non_exclusive_price_cents?: number | null;
+    limited_non_exclusive_price_cents?: number | null;
+    limited_exclusive_price_cents?: number | null;
+    trackout_price_cents?: number | null;
+    exclusive_price_cents?: number | null;
   };
 }): OfferCheck {
   const listed = offeredTierPrice(input.beat, input.tier);

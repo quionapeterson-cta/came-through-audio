@@ -19,12 +19,15 @@ const beat = {
 describe("beat offers", () => {
   it("prices each tier from its own column", () => {
     expect(offeredTierPrice(beat, "non_exclusive")).toBe(1499);
-    expect(offeredTierPrice(beat, "trackout")).toBe(9900);
+    expect(offeredTierPrice(beat, "limited_exclusive")).toBe(9900);
     expect(offeredTierPrice(beat, "exclusive")).toBe(25000);
+    expect(
+      offeredTierPrice({ ...beat, limited_non_exclusive_price_cents: 4900 }, "limited_non_exclusive"),
+    ).toBe(4900);
   });
 
   it("treats an unpriced tier as not offered", () => {
-    expect(offeredTierPrice({ ...beat, trackout_price_cents: 0 }, "trackout")).toBeNull();
+    expect(offeredTierPrice({ ...beat, trackout_price_cents: 0 }, "limited_exclusive")).toBeNull();
     expect(
       checkOffer({
         beat: { ...beat, exclusive_price_cents: 0 },
@@ -47,7 +50,7 @@ describe("beat offers", () => {
   });
 
   it("rounds to whole cents and trims the message", () => {
-    expect(checkOffer({ beat, tier: "trackout", amountCents: 5000.6, message: "  hey  " })).toEqual(
+    expect(checkOffer({ beat, tier: "limited_exclusive", amountCents: 5000.6, message: "  hey  " })).toEqual(
       {
         ok: true,
         amountCents: 5001,

@@ -7,6 +7,7 @@
  */
 import { BEAT_LEASE_TERMS } from "./beat-lease-terms";
 import { BEAT_TIER_LABELS, formatCents, type BeatTier } from "./journal";
+import { shopTier } from "./beat-sales";
 
 export type BeatLicenseFacts = {
   orderId: string;
@@ -81,7 +82,8 @@ export async function buildBeatLicensePdf(facts: BeatLicenseFacts): Promise<Uint
   page.drawRectangle({ x: MARGIN, y: y + 2, width, height: 2, color: cobalt });
   y -= 18;
 
-  const tier = BEAT_LEASE_TERMS[facts.tier as BeatTier];
+  // An order saved before the four tiers (2026-12-09) reads its old name as Limited Exclusive.
+  const tier = BEAT_LEASE_TERMS[shopTier(facts.tier)];
   const label = tier?.name ?? BEAT_TIER_LABELS[facts.tier as BeatTier] ?? facts.tier;
   const paid = facts.paidAt ? new Date(facts.paidAt).toISOString().slice(0, 10) : "—";
 

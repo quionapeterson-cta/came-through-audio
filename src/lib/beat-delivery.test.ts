@@ -9,16 +9,25 @@ import {
 } from "./beat-delivery";
 
 describe("what a beat licence delivers", () => {
-  it("gives a lease the untagged MP3 only", () => {
+  it("gives a Non-Exclusive lease the MP3 only", () => {
     expect(beatDownloadFiles("non_exclusive")).toEqual(["mp3"]);
   });
 
-  it("gives a trackout the MP3, the WAV and the stems", () => {
-    expect(beatDownloadFiles("trackout")).toEqual(["mp3", "wav", "trackout"]);
+  // The founder's rule (2026-12-09): Limited Non-Exclusive is the WAV alone, with no MP3.
+  it("gives a Limited Non-Exclusive lease the WAV only", () => {
+    expect(beatDownloadFiles("limited_non_exclusive")).toEqual(["wav"]);
   });
 
-  it("gives an exclusive everything that exists, like a trackout", () => {
-    expect(beatDownloadFiles("exclusive")).toEqual(["mp3", "wav", "trackout"]);
+  it("gives a Limited Exclusive lease the WAV and the stems", () => {
+    expect(beatDownloadFiles("limited_exclusive")).toEqual(["wav", "trackout"]);
+  });
+
+  it("gives an exclusive the WAV and the stems", () => {
+    expect(beatDownloadFiles("exclusive")).toEqual(["wav", "trackout"]);
+  });
+
+  it("reads an old trackout order as Limited Exclusive", () => {
+    expect(beatDownloadFiles("trackout")).toEqual(["wav", "trackout"]);
   });
 
   it("treats an unknown tier as the smallest licence, never the largest", () => {

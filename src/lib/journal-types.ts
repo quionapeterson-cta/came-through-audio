@@ -144,8 +144,19 @@ export type ProducerBeat = {
   trackout_zip_key?: string | null;
   tagged_preview: boolean;
   non_exclusive_price_cents: number;
+  /** The old third tier's column; a beat saved before the four tiers carries its Limited Exclusive price here. */
   trackout_price_cents: number;
   exclusive_price_cents: number;
+  /** The four tiers (20261209150000_cta-store-four-tiers-and-splits.sql): optional so older fixtures still type-check. */
+  limited_non_exclusive_price_cents?: number | null;
+  limited_exclusive_price_cents?: number | null;
+  store_owner_type?: "cta_label" | "independent";
+  mood?: string;
+  duration_sec?: number | null;
+  available_files?: { mp3?: boolean; wav?: boolean; trackout?: boolean; [k: string]: unknown };
+  is_exclusive_sold?: boolean;
+  sync_enabled?: boolean;
+  sync_status?: string;
   require_buyer_pro_ipi: boolean;
   is_published: boolean;
   /** Its own public address (added by 20261207210000_public-beats.sql); optional so older rows still type-check. */

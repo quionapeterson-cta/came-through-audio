@@ -1055,10 +1055,11 @@ export const createBeatPreviewUpload = createServerFn({ method: "POST" })
   });
 
 /**
- * One Checkout Session for one beat order, shared by the listed price and an accepted offer (founder, 2026-12-07; direct
- * charge since 2026-12-08): the amount is always a server-decided number — the tier column or the offer's stored cents —
- * never one from the browser. The session is created ON the producer's connected account, so the buyer pays that account
- * directly and Came Through Audio takes 0% (no application fee).
+ * One Checkout Session for one beat order, shared by the listed price and an accepted offer (founder, 2026-12-07; split
+ * routing since 2026-12-09): the amount is always a server-decided number — the tier column or the offer's stored cents —
+ * never one from the browser. The session is created ON the producer's connected account, as a direct charge with no fee
+ * for an independent producer and for the two non-exclusive tiers, and as a destination charge that keeps CTA's 25% on
+ * a signed producer's Limited Exclusive and Exclusive. The house owner's beat settles to CTA (see `saleSplit`).
  */
 async function beatCheckout(input: {
   beat: { id: string; title: string; producer_id: string; public_slug?: string | null };
@@ -1077,12 +1078,18 @@ async function beatCheckout(input: {
       import("@/lib/payouts.server"),
       import("@/lib/payouts"),
     ]);
-  const producerAccount = await payoutAccount(client, input.beat.producer_id);
-  // A direct charge is made on the producer's account, so it must be able to take card payments as well as receive them.
+    const producerAccount = await payoutAccount(client, input.beat.producer_id);
+  // Every route here charges on the producer's account (the house owner's account stands in for CTA until CTA's own
+  // Connect account is set up), so it must be able to take card payments as well as receive them.
   if (!producerAccount || payoutState(producerAccount) !== "ready" || !producerAccount.charges_enabled)
     throw new Error(
       "This producer hasn't finished connecting their payout account, so the beat can't be bought yet. Try again later.",
     );
+  const { beatSaleRouting, canSellSigned } = await import("@/lib/order-ledger.server");
+  const routing = await beatSaleRouting(client, input.beat.producer_id, input.tier, input.amountCents);
+  // A label-signed producer who is not the house owner cannot sell a label beat until Connect is complete.
+  if (routing.owner.producer_type === "label_signed" && !routing.owner.is_house_owner && !canSellSigned(producerAccount))
+    throw new Error("This label beat can't be bought until the producer finishes their payout setup.");
   const stripe = createBeatStoreStripeClient(getPaymentsEnvironment());
   // The producer's own beat page is where the buyer comes back, with the outcome on it. A listing without a public
   // address yet falls back to the journal.
@@ -1123,9 +1130,18 @@ async function beatCheckout(input: {
     },
     payment_intent_data: {
       description: `Came Through Audio beat license · ${input.beat.title}`,
-      metadata: { kind: "beat_order", orderId: input.orderId },
-      // No application fee: Came Through Audio takes 0% of a beat sale (founder, 2026-12-08). The producer covers the
-      // card processing fee Stripe charges on their own account.
+      metadata: {
+        kind: "beat_order",
+        orderId: input.orderId,
+        splitMode: routing.split.payoutMode,
+        ...(input.offerId ? { offerId: input.offerId } : {}),
+      },
+      // A destination charge on the producer's account keeps CTA's cut as the application fee (founder, 2026-12-09): 0%
+      // for an independent producer and the two non-exclusive tiers, 25% of gross for a signed producer's Limited
+      // Exclusive and Exclusive, and the whole amount while the house owner's account stands in for CTA's own.
+      ...(routing.split.applicationFeeCents > 0
+        ? { application_fee_amount: routing.split.applicationFeeCents }
+        : {}),
     },
   }, { stripeAccount: producerAccount.stripe_account_id });
   if (!session.url) throw new Error("Stripe didn't return a checkout link.");
@@ -1142,7 +1158,7 @@ export const buyProducerBeat = createServerFn({ method: "POST" })
     z
       .object({
         beatId: uuid,
-        tier: z.enum(["non_exclusive", "trackout", "exclusive"]),
+        tier: z.enum(["non_exclusive", "limited_non_exclusive", "limited_exclusive", "exclusive"]),
         legalName: z.string().trim().min(1, "Add your legal name").max(160),
         pro: z.string().trim().max(40).default(""),
         ipi: z.string().trim().max(40).default(""),
@@ -1152,6 +1168,7 @@ export const buyProducerBeat = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const client = await db();
     const beat = await getBeat(client, data.beatId);
+    if (beat.is_exclusive_sold) throw new Error("This beat has been sold exclusively and is off the store.");
     if (beat.require_buyer_pro_ipi && (!data.pro.trim() || !data.ipi.trim()))
       throw new Error("This producer needs your PRO and IPI number before the license is issued.");
     const amount = beatPrice(beat, data.tier as BeatTier);
@@ -1185,7 +1202,7 @@ export const offerBeatLicense = createServerFn({ method: "POST" })
     z
       .object({
         beatId: uuid,
-        tier: z.enum(["non_exclusive", "trackout", "exclusive"]),
+        tier: z.enum(["non_exclusive", "limited_non_exclusive", "limited_exclusive", "exclusive"]),
         amountCents: z.number().int().min(100, "Name an offer of at least $1.").max(10_000_000),
         legalName: z.string().trim().min(1, "Add your legal name").max(160),
         pro: z.string().trim().max(40).default(""),
@@ -1205,7 +1222,7 @@ export const offerBeatLicense = createServerFn({ method: "POST" })
       );
     const offer = await createBeatOffer(client, context.userId, {
       beatId: data.beatId,
-      tier: data.tier as BeatTier,
+      tier: data.tier,
       amountCents: data.amountCents,
       legalName: data.legalName,
       pro: data.pro,

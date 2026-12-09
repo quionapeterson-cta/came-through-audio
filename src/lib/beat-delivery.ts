@@ -1,10 +1,12 @@
 /**
- * What a beat licence actually hands over (founder, 2026-12-07): every purchase delivers the untagged MP3; a trackout or
- * exclusive licence also delivers the WAV master and the trackout ZIP when the producer uploaded one.
+ * What a beat licence actually hands over (founder, 2026-12-07): each tier delivers its own files from
+ * `BEAT_TIER_FILES` in `beat-sales.ts` — MP3 for Non-Exclusive, the WAV for Limited Non-Exclusive, and the WAV with the
+ * trackout ZIP for Limited Exclusive and Exclusive. Every sale keeps one tag in its files (founder, 2026-12-09).
  *
  * The rules are pure so the server and the tests agree, and the browser is never the authority on which files a tier
  * buys: the server reads the order's own tier and the beat's own keys.
  */
+import { filesForTier } from "./beat-sales";
 
 export type BeatFileKind = "mp3" | "wav" | "trackout";
 
@@ -22,7 +24,7 @@ export const BEAT_FILES: Record<BeatFileKind, BeatFileDef> = {
     kind: "mp3",
     column: "master_mp3_key",
     label: "MP3 master",
-    detail: "The untagged MP3, ready to release or upload.",
+    detail: "The MP3, with one producer tag, ready to release or upload.",
   },
   wav: {
     kind: "wav",
@@ -42,8 +44,9 @@ export const BEAT_FILE_KINDS: BeatFileKind[] = ["mp3", "wav", "trackout"];
 
 /** The files a licence tier delivers. An exclusive licence buys everything that exists for the beat. */
 export function beatDownloadFiles(tier: string): BeatFileKind[] {
-  if (tier === "trackout" || tier === "exclusive") return ["mp3", "wav", "trackout"];
-  return ["mp3"];
+  // The four tiers (founder, 2026-12-09): Limited Non-Exclusive is WAV only, Limited Exclusive and Exclusive carry the
+  // stems, and the old `trackout` name reads as Limited Exclusive.
+  return filesForTier(tier);
 }
 
 export function beatFileKind(value: string): BeatFileKind | null {
@@ -81,3 +84,11 @@ export function beatFileTypeAllowed(kind: BeatFileKind, type: string): boolean {
 export function beatFileKeyAllowed(key: string, userId: string, beatId: string): boolean {
   return !!key && key.startsWith(`${userId}/beats/${beatId}/`) && !key.includes("..");
 }
+
+/** The parked (tagged) preview a limited or exclusive copy plays, when the beat has one (founder, 2026-12-09). */
+export const TAGGED_DELIVERY_FILE: Omit<BeatFileDef, "column"> & { column: "preview_r2_key" } = {
+  kind: "mp3",
+  column: "preview_r2_key",
+  label: "Tagged MP3",
+  detail: "The tagged MP3 the store played.",
+};

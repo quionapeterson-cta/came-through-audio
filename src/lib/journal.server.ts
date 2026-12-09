@@ -21,6 +21,7 @@ import {
   type BeatFileKind,
 } from "./beat-delivery";
 import { canTransitionOffer, checkOffer } from "./beat-offers";
+import type { ShopTier } from "./beat-sales";
 import {
   BEAT_PLATFORM_FEE_BPS,
   BEAT_TIER_LABELS,
@@ -1640,7 +1641,7 @@ export async function createBeatOffer(
   userId: string,
   input: {
     beatId: string;
-    tier: BeatTier;
+    tier: ShopTier;
     amountCents: number;
     legalName: string;
     pro: string;
@@ -1843,6 +1844,42 @@ export async function recordOrderPaid(
     .eq("id", orderId);
   if (error)
     throw new Error("The payment went through but the order couldn't record it. Contact support.");
+  // What this sale split into goes in the ledger once, here, because every paid order passes through this function
+  // (founder, 2026-12-09). An exclusive tier takes the beat off the store. The buyer's files never wait on the ledger.
+  try {
+    const { recordSplit, parkExclusiveBeat } = await import("./order-ledger.server");
+    const { saleSplit, isShopTier, EXCLUSIVE_TIERS } = await import("./beat-sales");
+    const { payoutAccount } = await import("./payouts.server");
+    const owner = await (async () => {
+      const { producerStore } = await import("./order-ledger.server");
+      return producerStore(db, row.producer_id as string);
+    })();
+    const account = await payoutAccount(db, row.producer_id as string);
+    const split = saleSplit({
+      grossCents: row.amount_cents as number,
+      tier: row.license_tier as string,
+      owner,
+      // A house owner's order that reached here was charged on an account; the webhook reads back whether CTA's own
+      // account took it. The ledger row keeps CTA's whole cut either way.
+      platformReady: true,
+    });
+    await recordSplit(db, {
+      orderId,
+      beatId: row.beat_id as string,
+      producerId: row.producer_id as string,
+      storeOwnerType: owner.producer_type === "label_signed" ? "cta_label" : "independent",
+      licenseTier: row.license_tier as string,
+      gross: row.amount_cents as number,
+      ctaCut: split.ctaCut,
+      producerNet: split.producerNet,
+      payoutMode: split.payoutMode,
+      stripeAccountId: account?.stripe_account_id ?? null,
+    });
+    const tier = row.license_tier as string;
+    if (isShopTier(tier) && EXCLUSIVE_TIERS.includes(tier)) await parkExclusiveBeat(db, row.beat_id as string);
+  } catch (ledgerError) {
+    console.error(`Beat order ${orderId} was paid but its split was not written:`, ledgerError);
+  }
   // The buyer hears once, from here: both the webhook and the checkout-return path record through this function, and the
   // email claims its own timestamp so a retry cannot send a second copy. It never throws, so payment recording stands.
   const { sendBeatLicenseEmail } = await import("./beat-delivery.server");

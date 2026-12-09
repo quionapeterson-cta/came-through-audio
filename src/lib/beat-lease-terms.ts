@@ -1,4 +1,4 @@
-import type { BeatTier } from "./journal";
+import type { ShopTier } from "./beat-sales";
 
 /**
  * What each beat license actually gives a buyer, in words a buyer can read before paying (founder, 2026-12-07). The page
@@ -10,7 +10,7 @@ import type { BeatTier } from "./journal";
  * where the agreement is what moves ownership.
  */
 export type BeatLeaseTerms = {
-  tier: BeatTier;
+  tier: ShopTier;
   name: string;
   /** One sentence a buyer can decide on. */
   summary: string;
@@ -23,13 +23,13 @@ export type BeatLeaseTerms = {
   exclusive: boolean;
 };
 
-export const BEAT_LEASE_TERMS: Record<BeatTier, BeatLeaseTerms> = {
+export const BEAT_LEASE_TERMS: Record<ShopTier, BeatLeaseTerms> = {
   non_exclusive: {
     tier: "non_exclusive",
-    name: "Non-exclusive lease",
+    name: "Non-Exclusive lease",
     summary:
-      "One recording, one song, an untagged MP3 — and the producer can still license the beat to others.",
-    files: ["Untagged MP3 of the beat", "The license in your legal name"],
+      "One recording, one song, an MP3 with one producer tag — and the producer can still license the beat to others.",
+    files: ["MP3 of the beat, with one producer tag", "The license in your legal name"],
     may: [
       "Use the beat in one song and release, stream and sell that recording",
       "Perform the song live and promote it",
@@ -42,13 +42,31 @@ export const BEAT_LEASE_TERMS: Record<BeatTier, BeatLeaseTerms> = {
     ],
     exclusive: false,
   },
-  trackout: {
-    tier: "trackout",
-    name: "Trackout lease",
+  limited_non_exclusive: {
+    tier: "limited_non_exclusive",
+    name: "Limited Non-Exclusive lease",
     summary:
-      "The same non-exclusive license, with the separate tracks so you can mix the record yourself.",
+      "The WAV master of the beat, with one producer tag, for one recording — and the producer can still license the beat to others.",
+    files: ["WAV master of the beat, with one producer tag", "The license in your legal name"],
+    may: [
+      "Use the beat in one song and release, stream and sell that recording",
+      "Mix and master from the full-quality WAV",
+      "Perform the song live and promote it",
+    ],
+    mayNot: [
+      "Resell, share or redistribute the beat itself",
+      "Claim the beat or its composition as your own",
+      "Stop the producer licensing the same beat to other artists",
+    ],
+    exclusive: false,
+  },
+  limited_exclusive: {
+    tier: "limited_exclusive",
+    name: "Limited Exclusive lease",
+    summary:
+      "One recording, the WAV master and the separate tracks, while the beat stays listed to other artists.",
     files: [
-      "Untagged WAV master of the beat",
+      "WAV master of the beat, with one producer tag",
       "The individual trackout stems",
       "The license in your legal name",
     ],
@@ -70,7 +88,7 @@ export const BEAT_LEASE_TERMS: Record<BeatTier, BeatLeaseTerms> = {
     summary:
       "The beat comes off the store for everyone else, and the agreement records what moves to you.",
     files: [
-      "Untagged master of the beat",
+      "WAV master of the beat, with one producer tag",
       "The trackout stems",
       "The signed exclusive agreement in your legal name",
     ],
@@ -97,14 +115,19 @@ export function beatTierAvailable(cents: number | null | undefined): boolean {
 }
 
 /** The three tiles in the order the page draws them. */
+/** The four tiles in the order the license drawer draws them (founder, 2026-12-09). */
 export function beatTierOffers(prices: {
   nonExclusiveCents: number | null | undefined;
-  trackoutCents: number | null | undefined;
+  limitedNonExclusiveCents?: number | null | undefined;
+  limitedExclusiveCents?: number | null | undefined;
+  /** The old third tier's price, read as Limited Exclusive when the new column is empty. */
+  trackoutCents?: number | null | undefined;
   exclusiveCents: number | null | undefined;
-}): { tier: BeatTier; name: string; cents: number | null; available: boolean }[] {
-  const rows: { tier: BeatTier; cents: number | null | undefined }[] = [
+}): { tier: ShopTier; name: string; cents: number | null; available: boolean }[] {
+  const rows: { tier: ShopTier; cents: number | null | undefined }[] = [
     { tier: "non_exclusive", cents: prices.nonExclusiveCents },
-    { tier: "trackout", cents: prices.trackoutCents },
+    { tier: "limited_non_exclusive", cents: prices.limitedNonExclusiveCents },
+    { tier: "limited_exclusive", cents: prices.limitedExclusiveCents || prices.trackoutCents },
     { tier: "exclusive", cents: prices.exclusiveCents },
   ];
   return rows.map(({ tier, cents }) => ({

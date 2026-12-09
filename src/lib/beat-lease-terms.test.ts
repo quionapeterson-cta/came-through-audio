@@ -10,7 +10,8 @@ describe("beat lease terms", () => {
       expect(terms.mayNot.length).toBeGreaterThan(0);
     }
     expect(BEAT_LEASE_TERMS.non_exclusive.exclusive).toBe(false);
-    expect(BEAT_LEASE_TERMS.trackout.exclusive).toBe(false);
+    expect(BEAT_LEASE_TERMS.limited_non_exclusive.exclusive).toBe(false);
+    expect(BEAT_LEASE_TERMS.limited_exclusive.exclusive).toBe(false);
     expect(BEAT_LEASE_TERMS.exclusive.exclusive).toBe(true);
   });
 
@@ -24,15 +25,26 @@ describe("beat lease terms", () => {
     expect(beatTierAvailable(Number.NaN)).toBe(false);
   });
 
-  it("builds the three tiles in order with their availability", () => {
+  it("builds the four tiers in order with their availability", () => {
     const offers = beatTierOffers({
       nonExclusiveCents: 1499,
-      trackoutCents: 0,
+      limitedNonExclusiveCents: 0,
+      limitedExclusiveCents: 9900,
       exclusiveCents: 25000,
     });
-    expect(offers.map((o) => o.tier)).toEqual(["non_exclusive", "trackout", "exclusive"]);
-    expect(offers.map((o) => o.available)).toEqual([true, false, true]);
+    expect(offers.map((o) => o.tier)).toEqual([
+      "non_exclusive",
+      "limited_non_exclusive",
+      "limited_exclusive",
+      "exclusive",
+    ]);
+    expect(offers.map((o) => o.available)).toEqual([true, false, true, true]);
     expect(offers[1]!.cents).toBeNull();
-    expect(offers[2]!.name).toBe("Exclusive license");
+    expect(offers[3]!.name).toBe("Exclusive license");
+  });
+
+  it("reads a beat's old trackout price as its Limited Exclusive price", () => {
+    const offers = beatTierOffers({ nonExclusiveCents: 1499, trackoutCents: 9900, exclusiveCents: 25000 });
+    expect(offers[2]).toMatchObject({ tier: "limited_exclusive", cents: 9900, available: true });
   });
 });

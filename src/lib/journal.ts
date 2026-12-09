@@ -1100,6 +1100,8 @@ export function formatCents(cents: number): string {
   })}`;
 }
 
+import { shopTier, tierPriceCents } from "./beat-sales";
+
 export const LICENSE_LABELS = {
   non_exclusive: "Non-exclusive",
   limited_non_exclusive: "Limited non-exclusive",
@@ -1123,24 +1125,22 @@ export function dealStatusLabel(status: string): string {
   return DEAL_STATUS_LABELS[status as DealStatus] ?? status;
 }
 
+/**
+ * The four license tiers (founder, 2026-12-09), named the way a buyer reads them. `trackout` is the old third tier and
+ * now reads as Limited Exclusive, so an order saved before the change keeps its label.
+ */
 export const BEAT_TIER_LABELS = {
-  non_exclusive: "Non-exclusive lease",
-  trackout: "Trackout lease",
+  non_exclusive: "Non-Exclusive lease",
+  limited_non_exclusive: "Limited Non-Exclusive lease",
+  limited_exclusive: "Limited Exclusive lease",
   exclusive: "Exclusive",
+  trackout: "Limited Exclusive lease",
 } as const;
 export type BeatTier = keyof typeof BEAT_TIER_LABELS;
 
-export function beatPrice(
-  b: {
-    non_exclusive_price_cents: number;
-    trackout_price_cents: number;
-    exclusive_price_cents: number;
-  },
-  tier: BeatTier,
-): number {
-  if (tier === "trackout") return b.trackout_price_cents;
-  if (tier === "exclusive") return b.exclusive_price_cents;
-  return b.non_exclusive_price_cents;
+/** The listed price of a tier; the rules (and the old `trackout` column) live in `beat-sales.ts`. */
+export function beatPrice(b: Parameters<typeof tierPriceCents>[0], tier: BeatTier): number {
+  return tierPriceCents(b, shopTier(tier)) ?? 0;
 }
 
 /** The invite link the email and the copy button share. */
