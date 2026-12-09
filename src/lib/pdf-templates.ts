@@ -887,11 +887,12 @@ function blockHtml(
 }
 
 /**
- * The three starters (founder, 2026-11-15): a clean split sheet, an executive agreement and a certificate. They are
- * ordinary templates once added, so an admin edits a copy rather than a special case.
+ * The starters (founder, 2026-11-15): a clean split sheet, an executive agreement and a certificate, followed by the
+ * producer paperwork (founder, 2026-12-09). They are ordinary templates once added, so an admin edits a copy rather
+ * than a special case.
  */
 export function starterPresets(): PdfTemplate[] {
-  return [
+  const built: PdfTemplate[] = [
     {
       name: "Standard Track Split Sheet",
       tier: "standard",
@@ -1001,6 +1002,245 @@ export function starterPresets(): PdfTemplate[] {
         },
       ],
     },
+  ];
+  return [...built, ...producerPaperPresets()];
+}
+
+/**
+ * The producer paperwork (founder, 2026-12-09): the Exclusive Producer Agreement that signs a producer to CTA, and the
+ * four beat licenses CTA issues under it. They are ordinary templates once added, so a copy is edited in the studio
+ * rather than a special case. Every cap, term, split and placeholder below is the founder's own draft wording, and
+ * each document carries the same note that an attorney should review it before it is signed.
+ */
+const REVIEW_NOTE =
+  "Working template, not legal advice. Have a Georgia entertainment attorney review this before signing.";
+
+/** One clause block with a fresh id, so a document reads as its own terms. */
+function clauseBlock(heading: string, body: string, help = ""): TemplateBlock {
+  return { id: newId(), kind: "clause", heading, body, help };
+}
+
+/**
+ * The terms every CTA beat license shares (founder, 2026-12-09). They are written into each license instead of kept on
+ * one shared page, because a license sent to an artist on its own has to stand on its own.
+ */
+function beatSharedTerms(): TemplateBlock[] {
+  return [
+    clauseBlock(
+      "Parties",
+      "Came Through Audio, LLC (“CTA”), administering for its exclusive producer {{PRODUCER}} (“Producer”, IPI {{IPI_NUMBER}}), and {{LEGAL_NAME}} p/k/a {{ARTIST_NAME}} (“Artist”).",
+      REVIEW_NOTE,
+    ),
+    clauseBlock(
+      "Permanent CTA master and sync",
+      "CTA permanently owns 100% of the standalone Instrumental Master (no reversion) and holds exclusive worldwide rights to license the bare Beat for commercials, apps, games, film, and TV without Artist’s approval or payment. Artist cannot license or release the bare Beat.",
+    ),
+    clauseBlock(
+      "Internal producer settlement",
+      "CTA accounts to Producer under their Exclusive Producer Agreement (50/50 on instrumental sync net); Artist owes nothing extra beyond the license fee and the registrations below.",
+    ),
+    clauseBlock(
+      "Songwriting and publishing",
+      "The finished vocal song splits 50% lyrics (Artist) / 50% music (Producer Writer’s Share + CTA Publisher’s Share). Artist registers these shares with Artist’s PRO and The MLC before release.",
+    ),
+    clauseBlock(
+      "Vocal sync",
+      "Syncing the vocal song (Derivative Master) requires written sign-off from both Artist and CTA.",
+    ),
+    clauseBlock("Prohibited uses", "No resale, sub-licensing, or AI model training."),
+    clauseBlock(
+      "Credit and law",
+      "Credit “Prod. by {{PRODUCER}} (Came Through Audio)”. Georgia law; venue in [County], Georgia.",
+    ),
+  ];
+}
+
+/** The beat, the fee and the files, as the grid a license opens with. */
+function beatLicenseHead(files: string): TemplateBlock {
+  return {
+    id: newId(),
+    kind: "meta",
+    heading: "Beat and fee",
+    rows: [
+      { id: newId(), label: "Beat", value: "{{TRACK_TITLE}}" },
+      { id: newId(), label: "Fee", value: "$[Amount]" },
+      { id: newId(), label: "Files", value: files },
+      { id: newId(), label: "Effective date", value: "[Date]" },
+    ],
+  };
+}
+
+/** A beat license: the brand header, its own terms, the shared terms, and the two lines it is signed on. */
+function beatLicense(
+  name: string,
+  tier: TemplateTier,
+  files: string,
+  terms: TemplateBlock[],
+): PdfTemplate {
+  return {
+    name,
+    tier,
+    blocks: [
+      { id: newId(), kind: "header", background: "light", showTagline: true },
+      beatLicenseHead(files),
+      ...beatSharedTerms(),
+      ...terms,
+      {
+        id: newId(),
+        kind: "signatures",
+        heading: "Signed by",
+        parties: [
+          { id: newId(), label: "Came Through Audio, LLC · company" },
+          { id: newId(), label: "{{ARTIST_NAME}} · artist" },
+        ],
+      },
+    ],
+  };
+}
+
+export function producerPaperPresets(): PdfTemplate[] {
+  return [
+    {
+      name: "Exclusive Producer Agreement",
+      tier: "platinum",
+      blocks: [
+        { id: newId(), kind: "header", background: "dark", showTagline: true },
+        {
+          id: newId(),
+          kind: "meta",
+          heading: "Agreement parties",
+          rows: [
+            { id: newId(), label: "Effective date", value: "[Date]" },
+            { id: newId(), label: "Company", value: "Came Through Audio, LLC · [Georgia Address]" },
+            { id: newId(), label: "Producer", value: "{{LEGAL_NAME}} p/k/a {{PRODUCER}}" },
+            { id: newId(), label: "Producer IPI", value: "{{IPI_NUMBER}}" },
+            { id: newId(), label: "Producer PRO", value: "{{PRO_NAME}}" },
+          ],
+        },
+        clauseBlock(
+          "How a $10,000 one-stop instrumental sync splits",
+          "Instrumental Master side · $5,000 gross — CTA keeps $2,500, Producer gets $2,500.\nComposition side (Publisher’s Share) · $5,000 gross — CTA keeps $2,500, Producer gets $2,500.\nTotal direct payout · $10,000 gross — CTA keeps $5,000, Producer gets $5,000.\n\nPRO backend performance royalties pay separately: Producer collects 100% of the Writer’s Share directly; CTA collects 100% of the Publisher’s Share.",
+          REVIEW_NOTE,
+        ),
+        clauseBlock(
+          "1. Exclusive engagement",
+          "During the Term, Producer signs exclusively to CTA as a producer and may not sign a producer, production, or label agreement with another record label. Every Beat created during the Term is delivered to CTA with tracked-out stems (24-bit/44.1kHz WAV), a mixed 2-track WAV, and a sample/loop disclosure log.",
+        ),
+        clauseBlock(
+          "2. Permanent instrumental master ownership (no reversion)",
+          "CTA owns 100% of the copyright in each Instrumental Master worldwide, in perpetuity, as a work made for hire (and, if not deemed one, by present assignment). Ownership never reverts to Producer—even if a Beat earns $0, goes unused, or the Term ends.",
+        ),
+        clauseBlock(
+          "3. Composition and publishing split",
+          "For each instrumental composition:\n• Writer’s Share: Producer keeps 100% of the Writer’s Share (50% of total composition royalties), paid directly by Producer’s PRO ({{PRO_NAME}}).\n• Publisher’s Share: Producer assigns 100% of the Publisher’s Share (50% of total composition royalties) to CTA in perpetuity.\n• When an artist adds vocals, the music side defaults to 50% of the finished song (lyrics take 50%), keeping the same Writer/Publisher split on the music side.",
+        ),
+        clauseBlock(
+          "4. Administration and one-stop sync",
+          "CTA holds exclusive worldwide rights to quote, clear, and issue One-Stop sync licenses for any Beat (commercials, apps, games, film, TV), including clearing Producer’s Writer’s Share for sync. CTA will not grant free syncs to CTA affiliates without Producer’s written consent.",
+        ),
+        clauseBlock(
+          "5. Sync splits, beat fees and accounting",
+          "• Default sync allocation: for One-Stop instrumental syncs, CTA allocates gross sync fees 50% Instrumental Master / 50% Composition unless the buyer’s license specifies another split.\n• Instrumental Master sync net: split 50% CTA / 50% Producer.\n• Composition sync net: split 50% CTA / 50% Producer.\n• Permitted deductions only: “Net” means gross received minus third-party payment fees, unaffiliated sub-publisher/sync-agent commissions, and pre-approved third-party sample clearances — no CTA staff, rent, software, or general overhead.\n• PRO backend separation: sync splits cover upfront sync fees only; backend broadcast/streaming performance royalties pay through PROs under Section 3.\n• Non-sync master income: streaming or other standalone Instrumental Master net splits [e.g., 50% CTA / 50% Producer].\n• Beat license fees: upfront artist license fees split [e.g., 50% CTA / 50% Producer] after payment-processing fees.\n• Statements: quarterly statements, copies of sync fee summaries, and payouts issue within 45 days after quarter-end; Producer may audit once per year on 30 days’ notice.",
+        ),
+        clauseBlock(
+          "6. Samples, loops and AI",
+          "Producer warrants every Beat is original and free of uncleared samples, restricted pack audio, or unauthorized AI-cloned vocals/masters. Co-producers and third-party loops require written clearance before delivery. Producer indemnifies CTA for third-party claims caused by a breach.",
+        ),
+        clauseBlock(
+          "7. Credit",
+          "CTA will require licensees to credit “Prod. by {{PRODUCER}} (Came Through Audio)” where credits appear. Third-party omission is not a breach if CTA uses reasonable efforts to fix it.",
+        ),
+        clauseBlock(
+          "8. Term and survival",
+          "Initial term is [12 months], auto-renewing unless canceled on 30 days’ notice. Exclusivity ends when the Term ends; CTA’s permanent master ownership, publisher share, sync rights, splits, and warranties survive forever.",
+        ),
+        clauseBlock("9. Governing law", "Georgia law; venue in [County], Georgia."),
+        {
+          id: newId(),
+          kind: "signatures",
+          heading: "Signed by",
+          parties: [
+            { id: newId(), label: "Came Through Audio, LLC · company" },
+            { id: newId(), label: "{{PRODUCER}} · producer" },
+          ],
+        },
+      ],
+    },
+    beatLicense("Non-Exclusive Beat License", "standard", "MP3, 24-bit WAV, stems", [
+      clauseBlock(
+        "1. Grant",
+        "Worldwide, non-exclusive license to record vocals over the Beat for 1 vocal song (“Derivative Master”). CTA may license the Beat to others.",
+      ),
+      clauseBlock(
+        "2. Usage",
+        "Unlimited audio streams, music videos, radio spins, and paid live shows during the Term.",
+      ),
+      clauseBlock("3. Term", "10 years; rights end at expiration unless renewed."),
+      clauseBlock(
+        "4. Master and Content ID",
+        "Artist owns no rights in the Instrumental Master. Content ID, Meta Rights Manager, and audio fingerprinting are prohibited.",
+      ),
+    ]),
+    beatLicense("Limited Non-Exclusive Beat License", "standard", "MP3 / WAV", [
+      clauseBlock(
+        "1. Grant",
+        "Worldwide, non-exclusive license to record vocals over the Beat for 1 vocal song (“Derivative Master”). CTA may license the Beat to others.",
+      ),
+      clauseBlock(
+        "2. Caps",
+        "Up to 150,000 audio streams, 1 music video, and 25 paid live shows. No stems unless upgraded.",
+      ),
+      clauseBlock(
+        "3. Cap enforcement",
+        "Hitting any cap requires upgrading (paying the price difference while offered) or taking the release down within 10 business days.",
+      ),
+      clauseBlock("4. Term", "3 years, or until a cap is hit, whichever comes first."),
+      clauseBlock(
+        "5. Master and Content ID",
+        "Artist owns no rights in the Instrumental Master. Content ID, Meta Rights Manager, and audio fingerprinting are prohibited.",
+      ),
+    ]),
+    beatLicense("Exclusive Beat License", "gold", "MP3, 24-bit WAV, stems", [
+      clauseBlock(
+        "1. Grant and lockout",
+        "Upon cleared payment, CTA stops issuing new beat licenses for the Beat. Prior non-exclusive licenses remain valid until expiration.",
+      ),
+      clauseBlock(
+        "2. Derivative Master ownership",
+        "Artist owns the vocal Derivative Master in perpetuity; CTA’s permanent ownership and sync rights in the standalone Instrumental Master never transfer or revert.",
+      ),
+      clauseBlock(
+        "3. Usage",
+        "Unlimited audio streams, music videos, radio spins, and paid live shows.",
+      ),
+      clauseBlock(
+        "4. Content ID",
+        "Artist may fingerprint only the vocal Derivative Master and must release claims against CTA’s instrumental syncs within 5 business days.",
+      ),
+      clauseBlock(
+        "5. No bare-beat use",
+        "Artist may not release, sell, or sync the instrumental by itself.",
+      ),
+    ]),
+    beatLicense("Limited Exclusive Beat License", "gold", "MP3, 24-bit WAV, stems", [
+      clauseBlock(
+        "1. Hold window",
+        "Upon cleared payment, CTA stops issuing new beat licenses for 3 years (“Hold Window”). Prior non-exclusive licenses remain valid until expiration.",
+      ),
+      clauseBlock(
+        "2. Caps",
+        "Up to 1,000,000 audio streams, 2 music videos, and 50 paid live shows during the Hold Window.",
+      ),
+      clauseBlock(
+        "3. Derivative Master boundary",
+        "Artist owns the vocal Derivative Master during the Hold Window for that 1 song within the caps. CTA’s permanent ownership and sync rights in the standalone Instrumental Master are unaffected.",
+      ),
+      clauseBlock(
+        "4. End of the hold window",
+        "Before the Hold Window ends (or a cap is hit), Artist may convert to Exclusive by paying $[Buyout Difference]. Otherwise, exclusivity ends, CTA may re-license the Beat, and Artist continues under Non-Exclusive rules.",
+      ),
+      clauseBlock("5. Content ID", "Prohibited during the Hold Window."),
+    ]),
   ];
 }
 

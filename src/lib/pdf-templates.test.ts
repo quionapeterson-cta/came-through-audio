@@ -471,7 +471,17 @@ describe("starter presets", () => {
   const presets = starterPresets();
 
   it("gives one clean, one executive and one certificate template", () => {
-    expect(presets.map((p) => p.tier)).toEqual(["standard", "platinum", "gold"]);
+    expect(presets.slice(0, 3).map((p) => p.tier)).toEqual(["standard", "platinum", "gold"]);
+  });
+
+  it("carries the producer agreement and its four beat licenses", () => {
+    expect(presets.slice(3).map((p) => p.name)).toEqual([
+      "Exclusive Producer Agreement",
+      "Non-Exclusive Beat License",
+      "Limited Non-Exclusive Beat License",
+      "Exclusive Beat License",
+      "Limited Exclusive Beat License",
+    ]);
   });
 
   it("starts every preset with the brand header", () => {
