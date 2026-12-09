@@ -6,6 +6,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { captionForX, promoCaption, promoOrder, type PromoContext } from "@/lib/promo-copy";
 import { drawPromoCard, drawPromoPreview } from "@/lib/promo-card";
 import { publishShareCard } from "@/lib/share-cards";
+import { ArtImage, loadArt, useArtLoaded } from "@/components/ArtImage";
 
 export type ShareInfo = {
   ctx: PromoContext;
@@ -65,7 +66,7 @@ export function CelebrationStage({
         className="relative w-full"
         style={still ? undefined : { animation: "badge-pop 0.6s ease-out" }}
       >
-        <img
+        <ArtImage
           ref={badge}
           src={src}
           alt={name ?? "Badge"}
@@ -158,7 +159,7 @@ function Burst({
   return (
     <div aria-hidden className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
       {bits.map((b, i) => (
-        <img
+        <ArtImage
           key={i}
           src={src}
           alt=""
@@ -233,7 +234,7 @@ function Rain({ src, shape }: { src: string; shape: string }) {
               } as CSSProperties
             }
           >
-            <img
+            <ArtImage
               src={src}
               alt=""
               className={shape}
@@ -295,27 +296,35 @@ export function SharePanel({
   };
   const [caption, setCaption] = useState("");
   const [card, setCard] = useState<{ blob: Blob; url: string }>();
+  // True when the badge itself could not be loaded: the card is drawn without it, and the writer is told why.
+  const [badgeMissing, setBadgeMissing] = useState(false);
   // Public /share link for the current card (uploaded on first share), so link previews show the card image.
   const [shareLink, setShareLink] = useState<{ for: string; url: string }>();
+  // The badge is loaded before the card is drawn, from every address it has, so no card is ever drawn without it.
+  const artReady = useArtLoaded(avatar);
 
   useEffect(() => {
     setCaption(promoCaption(ctx, order[step % order.length]!, { ...input, eagle: !!eagle }));
   }, [step, showDetail, eagle, order]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
+    if (!artReady) return;
     let url = "",
       live = true;
-    drawPromoCard({ ctx, avatar, round: !!round, artist, ...input })
+    drawPromoCard({ ctx, avatar, round: !!round, artist, eagle: !!eagle, ...input })
       .then((blob) => {
         if (!live) return;
         url = URL.createObjectURL(blob);
         setCard({ blob, url });
       })
       .catch(() => setCard(undefined));
+    loadArt(avatar)
+      .then(() => live && setBadgeMissing(false))
+      .catch(() => live && setBadgeMissing(true));
     return () => {
       live = false;
       if (url) URL.revokeObjectURL(url);
     };
-  }, [avatar, round, artist, showDetail]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [avatar, round, artist, showDetail, artReady]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const detail =
     ctx === "embed" && title?.trim()
@@ -341,9 +350,15 @@ export function SharePanel({
   async function link() {
     if (!card) return SITE_URL;
     if (shareLink?.for === card.url) return shareLink.url;
-    const wide = await drawPromoPreview({ ctx, avatar, round: !!round, artist, ...input }).catch(
-      () => undefined,
-    );
+    await loadArt(avatar).catch(() => undefined);
+    const wide = await drawPromoPreview({
+      ctx,
+      avatar,
+      round: !!round,
+      artist,
+      eagle: !!eagle,
+      ...input,
+    }).catch(() => undefined);
     const url = await publishShareCard(card.blob, wide);
     setShareLink({ for: card.url, url });
     return url;
@@ -520,6 +535,12 @@ export function SharePanel({
           Save image
         </Button>
       </div>
+      {badgeMissing && (
+        <p role="alert" className="rounded-lg border border-destructive p-3 text-sm font-medium text-destructive">
+          Your badge picture could not load, so the card has no badge on it. Reload the page and try
+          again.
+        </p>
+      )}
       <p className="text-xs text-muted-foreground">
         X, Facebook, Threads and WhatsApp show your card in the post preview. Instagram and TikTok
         don't allow link posts, so use Share… on your phone, or Save image and Copy caption, then

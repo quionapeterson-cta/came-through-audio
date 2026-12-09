@@ -4,6 +4,7 @@ import { Check, Lock, Sparkles } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { shelfArt, useBadgeStates, type BadgeState } from "@/components/Badges";
+import { ArtImage } from "@/components/ArtImage";
 import { badgePrefs, loadOnboarding } from "@/lib/artist-profile";
 import { METRIC_UNIT, badgeTab, limitText, tabShort, tabTitle, type BadgeTab } from "@/lib/badges";
 import {
@@ -347,7 +348,7 @@ export function PrestigeBadgeCapsule({
               >
                 <span className="prestige-medallion-face">
                   {show && (
-                    <img
+                    <ArtImage
                       src={shelfArt(show)}
                       alt=""
                       className="h-[78%] w-[78%] object-contain drop-shadow"
@@ -565,7 +566,7 @@ export function PrestigeBadgeCapsule({
                                 style.featuredId === s.badge.id && "is-active",
                               )}
                             >
-                              <img src={shelfArt(s)} alt="" className="h-6 w-6 object-contain" />
+                              <ArtImage src={shelfArt(s)} alt="" className="h-6 w-6 object-contain" />
                             </button>
                           ))}
                         </div>

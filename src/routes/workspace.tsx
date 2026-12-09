@@ -110,7 +110,6 @@ import {
 import { BadgeWatcher } from "@/components/Badges";
 import { Confetti } from "@/components/Confetti";
 import { celebrateReturn } from "@/lib/celebrate";
-import { artUrl } from "@/lib/art-url";
 import { rememberReturn } from "@/lib/password";
 import { BadgeViewer } from "@/components/BadgeViewer";
 import type { ShareInfo } from "@/components/BadgeCelebration";
@@ -1102,7 +1101,7 @@ function Workspace() {
             {/* Full-width, directly under the artist-name header; it stays until opened, snoozed or completed. */}
             <WorkspaceReminderStrip />
             <BadgeViewer
-              src={viewAvatar ? artUrl(onboard?.avatar ?? "") : undefined}
+              src={viewAvatar ? onboard?.avatar : undefined}
               round={!isBadgeImage(onboard?.avatar)}
               onClose={() => setViewAvatar(false)}
               about={(() => {

@@ -1,4 +1,4 @@
-import { artUrl } from "@/lib/art-url";
+import { ArtImage } from "@/components/ArtImage";
 import type { OrganId } from "@/lib/royalty-checkup";
 
 /**
@@ -29,8 +29,8 @@ export type ClinicArtName = keyof typeof ART;
 
 export function ClinicArt({ name, className = "" }: { name: ClinicArtName; className?: string }) {
   return (
-    <img
-      src={artUrl(ART[name])}
+    <ArtImage
+      src={ART[name]}
       alt=""
       aria-hidden="true"
       loading="lazy"

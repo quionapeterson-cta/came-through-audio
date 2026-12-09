@@ -33,7 +33,7 @@ import {
   type Metadata,
 } from "@/lib/metadata";
 import { isBadgeImage } from "@/lib/badges";
-import { artUrl } from "@/lib/art-url";
+import { ArtImage } from "@/components/ArtImage";
 import { isBmi } from "@/lib/audit";
 import { PUBLISHING_LABEL } from "@/lib/readiness";
 import {
@@ -100,15 +100,14 @@ export function ArtistAvatar({
   className?: string;
 }) {
   // Badges are shown whole so wide artwork is never cropped; photos stay round.
-  // The picture is asked for through artUrl (founder, 2026-12-09): a badge is stored as its literal /icons/ path, and
-  // only artUrl knows to read it from the bucket. Rendered raw, every choice drew as a broken image on the live site.
+  // The picture goes through ArtImage (founder, 2026-12-09): a badge is stored as the address it was drawn from — the
+  // literal /icons/ path on the site, the bucket's absolute address in a preview — and ArtImage asks every address the
+  // picture has, so the right art shows whatever the account and whatever the page. Rendered raw, it drew broken.
   if (isBadgeImage(src))
-    return (
-      <img src={artUrl(src ?? "")} alt="Profile badge" className={`${className} object-contain`} />
-    );
+    return <ArtImage src={src ?? ""} alt="Profile badge" className={`${className} object-contain`} />;
   return src ? (
-    <img
-      src={artUrl(src)}
+    <ArtImage
+      src={src}
       alt="Profile"
       className={`${className} rounded-full border-2 border-primary bg-card object-cover`}
     />
@@ -474,7 +473,7 @@ export function ArtistOnboarding({
 
         {step === 0 && (
           <div className="space-y-4 text-center">
-            <img src={artUrl(FIRST_BADGE)} alt="Your first badge" className="mx-auto h-28 w-28" />
+            <ArtImage src={FIRST_BADGE} alt="Your first badge" className="mx-auto h-28 w-28" />
             <DialogHeader>
               <DialogTitle className="text-center text-2xl">
                 Hi {ob.stageName || "there"}!
@@ -660,7 +659,7 @@ export function ArtistOnboarding({
                   onClick={() => setOb((o) => ({ ...o, avatar: b.src }))}
                   className={`flex flex-col items-center gap-2 rounded-xl border-2 p-3 text-xs ${ob.avatar === b.src ? "border-primary bg-accent/40" : "border-border hover:border-primary"}`}
                 >
-                  <img src={artUrl(b.src)} alt="" className="h-10 w-10 object-contain" />
+                  <ArtImage src={b.src} alt="" className="h-10 w-10 object-contain" />
                   {b.label}
                 </button>
               ))}
@@ -676,7 +675,7 @@ export function ArtistOnboarding({
                   onClick={() => setOb((o) => ({ ...o, avatar: b.src }))}
                   className={`flex flex-col items-center gap-2 rounded-xl border-2 p-3 text-xs ${ob.avatar === b.src ? "border-primary bg-accent/40" : "border-border hover:border-primary"}`}
                 >
-                  <img src={artUrl(b.src)} alt="" className="h-10 w-10 object-contain" />
+                  <ArtImage src={b.src} alt="" className="h-10 w-10 object-contain" />
                   {b.label}
                 </button>
               ))}

@@ -3,7 +3,6 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 import { ArrowLeft, ArrowUpCircle, Check, LayoutGrid, LogOut, Pencil, Rows3 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { artUrl } from "@/lib/art-url";
 import { useAuth } from "@/hooks/useAuth";
 import { useBilling } from "@/hooks/useBilling";
 import { useArtistName } from "@/hooks/useArtistName";
@@ -193,7 +192,7 @@ function ProfilePage() {
             onClick={() =>
               ob?.avatar &&
               setViewing({
-                src: artUrl(ob.avatar),
+                src: ob.avatar,
                 name,
                 round: !isBadgeImage(ob.avatar),
                 share: { ctx: "profile", artist: names.artist, genre: profile?.primaryGenre },
@@ -423,7 +422,7 @@ function ProfilePage() {
             ? (s) => {
                 setBadge(undefined);
                 setViewing({
-                  src: artUrl(s.art ?? s.badge.src),
+                  src: s.art ?? s.badge.src,
                   name: s.badge.title,
                   share: {
                     ctx: "profile",

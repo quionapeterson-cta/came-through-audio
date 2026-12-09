@@ -1,6 +1,6 @@
 import type { jsPDF as JsPDF } from "jspdf";
 import { ALL_BADGES, COLLECTIONS, TIER_LABEL, isBigTier, type BadgeDef } from "@/lib/badges";
-import { artUrl } from "@/lib/art-url";
+import { loadArt } from "@/components/ArtImage";
 import {
   brandFooter,
   brandHeader,
@@ -48,8 +48,13 @@ export const browserArt: ArtLoader = (src) =>
         resolve(null);
       }
     };
+    // Every address the picture has, so the reference sheet never prints an empty box (founder, 2026-12-09).
     img.onerror = () => resolve(null);
-    img.src = artUrl(src);
+    loadArt(src)
+      .then((loaded) => {
+        img.src = loaded.src;
+      })
+      .catch(() => resolve(null));
   });
 
 function row(pdf: JsPDF, y: number, step: number, b: BadgeDef, art: BadgeArt) {

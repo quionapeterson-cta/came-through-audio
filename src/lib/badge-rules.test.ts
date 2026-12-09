@@ -9,7 +9,6 @@ import {
   timesEarned,
   withArtist,
 } from "@/lib/badges";
-import { artUrl } from "@/lib/art-url";
 import {
   badgeMetrics,
   evaluateBadges,
@@ -154,16 +153,16 @@ describe("badge catalog", () => {
   it("swaps the art on every earning for a badge marked alternate", () => {
     const b = badgeById("registration_submitted")!;
     const art = [1, 2, 3].map((n) => rotationArt(b, n));
-    expect(art[0]).toBe(artUrl(b.src));
-    expect(art[1]).toBe(artUrl(b.rotation![0]!));
+    expect(art[0]).toBe(b.src);
+    expect(art[1]).toBe(b.rotation![0]!);
     expect(art[2]).toBe(art[0]);
     // The ordinary rule still holds: the art holds for ten earnings, then the rotation takes over.
-    expect(rotationArt(badgeById("embedded")!, 10)).toBe(artUrl(badgeById("embedded")!.src));
-    expect(rotationArt(badgeById("embedded")!, 11)).not.toBe(artUrl(badgeById("embedded")!.src));
+    expect(rotationArt(badgeById("embedded")!, 10)).toBe(badgeById("embedded")!.src);
+    expect(rotationArt(badgeById("embedded")!, 11)).not.toBe(badgeById("embedded")!.src);
     // The gold lock is the every-time lyric badge, and the first lyric has its own badge beside it (founder, 2026-11-08).
     const lyric = badgeById("lyric_locked_gold")!;
     expect([1, 12, 40].map((n) => rotationArt(lyric, n))).toEqual(
-      [1, 12, 40].map(() => artUrl(lyric.src)),
+      [1, 12, 40].map(() => lyric.src),
     );
     // First Lyric Entry keeps its own copy in the repo, so it draws everywhere, bucket base or not (founder, 2026-11-08).
     expect(badgeById("first_lyric_entry")).toMatchObject({
@@ -736,14 +735,14 @@ describe("cover art by release kind", () => {
   });
   it("turns an album's picture over on every earning", () => {
     const album = badgeById("cover_album")!;
-    expect(rotationArt(album, 1)).toBe(artUrl(album.src));
-    expect(rotationArt(album, 2)).toBe(artUrl(album.rotation![0]!));
-    expect(rotationArt(album, 3)).toBe(artUrl(album.rotation![1]!));
-    expect(rotationArt(album, 4)).toBe(artUrl(album.src));
+    expect(rotationArt(album, 1)).toBe(album.src);
+    expect(rotationArt(album, 2)).toBe(album.rotation![0]!);
+    expect(rotationArt(album, 3)).toBe(album.rotation![1]!);
+    expect(rotationArt(album, 4)).toBe(album.src);
     // A single alternates its two pictures.
     const single = badgeById("cover_single")!;
-    expect(rotationArt(single, 1)).toBe(artUrl(single.src));
-    expect(rotationArt(single, 2)).toBe(artUrl(single.rotation![0]!));
+    expect(rotationArt(single, 1)).toBe(single.src);
+    expect(rotationArt(single, 2)).toBe(single.rotation![0]!);
   });
   it("gives Gold Cover Star every 4 albums, and counts a 20-song album for Diamond Drop", () => {
     const albums20 = badgeMetrics(data({ tracks: many("Album", 20) }));

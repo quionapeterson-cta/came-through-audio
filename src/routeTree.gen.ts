@@ -34,6 +34,7 @@ import { Route as WorkspaceRouteImport } from './routes/workspace'
 import { Route as AdminArSwipeRouteImport } from './routes/admin_.ar-swipe'
 import { Route as AdminPartyEmailsRouteImport } from './routes/admin_.party-emails'
 import { Route as AdminStaffRouteImport } from './routes/admin_.staff'
+import { Route as ArtCdnSplatRouteImport } from './routes/art-cdn.$'
 import { Route as AuthCallbackRouteImport } from './routes/auth.callback'
 import { Route as AuthVerifyRouteImport } from './routes/auth.verify'
 import { Route as BeatSlugRouteImport } from './routes/beat.$slug'
@@ -190,6 +191,11 @@ const AdminPartyEmailsRoute = AdminPartyEmailsRouteImport.update({
 const AdminStaffRoute = AdminStaffRouteImport.update({
   id: '/admin_/staff',
   path: '/admin/staff',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ArtCdnSplatRoute = ArtCdnSplatRouteImport.update({
+  id: '/art-cdn/$',
+  path: '/art-cdn/$',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthCallbackRoute = AuthCallbackRouteImport.update({
@@ -386,6 +392,7 @@ export interface FileRoutesByFullPath {
   '/admin/ar-swipe': typeof AdminArSwipeRoute
   '/admin/party-emails': typeof AdminPartyEmailsRoute
   '/admin/staff': typeof AdminStaffRoute
+  '/art-cdn/$': typeof ArtCdnSplatRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/auth/verify': typeof AuthVerifyRoute
   '/beat/$slug': typeof BeatSlugRouteWithChildren
@@ -445,6 +452,7 @@ export interface FileRoutesByTo {
   '/admin/ar-swipe': typeof AdminArSwipeRoute
   '/admin/party-emails': typeof AdminPartyEmailsRoute
   '/admin/staff': typeof AdminStaffRoute
+  '/art-cdn/$': typeof ArtCdnSplatRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/auth/verify': typeof AuthVerifyRoute
   '/beat/$slug': typeof BeatSlugRouteWithChildren
@@ -505,6 +513,7 @@ export interface FileRoutesById {
   '/admin_/ar-swipe': typeof AdminArSwipeRoute
   '/admin_/party-emails': typeof AdminPartyEmailsRoute
   '/admin_/staff': typeof AdminStaffRoute
+  '/art-cdn/$': typeof ArtCdnSplatRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/auth/verify': typeof AuthVerifyRoute
   '/beat/$slug': typeof BeatSlugRouteWithChildren
@@ -566,6 +575,7 @@ export interface FileRouteTypes {
     | '/admin/ar-swipe'
     | '/admin/party-emails'
     | '/admin/staff'
+    | '/art-cdn/$'
     | '/auth/callback'
     | '/auth/verify'
     | '/beat/$slug'
@@ -625,6 +635,7 @@ export interface FileRouteTypes {
     | '/admin/ar-swipe'
     | '/admin/party-emails'
     | '/admin/staff'
+    | '/art-cdn/$'
     | '/auth/callback'
     | '/auth/verify'
     | '/beat/$slug'
@@ -684,6 +695,7 @@ export interface FileRouteTypes {
     | '/admin_/ar-swipe'
     | '/admin_/party-emails'
     | '/admin_/staff'
+    | '/art-cdn/$'
     | '/auth/callback'
     | '/auth/verify'
     | '/beat/$slug'
@@ -744,6 +756,7 @@ export interface RootRouteChildren {
   AdminArSwipeRoute: typeof AdminArSwipeRoute
   AdminPartyEmailsRoute: typeof AdminPartyEmailsRoute
   AdminStaffRoute: typeof AdminStaffRoute
+  ArtCdnSplatRoute: typeof ArtCdnSplatRoute
   AuthCallbackRoute: typeof AuthCallbackRoute
   AuthVerifyRoute: typeof AuthVerifyRoute
   BeatSlugRoute: typeof BeatSlugRouteWithChildren
@@ -952,6 +965,13 @@ declare module '@tanstack/react-router' {
       path: '/admin/staff'
       fullPath: '/admin/staff'
       preLoaderRoute: typeof AdminStaffRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/art-cdn/$': {
+      id: '/art-cdn/$'
+      path: '/art-cdn/$'
+      fullPath: '/art-cdn/$'
+      preLoaderRoute: typeof ArtCdnSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/auth/callback': {
@@ -1219,6 +1239,7 @@ const rootRouteChildren: RootRouteChildren = {
   AdminArSwipeRoute: AdminArSwipeRoute,
   AdminPartyEmailsRoute: AdminPartyEmailsRoute,
   AdminStaffRoute: AdminStaffRoute,
+  ArtCdnSplatRoute: ArtCdnSplatRoute,
   AuthCallbackRoute: AuthCallbackRoute,
   AuthVerifyRoute: AuthVerifyRoute,
   BeatSlugRoute: BeatSlugRouteWithChildren,

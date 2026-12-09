@@ -377,6 +377,16 @@ Script"`), `SIGNATURE_CSS` for the screen, `SIGNATURE_FILE` for the `.ttf` a PDF
   badge, the header avatar and the staff shelf in `MyRecognition` rendered their literal `/icons/...png` paths, so with
   `VITE_ART_BASE` set they asked the site for files the build prunes and drew as broken images. A badge saved as an
   avatar is stored as the literal path and becomes a URL only in `artUrl()` — never render one raw.
+- **A share card never comes out without its badge** (founder, 2026-12-09): the share card loaded the badge into a
+  canvas, and the bucket only answers the site's and the founder's address, so on a preview the picture was refused and
+  every card was drawn blank — for any plan. Two rules now stop it. First, art is drawn with `<ArtImage>`, never a raw
+  `<img>` and never a finished URL: it asks every address the picture has (`artCandidates`) — the preview's copy, the
+  bucket, then the repo's originals — so the right art shows whatever the account and whatever the page. Saving a
+  badge as an avatar keeps the address it was drawn from, and `artFor`/`shelfArt`/`rotationArt` return that path, not a
+  `artUrl()` result. Second, on a chat preview `artUrl()` points at the page's own `/art-cdn/...` (`preview-art-proxy`,
+  a server route that fetches the bucket's file), and `loadArt` asks in CORS mode — an image drawn without it taints the
+  canvas and `toBlob` throws. The panel redraws once the badge has loaded and says so plainly if it could not. Never
+  put a bucket address into a share-card image or draw one before it loads.
 - **A picture that cannot load shows a clean plaque** (founder, 2026-12-09): `installArtFallback` tries the local copies,
   then swaps in a soft grey SVG plaque (`data:image/svg+xml`), so a missing upload never shows the browser's
   broken-picture mark. A badge's art still belongs in the bucket; the plaque is the safety net, not the fix.

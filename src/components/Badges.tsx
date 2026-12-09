@@ -35,7 +35,7 @@ import {
   type BadgeTab,
   type CollectionId,
 } from "@/lib/badges";
-import { artUrl } from "@/lib/art-url";
+import { ArtImage } from "@/components/ArtImage";
 import { markBadgesSeen } from "@/lib/badge-events";
 import { pickBadgeArt, resetMyBadges, type EarnedBadge } from "@/lib/badges.functions";
 import { confirmAction } from "@/components/ConfirmHost";
@@ -75,12 +75,13 @@ export function useBadgeStates(userId: string | undefined) {
   };
 }
 
-/** The art for one earning: the user's pick for badges with choices, otherwise the badge's own art. */
-/** A badge's art: the user's pick where it offers choices, else its rotation art for how many times it's been earned. */
+/**
+ * A badge's art path: the user's pick where it offers choices, else its rotation art for how many times it's been earned.
+ * It stays a path (or the address it was saved as), so every surface can ask every address it has through ArtImage
+ * (founder, 2026-12-09): returning a finished URL here is what left the share card with no badge in a preview.
+ */
 const artFor = (badge: BadgeDef, pick?: string | null, times = 1, override?: string) =>
-  override
-    ? artUrl(override)
-    : artUrl(pick && badge.choices?.includes(pick) ? pick : rotationArt(badge, times));
+  override ?? (pick && badge.choices?.includes(pick) ? pick : rotationArt(badge, times));
 /** The art the shelf shows: the latest pick, or the badge's own art. */
 /** Earned (or earned again) in the last 7 days. */
 const isNew = (s: BadgeState) => {
@@ -213,7 +214,7 @@ export function BadgeWatcher({
           <ul className="grid grid-cols-3 gap-4 sm:grid-cols-4">
             {summary.map((s) => (
               <li key={s.badge.id} className="flex flex-col items-center gap-2 text-center">
-                <img
+                <ArtImage
                   src={artFor(s.badge, undefined, s.earned?.times ?? 1, s.art)}
                   alt=""
                   className="aspect-square w-full object-contain drop-shadow-lg"
@@ -310,8 +311,8 @@ function UnlockPopup({
                       .replace(/\.\w+$/, "")}`}
                     className="w-full rounded-2xl border border-white/20 p-2 transition hover:border-[#4d8cff] hover:bg-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
                   >
-                    <img
-                      src={artUrl(c)}
+                    <ArtImage
+                      src={c}
                       alt=""
                       className="aspect-square w-full object-contain drop-shadow-xl"
                       style={{ animation: "badge-pop 0.6s ease-out" }}
@@ -423,7 +424,7 @@ export function NextBadgeHint({
             aria-label={`Next badge: ${next.badge.title}. ${next.badge.milestone}. ${pct}% there.`}
             className={`flex w-full items-center gap-2.5 rounded-lg border border-border bg-card px-2.5 py-2 text-left transition hover:border-primary sm:w-56 ${className}`}
           >
-            <img
+            <ArtImage
               src={shelfArt(next)}
               alt=""
               className="h-8 w-8 shrink-0 object-contain opacity-60 grayscale"
@@ -575,7 +576,7 @@ export function BadgeShelf({
                   className={`group flex w-full flex-col items-center gap-2 rounded-xl ${pad} text-center transition hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring`}
                 >
                   <span className="relative flex aspect-square w-full items-center justify-center">
-                    <img
+                    <ArtImage
                       src={shelfArt(s)}
                       alt=""
                       loading="lazy"
@@ -694,7 +695,7 @@ export function BadgeDetail({
                 <ChevronLeft className="h-7 w-7" />
               </Button>
             )}
-            <img
+            <ArtImage
               src={shelfArt(s)}
               alt=""
               className={`cta-badge-float mx-auto max-h-[60svh] w-full min-w-0 object-contain sm:max-h-[68svh] ${s.earned ? "drop-shadow-2xl" : "opacity-40 grayscale"}`}
@@ -836,7 +837,7 @@ function Earnings({ state }: { state: BadgeState }) {
       <ol className="grid grid-cols-4 gap-4 sm:grid-cols-6">
         {items.map((e, i) => (
           <li key={i} className="flex flex-col items-center gap-1 text-center">
-            <img
+            <ArtImage
               src={artFor(badge, e?.pick, i + 1, state.art)}
               alt=""
               loading="lazy"

@@ -1,3 +1,4 @@
+import { loadArt } from "@/components/ArtImage";
 import type { PromoContext } from "@/lib/promo-copy";
 
 /** Canvas has no access to theme tokens, so the brand palette is spelled out here (as in the PDF exports). */
@@ -14,10 +15,11 @@ export type CardInput = {
   artist: string;
   title?: string | undefined;
   count?: number | undefined;
+  eagle?: boolean | undefined;
 };
 
 /** The words on the teaser card for each spot. Exported for tests. */
-export function cardText({ ctx, artist, title, count }: Omit<CardInput, "avatar" | "round">) {
+export function cardText({ ctx, artist, title, count, eagle }: Omit<CardInput, "avatar" | "round">) {
   if (ctx === "embed")
     return {
       kicker: title ? "NEW SINGLE" : "NEW MUSIC",
@@ -39,6 +41,14 @@ export function cardText({ ctx, artist, title, count }: Omit<CardInput, "avatar"
           sub: artist,
           footer: "CREDITED · PROTECTED · READY",
         };
+  // The status eagle is shown under its own name, so the card says what the badge is (founder, 2026-12-09).
+  if (eagle)
+    return {
+      kicker: "CATALOG MANAGEMENT",
+      headline: artist || "Came Through",
+      sub: "",
+      footer: "DOING IT THE RIGHT WAY",
+    };
   return {
     kicker: "INDEPENDENT ARTIST",
     headline: artist || "Came Through",
@@ -47,13 +57,8 @@ export function cardText({ ctx, artist, title, count }: Omit<CardInput, "avatar"
   };
 }
 
-const loadImage = (src: string) =>
-  new Promise<HTMLImageElement>((ok, fail) => {
-    const i = new Image();
-    i.onload = () => ok(i);
-    i.onerror = fail;
-    i.src = src;
-  });
+/** Every address the picture has, nearest first (`loadArt`), so a card is never drawn without its badge. */
+const loadImage = (src: string) => loadArt(src);
 
 type Trimmed = CanvasImageSource & { width: number; height: number; shiftX?: number };
 

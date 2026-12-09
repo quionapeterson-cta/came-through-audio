@@ -21,13 +21,15 @@ describe("eagle status", () => {
     expect(eagleStage(30).key).toBe("highest");
   });
 
-  it("uses the founder's art by literal path", () => {
+  it("uses the founder's art by literal path, so every page can draw it", () => {
     expect(eagleStage(0).art).toBe(EAGLE_ART.soar);
     expect(eagleStage(4).art).toBe(EAGLE_ART.keepSoaring);
     expect(eagleStage(20).art).toBe(EAGLE_ART.highest);
     expect(EAGLE_ART.soar).toContain(
       "/icons/playful/cta-catalog management - eagle- status badges/",
     );
+    // A finished URL here is what left the eagle's share card with no picture away from the main site (2026-12-09).
+    for (const art of Object.values(EAGLE_ART)) expect(art.startsWith("/icons/")).toBe(true);
   });
 
   it("locks the eagle for everyone off Catalog Management", () => {
