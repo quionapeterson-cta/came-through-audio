@@ -501,6 +501,33 @@ describe("starter presets", () => {
   });
 });
 
+describe("producer delivery terms", () => {
+  // The agreement with the producer and the four licenses an artist signs quote one set of sentences.
+  const presets = starterPresets().slice(3);
+  const shared = [
+    "Producer delivers at least 2 Beats a month to CTA",
+    "1–2 Beats a week is the expected pace, so the monthly minimum is a floor, not a cap",
+    "carries a license-fee split of [Split] in Producer’s favour",
+    "pauses new exclusive signings for Producer until delivery resumes",
+    "within 6 months of the effective date (the Quiet Period)",
+  ];
+
+  it("says the same thing in the producer agreement and in every beat license", () => {
+    for (const preset of presets) {
+      const text = blocksToText(preset.blocks);
+      for (const line of shared) {
+        expect(text, `${preset.name} is missing: ${line}`).toContain(line);
+      }
+    }
+  });
+
+  it("keeps the split a bracket, never an invented figure", () => {
+    for (const preset of presets) {
+      expect(blocksToText(preset.blocks)).not.toMatch(/\[Split\][^.]*\d+%/);
+    }
+  });
+});
+
 describe("preflight", () => {
   it("refuses a template with no name or no header", () => {
     const bare: PdfTemplate = { name: "  ", tier: "standard", blocks: [] };
