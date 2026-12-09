@@ -97,6 +97,20 @@ export type Storefront = {
 };
 
 /**
+ * The account whose shelf an address belongs to (founder, 2026-12-09). Two accounts can carry one stage name, so a slug
+ * can name more than one profile; the shelf is the one that actually has a beat in the store, newest first. With no beat
+ * anywhere, the first candidate keeps the name rather than the link 404ing.
+ */
+export function shelfOwnerId(
+  candidates: { id: string }[],
+  publicBeats: { producer_id: string }[],
+): string | null {
+  if (!candidates.length) return null;
+  const owned = publicBeats.find((beat) => candidates.some((row) => row.id === beat.producer_id));
+  return owned?.producer_id ?? candidates[0]!.id;
+}
+
+/**
  * Cards grouped under the producer who made them, keeping the order they arrived in (newest beat first), so a store
  * with several producers reads as shelves rather than one long list.
  */

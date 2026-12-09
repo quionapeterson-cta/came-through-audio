@@ -6,6 +6,7 @@ import { hasBeatStoreAccess } from "./beat-store-access.server";
 import {
   isSignedProducer,
   producerSlug,
+  shelfOwnerId,
   storeProducers,
   type StoreBeat,
   type Storefront,
@@ -75,25 +76,24 @@ export const getProducerStorefront = createServerFn({ method: "GET" })
       .select("id, stage_name, legal_name, artist_defaults")
       .limit(2000);
     const rows = (profileRows ?? []) as ProfileRow[];
-    const profile = rows.find((row) => {
-      const name = row.stage_name?.trim() || row.legal_name?.trim() || "";
-      return !!name && producerSlug(name) === slug;
+    // Two accounts can carry one stage name (the founder's own and the demo account do), so every profile the address
+    // could mean is a candidate rather than the first row the read happened to return.
+    const candidates = rows.filter((row) => {
+      const candidate = row.stage_name?.trim() || row.legal_name?.trim() || "";
+      return !!candidate && producerSlug(candidate) === slug;
     });
-    if (!profile) return null;
+    if (!candidates.length) return null;
 
-    const name = profile.stage_name?.trim() || profile.legal_name?.trim() || "";
-    const defaults = (profile.artist_defaults ?? {}) as { avatar?: unknown; bio?: unknown };
     const { data: beatRows } = await client
       .from("producer_beats")
       .select("*")
-      .eq("producer_id", profile.id)
+      .in("producer_id", candidates.map((row) => row.id))
       .eq("is_published", true)
       .eq("is_public", true)
       .order("created_at", { ascending: false })
       .limit(200);
-
-    const beats: StoreBeat[] = [];
-    for (const row of (beatRows ?? []) as {
+    const publicRows = (beatRows ?? []) as {
+      producer_id: string;
       id: string;
       title: string;
       public_slug: string | null;
@@ -104,7 +104,16 @@ export const getProducerStorefront = createServerFn({ method: "GET" })
       non_exclusive_price_cents: number;
       trackout_price_cents: number;
       exclusive_price_cents: number;
-    }[]) {
+    }[];
+    // The shelf belongs to the account that actually has beats in the store (newest beat first), so a shared name can
+    // never hand the link to an account with nothing on it. With no beats anywhere, the first candidate owns the name.
+    const ownerId = shelfOwnerId(candidates, publicRows);
+    const profile = candidates.find((row) => row.id === ownerId) ?? candidates[0]!;
+    const name = profile.stage_name?.trim() || profile.legal_name?.trim() || "";
+    const defaults = (profile.artist_defaults ?? {}) as { avatar?: unknown; bio?: unknown };
+
+    const beats: StoreBeat[] = [];
+    for (const row of publicRows.filter((beat) => beat.producer_id === profile.id)) {
       const beatSlug = row.public_slug?.trim();
       if (!beatSlug) continue;
       beats.push({
