@@ -210,6 +210,7 @@ export function Journal({
   const fnPublicBeat = useServerFn(getPublicStoreBeat);
   const fnStore = useServerFn(listBeatStore);
   const [beatNotice, setBeatNotice] = useState<string | null>(null);
+  const [payoutHelpOpen, setPayoutHelpOpen] = useState(false);
   useEffect(() => {
     if (!recordBeatSlug) return;
     void (async () => {
@@ -452,7 +453,13 @@ export function Journal({
           >
             <Music className="h-4 w-4" /> Pick a Beat
           </Button>
+          {/* The bank-account pill sits beside Pick a Beat (founder, 2026-12-09), and its dialog links to Stripe's own
+              setup guide, so a producer who is stuck knows where to read before starting. */}
+          <Button size="sm" variant="outline" onClick={() => setPayoutHelpOpen(true)}>
+            <DollarSign className="h-4 w-4" /> Connect a bank account
+          </Button>
         </div>
+        <PayoutHelpDialog open={payoutHelpOpen} onClose={() => setPayoutHelpOpen(false)} />
         <p className="text-xs text-muted-foreground">
           Free for every member · 100% of your writing stays yours
         </p>
@@ -470,6 +477,7 @@ export function Journal({
             reference lane.
           </p>
           <BeatRow beat={recordBeat} beats={storeBeats} index={0} player={recordPlayer} />
+          {recordPlayer.bars}
           <div className="flex flex-wrap gap-2">
             <Button
               size="sm"
@@ -2421,6 +2429,56 @@ function StartDealDialog({
   );
 }
 
+/** Stripe's own guide to setting up a Connect account, opened from the bank-account dialog. */
+export const STRIPE_CONNECT_SETUP_URL = "https://docs.stripe.com/connect/express-accounts";
+
+/**
+ * "Connect a bank account" (founder, 2026-12-09): the instructions, a link to Stripe's own setup guide, and the button
+ * that opens Stripe's form for this account. Nothing here is charged; the bank details are typed on Stripe's page alone.
+ */
+function PayoutHelpDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const fnStart = useServerFn(startJournalPayoutOnboarding);
+  const [busy, setBusy] = useState(false);
+  const start = async () => {
+    setBusy(true);
+    try {
+      const { url } = await fnStart();
+      window.location.assign(url);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't open the payout setup.");
+      setBusy(false);
+    }
+  };
+  return (
+    <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Connect a bank account</DialogTitle>
+          <DialogDescription>
+            Buyer payments go straight to you. Stripe keeps the bank details; CTA never sees them.
+          </DialogDescription>
+        </DialogHeader>
+        <ol className="list-decimal space-y-1.5 pl-5 text-sm text-muted-foreground">
+          <li>Tap “Open Stripe setup”. Stripe opens its own page for your account.</li>
+          <li>Type your name, address, date of birth and the bank account you want paid.</li>
+          <li>Come back here. The card says “Ready” when Stripe has checked it.</li>
+        </ol>
+        <a
+          href={STRIPE_CONNECT_SETUP_URL}
+          target="_blank"
+          rel="noreferrer noopener"
+          className="text-sm font-semibold text-primary underline underline-offset-2"
+        >
+          Read Stripe's setup guide
+        </a>
+        <Button className="w-full" disabled={busy} onClick={() => void start()}>
+          {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <DollarSign className="h-4 w-4" />} Open Stripe setup
+        </Button>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 /**
  * The producer's payout card (founder, 2026-12-07): one Stripe Express account, what is owed and what has been sent. It
  * only draws once the server has answered, so a member is never told "not set up" before the check has run.
@@ -3322,6 +3380,8 @@ function BeatHub({ userId, focusBeatId }: { userId: string; focusBeatId?: string
           </ul>
         </div>
       ) : null}
+      {/* The bar for the rows above (founder, 2026-12-09): it draws itself only once a row plays. */}
+      {hubPlayer.bars}
       {buy ? <BuyBeatDialog beat={buy} onClose={() => setBuy(null)} /> : null}
       {listing ? (
         <ListBeatDialog

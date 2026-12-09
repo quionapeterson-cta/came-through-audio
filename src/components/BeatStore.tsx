@@ -105,6 +105,9 @@ type PlayerState = {
   expanded: boolean;
 };
 
+/** What a row needs from the player: the shared state, and a button the row can hand itself to. */
+type Player = Omit<ReturnType<typeof useStorePlayer>, "bars">;
+
 /** The one audio element the whole page shares: the sticky bar owns it, and every row only asks it to play. */
 export function useStorePlayer() {
   const audio = useRef<HTMLAudioElement | null>(null);
@@ -142,15 +145,23 @@ export function useStorePlayer() {
       toast.info("This beat has no preview to play yet.");
       return;
     }
+    // Pause only the row that is playing; a different row is this same list's row, so it plays from the top
+    // (founder, 2026-12-09: the row asked for was compared to another list's index, so it never played).
     if (state.index === index && state.playing) {
       el.pause();
       setState((s) => ({ ...s, playing: false }));
       return;
     }
+    if (state.index !== index) el.currentTime = 0;
     if (el.src !== beat.previewUrl) el.src = beat.previewUrl;
     void el.play().then(
-      () => setState((s) => ({ ...s, beats, index, playing: true })),
-      () => toast.error("The preview could not play. Try again."),
+      () => setState((s) => ({ ...s, beats, index, playing: true, time: 0 })),
+      (error: unknown) => {
+        // Say why, so a broken preview link is not mistaken for a dead button.
+        console.error("Beat preview did not play:", beat.previewUrl, error);
+        setState((s) => ({ ...s, beats, index, playing: false }));
+        toast.error("The preview could not play. Check the connection, then tap again.");
+      },
     );
   };
   const step = (delta: number) => {
@@ -171,12 +182,19 @@ export function useStorePlayer() {
     el.currentTime = seconds;
     setState((s) => ({ ...s, time: seconds }));
   };
+  const barPlayer = { state, play, step, seek, toggleExpand: () => setState((s) => ({ ...s, expanded: !s.expanded })) };
   return {
     state,
     play,
     step,
     seek,
     toggleExpand: () => setState((s) => ({ ...s, expanded: !s.expanded })),
+    /**
+     * The one bar, drawn by whoever owns the player in the tree (founder, 2026-12-09). Beat Hub draws its own rows and
+     * had no bar at all, so a beat played with nothing to see, pause or scrub. Empty until the first row is tapped, so
+     * the stores show the bar only after a preview starts.
+     */
+    bars: <PlayerBar player={barPlayer} />,
   };
 }
 
@@ -190,7 +208,7 @@ function clock(seconds: number): string {
 function PlayerBar({
   player,
 }: {
-  player: ReturnType<typeof useStorePlayer>;
+  player: Player;
 }) {
   const { state, step, seek, toggleExpand } = player;
   const beat = state.beats[state.index];
@@ -288,7 +306,7 @@ export function BeatRow({
   activeGenre,
 }: {
   beat: StoreRowBeat;
-  player: ReturnType<typeof useStorePlayer>;
+  player: Player;
   beats: StoreRowBeat[];
   index: number;
   onLicense?: ((beat: StoreRowBeat) => void) | undefined;
