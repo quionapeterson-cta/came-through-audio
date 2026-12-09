@@ -1040,6 +1040,18 @@ function beatSharedTerms(): TemplateBlock[] {
       "CTA accounts to Producer under their Exclusive Producer Agreement (50/50 on instrumental sync net); Artist owes nothing extra beyond the license fee and the registrations below.",
     ),
     clauseBlock(
+      "Producer delivery",
+      "Producer delivers at least 2 Beats to CTA each month. 1–2 Beats a week is the expected pace, so the monthly minimum is a floor, not a cap. Each Beat comes with tracked-out stems (24-bit/44.1kHz WAV), a mixed 2-track WAV, and a sample/loop disclosure log.",
+    ),
+    clauseBlock(
+      "Delivery, renewal and split",
+      "Delivery is tied to what Producer gains, not to a penalty.\n• Renewal — meeting the monthly minimum keeps Producer in good standing, and CTA renews the arrangement unless it gives 30 days’ notice.\n• Bigger split — a Beat delivered above the monthly minimum carries a license-fee split of [Split] in Producer’s favour, agreed in writing before the fee is quoted.\n• Shortfall — a month below the minimum does not end this license. It pauses new exclusive signings for Producer until delivery resumes.",
+    ),
+    clauseBlock(
+      "Quiet period: exclusivity ends",
+      "Exclusivity on a Beat ends when the Beat stays quiet. If no vocal Derivative Master is released within 6 months of the effective date (the Quiet Period), CTA may license the Beat to others again, and Artist keeps a non-exclusive license for that 1 song on these same terms. A written extension agreed before the Quiet Period ends keeps the exclusivity in place. Where this license states its own Hold Window, that window applies and this Quiet Period does not shorten it. CTA’s permanent ownership of the Instrumental Master is unaffected.",
+    ),
+    clauseBlock(
       "Songwriting and publishing",
       "The finished vocal song splits 50% lyrics (Artist) / 50% music (Producer Writer’s Share + CTA Publisher’s Share). Artist registers these shares with Artist’s PRO and The MLC before release.",
     ),
