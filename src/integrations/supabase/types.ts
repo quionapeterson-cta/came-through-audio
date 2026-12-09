@@ -2304,50 +2304,62 @@ export type Database = {
       }
       journal_songs: {
         Row: {
+          beat_id: string | null
           book_id: string
           bpm: number | null
           created_at: string
           date_circle_day: string | null
           date_stamp: string
           id: string
+          license_status: string
           lyrics_json: NonNullable<Json>
           musical_key: string
+          producer_id: string | null
           reminder_at: string | null
           scratchpad_notes: string
           status: string
           title: string
           updated_at: string
+          vocal_take_url: string | null
         }
         ComputedFields: never
         Insert: {
+          beat_id?: string | null
           book_id: string
           bpm?: number | null
           created_at?: string
           date_circle_day?: string | null
           date_stamp?: string
           id?: string
+          license_status?: string
           lyrics_json?: NonNullable<Json>
           musical_key?: string
+          producer_id?: string | null
           reminder_at?: string | null
           scratchpad_notes?: string
           status?: string
           title?: string
           updated_at?: string
+          vocal_take_url?: string | null
         }
         Update: {
+          beat_id?: string | null
           book_id?: string
           bpm?: number | null
           created_at?: string
           date_circle_day?: string | null
           date_stamp?: string
           id?: string
+          license_status?: string
           lyrics_json?: NonNullable<Json>
           musical_key?: string
+          producer_id?: string | null
           reminder_at?: string | null
           scratchpad_notes?: string
           status?: string
           title?: string
           updated_at?: string
+          vocal_take_url?: string | null
         }
         Relationships: [
           {
@@ -2601,6 +2613,67 @@ export type Database = {
           revoked_by?: string | null
           tier?: string
           user_id?: string
+        }
+        Relationships: []
+      }
+      order_splits: {
+        Row: {
+          beat_id: string | null
+          created_at: string
+          cta_cut: number
+          gross_amount: number
+          id: string
+          is_adjustment: boolean
+          kind: string
+          license_tier: string | null
+          note: string
+          order_id: string | null
+          payout_mode: string
+          payout_reference: string | null
+          producer_id: string | null
+          producer_net: number
+          store_owner_type: string
+          stripe_account_id: string | null
+          stripe_fee: number
+        }
+        ComputedFields: never
+        Insert: {
+          beat_id?: string | null
+          created_at?: string
+          cta_cut?: number
+          gross_amount: number
+          id?: string
+          is_adjustment?: boolean
+          kind?: string
+          license_tier?: string | null
+          note?: string
+          order_id?: string | null
+          payout_mode: string
+          payout_reference?: string | null
+          producer_id?: string | null
+          producer_net?: number
+          store_owner_type?: string
+          stripe_account_id?: string | null
+          stripe_fee?: number
+        }
+        Update: {
+          beat_id?: string | null
+          created_at?: string
+          cta_cut?: number
+          gross_amount?: number
+          id?: string
+          is_adjustment?: boolean
+          kind?: string
+          license_tier?: string | null
+          note?: string
+          order_id?: string | null
+          payout_mode?: string
+          payout_reference?: string | null
+          producer_id?: string | null
+          producer_net?: number
+          store_owner_type?: string
+          stripe_account_id?: string | null
+          stripe_fee?: number
         }
         Relationships: []
       }
@@ -2901,22 +2974,31 @@ export type Database = {
       }
       producer_beats: {
         Row: {
+          available_files: NonNullable<Json>
           bpm: number | null
           cover_r2_key: string
           created_at: string
+          duration_sec: number | null
           exclusive_price_cents: number
           genre: string
           id: string
+          is_exclusive_sold: boolean
           is_public: boolean
           is_published: boolean
+          limited_exclusive_price_cents: number
+          limited_non_exclusive_price_cents: number
           master_mp3_key: string
           master_wav_key: string
+          mood: string
           musical_key: string
           non_exclusive_price_cents: number
           preview_r2_key: string
           producer_id: string
           public_slug: string
           require_buyer_pro_ipi: boolean
+          store_owner_type: string
+          sync_enabled: boolean
+          sync_status: string
           tagged_preview: boolean
           title: string
           trackout_price_cents: number
@@ -2924,44 +3006,62 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          available_files?: NonNullable<Json>
           bpm?: number | null
           cover_r2_key?: string
           created_at?: string
+          duration_sec?: number | null
           exclusive_price_cents?: number
           genre?: string
           id?: string
+          is_exclusive_sold?: boolean
           is_public?: boolean
           is_published?: boolean
+          limited_exclusive_price_cents?: number
+          limited_non_exclusive_price_cents?: number
           master_mp3_key?: string
           master_wav_key?: string
+          mood?: string
           musical_key?: string
           non_exclusive_price_cents?: number
           preview_r2_key?: string
           producer_id: string
           public_slug: string
           require_buyer_pro_ipi?: boolean
+          store_owner_type?: string
+          sync_enabled?: boolean
+          sync_status?: string
           tagged_preview?: boolean
           title: string
           trackout_price_cents?: number
           trackout_zip_key?: string
         }
         Update: {
+          available_files?: NonNullable<Json>
           bpm?: number | null
           cover_r2_key?: string
           created_at?: string
+          duration_sec?: number | null
           exclusive_price_cents?: number
           genre?: string
           id?: string
+          is_exclusive_sold?: boolean
           is_public?: boolean
           is_published?: boolean
+          limited_exclusive_price_cents?: number
+          limited_non_exclusive_price_cents?: number
           master_mp3_key?: string
           master_wav_key?: string
+          mood?: string
           musical_key?: string
           non_exclusive_price_cents?: number
           preview_r2_key?: string
           producer_id?: string
           public_slug?: string
           require_buyer_pro_ipi?: boolean
+          store_owner_type?: string
+          sync_enabled?: boolean
+          sync_status?: string
           tagged_preview?: boolean
           title?: string
           trackout_price_cents?: number
@@ -3127,6 +3227,31 @@ export type Database = {
           details_submitted?: boolean
           payouts_enabled?: boolean
           stripe_account_id?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      producer_stores: {
+        Row: {
+          created_at: string
+          is_house_owner: boolean
+          producer_type: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          is_house_owner?: boolean
+          producer_type?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          is_house_owner?: boolean
+          producer_type?: string
           updated_at?: string
           user_id?: string
         }
@@ -4378,6 +4503,159 @@ export type Database = {
           user_id?: string | null
         }
         Relationships: []
+      }
+      sync_inquiries: {
+        Row: {
+          beat_id: string
+          company: string
+          created_at: string
+          email: string
+          id: string
+          name: string
+          producer_id: string
+          project: string
+          requester_id: string | null
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          beat_id: string
+          company?: string
+          created_at?: string
+          email: string
+          id?: string
+          name: string
+          producer_id: string
+          project?: string
+          requester_id?: string | null
+          status?: string
+        }
+        Update: {
+          beat_id?: string
+          company?: string
+          created_at?: string
+          email?: string
+          id?: string
+          name?: string
+          producer_id?: string
+          project?: string
+          requester_id?: string | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sync_inquiries_beat_id_fkey"
+            columns: ["beat_id"]
+            isOneToOne: false
+            referencedRelation: "producer_beats"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      sync_submissions: {
+        Row: {
+          beat_id: string
+          co_producers: NonNullable<Json>
+          created_at: string
+          id: string
+          ipi: string
+          mood: string
+          no_uncleared_samples: boolean
+          note: string
+          producer_id: string
+          staff_note: string
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          beat_id: string
+          co_producers?: NonNullable<Json>
+          created_at?: string
+          id?: string
+          ipi?: string
+          mood?: string
+          no_uncleared_samples?: boolean
+          note?: string
+          producer_id: string
+          staff_note?: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          beat_id?: string
+          co_producers?: NonNullable<Json>
+          created_at?: string
+          id?: string
+          ipi?: string
+          mood?: string
+          no_uncleared_samples?: boolean
+          note?: string
+          producer_id?: string
+          staff_note?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sync_submissions_beat_id_fkey"
+            columns: ["beat_id"]
+            isOneToOne: true
+            referencedRelation: "producer_beats"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      sync_terms: {
+        Row: {
+          beat_id: string
+          created_at: string
+          cta_signed_at: string | null
+          cta_signed_name: string
+          id: string
+          pdf_r2_key: string
+          producer_id: string
+          producer_signed_at: string | null
+          producer_signed_name: string
+          terms_version: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          beat_id: string
+          created_at?: string
+          cta_signed_at?: string | null
+          cta_signed_name?: string
+          id?: string
+          pdf_r2_key?: string
+          producer_id: string
+          producer_signed_at?: string | null
+          producer_signed_name?: string
+          terms_version?: string
+          updated_at?: string
+        }
+        Update: {
+          beat_id?: string
+          created_at?: string
+          cta_signed_at?: string | null
+          cta_signed_name?: string
+          id?: string
+          pdf_r2_key?: string
+          producer_id?: string
+          producer_signed_at?: string | null
+          producer_signed_name?: string
+          terms_version?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sync_terms_beat_id_fkey"
+            columns: ["beat_id"]
+            isOneToOne: true
+            referencedRelation: "producer_beats"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       task_steps: {
         Row: {

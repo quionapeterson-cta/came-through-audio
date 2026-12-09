@@ -10,12 +10,15 @@ import { Route } from "./webhook";
  */
 const SANDBOX = "whsec_test_sandbox";
 const LIVE = "whsec_test_live";
+const BEAT_STORE = "whsec_test_beat_store";
 
 type Handler = (input: { request: Request }) => Promise<Response>;
 
 function postHandler(): Handler {
   const route = Route as unknown as { options: { server: { handlers: Record<string, Handler> } } };
-  return route.options.server.handlers["POST"]!;
+  const handler = route.options.server.handlers["POST"];
+  if (!handler) throw new Error("Webhook POST handler is missing");
+  return handler;
 }
 
 function sign(body: string, secret: string, at = Math.floor(Date.now() / 1000)): string {
@@ -54,6 +57,7 @@ const delayedPayment = (type: string, paymentStatus = "unpaid") =>
 beforeAll(() => {
   process.env["PAYMENTS_SANDBOX_WEBHOOK_SECRET"] = SANDBOX;
   process.env["PAYMENTS_LIVE_WEBHOOK_SECRET"] = LIVE;
+  vi.stubEnv("BEAT_STORE_LIVE_WEBHOOK_SECRET", BEAT_STORE);
   // jsdom's crypto has no subtle: the gate's HMAC needs the real one.
   if (!globalThis.crypto?.subtle)
     Object.defineProperty(globalThis, "crypto", { value: webcrypto, configurable: true });
@@ -64,10 +68,53 @@ beforeAll(() => {
 afterAll(() => {
   delete process.env["PAYMENTS_SANDBOX_WEBHOOK_SECRET"];
   delete process.env["PAYMENTS_LIVE_WEBHOOK_SECRET"];
+  vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
 
 describe("the webhook's signature gate", () => {
+  it("accepts a sample event from the Beat Store account without changing main-account verification", async () => {
+    const body = delayedPayment("checkout.session.completed");
+    for (const secret of [BEAT_STORE, LIVE]) {
+      const response = await post(body, sign(body, secret), "live");
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ received: true });
+    }
+  });
+
+  it("accepts Beat Store events when only its live secret is configured", async () => {
+    delete process.env["PAYMENTS_LIVE_WEBHOOK_SECRET"];
+    try {
+      const body = delayedPayment("checkout.session.completed");
+      expect((await post(body, sign(body, BEAT_STORE), "live")).status).toBe(200);
+    } finally {
+      process.env["PAYMENTS_LIVE_WEBHOOK_SECRET"] = LIVE;
+    }
+  });
+
+  it("never accepts a Beat Store live signature on sandbox", async () => {
+    const body = delayedPayment("checkout.session.completed");
+    expect((await post(body, sign(body, BEAT_STORE))).status).toBe(400);
+  });
+
+  it("refuses a forged or altered Beat Store event", async () => {
+    const body = delayedPayment("checkout.session.completed");
+    expect((await post(body, sign(body, "whsec_unknown"), "live")).status).toBe(400);
+    expect((await post(body.replace('"ai"', '"ep"'), sign(body, BEAT_STORE), "live")).status).toBe(400);
+  });
+
+  it("accepts a valid rotated signature after an invalid v1 value", async () => {
+    const body = delayedPayment("checkout.session.completed");
+    expect((await post(body, `${sign(body, BEAT_STORE)},v1=invalid`, "live")).status).toBe(200);
+  });
+
+  it("refuses stale or nonnumeric timestamps for Beat Store events", async () => {
+    const body = delayedPayment("checkout.session.completed");
+    expect((await post(body, sign(body, BEAT_STORE, Math.floor(Date.now() / 1000) - 600), "live")).status).toBe(400);
+    const v1 = createHmac("sha256", BEAT_STORE).update(`NaN.${body}`).digest("hex");
+    expect((await post(body, `t=NaN,v1=${v1}`, "live")).status).toBe(400);
+  });
+
   it("refuses an event that carries no signature", async () => {
     expect((await post(delayedPayment("checkout.session.completed"))).status).toBe(400);
   });
@@ -95,8 +142,9 @@ describe("the webhook's signature gate", () => {
 describe("an endpoint with no signing secret", () => {
   it("answers 500, not the 400 a bad signature gets", async () => {
     const body = delayedPayment("checkout.session.completed");
-    const saved = process.env["PAYMENTS_LIVE_WEBHOOK_SECRET"]!;
+    const saved = LIVE;
     delete process.env["PAYMENTS_LIVE_WEBHOOK_SECRET"];
+    delete process.env["BEAT_STORE_LIVE_WEBHOOK_SECRET"];
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
       // With or without a signature: the fault is ours, so the answer can't depend on what the caller sent. This is the
@@ -114,6 +162,7 @@ describe("an endpoint with no signing secret", () => {
       expect((await post(body, undefined)).status).toBe(400);
     } finally {
       process.env["PAYMENTS_LIVE_WEBHOOK_SECRET"] = saved;
+      process.env["BEAT_STORE_LIVE_WEBHOOK_SECRET"] = BEAT_STORE;
       logged.mockRestore();
     }
   });
