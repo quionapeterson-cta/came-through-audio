@@ -138,6 +138,8 @@ import {
   type CoverArtGroupId,
 } from "@/lib/journal-cover-art";
 import { BEAT_GENRES, BEAT_KEYS, BEAT_PRICE_DEFAULTS } from "@/lib/beat-form";
+import { BEAT_STORE_PASSES } from "@/lib/plans";
+import { beatStoreAccess, startBeatStoreCheckout } from "@/lib/beat-store.functions";
 import { offerStatusLabel, type BeatOfferStatus } from "@/lib/beat-offers";
 import { PAYOUT_STATE } from "@/lib/payouts";
 import type { PayoutSummary } from "@/lib/payouts.server";
@@ -2687,16 +2689,55 @@ function BeatHub({ userId, focusBeatId }: { userId: string; focusBeatId?: string
   const fnDeclineOffer = useServerFn(declineBeatLicenseOffer);
   const [offers, setOffers] = useState<OfferRow[]>([]);
   const [offerBusy, setOfferBusy] = useState<string | null>(null);
+  // Listing a beat needs a Beat Store access pass (founder, 2026-12-08). A free account can still browse and buy, so the
+  // gate sits on "List a beat" alone and offers the three passes instead of a plan wall.
+  const fnAccess = useServerFn(beatStoreAccess);
+  const [hasPass, setHasPass] = useState(false);
+  const [passOpen, setPassOpen] = useState(false);
   const load = async () => {
     const data = await fn();
     setBeats(data.beats);
     setOrders(data.orders);
     setOffers(await fnOffers());
+    try {
+      setHasPass((await fnAccess()).hasPass);
+    } catch {
+      setHasPass(false);
+    }
   };
   useEffect(() => {
     void load().catch((e) =>
       toast.error(e instanceof Error ? e.message : "Couldn't load the store."),
     );
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Coming back from a pass checkout (founder, 2026-12-09): the payment webhook can land a moment after the redirect, so
+  // the page says what happened, clears its own parameter, and re-reads the pass until it shows. Without this the buyer
+  // read a bare journal and the "pass needed" dialog they had just paid past.
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const result = url.searchParams.get("beatPass");
+    if (result !== "success" && result !== "cancelled") return;
+    url.searchParams.delete("beatPass");
+    window.history.replaceState({}, "", url.toString());
+    if (result === "cancelled") {
+      toast("Pass checkout cancelled. Nothing was charged.");
+      return;
+    }
+    toast.success("Pass paid. Your beat shelf is open.");
+    let tries = 0;
+    const timer = window.setInterval(() => {
+      tries += 1;
+      void fnAccess()
+        .then((r) => {
+          if (!r.hasPass) return;
+          setHasPass(true);
+          window.clearInterval(timer);
+        })
+        .catch(() => undefined);
+      if (tries >= 6) window.clearInterval(timer);
+    }, 2000);
+    return () => window.clearInterval(timer);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Landing from a beat's own page: find that card, open its license sheet (never on your own listing) and bring it
@@ -2786,7 +2827,7 @@ function BeatHub({ userId, focusBeatId }: { userId: string; focusBeatId?: string
             Lease or buy a beat with your legal name, PRO and IPI on the license.
           </p>
         </div>
-        <Button size="sm" onClick={() => setListing(true)}>
+        <Button size="sm" onClick={() => (hasPass ? setListing(true) : setPassOpen(true))}>
           <Plus className="h-4 w-4" /> List a beat
         </Button>
       </div>
@@ -3006,8 +3047,89 @@ function BeatHub({ userId, focusBeatId }: { userId: string; focusBeatId?: string
           }}
         />
       ) : null}
+      {passOpen ? (
+        <BeatStorePassDialog
+          onClose={() => setPassOpen(false)}
+          onBought={async () => {
+            setPassOpen(false);
+            await load();
+          }}
+        />
+      ) : null}
       {userId ? null : null}
     </div>
+  );
+}
+
+/**
+ * The Beat Store pass picker (founder, 2026-12-08). A free member who taps "List a beat" needs one of the three passes
+ * first; the amount, the interval and the buyer are all decided on the server from the Stripe lookup key.
+ */
+function BeatStorePassDialog({
+  onClose,
+  onBought,
+}: {
+  onClose: () => void;
+  onBought: () => Promise<void>;
+}) {
+  const fn = useServerFn(startBeatStoreCheckout);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const start = async (lookupKey: string) => {
+    setError(null);
+    setBusy(lookupKey);
+    try {
+      const { url } = await fn({ data: { lookupKey } });
+      window.location.assign(url);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Couldn't open that checkout.");
+      setBusy(null);
+      await onBought().catch(() => undefined);
+    }
+  };
+
+  return (
+    <Dialog open onOpenChange={(v) => !v && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Get a Beat Store pass</DialogTitle>
+          <DialogDescription>
+            Your account is free. A Came Through Audio Beat Store pass lets you list beats for sale in
+            your own storefront. Buyers pay you directly, and Came Through Audio takes no cut of your
+            beat sales.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-2">
+          {BEAT_STORE_PASSES.map((pass) => (
+            <button
+              key={pass.lookupKey}
+              type="button"
+              disabled={!!busy}
+              onClick={() => void start(pass.lookupKey)}
+              className="flex w-full items-center justify-between gap-3 rounded-xl border border-border px-3 py-3 text-left transition hover:border-primary"
+            >
+              <span>
+                <span className="block font-semibold">{pass.label}</span>
+                <span className="block text-xs text-muted-foreground">{pass.cadence}</span>
+              </span>
+              <span className="flex items-center gap-2 font-black text-primary">
+                {busy === pass.lookupKey ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                {pass.price}
+              </span>
+            </button>
+          ))}
+          {error ? (
+            <p role="alert" className="text-sm text-destructive">
+              {error}
+            </p>
+          ) : null}
+          <p className="pt-1 text-[11px] text-muted-foreground">
+            The pass is for listing beats. Buying a beat needs no pass.
+          </p>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 

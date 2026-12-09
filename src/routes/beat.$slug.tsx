@@ -110,6 +110,18 @@ function PublicBeatPage() {
   const { slug } = Route.useParams();
   const { beat } = Route.useLoaderData();
   const { user, loading } = useAuth();
+  // The direct-charge checkout returns here (founder, 2026-12-08), so the page says how it ended instead of leaving the
+  // buyer to guess. The card fee and the download live in the journal; this is the answer to the tap.
+  const [checkout, setCheckout] = useState<"success" | "cancelled" | null>(null);
+  useEffect(() => {
+    const status = new URLSearchParams(window.location.search).get("checkout");
+    if (status !== "success" && status !== "cancelled") return;
+    setCheckout(status);
+    const url = new URL(window.location.href);
+    url.searchParams.delete("checkout");
+    url.searchParams.delete("order");
+    window.history.replaceState({}, "", url.toString());
+  }, []);
   // Which lease's terms are open, so a buyer can read what they are paying for before signing in (founder, 2026-12-07).
   const [termsTier, setTermsTier] = useState<BeatTier | null>(null);
   // A buyer can name their own price instead of paying the listed one (founder, 2026-12-07); the producer answers it.
@@ -220,6 +232,21 @@ function PublicBeatPage() {
                 {beat.producerName}
                 {meta ? ` · ${meta}` : ""}
               </p>
+
+              {checkout ? (
+                <p
+                  role="status"
+                  className={
+                    checkout === "success"
+                      ? "mt-4 rounded-xl border border-[#004AAD]/60 bg-[#004AAD]/15 px-3 py-2 text-sm text-white"
+                      : "mt-4 rounded-xl border border-white/15 px-3 py-2 text-sm text-[#E5E4E2]/70"
+                  }
+                >
+                  {checkout === "success"
+                    ? "Checkout complete. Stripe pays the producer directly, and your licence and downloads appear in your journal as soon as the payment is confirmed."
+                    : "Checkout was cancelled and nothing was charged. The beat is still here when you're ready."}
+                </p>
+              ) : null}
 
               <div className="mt-5 rounded-2xl border border-white/10 p-3">
                 {beat.previewUrl ? (

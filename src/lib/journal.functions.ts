@@ -899,7 +899,19 @@ const beatInput = z.object({
 export const saveProducerBeat = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: unknown) => beatInput.parse(d))
-  .handler(async ({ data, context }) => saveBeat(await db(), context.userId, data));
+  .handler(async ({ data, context }) => {
+    const client = await db();
+    // Listing a new beat needs a Beat Store access pass (founder, 2026-12-08). An edit of an existing listing stays open,
+    // so a producer whose pass lapsed can still fix or unlist what they already have.
+    if (!data.id) {
+      const { hasBeatStoreAccess } = await import("@/lib/beat-store-access.server");
+      if (!(await hasBeatStoreAccess(client, context.userId)))
+        throw new Error(
+          "A Came Through Audio Beat Store pass is needed to list a beat. Choose Monthly, Yearly or Lifetime.",
+        );
+    }
+    return saveBeat(client, context.userId, data);
+  });
 
 /**
  * A file a licence delivers: the producer uploads it straight to their own folder in the private producer bucket, and
@@ -1042,11 +1054,13 @@ export const createBeatPreviewUpload = createServerFn({ method: "POST" })
   });
 
 /**
- * One Checkout Session for one beat order, shared by the listed price and an accepted offer (founder, 2026-12-07): the
- * amount is always a server-decided number — the tier column or the offer's stored cents — never one from the browser.
+ * One Checkout Session for one beat order, shared by the listed price and an accepted offer (founder, 2026-12-07; direct
+ * charge since 2026-12-08): the amount is always a server-decided number — the tier column or the offer's stored cents —
+ * never one from the browser. The session is created ON the producer's connected account, so the buyer pays that account
+ * directly and Came Through Audio takes 0% (no application fee).
  */
 async function beatCheckout(input: {
-  beat: { id: string; title: string; producer_id: string };
+  beat: { id: string; title: string; producer_id: string; public_slug?: string | null };
   tier: BeatTier;
   amountCents: number;
   buyerId: string;
@@ -1054,8 +1068,29 @@ async function beatCheckout(input: {
   offerId?: string | undefined;
 }) {
   const base = await origin();
-  const stripe = await stripeForCheckout();
   const client = await db();
+  const [{ createBeatStoreStripeClient }, { getPaymentsEnvironment }, { payoutAccount }, { payoutState }] =
+    await Promise.all([
+      import("@/lib/stripe.server"),
+      import("@/lib/payments-env"),
+      import("@/lib/payouts.server"),
+      import("@/lib/payouts"),
+    ]);
+  const producerAccount = await payoutAccount(client, input.beat.producer_id);
+  // A direct charge is made on the producer's account, so it must be able to take card payments as well as receive them.
+  if (!producerAccount || payoutState(producerAccount) !== "ready" || !producerAccount.charges_enabled)
+    throw new Error(
+      "This producer hasn't finished connecting their payout account, so the beat can't be bought yet. Try again later.",
+    );
+  const stripe = createBeatStoreStripeClient(getPaymentsEnvironment());
+  // The producer's own beat page is where the buyer comes back, with the outcome on it. A listing without a public
+  // address yet falls back to the journal.
+  const slug = input.beat.public_slug?.trim();
+  const back = slug
+    ? `${base}/beat/${encodeURIComponent(slug)}`
+    : `${base}/workspace?tab=journal&journal=beats`;
+  const withStatus = (status: "success" | "cancelled") =>
+    `${back}${back.includes("?") ? "&" : "?"}checkout=${status}&order=${input.orderId}`;
   const session = await stripe.checkout.sessions.create({
     mode: "payment",
     line_items: [
@@ -1071,8 +1106,8 @@ async function beatCheckout(input: {
         quantity: 1,
       },
     ],
-    success_url: `${base}/workspace?tab=journal&journal=beats&order=${input.orderId}&session_id={CHECKOUT_SESSION_ID}`,
-    cancel_url: `${base}/workspace?tab=journal&journal=beats`,
+    success_url: withStatus("success"),
+    cancel_url: withStatus("cancelled"),
     client_reference_id: input.buyerId,
     metadata: {
       kind: "beat_order",
@@ -1084,8 +1119,10 @@ async function beatCheckout(input: {
     payment_intent_data: {
       description: `Came Through Audio beat license · ${input.beat.title}`,
       metadata: { kind: "beat_order", orderId: input.orderId },
+      // No application fee: Came Through Audio takes 0% of a beat sale (founder, 2026-12-08). The producer covers the
+      // card processing fee Stripe charges on their own account.
     },
-  });
+  }, { stripeAccount: producerAccount.stripe_account_id });
   if (!session.url) throw new Error("Stripe didn't return a checkout link.");
   await client
     .from("beat_orders")
@@ -1196,18 +1233,48 @@ export const acceptBeatLicenseOffer = createServerFn({ method: "POST" })
         offerId: offer.id,
       }));
 
+    const [{ createBeatStoreStripeClient }, { getPaymentsEnvironment }, { payoutAccount }, { payoutState }] =
+      await Promise.all([
+        import("@/lib/stripe.server"),
+        import("@/lib/payments-env"),
+        import("@/lib/payouts.server"),
+        import("@/lib/payouts"),
+      ]);
+    const producerAccount = await payoutAccount(client, beat.producer_id);
     const card = await readBuyerCard(client, offer.buyer_id);
     let charge: ChargeOutcome | "no_card" = "no_card";
     let paymentIntentId = "";
-    if (card?.payment_method_id) {
+    if (
+      card?.payment_method_id &&
+      producerAccount &&
+      payoutState(producerAccount) === "ready" &&
+      producerAccount.charges_enabled
+    ) {
       try {
-        const stripe = await stripeForCheckout();
+        const stripe = createBeatStoreStripeClient(getPaymentsEnvironment());
+        const accountId = producerAccount.stripe_account_id;
+        // A beat sale is a direct charge on the producer's own account (founder, 2026-12-08), and the buyer's saved card
+        // lives on the platform account. Stripe's clone path copies the card onto the connected account, so the accepted
+        // offer is charged there and Came Through Audio takes nothing from it.
+        const cloned = await stripe.paymentMethods.create(
+          { payment_method: card.payment_method_id },
+          { stripeAccount: accountId },
+        );
+        const customer = await stripe.customers.create(
+          { metadata: { userId: offer.buyer_id, kind: "beat_buyer" } },
+          { stripeAccount: accountId },
+        );
+        await stripe.paymentMethods.attach(
+          cloned.id,
+          { customer: customer.id },
+          { stripeAccount: accountId },
+        );
         const intent = await stripe.paymentIntents.create(
           {
             amount: order.amount_cents,
             currency: "usd",
-            customer: card.stripe_customer_id,
-            payment_method: card.payment_method_id,
+            customer: customer.id,
+            payment_method: cloned.id,
             off_session: true,
             confirm: true,
             description: `Came Through Audio beat license · ${beat.title}`,
@@ -1218,7 +1285,7 @@ export const acceptBeatLicenseOffer = createServerFn({ method: "POST" })
               userId: offer.buyer_id,
             },
           },
-          { idempotencyKey: `beat-offer-${offer.id}` },
+          { idempotencyKey: `beat-offer-${offer.id}`, stripeAccount: accountId },
         );
         paymentIntentId = intent.id;
         charge =
@@ -1237,10 +1304,11 @@ export const acceptBeatLicenseOffer = createServerFn({ method: "POST" })
     if (settlement === "paid") {
       await recordOrderPaid(client, order.id, paymentIntentId, `offer:${offer.id}`);
       try {
-        const { releaseOrderPayout } = await import("@/lib/payouts.server");
-        await releaseOrderPayout(client, order.id);
+        // Funds were charged on the producer's account, so nothing is owed or transferred: the order is simply paid.
+        const { markDirectOrderPaid } = await import("@/lib/payouts.server");
+        await markDirectOrderPaid(client, order.id);
       } catch (error) {
-        console.error(`Accepted offer ${offer.id} was paid but its producer payout failed:`, error);
+        console.error(`Accepted offer ${offer.id} was paid but its order wasn't marked paid:`, error);
       }
     }
 
@@ -1361,8 +1429,32 @@ export const confirmBeatOrder = createServerFn({ method: "POST" })
     z.object({ orderId: uuid, sessionId: z.string().min(8).max(200) }).parse(d),
   )
   .handler(async ({ data, context }) => {
-    const stripe = await stripeForCheckout();
-    const session = await stripe.checkout.sessions.retrieve(data.sessionId);
+    const client = await db();
+    // A beat sale is a direct charge on the producer's account (founder, 2026-12-08), so the session is read there. An
+    // older order paid on the platform account still reads through the ordinary client.
+    const { data: orderRow } = await client
+      .from("beat_orders")
+      .select("producer_id")
+      .eq("id", data.orderId)
+      .maybeSingle();
+    const [{ createBeatStoreStripeClient }, { getPaymentsEnvironment }, { payoutAccount }] =
+      await Promise.all([
+        import("@/lib/stripe.server"),
+        import("@/lib/payments-env"),
+        import("@/lib/payouts.server"),
+      ]);
+    const producerAccount = orderRow
+      ? await payoutAccount(client, (orderRow as { producer_id: string }).producer_id)
+      : null;
+    const direct = !!producerAccount?.charges_enabled;
+    const stripe = direct
+      ? createBeatStoreStripeClient(getPaymentsEnvironment())
+      : await stripeForCheckout();
+    const session = await stripe.checkout.sessions.retrieve(
+      data.sessionId,
+      undefined,
+      direct ? { stripeAccount: producerAccount!.stripe_account_id } : undefined,
+    );
     if (
       session.metadata?.["kind"] !== "beat_order" ||
       session.metadata?.["orderId"] !== data.orderId
@@ -1376,13 +1468,13 @@ export const confirmBeatOrder = createServerFn({ method: "POST" })
         : session.payment_intent
           ? session.payment_intent.id
           : "";
-    const client = await db();
     const paid = await markOrderPaid(client, context.userId, data.orderId, intent, session.id);
-    // The producer's share follows the payment: a beat license is delivered at once, so there is nothing to wait for.
+    // The money was charged on the producer's own account, so nothing is owed or transferred: the order is paid.
     try {
-      await releaseOrderPayout(client, data.orderId);
+      const { markDirectOrderPaid } = await import("@/lib/payouts.server");
+      await markDirectOrderPaid(client, data.orderId);
     } catch (error) {
-      console.error("Producer payout after a beat order failed:", error);
+      console.error("Beat order was paid but its order wasn't marked paid:", error);
     }
     return paid;
   });

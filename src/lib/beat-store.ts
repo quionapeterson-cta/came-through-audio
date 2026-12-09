@@ -1,14 +1,61 @@
 import { SITE_URL } from "./email-layout";
 
 /**
- * The master beat storefront (founder, 2026-12-07): one page listing every beat a producer has both published and made
- * public, reached from one link. A beat's own page is still `/beat/<slug>`; the store is the shelf those cards sit on.
+ * The beat storefronts (founder, 2026-12-07, extended 2026-12-08): `/store` is the official Came Through Audio Beat
+ * Store, and `/store/<producer-slug>` is one producer's own shelf, named after their stage name. A beat's own page is
+ * still `/beat/<slug>`; the stores are the shelves those cards sit on.
  */
 export const STORE_PATH = "/store";
+
+/** The official label storefront's name. It is the brand, not a producer's shelf. */
+export const STORE_NAME = "Came Through Audio Beat Store";
 
 /** The one link a producer shares when they want the whole shelf, not one beat. */
 export function storeUrl(siteUrl: string = SITE_URL): string {
   return `${siteUrl.replace(/\/+$/, "")}${STORE_PATH}`;
+}
+
+/**
+ * The producers signed to Came Through Audio (founder, 2026-12-08). Karma Came is the only signed producer announced so
+ * far, so the gold roster badge is shown to a name on this list and to nobody else. Never describe the roster as larger
+ * than it is.
+ */
+export const SIGNED_PRODUCERS = ["Karma Came"] as const;
+
+/** The same name compared without case or spacing, so a listing typed "karma came" still reads as signed. */
+export function isSignedProducer(name: string | null | undefined): boolean {
+  const key = (name ?? "").trim().toLowerCase().replace(/\s+/g, " ");
+  return SIGNED_PRODUCERS.some((signed) => signed.toLowerCase() === key);
+}
+
+/**
+ * A producer's address segment, made from their stage name: "Karma Came" becomes "karma-came". It is derived every
+ * time, so a name change moves the shelf with the name instead of leaving a stale link behind.
+ */
+export function producerSlug(name: string | null | undefined): string {
+  return (name ?? "")
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 60);
+}
+
+/** One producer's shelf address, e.g. "/store/karma-came". */
+export function producerStorePath(slug: string): string {
+  return `${STORE_PATH}/${encodeURIComponent(slug)}`;
+}
+
+/** The share link a producer copies: `SITE_URL/store/<slug>`. */
+export function producerStoreUrl(slug: string, siteUrl: string = SITE_URL): string {
+  return `${siteUrl.replace(/\/+$/, "")}${producerStorePath(slug)}`;
+}
+
+/** "[Stage Name] Beats", the name a producer's shelf carries. */
+export function producerStoreTitle(name: string | null | undefined): string {
+  const trimmed = (name ?? "").trim();
+  return trimmed ? `${trimmed} Beats` : "Beat store";
 }
 
 /** What a store card needs — the same facts the beat's own page and its preview card carry. */
@@ -17,6 +64,8 @@ export type StoreBeat = {
   slug: string;
   title: string;
   producerName: string;
+  /** The producer's shelf segment, so a card can also open the shelf it came from. */
+  producerSlug?: string;
   musicalKey: string;
   bpm: number | null;
   genre: string;
@@ -25,6 +74,26 @@ export type StoreBeat = {
   nonExclusiveCents: number;
   trackoutCents: number;
   exclusiveCents: number;
+};
+
+/** A producer as the official store lists them, with the shelf their name makes. */
+export type StoreProducer = {
+  name: string;
+  slug: string;
+  beatCount: number;
+  signed: boolean;
+};
+
+/** One producer's shelf: who they are, and the beats they have both published and made public. */
+export type Storefront = {
+  producer: {
+    name: string;
+    slug: string;
+    bio: string;
+    avatarUrl: string | null;
+    signed: boolean;
+  };
+  beats: StoreBeat[];
 };
 
 /**
@@ -47,6 +116,26 @@ export function groupByProducer(
     }
   }
   return groups;
+}
+
+/** The producers the official store can link to, in the order their newest beat arrived. */
+export function storeProducers(beats: StoreBeat[]): StoreProducer[] {
+  const out: StoreProducer[] = [];
+  const at = new Map<string, number>();
+  for (const beat of beats) {
+    const name = beat.producerName || "Came Through Audio";
+    const slug = producerSlug(name);
+    if (!slug) continue;
+    const found = at.get(slug);
+    if (found === undefined) {
+      at.set(slug, out.length);
+      out.push({ name, slug, beatCount: 1, signed: isSignedProducer(name) });
+    } else {
+      out[found]!.beatCount += 1;
+    }
+  }
+  // The signed roster is highlighted first; the rest keep their newest-beat order.
+  return out.sort((a, b) => Number(b.signed) - Number(a.signed));
 }
 
 /** The facts line a card shows: key, tempo and genre, with the blanks left out. */

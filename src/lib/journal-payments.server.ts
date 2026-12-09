@@ -92,13 +92,14 @@ export async function journalCheckoutCompleted(session: Stripe.Checkout.Session)
     return true;
   }
   await recordOrderPaid(db, orderId, intent, session.id);
-  // The license is delivered at once, so the producer's share follows the payment. A payout that cannot go yet stays
-  // 'pending' on the order; it is not an error the buyer should see.
+  // A beat sale is a direct charge on the producer's connected account (founder, 2026-12-08): the money is already the
+  // producer's and Came Through Audio takes 0%, so there is no second transfer to make. The order is simply marked paid,
+  // which is also what unlocks the buyer's downloads (recordOrderPaid issued them with the licence email above).
   try {
-    const { releaseOrderPayout } = await import("./payouts.server");
-    await releaseOrderPayout(db, orderId);
+    const { markDirectOrderPaid } = await import("./payouts.server");
+    await markDirectOrderPaid(db, orderId);
   } catch (error) {
-    console.error(`Beat order ${orderId} was paid but its producer payout failed:`, error);
+    console.error(`Beat order ${orderId} was paid but its order wasn't marked paid:`, error);
   }
   return true;
 }

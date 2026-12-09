@@ -5,9 +5,9 @@
  * holds the arithmetic and the words, so the UI, the server functions and the webhook cannot disagree about them; the
  * Stripe calls live in `payouts.server.ts`.
  *
- * The platform fee is the row's own `platform_fee_bps` (10% today, recorded on the deal and the order). The producer's
- * share is what is left of the agreed amount after that fee; Stripe's own processing fee is the platform's, not the
- * producer's, so nothing is deducted twice.
+ * The platform fee is the row's own `platform_fee_bps`: a producer deal records 10%, and a beat order records
+ * `BEAT_PLATFORM_FEE_BPS`, which is 0% because a beat sale is a direct charge on the producer's own account. The
+ * producer's share is what is left of the agreed amount after that fee.
  */
 
 export type PayoutState = "not_connected" | "onboarding" | "ready" | "restricted";

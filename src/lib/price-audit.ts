@@ -101,22 +101,29 @@ function problemsFor(
   return out;
 }
 
-/** Compares what live Stripe returned with every price the site sells. Pure: the server hands it the Stripe rows. */
-export function auditLivePrices(prices: StripePriceLike[]): PriceAudit {
+/**
+ * Compares what Stripe returned with every price in the list. Pure: the server hands it the Stripe rows. The rows default
+ * to every price the site sells; the Beat Store passes pass their own three, because they live on their own Stripe key
+ * (founder, 2026-12-09).
+ */
+export function auditLivePrices(
+  prices: StripePriceLike[],
+  sold: SoldPrice[] = soldPrices(),
+): PriceAudit {
   const byKey = new Map<string, StripePriceLike>();
   for (const price of prices) if (price.lookup_key) byKey.set(price.lookup_key, price);
   const rows: AuditedPrice[] = [];
   const problems: string[] = [];
-  for (const sold of soldPrices()) {
-    const expected = PUBLISHED_AMOUNTS[sold.lookupKey];
-    const price = byKey.get(sold.lookupKey);
-    const found = problemsFor(sold, expected, price);
+  for (const key of sold) {
+    const expected = PUBLISHED_AMOUNTS[key.lookupKey];
+    const price = byKey.get(key.lookupKey);
+    const found = problemsFor(key, expected, price);
     problems.push(...found);
     const stripeCents = typeof price?.unit_amount === "number" ? price.unit_amount : null;
     rows.push({
-      item: sold.item,
-      lookupKey: sold.lookupKey,
-      billing: sold.billing,
+      item: key.item,
+      lookupKey: key.lookupKey,
+      billing: key.billing,
       publishedCents: expected ?? null,
       publishedText: expected === undefined ? null : usdText(expected),
       stripeCents,

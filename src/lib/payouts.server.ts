@@ -125,7 +125,9 @@ async function ensurePayoutAccount(
     type: "express",
     email,
     country: "US",
-    capabilities: { transfers: { requested: true } },
+    // A beat sale is a direct charge on this account (founder, 2026-12-08), so it needs card payments as well as
+    // transfers. Asking for both at creation is what lets Stripe collect the right details in one onboarding.
+    capabilities: { transfers: { requested: true }, card_payments: { requested: true } },
     metadata: { userId, kind: "journal_producer" },
   });
   const { data, error } = await db
@@ -282,6 +284,19 @@ export async function releaseDealPayout(db: Db, dealId: string): Promise<Release
     });
     return notConfigured ? "waiting" : "failed";
   }
+}
+
+/**
+ * A beat order paid straight into the producer's connected account (founder, 2026-12-08). The label takes 0%, so there
+ * is no transfer to make: the money is already the producer's, and the row says `paid` with no transfer id because none
+ * happened. `payoutStatus` reads the order's own share, so the shelf still counts what the producer earned.
+ */
+export async function markDirectOrderPaid(db: Db, orderId: string): Promise<void> {
+  await markPayout(db, "beat_orders", orderId, {
+    payout_status: "paid",
+    paid_out_at: new Date().toISOString(),
+    payout_error: null,
+  });
 }
 
 /** The same for a paid beat order: the producer's share of the license, once the buyer's payment is recorded. */

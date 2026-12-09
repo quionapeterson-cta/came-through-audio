@@ -12,6 +12,7 @@ import type {
   ProducerDealMessage,
 } from "./journal-types";
 import { beatShareUrl, beatSlugFrom } from "./beat-links";
+import { beatLicensePath, beatLicenseToken } from "./beat-license";
 import {
   BEAT_FILES,
   beatDownloadFiles,
@@ -1905,7 +1906,7 @@ export type BeatDownloadView = {
   orderId: string;
   beatTitle: string;
   tier: string;
-  files: { kind: BeatFileKind; label: string; detail: string; url: string }[];
+  files: { kind: BeatFileKind | "license"; label: string; detail: string; url: string }[];
 };
 
 /**
@@ -1943,6 +1944,16 @@ export async function listBeatDownloads(
     const url = await signed(db, "producer-beats", key, ONE_HOUR);
     if (url) files.push({ kind, label: def.label, detail: def.detail, url });
   }
+  // The license itself, drawn from the order and the same lease terms the page showed. Its address carries a token only
+  // this server can make, so a copied order id opens no document.
+  const token = await beatLicenseToken(order.id, process.env["SUPABASE_SERVICE_ROLE_KEY"] ?? "");
+  if (token)
+    files.push({
+      kind: "license",
+      label: "License (PDF)",
+      detail: "The license in your legal name, with the lease terms",
+      url: beatLicensePath(order.id, token),
+    });
   return {
     orderId: order.id,
     beatTitle: beat.title,

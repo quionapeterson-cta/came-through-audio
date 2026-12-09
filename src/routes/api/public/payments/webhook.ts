@@ -8,7 +8,7 @@ import {
   type StripeEnv,
 } from "@/lib/stripe.server";
 import { purchaseRow, subscriptionRow, type StripeSubscriptionLike } from "@/lib/stripe-mapping";
-import { PRICE_TIER, SEAT_MAX, SEAT_TIER } from "@/lib/plans";
+import { PRICE_TIER, SEAT_MAX, SEAT_TIER, isBeatStorePassKey } from "@/lib/plans";
 import { BRANDING_LOOKUP_KEY } from "@/lib/brand-kit";
 import { isBrandingSubscription, kitYearRow } from "@/lib/branding-subscription";
 import { purchaseKind } from "@/lib/purchase-receipt";
@@ -585,6 +585,22 @@ async function saveSubscription(sub: StripeSubscriptionLike, env: StripeEnv, del
   if (await saveVaultSubscription(sub, env, deleted)) return;
   // A kit subscription is neither a plan nor a seat: it unlocks one branding kit for the year it pays for.
   if (await saveBrandingSubscription(sub, env, deleted)) return;
+  // A Beat Store access pass is not a plan either (founder, 2026-12-08): its row only says this account may list beats
+  // while it is paid, so it never changes the member's tier.
+  if (isBeatStorePassKey(sub.items.data[0]?.price.lookup_key)) {
+    const userId = sub.metadata?.["userId"];
+    if (userId) {
+      const { saveBeatStoreSubscription } = await import("@/lib/beat-store-access.server");
+      await saveBeatStoreSubscription(
+        db() as unknown as Parameters<typeof saveBeatStoreSubscription>[0],
+        userId,
+        sub,
+        env,
+        deleted,
+      );
+      return;
+    }
+  }
   // Any seat line makes this a seat subscription, whatever else was bought alongside it.
   const seatKey = sub.items.data.find((i) => SEAT_TIER[i.price.lookup_key ?? ""])?.price.lookup_key;
   if (seatKey && SEAT_TIER[seatKey]) return saveSeatSubscription(sub, env, deleted);
@@ -789,6 +805,8 @@ async function cancelNotice(
   // does a pause's Vault subscription, which is cancelled whenever a pause ends.
   if (sub.items.data.some((i) => i.price.lookup_key === BRANDING_LOOKUP_KEY)) return;
   if (isVaultSubscription(sub, VAULT_LOOKUP_KEY)) return;
+  // A Beat Store pass is not a plan, so its cancellation never sends the "your plan ends" email.
+  if (sub.items.data.some((i) => isBeatStorePassKey(i.price.lookup_key))) return;
   const now = !!sub.cancel_at_period_end || !!sub.cancel_at;
   const was =
     previous &&
@@ -853,6 +871,10 @@ export const Route = createFileRoute("/api/public/payments/webhook")({
             case "checkout.session.completed":
             case "checkout.session.async_payment_succeeded": {
               const session = event.data.object as Stripe.Checkout.Session;
+              // A Beat Store lifetime pass is filed by its own handler (founder, 2026-12-08). The monthly and yearly
+              // passes are subscriptions and arrive through the subscription events instead.
+              const { beatStoreCheckoutCompleted } = await import("@/lib/beat-store-access.server");
+              if (await beatStoreCheckoutCompleted(session, env)) break;
               // A journal deal or a beat order is recorded by its own handler, which returns false for every other
               // checkout so the plan, kit and contract paths are untouched (founder, 2026-12-07).
               const { journalCheckoutCompleted } = await import("@/lib/journal-payments.server");

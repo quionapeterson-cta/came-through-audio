@@ -17,7 +17,11 @@ export const MAX_MEMOS_PER_SONG = 3;
 export const MAX_MEMO_SECONDS = 600;
 /** A share is a percentage of the composition, so the writers together can never exceed it. */
 export const SHARE_TOTAL = 100;
-export const BEAT_PLATFORM_FEE_BPS = 1000;
+/**
+ * Came Through Audio takes no cut of a beat sale (founder, 2026-12-08): the buyer pays the producer's own connected
+ * account directly, so the label's share is 0% and the producer covers the card fee Stripe charges.
+ */
+export const BEAT_PLATFORM_FEE_BPS = 0;
 
 export const JOURNAL_THEMES = [
   {

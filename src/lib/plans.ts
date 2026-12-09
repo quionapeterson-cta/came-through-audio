@@ -423,6 +423,83 @@ export function convertShare(value: number, from: "100" | "200", to: "100" | "20
   return from === "100" ? value * 2 : value / 2;
 }
 
+/**
+ * Came Through Audio Beat Store access passes (founder, 2026-12-08). A Free account can use the workspace, but listing a
+ * beat for sale needs one of these. Monthly and Yearly are their own subscriptions; Lifetime is a one-time purchase, so
+ * its row lives on `purchases` instead of `subscriptions`. The lookup key is the human-readable price ID the app buys by.
+ */
+export const BEAT_STORE_PASSES = [
+  {
+    lookupKey: "beat_store_monthly",
+    label: "Monthly",
+    price: "$4.99",
+    amount: 4.99,
+    cadence: "a month",
+    mode: "subscription",
+  },
+  {
+    lookupKey: "beat_store_yearly",
+    label: "Yearly",
+    price: "$39.99",
+    amount: 39.99,
+    cadence: "a year",
+    mode: "subscription",
+  },
+  {
+    lookupKey: "beat_store_lifetime",
+    label: "Lifetime",
+    price: "$99.99",
+    amount: 99.99,
+    cadence: "one time",
+    mode: "payment",
+  },
+] as const;
+
+export type BeatStorePass = (typeof BEAT_STORE_PASSES)[number];
+export type BeatStoreLookupKey = BeatStorePass["lookupKey"];
+
+/** The three keys, for a read that asks the database for all of them at once. */
+export const BEAT_STORE_LOOKUP_KEYS: BeatStoreLookupKey[] = BEAT_STORE_PASSES.map(
+  (p) => p.lookupKey,
+);
+
+/** The pass behind a lookup key, or null when the key is not one we sell. */
+export function beatStorePass(key: string | null | undefined): BeatStorePass | null {
+  return BEAT_STORE_PASSES.find((p) => p.lookupKey === key) ?? null;
+}
+
+export function isBeatStorePassKey(key: string | null | undefined): key is BeatStoreLookupKey {
+  return !!key && BEAT_STORE_PASSES.some((p) => p.lookupKey === key);
+}
+
+/** The one-time pass that lives on `purchases`; the two recurring ones live on `subscriptions`. */
+export const BEAT_STORE_LIFETIME_KEY = "beat_store_lifetime" as const;
+
+/**
+ * Whether an account may list beats for sale (founder, 2026-12-08): an active beat store subscription, a lifetime
+ * purchase, or a staff seat. The arguments are the rows themselves, so the rule can be tested without a database; the
+ * server reads them and calls this.
+ */
+export function hasBeatStoreEntitlement(
+  input: {
+    staff?: boolean;
+    subscriptions?: { price_id: string | null; status: string; current_period_end: string | null }[];
+    purchases?: { price_ids: string[] | null }[];
+  },
+  now = new Date(),
+): boolean {
+  if (input.staff) return true;
+  const sub = (input.subscriptions ?? []).some(
+    (s) =>
+      (s.price_id === "beat_store_monthly" || s.price_id === "beat_store_yearly") &&
+      isActiveSub({ status: s.status, current_period_end: s.current_period_end }, now),
+  );
+  if (sub) return true;
+  return (input.purchases ?? []).some((p) =>
+    (p.price_ids ?? []).includes(BEAT_STORE_LIFETIME_KEY),
+  );
+}
+
 /** Rough per-stream / per-play forecast. Rates are editable estimates, not guarantees. */
 export function projectEarnings(i: {
   streams: number;

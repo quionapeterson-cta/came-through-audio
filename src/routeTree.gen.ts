@@ -47,6 +47,7 @@ import { Route as InvitesStopRouteImport } from './routes/invites.stop'
 import { Route as IpiIdRouteImport } from './routes/ipi.$id'
 import { Route as SeatSeatIdRouteImport } from './routes/seat.$seatId'
 import { Route as SignRowIdRouteImport } from './routes/sign.$rowId'
+import { Route as StoreProducerSlugRouteImport } from './routes/store.$producerSlug'
 import { Route as VerifyIdRouteImport } from './routes/verify.$id'
 import { Route as ApiCalendarFeedRouteImport } from './routes/api/calendar/feed'
 import { Route as ApiInboxFileRouteImport } from './routes/api/inbox/file'
@@ -56,6 +57,7 @@ import { Route as JournalDealTokenRouteImport } from './routes/journal.deal.$tok
 import { Route as JournalInviteTokenRouteImport } from './routes/journal.invite.$token'
 import { Route as ShareOwnerCardRouteImport } from './routes/share.$owner.$card'
 import { Route as SignPacketPacketIdRouteImport } from './routes/sign.packet.$packetId'
+import { Route as ApiBeatLicenseOrderIdRouteImport } from './routes/api/beat/license.$orderId'
 import { Route as ApiPublicCronCatalogLapsesRouteImport } from './routes/api/public/cron/catalog-lapses'
 import { Route as ApiPublicCronRegistrationRemindersRouteImport } from './routes/api/public/cron/registration-reminders'
 import { Route as ApiPublicCronTaskRemindersRouteImport } from './routes/api/public/cron/task-reminders'
@@ -255,6 +257,11 @@ const SignRowIdRoute = SignRowIdRouteImport.update({
   path: '/sign/$rowId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const StoreProducerSlugRoute = StoreProducerSlugRouteImport.update({
+  id: '/$producerSlug',
+  path: '/$producerSlug',
+  getParentRoute: () => StoreRoute,
+} as any)
 const VerifyIdRoute = VerifyIdRouteImport.update({
   id: '/verify/$id',
   path: '/verify/$id',
@@ -298,6 +305,11 @@ const ShareOwnerCardRoute = ShareOwnerCardRouteImport.update({
 const SignPacketPacketIdRoute = SignPacketPacketIdRouteImport.update({
   id: '/sign/packet/$packetId',
   path: '/sign/packet/$packetId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiBeatLicenseOrderIdRoute = ApiBeatLicenseOrderIdRouteImport.update({
+  id: '/api/beat/license/$orderId',
+  path: '/api/beat/license/$orderId',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiPublicCronCatalogLapsesRoute =
@@ -365,7 +377,7 @@ export interface FileRoutesByFullPath {
   '/reset-password': typeof ResetPasswordRoute
   '/send-us-a-file': typeof SendUsAFileRoute
   '/soundcloud-submission': typeof SoundcloudSubmissionRoute
-  '/store': typeof StoreRoute
+  '/store': typeof StoreRouteWithChildren
   '/terms-and-conditions': typeof TermsAndConditionsRoute
   '/terms-of-service': typeof TermsOfServiceRoute
   '/treatment-plan': typeof TreatmentPlanRoute
@@ -387,6 +399,7 @@ export interface FileRoutesByFullPath {
   '/ipi/$id': typeof IpiIdRoute
   '/seat/$seatId': typeof SeatSeatIdRoute
   '/sign/$rowId': typeof SignRowIdRoute
+  '/store/$producerSlug': typeof StoreProducerSlugRoute
   '/verify/$id': typeof VerifyIdRoute
   '/api/calendar/feed': typeof ApiCalendarFeedRoute
   '/api/inbox/file': typeof ApiInboxFileRoute
@@ -396,6 +409,7 @@ export interface FileRoutesByFullPath {
   '/journal/invite/$token': typeof JournalInviteTokenRoute
   '/share/$owner/$card': typeof ShareOwnerCardRoute
   '/sign/packet/$packetId': typeof SignPacketPacketIdRoute
+  '/api/beat/license/$orderId': typeof ApiBeatLicenseOrderIdRoute
   '/api/public/cron/catalog-lapses': typeof ApiPublicCronCatalogLapsesRoute
   '/api/public/cron/registration-reminders': typeof ApiPublicCronRegistrationRemindersRoute
   '/api/public/cron/task-reminders': typeof ApiPublicCronTaskRemindersRoute
@@ -422,7 +436,7 @@ export interface FileRoutesByTo {
   '/reset-password': typeof ResetPasswordRoute
   '/send-us-a-file': typeof SendUsAFileRoute
   '/soundcloud-submission': typeof SoundcloudSubmissionRoute
-  '/store': typeof StoreRoute
+  '/store': typeof StoreRouteWithChildren
   '/terms-and-conditions': typeof TermsAndConditionsRoute
   '/terms-of-service': typeof TermsOfServiceRoute
   '/treatment-plan': typeof TreatmentPlanRoute
@@ -444,6 +458,7 @@ export interface FileRoutesByTo {
   '/ipi/$id': typeof IpiIdRoute
   '/seat/$seatId': typeof SeatSeatIdRoute
   '/sign/$rowId': typeof SignRowIdRoute
+  '/store/$producerSlug': typeof StoreProducerSlugRoute
   '/verify/$id': typeof VerifyIdRoute
   '/api/calendar/feed': typeof ApiCalendarFeedRoute
   '/api/inbox/file': typeof ApiInboxFileRoute
@@ -453,6 +468,7 @@ export interface FileRoutesByTo {
   '/journal/invite/$token': typeof JournalInviteTokenRoute
   '/share/$owner/$card': typeof ShareOwnerCardRoute
   '/sign/packet/$packetId': typeof SignPacketPacketIdRoute
+  '/api/beat/license/$orderId': typeof ApiBeatLicenseOrderIdRoute
   '/api/public/cron/catalog-lapses': typeof ApiPublicCronCatalogLapsesRoute
   '/api/public/cron/registration-reminders': typeof ApiPublicCronRegistrationRemindersRoute
   '/api/public/cron/task-reminders': typeof ApiPublicCronTaskRemindersRoute
@@ -480,7 +496,7 @@ export interface FileRoutesById {
   '/reset-password': typeof ResetPasswordRoute
   '/send-us-a-file': typeof SendUsAFileRoute
   '/soundcloud-submission': typeof SoundcloudSubmissionRoute
-  '/store': typeof StoreRoute
+  '/store': typeof StoreRouteWithChildren
   '/terms-and-conditions': typeof TermsAndConditionsRoute
   '/terms-of-service': typeof TermsOfServiceRoute
   '/treatment-plan': typeof TreatmentPlanRoute
@@ -502,6 +518,7 @@ export interface FileRoutesById {
   '/ipi/$id': typeof IpiIdRoute
   '/seat/$seatId': typeof SeatSeatIdRoute
   '/sign/$rowId': typeof SignRowIdRoute
+  '/store/$producerSlug': typeof StoreProducerSlugRoute
   '/verify/$id': typeof VerifyIdRoute
   '/api/calendar/feed': typeof ApiCalendarFeedRoute
   '/api/inbox/file': typeof ApiInboxFileRoute
@@ -511,6 +528,7 @@ export interface FileRoutesById {
   '/journal/invite/$token': typeof JournalInviteTokenRoute
   '/share/$owner/$card': typeof ShareOwnerCardRoute
   '/sign/packet/$packetId': typeof SignPacketPacketIdRoute
+  '/api/beat/license/$orderId': typeof ApiBeatLicenseOrderIdRoute
   '/api/public/cron/catalog-lapses': typeof ApiPublicCronCatalogLapsesRoute
   '/api/public/cron/registration-reminders': typeof ApiPublicCronRegistrationRemindersRoute
   '/api/public/cron/task-reminders': typeof ApiPublicCronTaskRemindersRoute
@@ -561,6 +579,7 @@ export interface FileRouteTypes {
     | '/ipi/$id'
     | '/seat/$seatId'
     | '/sign/$rowId'
+    | '/store/$producerSlug'
     | '/verify/$id'
     | '/api/calendar/feed'
     | '/api/inbox/file'
@@ -570,6 +589,7 @@ export interface FileRouteTypes {
     | '/journal/invite/$token'
     | '/share/$owner/$card'
     | '/sign/packet/$packetId'
+    | '/api/beat/license/$orderId'
     | '/api/public/cron/catalog-lapses'
     | '/api/public/cron/registration-reminders'
     | '/api/public/cron/task-reminders'
@@ -618,6 +638,7 @@ export interface FileRouteTypes {
     | '/ipi/$id'
     | '/seat/$seatId'
     | '/sign/$rowId'
+    | '/store/$producerSlug'
     | '/verify/$id'
     | '/api/calendar/feed'
     | '/api/inbox/file'
@@ -627,6 +648,7 @@ export interface FileRouteTypes {
     | '/journal/invite/$token'
     | '/share/$owner/$card'
     | '/sign/packet/$packetId'
+    | '/api/beat/license/$orderId'
     | '/api/public/cron/catalog-lapses'
     | '/api/public/cron/registration-reminders'
     | '/api/public/cron/task-reminders'
@@ -675,6 +697,7 @@ export interface FileRouteTypes {
     | '/ipi/$id'
     | '/seat/$seatId'
     | '/sign/$rowId'
+    | '/store/$producerSlug'
     | '/verify/$id'
     | '/api/calendar/feed'
     | '/api/inbox/file'
@@ -684,6 +707,7 @@ export interface FileRouteTypes {
     | '/journal/invite/$token'
     | '/share/$owner/$card'
     | '/sign/packet/$packetId'
+    | '/api/beat/license/$orderId'
     | '/api/public/cron/catalog-lapses'
     | '/api/public/cron/registration-reminders'
     | '/api/public/cron/task-reminders'
@@ -711,7 +735,7 @@ export interface RootRouteChildren {
   ResetPasswordRoute: typeof ResetPasswordRoute
   SendUsAFileRoute: typeof SendUsAFileRoute
   SoundcloudSubmissionRoute: typeof SoundcloudSubmissionRoute
-  StoreRoute: typeof StoreRoute
+  StoreRoute: typeof StoreRouteWithChildren
   TermsAndConditionsRoute: typeof TermsAndConditionsRoute
   TermsOfServiceRoute: typeof TermsOfServiceRoute
   TreatmentPlanRoute: typeof TreatmentPlanRoute
@@ -741,6 +765,7 @@ export interface RootRouteChildren {
   JournalInviteTokenRoute: typeof JournalInviteTokenRoute
   ShareOwnerCardRoute: typeof ShareOwnerCardRoute
   SignPacketPacketIdRoute: typeof SignPacketPacketIdRoute
+  ApiBeatLicenseOrderIdRoute: typeof ApiBeatLicenseOrderIdRoute
   ApiPublicCronCatalogLapsesRoute: typeof ApiPublicCronCatalogLapsesRoute
   ApiPublicCronRegistrationRemindersRoute: typeof ApiPublicCronRegistrationRemindersRoute
   ApiPublicCronTaskRemindersRoute: typeof ApiPublicCronTaskRemindersRoute
@@ -1019,6 +1044,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SignRowIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/store/$producerSlug': {
+      id: '/store/$producerSlug'
+      path: '/$producerSlug'
+      fullPath: '/store/$producerSlug'
+      preLoaderRoute: typeof StoreProducerSlugRouteImport
+      parentRoute: typeof StoreRoute
+    }
     '/verify/$id': {
       id: '/verify/$id'
       path: '/verify/$id'
@@ -1082,6 +1114,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SignPacketPacketIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/beat/license/$orderId': {
+      id: '/api/beat/license/$orderId'
+      path: '/api/beat/license/$orderId'
+      fullPath: '/api/beat/license/$orderId'
+      preLoaderRoute: typeof ApiBeatLicenseOrderIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/cron/catalog-lapses': {
       id: '/api/public/cron/catalog-lapses'
       path: '/api/public/cron/catalog-lapses'
@@ -1141,6 +1180,16 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface StoreRouteChildren {
+  StoreProducerSlugRoute: typeof StoreProducerSlugRoute
+}
+
+const StoreRouteChildren: StoreRouteChildren = {
+  StoreProducerSlugRoute: StoreProducerSlugRoute,
+}
+
+const StoreRouteWithChildren = StoreRoute._addFileChildren(StoreRouteChildren)
+
 interface BeatSlugRouteChildren {
   BeatSlugCoverRoute: typeof BeatSlugCoverRoute
 }
@@ -1170,7 +1219,7 @@ const rootRouteChildren: RootRouteChildren = {
   ResetPasswordRoute: ResetPasswordRoute,
   SendUsAFileRoute: SendUsAFileRoute,
   SoundcloudSubmissionRoute: SoundcloudSubmissionRoute,
-  StoreRoute: StoreRoute,
+  StoreRoute: StoreRouteWithChildren,
   TermsAndConditionsRoute: TermsAndConditionsRoute,
   TermsOfServiceRoute: TermsOfServiceRoute,
   TreatmentPlanRoute: TreatmentPlanRoute,
@@ -1200,6 +1249,7 @@ const rootRouteChildren: RootRouteChildren = {
   JournalInviteTokenRoute: JournalInviteTokenRoute,
   ShareOwnerCardRoute: ShareOwnerCardRoute,
   SignPacketPacketIdRoute: SignPacketPacketIdRoute,
+  ApiBeatLicenseOrderIdRoute: ApiBeatLicenseOrderIdRoute,
   ApiPublicCronCatalogLapsesRoute: ApiPublicCronCatalogLapsesRoute,
   ApiPublicCronRegistrationRemindersRoute:
     ApiPublicCronRegistrationRemindersRoute,

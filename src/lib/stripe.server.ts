@@ -79,6 +79,21 @@ export function createBillingStripeClient(env: StripeEnv): Stripe {
   return createStripeClient(env);
 }
 
+/**
+ * The Beat Store's own Stripe client (founder, 2026-12-08). A beat sale is a direct charge on the producer's connected
+ * account, so it uses its own key (`STRIPE_BEAT_STORE_SECRET_KEY`) and never touches the membership keys
+ * (`VITE_PAYMENTS_CLIENT_TOKEN`, `STRIPE_LIVE_SECRET_KEY` are only a fallback for local dev). It calls Stripe directly
+ * at api.stripe.com rather than through the connector gateway, because a destination charge is tied to the account.
+ */
+export function createBeatStoreStripeClient(env: StripeEnv): Stripe {
+  const key = process.env["STRIPE_BEAT_STORE_SECRET_KEY"] || directSecretKey(env);
+  if (!key) throw new Error("STRIPE_BEAT_STORE_SECRET_KEY is not configured");
+  return new Stripe(key, {
+    apiVersion: API_VERSION,
+    httpClient: Stripe.createFetchHttpClient(),
+  });
+}
+
 export function getStripeErrorMessage(error: unknown): string {
   if (error && typeof error === "object") {
     const stripeError = error as {

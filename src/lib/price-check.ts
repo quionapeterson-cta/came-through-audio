@@ -3,6 +3,7 @@ import { CONTRACT_LOOKUP_KEY, CONTRACT_PRICE } from "@/lib/contract-generator";
 import {
   ARTIST_SEAT_PRICES,
   ASSISTANCE_PER_SONG_AGENCY,
+  BEAT_STORE_PASSES,
   PLAN_TIERS,
   assistanceFees,
 } from "@/lib/plans";
@@ -26,6 +27,7 @@ export const PUBLISHED_AMOUNTS: Record<string, number> = (() => {
   const amounts: Record<string, number> = {};
   for (const plan of PLAN_TIERS) if (plan.priceId) amounts[plan.priceId] = cents(plan.price);
   for (const seat of ARTIST_SEAT_PRICES) amounts[seat.lookupKey] = cents(seat.amount);
+  for (const pass of BEAT_STORE_PASSES) amounts[pass.lookupKey] = cents(pass.amount);
   for (const pack of PACKAGES)
     amounts[`ai_protection_${pack.id.toLowerCase()}`] = cents(pack.price);
   amounts[BRANDING_LOOKUP_KEY] = cents(BRANDING_PRICE);

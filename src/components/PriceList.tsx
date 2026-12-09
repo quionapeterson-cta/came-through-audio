@@ -8,7 +8,7 @@ import {
   PRICE_LIST_EFFECTIVE,
   stripeLookupKeyText,
 } from "@/lib/price-list";
-import { LivePriceAudit } from "@/components/LivePriceAudit";
+import { BeatStorePriceAudit, LivePriceAudit } from "@/components/LivePriceAudit";
 
 /**
  * Admin → Price List: the official prices for staff to quote from. Reads src/lib/price-list.ts, which in turn reads the
@@ -43,6 +43,7 @@ export function PriceList({
   return (
     <div className="mt-6 space-y-4">
       {canAuditPrices && <LivePriceAudit />}
+      {canAuditPrices && <BeatStorePriceAudit />}
 
       <div className="rounded-2xl border border-border bg-card p-5">
         <h2 className="text-xl font-bold">Official price list</h2>

@@ -5,7 +5,12 @@ import { getPaymentsEnvironment } from "@/lib/payments-env";
 import { readCountedPaymentsEnvironment } from "@/lib/payments-env.server";
 import { soldPrices } from "@/lib/price-list";
 import { auditLivePrices, type AuditedPrice, type StripePriceLike } from "@/lib/price-audit";
-import { createStripeClient, getStripeErrorMessage } from "@/lib/stripe.server";
+import { accountProblem, beatStoreSoldPrices } from "@/lib/beat-store-audit";
+import {
+  createBeatStoreStripeClient,
+  createStripeClient,
+  getStripeErrorMessage,
+} from "@/lib/stripe.server";
 
 /**
  * The staff half of the payments check (founder, 2026-11-20): Billing, Support, Software and super admins only, the
@@ -59,6 +64,93 @@ export const paymentModeStatus = createServerFn({ method: "GET" })
       readFailed: !counted.read,
       mismatch: counted.read ? counted.env !== app : false,
     };
+  });
+
+export type BeatStorePriceAuditResult = {
+  /** The mode this build checks out in, so the panel can say which site it belongs to. */
+  app: "sandbox" | "live";
+  /** The Stripe account the Beat Store key reads, when it is allowed to read it. */
+  beatStoreAccount: string | null;
+  /** The Stripe account membership billing reads, for the same-account check. */
+  membershipAccount: string | null;
+  /** Things worth saying that are not a failure, such as an account read a restricted key refused. */
+  notes: string[];
+  rows: AuditedPrice[];
+  problems: string[];
+  ok: boolean;
+  checkedAt: string;
+  /** Set when the Beat Store's Stripe account itself couldn't be read. */
+  error: string | null;
+};
+
+/**
+ * The Beat Store's three access passes, checked the way the membership prices are (founder, 2026-12-09): read back with
+ * the Beat Store's own Stripe key and compared with the published amount, currency and billing type. It also compares the
+ * account that key reads with the membership account, because a pass subscription is recorded by the membership webhook.
+ */
+export const beatStorePriceAudit = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }): Promise<BeatStorePriceAuditResult> => {
+    await requirePaymentsAudit(context as unknown as Ctx);
+    const app = getPaymentsEnvironment();
+    const checkedAt = new Date().toISOString();
+    const sold = beatStoreSoldPrices();
+    let beatStoreAccount: string | null = null;
+    let membershipAccount: string | null = null;
+    const notes: string[] = [];
+    try {
+      const stripe = createBeatStoreStripeClient(app);
+      const page = await stripe.prices.list({
+        lookup_keys: sold.map((row) => row.lookupKey),
+        active: true,
+        limit: 10,
+      });
+      const audit = auditLivePrices(page.data as StripePriceLike[], sold);
+      // The account reads are extra evidence, so a key that may not read accounts still gets its prices checked.
+      try {
+        beatStoreAccount = (await stripe.accounts.retrieve(null)).id;
+      } catch (e) {
+        notes.push(
+          `The Beat Store key could not read its own Stripe account (${getStripeErrorMessage(e)}), so the prices below are checked but the account is not confirmed.`,
+        );
+      }
+      try {
+        membershipAccount = (await createStripeClient(app).accounts.retrieve(null)).id;
+      } catch (e) {
+        notes.push(
+          `Membership billing could not read its Stripe account (${getStripeErrorMessage(e)}), so the same-account check was skipped.`,
+        );
+      }
+      const mismatch = accountProblem({ beatStoreAccount, membershipAccount });
+      const problems = mismatch ? [...audit.problems, mismatch] : audit.problems;
+      return {
+        app,
+        beatStoreAccount,
+        membershipAccount,
+        notes,
+        rows: audit.rows,
+        problems,
+        ok: problems.length === 0,
+        checkedAt,
+        error: null,
+      };
+    } catch (e) {
+      const reason = getStripeErrorMessage(e);
+      console.error("Beat Store price audit could not read Stripe:", reason, e);
+      return {
+        app,
+        beatStoreAccount,
+        membershipAccount,
+        notes,
+        rows: [],
+        problems: [
+          `Couldn't read the Beat Store's Stripe account (${reason}), so no pass price could be checked.`,
+        ],
+        ok: false,
+        checkedAt,
+        error: reason,
+      };
+    }
   });
 
 export type LivePriceAuditResult = {

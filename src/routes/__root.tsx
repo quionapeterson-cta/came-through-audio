@@ -130,8 +130,10 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       location.pathname === "/invites/stop" ||
       location.pathname.startsWith("/share/") ||
       location.pathname.startsWith("/beat/") ||
-      // The master storefront is the shelf those shared beat links sit on, so it is reachable for the same reason.
+      // The master storefront and each producer's own shelf are the shelves those shared links sit on, so both are
+      // reachable for the same reason: `/store/<slug>` is the exact link a producer copies (founder, 2026-12-09).
       location.pathname === "/store" ||
+      location.pathname.startsWith("/store/") ||
       location.pathname.startsWith("/verify/")
     )
       return { siteLocked: false };
