@@ -1526,7 +1526,7 @@ export async function publicBeat(db: Db, slug: string) {
  * first. Covers point at our own `/beat/<slug>/cover` route rather than a signed link, so a store page never leaves an
  * expired picture behind, and no preview audio or storage key is handed to a signed-out browser.
  */
-export async function listPublicBeats(db: Db, limit = 200) {
+export async function listPublicBeats(db: Db, limit = 400) {
   const { data } = await db
     .from("producer_beats")
     .select("*")
@@ -1534,7 +1534,19 @@ export async function listPublicBeats(db: Db, limit = 200) {
     .eq("is_public", true)
     .order("created_at", { ascending: false })
     .limit(limit);
-  const rows = (data ?? []) as ProducerBeat[];
+  const all = (data ?? []) as ProducerBeat[];
+  const rows = all;
+  // Each beat's store type comes from its producer's own row: the label store shows `cta_label` beats only.
+  const typeOf = new Map<string, "cta_label" | "independent">();
+  const publicIds = [...new Set(rows.map((row) => row.producer_id))];
+  if (publicIds.length) {
+    const { data: stores } = await db
+      .from("producer_stores" as never)
+      .select("user_id, producer_type")
+      .in("user_id", publicIds);
+    for (const s of (stores ?? []) as { user_id: string; producer_type: string }[])
+      typeOf.set(s.user_id, s.producer_type === "label_signed" ? "cta_label" : "independent");
+  }
   const out: {
     id: string;
     slug: string;
@@ -1548,11 +1560,19 @@ export async function listPublicBeats(db: Db, limit = 200) {
     coverArt?: string | null;
     nonExclusiveCents: number;
     trackoutCents: number;
+    limitedNonExclusiveCents: number;
+    limitedExclusiveCents: number;
     exclusiveCents: number;
+    mood: string;
+    durationSec: number | null;
+    availableFiles: { mp3: boolean; wav: boolean; trackout: boolean };
+    storeOwnerType: "cta_label" | "independent";
+    isExclusiveSold: boolean;
   }[] = [];
   for (const row of rows) {
     const slug = row.public_slug?.trim();
     if (!slug) continue;
+    const ownerType = typeOf.get(row.producer_id) ?? row.store_owner_type ?? "independent";
     out.push({
       id: row.id,
       slug,
@@ -1565,7 +1585,18 @@ export async function listPublicBeats(db: Db, limit = 200) {
       coverArt: row.cover_r2_key ? stickerCoverArt(row.cover_r2_key) : null,
       nonExclusiveCents: row.non_exclusive_price_cents,
       trackoutCents: row.trackout_price_cents,
+      limitedNonExclusiveCents: row.limited_non_exclusive_price_cents ?? 0,
+      limitedExclusiveCents: row.limited_exclusive_price_cents ?? 0,
       exclusiveCents: row.exclusive_price_cents,
+      mood: row.mood ?? "",
+      durationSec: row.duration_sec ?? null,
+      availableFiles: {
+        mp3: !!row.available_files?.mp3,
+        wav: !!row.available_files?.wav,
+        trackout: !!row.available_files?.trackout,
+      },
+      storeOwnerType: ownerType,
+      isExclusiveSold: !!row.is_exclusive_sold,
     });
   }
   return out;

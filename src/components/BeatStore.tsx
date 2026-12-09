@@ -1,0 +1,602 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
+import { toast } from "sonner";
+import {
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  DollarSign,
+  Loader2,
+  Lock,
+  Pause,
+  Play,
+  Search,
+  ShoppingBag,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { ArtImage } from "@/components/ArtImage";
+import { buyProducerBeat } from "@/lib/journal.functions";
+import { formatCents } from "@/lib/journal";
+import { BEAT_LEASE_TERMS, beatTierOffers } from "@/lib/beat-lease-terms";
+import { BEAT_TIER_NAMES, offeredTiers, type ShopTier } from "@/lib/beat-sales";
+import { storeBeatHref, type StoreBeat } from "@/lib/beat-store";
+import {
+  CTA,
+  FilePill,
+  GLASS,
+  GLASS_STYLE,
+  OfficialPill,
+  PILL,
+  PILL_IDLE,
+  RECORD,
+  ROW_HOVER,
+  beatRowClass,
+} from "@/lib/cta-store-ui";
+
+/**
+ * The one compact beat row and the one sticky player (founder, 2026-12-09).
+ *
+ * Every store surface — the CTA Official Label Store, a producer's own shelf, Beat Hub and the Studio's BEAT STORE —
+ * draws the same 72–80px row. The row never grows: the four license tiers live in the slide-over License drawer, and
+ * playback, scrubbing and the duration live in the sticky bar at the bottom of the page. No native <audio> element is
+ * drawn anywhere.
+ */
+
+export type StoreRowBeat = StoreBeat & {
+  /** The preview stream, when the surface may hand one out (a signed-in Beat Hub read). */
+  previewUrl?: string | null;
+  /** The beat's own page, for a surface that has no license drawer of its own. */
+  beatHref?: string;
+  /** Sold exclusively: off the store for buying, shown with the gold lock. */
+  isExclusiveSold?: boolean;
+  /** Whether the producer asks for a PRO and IPI before the license is issued. */
+  requireBuyerProIpi?: boolean;
+};
+
+/** The facts line: genre, tempo and key, with every missing field left out so no separator dangles. */
+export function beatFacts(beat: StoreRowBeat): string {
+  return [beat.genre, beat.bpm ? `${beat.bpm} BPM` : "", beat.musicalKey]
+    .map((v) => (v ?? "").trim())
+    .filter(Boolean)
+    .join(" · ");
+}
+
+/** The lowest listed price, for "From $X". */
+export function fromPrice(beat: StoreRowBeat): number | null {
+  const tiers = offeredTiers({
+    non_exclusive_price_cents: beat.nonExclusiveCents,
+    limited_non_exclusive_price_cents: beat.limitedNonExclusiveCents ?? 0,
+    limited_exclusive_price_cents: beat.limitedExclusiveCents || beat.trackoutCents,
+    exclusive_price_cents: beat.exclusiveCents,
+  });
+  return tiers[0]?.cents ?? null;
+}
+
+/** The files a beat can deliver, for the compact pills. */
+export function beatFiles(beat: StoreRowBeat): { label: string; have: boolean }[] {
+  const files = beat.availableFiles ?? {};
+  return [
+    { label: "MP3", have: !!files.mp3 },
+    { label: "WAV", have: !!files.wav },
+    { label: "Stems", have: !!files.trackout },
+  ];
+}
+
+// ------------------------------------------------------------------ the player
+
+type PlayerState = {
+  beats: StoreRowBeat[];
+  index: number;
+  playing: boolean;
+  time: number;
+  duration: number;
+  expanded: boolean;
+};
+
+/** The one audio element the whole page shares: the sticky bar owns it, and every row only asks it to play. */
+export function useStorePlayer() {
+  const audio = useRef<HTMLAudioElement | null>(null);
+  const [state, setState] = useState<PlayerState>({
+    beats: [],
+    index: -1,
+    playing: false,
+    time: 0,
+    duration: 0,
+    expanded: false,
+  });
+  useEffect(() => {
+    const el = new Audio();
+    el.preload = "metadata";
+    audio.current = el;
+    const onTime = () => setState((s) => ({ ...s, time: el.currentTime }));
+    const onMeta = () => setState((s) => ({ ...s, duration: Number.isFinite(el.duration) ? el.duration : 0 }));
+    const onEnd = () => setState((s) => ({ ...s, playing: false }));
+    el.addEventListener("timeupdate", onTime);
+    el.addEventListener("loadedmetadata", onMeta);
+    el.addEventListener("ended", onEnd);
+    return () => {
+      el.pause();
+      el.removeEventListener("timeupdate", onTime);
+      el.removeEventListener("loadedmetadata", onMeta);
+      el.removeEventListener("ended", onEnd);
+      audio.current = null;
+    };
+  }, []);
+  const play = (beats: StoreRowBeat[], index: number) => {
+    const el = audio.current;
+    const beat = beats[index];
+    if (!el || !beat) return;
+    if (!beat.previewUrl) {
+      toast.info("This beat has no preview to play yet.");
+      return;
+    }
+    if (state.index === index && state.playing) {
+      el.pause();
+      setState((s) => ({ ...s, playing: false }));
+      return;
+    }
+    if (el.src !== beat.previewUrl) el.src = beat.previewUrl;
+    void el.play().then(
+      () => setState((s) => ({ ...s, beats, index, playing: true })),
+      () => toast.error("The preview could not play. Try again."),
+    );
+  };
+  const step = (delta: number) => {
+    const next = state.index + delta;
+    if (next < 0 || next >= state.beats.length) return;
+    const el = audio.current;
+    const beat = state.beats[next];
+    if (!el || !beat?.previewUrl) return;
+    el.src = beat.previewUrl;
+    void el.play().then(
+      () => setState((s) => ({ ...s, index: next, playing: true, time: 0 })),
+      () => undefined,
+    );
+  };
+  const seek = (seconds: number) => {
+    const el = audio.current;
+    if (!el) return;
+    el.currentTime = seconds;
+    setState((s) => ({ ...s, time: seconds }));
+  };
+  return {
+    state,
+    play,
+    step,
+    seek,
+    toggleExpand: () => setState((s) => ({ ...s, expanded: !s.expanded })),
+  };
+}
+
+function clock(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds < 0) return "0:00";
+  const m = Math.floor(seconds / 60);
+  const s = Math.floor(seconds % 60);
+  return `${m}:${String(s).padStart(2, "0")}`;
+}
+
+function PlayerBar({
+  player,
+}: {
+  player: ReturnType<typeof useStorePlayer>;
+}) {
+  const { state, step, seek, toggleExpand } = player;
+  const beat = state.beats[state.index];
+  if (!beat) return null;
+  return (
+    <div
+      className={`fixed inset-x-0 bottom-0 z-40 ${GLASS}`}
+      style={GLASS_STYLE}
+      role="region"
+      aria-label="Beat player"
+    >
+      <div className="mx-auto flex max-w-6xl items-center gap-3 px-3 py-2.5 sm:px-4">
+        <div className="h-10 w-10 shrink-0 overflow-hidden rounded-lg bg-white/10">
+          {beat.coverUrl ? <ArtImage src={beat.coverUrl} alt="" className="h-full w-full object-cover" /> : null}
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-xs font-bold text-white">{beat.title || "Untitled beat"}</p>
+          <p className="truncate text-[10px] text-white/55">{beat.producerName}</p>
+        </div>
+        <button
+          type="button"
+          aria-label="Previous beat"
+          className="rounded-lg p-1.5 text-white/70 hover:bg-white/10 hover:text-white"
+          onClick={() => step(-1)}
+        >
+          <ChevronLeft className="h-4 w-4" />
+        </button>
+        <button
+          type="button"
+          aria-label={state.playing ? "Pause" : "Play"}
+          className="grid h-9 w-9 place-items-center rounded-full bg-white text-[#004AAD]"
+          onClick={() => player.play(state.beats, state.index)}
+        >
+          {state.playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+        </button>
+        <button
+          type="button"
+          aria-label="Next beat"
+          className="rounded-lg p-1.5 text-white/70 hover:bg-white/10 hover:text-white"
+          onClick={() => step(1)}
+        >
+          <ChevronRight className="h-4 w-4" />
+        </button>
+        <span className="hidden w-9 text-right text-[10px] tabular-nums text-white/55 sm:block">{clock(state.time)}</span>
+        <input
+          type="range"
+          aria-label="Scrub"
+          min={0}
+          max={Math.max(1, state.duration)}
+          step={0.1}
+          value={Math.min(state.time, state.duration || 0)}
+          onChange={(e) => seek(Number(e.target.value))}
+          className="h-1 min-w-0 flex-1 cursor-pointer accent-[#4D8CFF]"
+        />
+        <span className="hidden w-9 text-[10px] tabular-nums text-white/55 sm:block">{clock(state.duration)}</span>
+        <button
+          type="button"
+          aria-pressed={state.expanded}
+          className={`hidden shrink-0 items-center gap-1 rounded-lg border px-2 py-1 text-[10px] font-bold uppercase tracking-[0.1em] sm:flex ${
+            state.expanded ? "border-[#4D8CFF]/70 text-white" : "border-white/15 text-white/60"
+          }`}
+          onClick={toggleExpand}
+        >
+          Visualizer
+        </button>
+      </div>
+      {state.expanded ? (
+        <div className="mx-auto flex h-16 max-w-6xl items-end gap-[2px] px-4 pb-3" aria-hidden>
+          {Array.from({ length: 64 }).map((_, i) => {
+            const level = Math.abs(Math.sin((i + 1) * 0.7 + state.time * 2.2));
+            return (
+              <span
+                key={i}
+                className="flex-1 rounded-sm bg-[#4D8CFF]"
+                style={{ height: `${8 + level * (state.playing ? 48 : 16)}%`, opacity: 0.35 + level * 0.5 }}
+              />
+            );
+          })}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ the row
+
+export function BeatRow({
+  beat,
+  player,
+  beats,
+  index,
+  onLicense,
+  onRecord,
+  activeGenre,
+}: {
+  beat: StoreRowBeat;
+  player: ReturnType<typeof useStorePlayer>;
+  beats: StoreRowBeat[];
+  index: number;
+  onLicense?: ((beat: StoreRowBeat) => void) | undefined;
+  onRecord?: ((beat: StoreRowBeat) => void) | undefined;
+  /** The genre filter in force, so a matching row glows like a hover. */
+  activeGenre?: string | null;
+}) {
+  const playing = player.state.index === index && player.state.playing;
+  const locked = !!beat.isExclusiveSold;
+  const genreMatch = !!activeGenre && activeGenre !== "All" && beat.genre === activeGenre;
+  const state = locked ? "locked" : playing ? "playing" : genreMatch ? "hover" : "resting";
+  const price = fromPrice(beat);
+  const href = beat.beatHref ?? (beat.ownerSlug ? storeBeatHref(beat.ownerSlug, beat.slug) : undefined);
+  return (
+    <li className={`${beatRowClass(state)} ${state === "resting" ? ROW_HOVER : ""} h-[76px]`}>
+      <div className="flex h-full items-center gap-3 px-2.5">
+        <button
+          type="button"
+          aria-label={playing ? `Pause ${beat.title}` : `Play ${beat.title}`}
+          onClick={() => player.play(beats, index)}
+          className="relative h-[52px] w-[52px] shrink-0 overflow-hidden rounded-lg border border-white/10 bg-white/5"
+        >
+          {beat.coverUrl ? (
+            <ArtImage src={beat.coverUrl} alt="" className="h-full w-full object-cover" />
+          ) : null}
+          <span className="absolute inset-0 grid place-items-center bg-black/35">
+            {playing ? <Pause className="h-5 w-5 text-white" /> : <Play className="h-5 w-5 text-white" />}
+          </span>
+        </button>
+        <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 items-center gap-1.5">
+            {href ? (
+              <Link to={href} className="truncate text-sm font-bold text-white hover:underline">
+                {beat.title || "Untitled beat"}
+              </Link>
+            ) : (
+              <span className="truncate text-sm font-bold text-white">{beat.title || "Untitled beat"}</span>
+            )}
+            {beat.storeOwnerType === "cta_label" ? <OfficialPill /> : null}
+            {locked ? (
+              <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[#FFD700]/45 px-1.5 py-0.5 text-[10px] font-bold text-[#FFD700]">
+                <Lock className="h-3 w-3" /> Sold
+              </span>
+            ) : null}
+          </div>
+          <p className="truncate text-[11px] text-white/55">
+            {[beat.producerName, beatFacts(beat)].filter(Boolean).join(" · ")}
+          </p>
+          <div className="mt-1 flex items-center gap-1">
+            {beatFiles(beat).map((f) => (
+              <FilePill key={f.label} label={f.label} have={f.have} />
+            ))}
+          </div>
+        </div>
+        <div className="flex shrink-0 items-center gap-1.5">
+          <span className="hidden text-xs font-bold text-white sm:block">
+            {price !== null ? `From ${formatCents(price)}` : "—"}
+          </span>
+          {onRecord ? (
+            <button type="button" className={`${RECORD} h-8`} onClick={() => onRecord(beat)} disabled={locked}>
+              Record
+            </button>
+          ) : null}
+          {onLicense ? (
+            <button type="button" className={`${PILL} h-8`} onClick={() => onLicense(beat)} disabled={locked}>
+              License
+            </button>
+          ) : href ? (
+            <Link to={href} className={`${PILL} h-8`}>
+              License
+            </Link>
+          ) : null}
+        </div>
+      </div>
+    </li>
+  );
+}
+
+// ------------------------------------------------------------------ the license drawer
+
+function LicenseDrawer({
+  beat,
+  onClose,
+  signedIn,
+}: {
+  beat: StoreRowBeat;
+  onClose: () => void;
+  signedIn: boolean;
+}) {
+  const fn = useServerFn(buyProducerBeat);
+  const offers = beatTierOffers({
+    nonExclusiveCents: beat.nonExclusiveCents,
+    limitedNonExclusiveCents: beat.limitedNonExclusiveCents ?? 0,
+    limitedExclusiveCents: beat.limitedExclusiveCents || beat.trackoutCents,
+    exclusiveCents: beat.exclusiveCents,
+  });
+  const first = offers.find((o) => o.available)?.tier ?? "non_exclusive";
+  const [tier, setTier] = useState<ShopTier>(first);
+  const [legalName, setLegalName] = useState("");
+  const [pro, setPro] = useState("");
+  const [ipi, setIpi] = useState("");
+  const [busy, setBusy] = useState(false);
+  const chosen = offers.find((o) => o.tier === tier);
+  const terms = BEAT_LEASE_TERMS[tier];
+  return (
+    <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true" aria-label={`License ${beat.title}`}>
+      <button type="button" aria-label="Close" className="absolute inset-0 bg-black/60" onClick={onClose} />
+      <aside
+        className={`relative flex h-full w-full max-w-md flex-col overflow-y-auto ${GLASS}`}
+        style={GLASS_STYLE}
+      >
+        <div className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-white/10 px-4 py-3" style={GLASS_STYLE}>
+          <div className="min-w-0">
+            <p className="truncate text-sm font-bold text-white">{beat.title || "Untitled beat"}</p>
+            <p className="truncate text-[11px] text-white/55">{beat.producerName}</p>
+          </div>
+          <button type="button" onClick={onClose} className="rounded-lg border border-white/15 px-2 py-1 text-xs text-white/70">
+            Close
+          </button>
+        </div>
+        <div className="space-y-3 p-4">
+          {offers.map((offer) => {
+            const t = BEAT_LEASE_TERMS[offer.tier];
+            const active = offer.tier === tier;
+            return (
+              <button
+                key={offer.tier}
+                type="button"
+                disabled={!offer.available}
+                onClick={() => setTier(offer.tier)}
+                className={`w-full rounded-xl border p-3 text-left transition ${
+                  active ? "border-[#4D8CFF]/70 bg-white/[0.09]" : "border-white/10 bg-white/[0.04] hover:border-[#4D8CFF]/35"
+                } ${offer.available ? "" : "opacity-45"}`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-bold text-white">{BEAT_TIER_NAMES[offer.tier]}</span>
+                  <span className="text-sm font-black text-white">
+                    {offer.available ? formatCents(offer.cents!) : "Unavailable"}
+                  </span>
+                </div>
+                <p className="mt-1 text-[11px] leading-relaxed text-white/60">{t.summary}</p>
+                <p className="mt-1 text-[10px] uppercase tracking-[0.1em] text-white/40">{t.files.join(" · ")}</p>
+              </button>
+            );
+          })}
+          <div className="space-y-2 rounded-xl border border-white/10 bg-white/[0.03] p-3">
+            <div>
+              <Label className="text-white/70">Legal name</Label>
+              <Input value={legalName} onChange={(e) => setLegalName(e.target.value)} className="bg-white/5 text-white" />
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <Label className="text-white/70">PRO</Label>
+                <Input value={pro} onChange={(e) => setPro(e.target.value)} placeholder="BMI" className="bg-white/5 text-white" />
+              </div>
+              <div>
+                <Label className="text-white/70">IPI</Label>
+                <Input value={ipi} onChange={(e) => setIpi(e.target.value)} className="bg-white/5 text-white" />
+              </div>
+            </div>
+          </div>
+          <p className="text-[11px] leading-relaxed text-white/50">
+            {beat.requireBuyerProIpi
+              ? "This producer needs your PRO and IPI before the license is issued."
+              : "The license is issued in your legal name."}{" "}
+            {terms.mayNot[0] ? `You may not ${terms.mayNot[0].charAt(0).toLowerCase()}${terms.mayNot[0].slice(1)}.` : ""}
+          </p>
+          {signedIn ? (
+            <Button
+              className="w-full bg-white text-[#004AAD] hover:bg-white/90"
+              disabled={busy || !legalName.trim() || !chosen?.available}
+              onClick={() => {
+                setBusy(true);
+                void fn({ data: { beatId: beat.id, tier, legalName, pro, ipi } })
+                  .then((r) => window.location.assign(r.url))
+                  .catch((e) => {
+                    toast.error(e instanceof Error ? e.message : "Checkout couldn't open.");
+                    setBusy(false);
+                  });
+              }}
+            >
+              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <DollarSign className="h-4 w-4" />}
+              Continue to checkout{chosen?.available ? ` · ${formatCents(chosen.cents!)}` : ""}
+            </Button>
+          ) : (
+            <Link to="/login" className={`${PILL} h-10 w-full`}>
+              Sign in to license
+            </Link>
+          )}
+        </div>
+      </aside>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ the surface
+
+/**
+ * One store surface: a compact header, a row of genre pills, and the compact rows. `labelOnly` is the CTA Official Label
+ * Store (`/store/cta`), which shows label-signed beats alone; Beat Hub passes every beat it has.
+ */
+export function BeatStoreSurface({
+  beats,
+  title,
+  subtitle,
+  labelOnly = false,
+  signedIn = false,
+  onRecord,
+  emptyNote,
+}: {
+  beats: StoreRowBeat[];
+  title: string;
+  subtitle?: string;
+  labelOnly?: boolean;
+  signedIn?: boolean;
+  onRecord?: ((beat: StoreRowBeat) => void) | undefined;
+  emptyNote?: string;
+}) {
+  const player = useStorePlayer();
+  const [genre, setGenre] = useState("All");
+  const [query, setQuery] = useState("");
+  const [licensing, setLicensing] = useState<StoreRowBeat | null>(null);
+  const shown = useMemo(() => {
+    const base = labelOnly ? beats.filter((b) => b.storeOwnerType === "cta_label") : beats;
+    const q = query.trim().toLowerCase();
+    return base.filter(
+      (b) =>
+        (genre === "All" || b.genre === genre) &&
+        (!q || `${b.title} ${b.producerName} ${b.genre} ${b.mood ?? ""}`.toLowerCase().includes(q)),
+    );
+  }, [beats, labelOnly, genre, query]);
+  const genres = useMemo(
+    () => ["All", ...new Set((labelOnly ? beats.filter((b) => b.storeOwnerType === "cta_label") : beats).map((b) => b.genre).filter(Boolean))],
+    [beats, labelOnly],
+  );
+  return (
+    <div className="pb-24">
+      <header className="flex flex-col gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="min-w-0">
+            <h1 className="text-xl font-black leading-tight text-white sm:text-2xl">{title}</h1>
+            {subtitle ? <p className="text-xs text-white/55">{subtitle}</p> : null}
+          </div>
+          <div className="flex items-center gap-2">
+            <Link to="/sync" className={PILL_IDLE}>
+              Sync licensing
+            </Link>
+            <Link to="/store" className={PILL_IDLE}>
+              <ShoppingBag className="h-3.5 w-3.5" /> All stores
+            </Link>
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <div className="relative min-w-0 flex-1">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-white/40" />
+            <Input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search beats, producers, genres"
+              className="h-9 border-white/10 bg-white/[0.04] pl-8 text-white placeholder:text-white/35"
+            />
+          </div>
+        </div>
+        <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
+          {genres.map((g) => (
+            <button
+              key={g}
+              type="button"
+              onClick={() => setGenre(g)}
+              className={g === genre ? `${PILL} h-7 shrink-0` : `${PILL_IDLE} h-7 shrink-0`}
+            >
+              {g}
+            </button>
+          ))}
+        </div>
+      </header>
+      {shown.length ? (
+        <ul className="mt-3 space-y-2">
+          {shown.map((beat, i) => (
+            <BeatRow
+              key={beat.id}
+              beat={beat}
+              beats={shown}
+              index={i}
+              player={player}
+              activeGenre={genre}
+              onLicense={setLicensing}
+              onRecord={onRecord}
+            />
+          ))}
+        </ul>
+      ) : (
+        <p className="mt-6 rounded-xl border border-white/10 bg-white/[0.04] p-6 text-center text-sm text-white/60">
+          {emptyNote ?? "No beats match that yet."}
+        </p>
+      )}
+      {licensing ? (
+        <LicenseDrawer beat={licensing} onClose={() => setLicensing(null)} signedIn={signedIn} />
+      ) : null}
+      <PlayerBar player={player} />
+    </div>
+  );
+}
+
+/** A small "show more" control for a long shelf, so the first beats stay above the fold on a phone. */
+export function ShowMore({ count, onClick }: { count: number; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} className={`${PILL_IDLE} mt-2 w-full`}>
+      <ChevronDown className="h-3.5 w-3.5" /> Show {count} more
+    </button>
+  );
+}
+
+export { CTA };

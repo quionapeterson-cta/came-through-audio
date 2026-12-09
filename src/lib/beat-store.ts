@@ -8,7 +8,39 @@ import { SITE_URL } from "./email-layout";
 export const STORE_PATH = "/store";
 
 /** The official label shop's name, Pick a Beat. It is the brand, not a producer's shelf. */
-export const STORE_NAME = "Came Through Audio Pick a Beat";
+export const STORE_NAME = "Pick a Beat";
+
+/** The CTA Official Label Store's own address (founder, 2026-12-09): `/store/cta` holds every label-signed beat. */
+export const LABEL_STORE_SEGMENT = "cta";
+export const LABEL_STORE_PATH = `${STORE_PATH}/${LABEL_STORE_SEGMENT}`;
+
+/** The label store's share link. */
+export function labelStoreUrl(siteUrl: string = SITE_URL): string {
+  return `${siteUrl.replace(/\/+$/, "")}${LABEL_STORE_PATH}`;
+}
+
+/** The compact license row's full address: a producer's shelf (or the label store) with the beat opened. */
+export function storeBeatHref(ownerSlug: string, beatSlug: string): string {
+  return `${STORE_PATH}/${encodeURIComponent(ownerSlug)}?beat=${encodeURIComponent(beatSlug)}`;
+}
+
+/**
+ * The Beat Hub's genre shelves (founder, 2026-12-09): label-signed beats first, then the rest, each group in the order
+ * its newest beat arrived. A beat with no genre reads as "Other" instead of vanishing.
+ */
+export function groupByGenre<T extends { genre: string }>(beats: T[]): { genre: string; beats: T[] }[] {
+  const out: { genre: string; beats: T[] }[] = [];
+  const at = new Map<string, number>();
+  for (const beat of beats) {
+    const key = (beat.genre ?? "").trim() || "Other";
+    const found = at.get(key);
+    if (found === undefined) {
+      at.set(key, out.length);
+      out.push({ genre: key, beats: [beat] });
+    } else out[found]!.beats.push(beat);
+  }
+  return out;
+}
 
 /** The one link a producer shares when they want the whole shelf, not one beat. */
 export function storeUrl(siteUrl: string = SITE_URL): string {
@@ -76,6 +108,16 @@ export type StoreBeat = {
   nonExclusiveCents: number;
   trackoutCents: number;
   exclusiveCents: number;
+  /** The four tiers (2026-12-09): optional so an older caller still type-checks, and `trackoutCents` still fills in. */
+  limitedNonExclusiveCents?: number;
+  limitedExclusiveCents?: number;
+  mood?: string;
+  durationSec?: number | null;
+  availableFiles?: { mp3?: boolean; wav?: boolean; trackout?: boolean };
+  /** Where the beat is listed: the CTA label store, or the producer's own. */
+  storeOwnerType?: "cta_label" | "independent";
+  /** The owner's own address segment, so a card links back to the shelf it sits on ("cta" for the label store). */
+  ownerSlug?: string;
 };
 
 /** A producer as the official store lists them, with the shelf their name makes. */

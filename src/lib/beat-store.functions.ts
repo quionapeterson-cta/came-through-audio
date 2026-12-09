@@ -4,6 +4,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { listPublicBeats, type Db } from "./journal.server";
 import { hasBeatStoreAccess } from "./beat-store-access.server";
 import {
+  LABEL_STORE_SEGMENT,
   isSignedProducer,
   producerSlug,
   shelfOwnerId,
@@ -131,21 +132,50 @@ export const getProducerStorefront = createServerFn({ method: "GET" })
         coverArt: row.cover_r2_key ? stickerCoverArt(row.cover_r2_key) : null,
         nonExclusiveCents: row.non_exclusive_price_cents,
         trackoutCents: row.trackout_price_cents,
+        limitedNonExclusiveCents: storeRow(row).limited_non_exclusive_price_cents ?? 0,
+        limitedExclusiveCents: storeRow(row).limited_exclusive_price_cents ?? 0,
         exclusiveCents: row.exclusive_price_cents,
+        mood: storeRow(row).mood ?? "",
+        durationSec: storeRow(row).duration_sec ?? null,
+        ...(storeRow(row).available_files ? { availableFiles: storeRow(row).available_files! } : {}),
+        storeOwnerType: storeRow(row).store_owner_type ?? "independent",
+        ownerSlug: storeRow(row).store_owner_type === "cta_label" ? LABEL_STORE_SEGMENT : slug,
       });
     }
 
+    // The label store keeps every label-signed beat, even one sold exclusively (shown with the gold lock), so a link
+    // never 404s. A producer's own shelf shows only what is still for sale.
+    const seller = storeRow(publicRows[0] ?? {}).store_owner_type === "cta_label";
     return {
       producer: {
         name,
         slug,
         bio: profileBio(defaults.bio),
         avatarUrl: avatarUrl(defaults.avatar),
-        signed: isSignedProducer(name),
+        signed: seller || isSignedProducer(name),
       },
       beats,
     };
   });
+
+/** A producer_beats row read with the four-tier columns, which an older select type does not name yet. */
+function storeRow(row: unknown): {
+  limited_non_exclusive_price_cents?: number | null;
+  limited_exclusive_price_cents?: number | null;
+  mood?: string | null;
+  duration_sec?: number | null;
+  available_files?: { mp3?: boolean; wav?: boolean; trackout?: boolean } | null;
+  store_owner_type?: "cta_label" | "independent" | null;
+} {
+  return (row ?? {}) as {
+    limited_non_exclusive_price_cents?: number | null;
+    limited_exclusive_price_cents?: number | null;
+    mood?: string | null;
+    duration_sec?: number | null;
+    available_files?: { mp3?: boolean; wav?: boolean; trackout?: boolean } | null;
+    store_owner_type?: "cta_label" | "independent" | null;
+  };
+}
 
 /** Whether this account may list a beat, so the workspace knows before a tap what it will show. */
 export const beatStoreAccess = createServerFn({ method: "GET" })

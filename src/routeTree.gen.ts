@@ -25,6 +25,7 @@ import { Route as RefundPolicyRouteImport } from './routes/refund-policy'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as SendUsAFileRouteImport } from './routes/send-us-a-file'
 import { Route as SoundcloudSubmissionRouteImport } from './routes/soundcloud-submission'
+import { Route as SyncRouteImport } from './routes/sync'
 import { Route as TermsAndConditionsRouteImport } from './routes/terms-and-conditions'
 import { Route as TermsOfServiceRouteImport } from './routes/terms-of-service'
 import { Route as TreatmentPlanRouteImport } from './routes/treatment-plan'
@@ -49,6 +50,7 @@ import { Route as SeatSeatIdRouteImport } from './routes/seat.$seatId'
 import { Route as SignRowIdRouteImport } from './routes/sign.$rowId'
 import { Route as StoreIndexRouteImport } from './routes/store.index'
 import { Route as StoreProducerSlugRouteImport } from './routes/store.$producerSlug'
+import { Route as StoreCtaRouteImport } from './routes/store.cta'
 import { Route as VerifyIdRouteImport } from './routes/verify.$id'
 import { Route as ApiCalendarFeedRouteImport } from './routes/api/calendar/feed'
 import { Route as ApiInboxFileRouteImport } from './routes/api/inbox/file'
@@ -146,6 +148,11 @@ const SendUsAFileRoute = SendUsAFileRouteImport.update({
 const SoundcloudSubmissionRoute = SoundcloudSubmissionRouteImport.update({
   id: '/soundcloud-submission',
   path: '/soundcloud-submission',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SyncRoute = SyncRouteImport.update({
+  id: '/sync',
+  path: '/sync',
   getParentRoute: () => rootRouteImport,
 } as any)
 const TermsAndConditionsRoute = TermsAndConditionsRouteImport.update({
@@ -268,6 +275,11 @@ const StoreProducerSlugRoute = StoreProducerSlugRouteImport.update({
   path: '/store/$producerSlug',
   getParentRoute: () => rootRouteImport,
 } as any)
+const StoreCtaRoute = StoreCtaRouteImport.update({
+  id: '/store/cta',
+  path: '/store/cta',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const VerifyIdRoute = VerifyIdRouteImport.update({
   id: '/verify/$id',
   path: '/verify/$id',
@@ -383,6 +395,7 @@ export interface FileRoutesByFullPath {
   '/reset-password': typeof ResetPasswordRoute
   '/send-us-a-file': typeof SendUsAFileRoute
   '/soundcloud-submission': typeof SoundcloudSubmissionRoute
+  '/sync': typeof SyncRoute
   '/terms-and-conditions': typeof TermsAndConditionsRoute
   '/terms-of-service': typeof TermsOfServiceRoute
   '/treatment-plan': typeof TreatmentPlanRoute
@@ -406,6 +419,7 @@ export interface FileRoutesByFullPath {
   '/seat/$seatId': typeof SeatSeatIdRoute
   '/sign/$rowId': typeof SignRowIdRoute
   '/store/$producerSlug': typeof StoreProducerSlugRoute
+  '/store/cta': typeof StoreCtaRoute
   '/verify/$id': typeof VerifyIdRoute
   '/store/': typeof StoreIndexRoute
   '/api/calendar/feed': typeof ApiCalendarFeedRoute
@@ -443,6 +457,7 @@ export interface FileRoutesByTo {
   '/reset-password': typeof ResetPasswordRoute
   '/send-us-a-file': typeof SendUsAFileRoute
   '/soundcloud-submission': typeof SoundcloudSubmissionRoute
+  '/sync': typeof SyncRoute
   '/terms-and-conditions': typeof TermsAndConditionsRoute
   '/terms-of-service': typeof TermsOfServiceRoute
   '/treatment-plan': typeof TreatmentPlanRoute
@@ -466,6 +481,7 @@ export interface FileRoutesByTo {
   '/seat/$seatId': typeof SeatSeatIdRoute
   '/sign/$rowId': typeof SignRowIdRoute
   '/store/$producerSlug': typeof StoreProducerSlugRoute
+  '/store/cta': typeof StoreCtaRoute
   '/verify/$id': typeof VerifyIdRoute
   '/store': typeof StoreIndexRoute
   '/api/calendar/feed': typeof ApiCalendarFeedRoute
@@ -504,6 +520,7 @@ export interface FileRoutesById {
   '/reset-password': typeof ResetPasswordRoute
   '/send-us-a-file': typeof SendUsAFileRoute
   '/soundcloud-submission': typeof SoundcloudSubmissionRoute
+  '/sync': typeof SyncRoute
   '/terms-and-conditions': typeof TermsAndConditionsRoute
   '/terms-of-service': typeof TermsOfServiceRoute
   '/treatment-plan': typeof TreatmentPlanRoute
@@ -527,6 +544,7 @@ export interface FileRoutesById {
   '/seat/$seatId': typeof SeatSeatIdRoute
   '/sign/$rowId': typeof SignRowIdRoute
   '/store/$producerSlug': typeof StoreProducerSlugRoute
+  '/store/cta': typeof StoreCtaRoute
   '/verify/$id': typeof VerifyIdRoute
   '/store/': typeof StoreIndexRoute
   '/api/calendar/feed': typeof ApiCalendarFeedRoute
@@ -566,6 +584,7 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/send-us-a-file'
     | '/soundcloud-submission'
+    | '/sync'
     | '/terms-and-conditions'
     | '/terms-of-service'
     | '/treatment-plan'
@@ -589,6 +608,7 @@ export interface FileRouteTypes {
     | '/seat/$seatId'
     | '/sign/$rowId'
     | '/store/$producerSlug'
+    | '/store/cta'
     | '/verify/$id'
     | '/store/'
     | '/api/calendar/feed'
@@ -626,6 +646,7 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/send-us-a-file'
     | '/soundcloud-submission'
+    | '/sync'
     | '/terms-and-conditions'
     | '/terms-of-service'
     | '/treatment-plan'
@@ -649,6 +670,7 @@ export interface FileRouteTypes {
     | '/seat/$seatId'
     | '/sign/$rowId'
     | '/store/$producerSlug'
+    | '/store/cta'
     | '/verify/$id'
     | '/store'
     | '/api/calendar/feed'
@@ -686,6 +708,7 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/send-us-a-file'
     | '/soundcloud-submission'
+    | '/sync'
     | '/terms-and-conditions'
     | '/terms-of-service'
     | '/treatment-plan'
@@ -709,6 +732,7 @@ export interface FileRouteTypes {
     | '/seat/$seatId'
     | '/sign/$rowId'
     | '/store/$producerSlug'
+    | '/store/cta'
     | '/verify/$id'
     | '/store/'
     | '/api/calendar/feed'
@@ -747,6 +771,7 @@ export interface RootRouteChildren {
   ResetPasswordRoute: typeof ResetPasswordRoute
   SendUsAFileRoute: typeof SendUsAFileRoute
   SoundcloudSubmissionRoute: typeof SoundcloudSubmissionRoute
+  SyncRoute: typeof SyncRoute
   TermsAndConditionsRoute: typeof TermsAndConditionsRoute
   TermsOfServiceRoute: typeof TermsOfServiceRoute
   TreatmentPlanRoute: typeof TreatmentPlanRoute
@@ -770,6 +795,7 @@ export interface RootRouteChildren {
   SeatSeatIdRoute: typeof SeatSeatIdRoute
   SignRowIdRoute: typeof SignRowIdRoute
   StoreProducerSlugRoute: typeof StoreProducerSlugRoute
+  StoreCtaRoute: typeof StoreCtaRoute
   VerifyIdRoute: typeof VerifyIdRoute
   StoreIndexRoute: typeof StoreIndexRoute
   ApiCalendarFeedRoute: typeof ApiCalendarFeedRoute
@@ -902,6 +928,13 @@ declare module '@tanstack/react-router' {
       path: '/soundcloud-submission'
       fullPath: '/soundcloud-submission'
       preLoaderRoute: typeof SoundcloudSubmissionRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sync': {
+      id: '/sync'
+      path: '/sync'
+      fullPath: '/sync'
+      preLoaderRoute: typeof SyncRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/terms-and-conditions': {
@@ -1072,6 +1105,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StoreProducerSlugRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/store/cta': {
+      id: '/store/cta'
+      path: '/store/cta'
+      fullPath: '/store/cta'
+      preLoaderRoute: typeof StoreCtaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/verify/$id': {
       id: '/verify/$id'
       path: '/verify/$id'
@@ -1230,6 +1270,7 @@ const rootRouteChildren: RootRouteChildren = {
   ResetPasswordRoute: ResetPasswordRoute,
   SendUsAFileRoute: SendUsAFileRoute,
   SoundcloudSubmissionRoute: SoundcloudSubmissionRoute,
+  SyncRoute: SyncRoute,
   TermsAndConditionsRoute: TermsAndConditionsRoute,
   TermsOfServiceRoute: TermsOfServiceRoute,
   TreatmentPlanRoute: TreatmentPlanRoute,
@@ -1253,6 +1294,7 @@ const rootRouteChildren: RootRouteChildren = {
   SeatSeatIdRoute: SeatSeatIdRoute,
   SignRowIdRoute: SignRowIdRoute,
   StoreProducerSlugRoute: StoreProducerSlugRoute,
+  StoreCtaRoute: StoreCtaRoute,
   VerifyIdRoute: VerifyIdRoute,
   StoreIndexRoute: StoreIndexRoute,
   ApiCalendarFeedRoute: ApiCalendarFeedRoute,

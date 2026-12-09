@@ -142,6 +142,9 @@ import { stickerCoverValue, stickerCoverOf } from "@/lib/beat-cover";
 import { BeatCoverPicker } from "@/components/BeatCoverPicker";
 import { BEAT_STORE_PASSES } from "@/lib/plans";
 import { beatStoreAccess, startBeatStoreCheckout } from "@/lib/beat-store.functions";
+import { producerSlug } from "@/lib/beat-store";
+import { PILL, PILL_IDLE } from "@/lib/cta-store-ui";
+import { BeatRow, type StoreRowBeat, useStorePlayer } from "@/components/BeatStore";
 import { offerStatusLabel, type BeatOfferStatus } from "@/lib/beat-offers";
 import { PAYOUT_STATE } from "@/lib/payouts";
 import type { PayoutSummary } from "@/lib/payouts.server";
@@ -2673,6 +2676,28 @@ function DealRoom({
 
 // ------------------------------------------------------------------ beat store
 
+/** A Beat Hub listing as the compact row reads it: the four tiers, the files, and the store it sits on. */
+function beatRowOf(b: BeatView): StoreRowBeat {
+  return {
+    id: b.id,
+    slug: b.slug,
+    title: b.title,
+    producerName: b.producerName,
+    musicalKey: b.musicalKey,
+    bpm: b.bpm,
+    genre: b.genre,
+    coverUrl: b.coverUrl,
+    nonExclusiveCents: b.nonExclusiveCents,
+    trackoutCents: b.trackoutCents,
+    exclusiveCents: b.exclusiveCents,
+    previewUrl: b.previewUrl,
+    requireBuyerProIpi: b.requireBuyerProIpi,
+    availableFiles: { mp3: b.hasMp3, wav: b.hasWav, trackout: b.hasTrackout },
+    storeOwnerType: "independent",
+    ownerSlug: producerSlug(b.producerName),
+  };
+}
+
 function BeatHub({ userId, focusBeatId }: { userId: string; focusBeatId?: string | null }) {
   const fn = useServerFn(listBeatStore);
   const fnDelete = useServerFn(deleteProducerBeat);
@@ -2696,6 +2721,8 @@ function BeatHub({ userId, focusBeatId }: { userId: string; focusBeatId?: string
   const fnAccess = useServerFn(beatStoreAccess);
   const [hasPass, setHasPass] = useState(false);
   const [passOpen, setPassOpen] = useState(false);
+  // One sticky player for the whole hub (founder, 2026-12-09): the rows only ask it to play.
+  const hubPlayer = useStorePlayer();
   const load = async () => {
     const data = await fn();
     setBeats(data.beats);
@@ -2822,16 +2849,31 @@ function BeatHub({ userId, focusBeatId }: { userId: string; focusBeatId?: string
   return (
     <div className="space-y-4">
       {beats.some((b) => b.isMine) ? <PayoutCard /> : null}
+      {/* The Beat Hub's toolbar (founder, 2026-12-09): the label store's way in and "+ List a beat", both as the white
+          pill with cobalt text the store's own buttons use. */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="text-lg font-bold">Pick a Beat</h3>
+          <h3 className="text-lg font-bold">Beat Hub</h3>
           <p className="text-sm text-muted-foreground">
-            Lease or buy a beat with your legal name, PRO and IPI on the license.
+            Every beat on the label and the producers on the store, grouped by genre. License one with your legal name,
+            PRO and IPI on the license.
           </p>
         </div>
-        <Button size="sm" onClick={() => (hasPass ? setListing(true) : setPassOpen(true))}>
-          <Plus className="h-4 w-4" /> List a beat
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <a href="/store/cta" className={`${PILL} h-8`}>
+            CTA Official Label Store
+          </a>
+          <a href="/sync" className={`${PILL_IDLE} h-8`}>
+            Sync licensing
+          </a>
+          <button
+            type="button"
+            className={`${PILL} h-8`}
+            onClick={() => (hasPass ? setListing(true) : setPassOpen(true))}
+          >
+            <Plus className="h-4 w-4" /> List a beat
+          </button>
+        </div>
       </div>
       {offers.length ? (
         <div className={card}>
@@ -2898,109 +2940,61 @@ function BeatHub({ userId, focusBeatId }: { userId: string; focusBeatId?: string
           No beats listed yet.
         </p>
       ) : (
-        <div className="grid gap-3 md:grid-cols-2">
+        // The compact rows (founder, 2026-12-09): no native audio bar, no Tagged pill, no price pills. A row is 76px, the
+        // sticky player below plays it, and the license drawer holds the four tiers. A producer's own listing keeps its
+        // Edit, public switch, share link and delete in a small line under its row.
+        <div className="space-y-2">
           {beats.map((b) => (
-            <div
-              key={b.id}
-              id={`beat-${b.id}`}
-              className={`overflow-hidden rounded-xl border bg-card ${
-                b.id === focusBeatId ? "border-primary ring-2 ring-primary/40" : "border-border"
-              }`}
-            >
-              {b.coverUrl ? (
-                <img
-                  src={b.coverUrl}
-                  alt=""
-                  loading="lazy"
-                  className="aspect-[16/9] w-full object-cover"
+            <div key={b.id} id={`beat-${b.id}`}>
+              <ul>
+                <BeatRow
+                  beat={beatRowOf(b)}
+                  beats={beats.map(beatRowOf)}
+                  index={beats.indexOf(b)}
+                  player={hubPlayer}
+                  onLicense={b.isMine ? undefined : () => setBuy(b)}
                 />
-              ) : null}
-              <div className="p-4">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="font-semibold">{b.title}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {b.producerName} ·{" "}
-                      {[b.musicalKey, b.bpm ? `${b.bpm} BPM` : "", b.genre]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </p>
-                  </div>
-                  {b.taggedPreview ? (
-                    <span className="rounded-full border border-border px-2 py-0.5 text-[10px]">
-                      Tagged
-                    </span>
+              </ul>
+              {b.isMine ? (
+                <div className="mt-1 flex flex-wrap items-center gap-2 pl-1">
+                  <span className="text-xs text-muted-foreground">
+                    Your listing{!b.isPublished ? " · hidden" : ""}
+                  </span>
+                  <Button size="sm" variant="outline" onClick={() => setEditing(b)}>
+                    <Pencil className="h-3 w-3" /> Edit
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant={b.isPublic ? "default" : "outline"}
+                    disabled={busyId === b.id}
+                    onClick={() => void togglePublic(b)}
+                  >
+                    <Globe className="h-3 w-3" /> {b.isPublic ? "Public page on" : "Make public"}
+                  </Button>
+                  {b.isPublic && b.shareUrl ? (
+                    <Button size="sm" variant="ghost" onClick={() => void copyShareLink(b.shareUrl)}>
+                      <Copy className="h-3 w-3" /> Copy link
+                    </Button>
+                  ) : null}
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => void fnDelete({ data: { id: b.id } }).then(load)}
+                  >
+                    <Trash2 className="h-3 w-3" />
+                  </Button>
+                  {b.isPublic && b.shareUrl ? (
+                    <a
+                      href={b.shareUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="truncate text-[11px] text-primary underline underline-offset-2"
+                    >
+                      Open the full store page
+                    </a>
                   ) : null}
                 </div>
-                {b.previewUrl ? (
-                  <audio controls src={b.previewUrl} className="mt-3 h-9 w-full" />
-                ) : (
-                  <p className="mt-3 text-xs text-muted-foreground">No preview uploaded.</p>
-                )}
-                <div className="mt-3 flex flex-wrap gap-2 text-xs">
-                  <span className="rounded-full border border-border px-2 py-0.5">
-                    Lease {formatCents(b.nonExclusiveCents)}
-                  </span>
-                  <span className="rounded-full border border-border px-2 py-0.5">
-                    Trackout {formatCents(b.trackoutCents)}
-                  </span>
-                  <span className="rounded-full border border-border px-2 py-0.5">
-                    Exclusive {formatCents(b.exclusiveCents)}
-                  </span>
-                </div>
-                <div className="mt-3 flex flex-wrap items-center gap-2">
-                  {b.isMine ? (
-                    <>
-                      <span className="text-xs text-muted-foreground">
-                        Your listing{!b.isPublished ? " · hidden" : ""}
-                      </span>
-                      <Button size="sm" variant="outline" onClick={() => setEditing(b)}>
-                        <Pencil className="h-3 w-3" /> Edit
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant={b.isPublic ? "default" : "outline"}
-                        disabled={busyId === b.id}
-                        onClick={() => void togglePublic(b)}
-                      >
-                        <Globe className="h-3 w-3" />{" "}
-                        {b.isPublic ? "Public page on" : "Make public"}
-                      </Button>
-                      {b.isPublic && b.shareUrl ? (
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => void copyShareLink(b.shareUrl)}
-                        >
-                          <Copy className="h-3 w-3" /> Copy link
-                        </Button>
-                      ) : null}
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => void fnDelete({ data: { id: b.id } }).then(load)}
-                      >
-                        <Trash2 className="h-3 w-3" />
-                      </Button>
-                    </>
-                  ) : (
-                    <Button size="sm" onClick={() => setBuy(b)}>
-                      Buy a license
-                    </Button>
-                  )}
-                </div>
-                {b.isMine && b.isPublic && b.shareUrl ? (
-                  // The full store link itself, clickable (founder, 2026-12-07): copy it, or open the buyer's page.
-                  <a
-                    href={b.shareUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="mt-2 block truncate text-[11px] text-primary underline underline-offset-2"
-                  >
-                    Open the full store page · {b.shareUrl}
-                  </a>
-                ) : null}
-              </div>
+              ) : null}
             </div>
           ))}
         </div>
