@@ -253,14 +253,14 @@ const SignRowIdRoute = SignRowIdRouteImport.update({
   getParentRoute: () => rootRouteImport,
 } as any)
 const StoreIndexRoute = StoreIndexRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => StoreRoute,
+  id: '/store/',
+  path: '/store/',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const StoreProducerSlugRoute = StoreProducerSlugRouteImport.update({
-  id: '/$producerSlug',
-  path: '/$producerSlug',
-  getParentRoute: () => StoreRoute,
+  id: '/store/$producerSlug',
+  path: '/store/$producerSlug',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const VerifyIdRoute = VerifyIdRouteImport.update({
   id: '/verify/$id',
@@ -756,7 +756,9 @@ export interface RootRouteChildren {
   IpiIdRoute: typeof IpiIdRoute
   SeatSeatIdRoute: typeof SeatSeatIdRoute
   SignRowIdRoute: typeof SignRowIdRoute
+  StoreProducerSlugRoute: typeof StoreProducerSlugRoute
   VerifyIdRoute: typeof VerifyIdRoute
+  StoreIndexRoute: typeof StoreIndexRoute
   ApiCalendarFeedRoute: typeof ApiCalendarFeedRoute
   ApiInboxFileRoute: typeof ApiInboxFileRoute
   ApiStaffFileRoute: typeof ApiStaffFileRoute
@@ -1038,17 +1040,17 @@ declare module '@tanstack/react-router' {
     }
     '/store/': {
       id: '/store/'
-      path: '/'
+      path: '/store'
       fullPath: '/store/'
       preLoaderRoute: typeof StoreIndexRouteImport
-      parentRoute: typeof StoreRoute
+      parentRoute: typeof rootRouteImport
     }
     '/store/$producerSlug': {
       id: '/store/$producerSlug'
-      path: '/$producerSlug'
+      path: '/store/$producerSlug'
       fullPath: '/store/$producerSlug'
       preLoaderRoute: typeof StoreProducerSlugRouteImport
-      parentRoute: typeof StoreRoute
+      parentRoute: typeof rootRouteImport
     }
     '/verify/$id': {
       id: '/verify/$id'
@@ -1229,7 +1231,9 @@ const rootRouteChildren: RootRouteChildren = {
   IpiIdRoute: IpiIdRoute,
   SeatSeatIdRoute: SeatSeatIdRoute,
   SignRowIdRoute: SignRowIdRoute,
+  StoreProducerSlugRoute: StoreProducerSlugRoute,
   VerifyIdRoute: VerifyIdRoute,
+  StoreIndexRoute: StoreIndexRoute,
   ApiCalendarFeedRoute: ApiCalendarFeedRoute,
   ApiInboxFileRoute: ApiInboxFileRoute,
   ApiStaffFileRoute: ApiStaffFileRoute,

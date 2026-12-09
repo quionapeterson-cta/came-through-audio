@@ -1089,8 +1089,12 @@ async function beatCheckout(input: {
   const back = slug
     ? `${base}/beat/${encodeURIComponent(slug)}`
     : `${base}/workspace?tab=journal&journal=beats`;
+  // The return names the order and the session it came from, so the beat page can confirm the payment itself when the
+  // buyer comes straight back (founder, 2026-12-09). Stripe fills the session id into the link.
   const withStatus = (status: "success" | "cancelled") =>
-    `${back}${back.includes("?") ? "&" : "?"}checkout=${status}&order=${input.orderId}`;
+    `${back}${back.includes("?") ? "&" : "?"}checkout=${status}&order=${input.orderId}${
+      status === "success" ? "&session_id={CHECKOUT_SESSION_ID}" : ""
+    }`;
   const session = await stripe.checkout.sessions.create({
     mode: "payment",
     line_items: [
@@ -1426,7 +1430,14 @@ export const listOffersIMade = createServerFn({ method: "GET" })
 export const confirmBeatOrder = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: unknown) =>
-    z.object({ orderId: uuid, sessionId: z.string().min(8).max(200) }).parse(d),
+    z
+      .object({
+        orderId: uuid,
+        // The return link carries the session; an older link, or one whose session id was dropped, falls back to the
+        // session recorded on the order, which checkout itself wrote.
+        sessionId: z.string().min(8).max(200).optional(),
+      })
+      .parse(d),
   )
   .handler(async ({ data, context }) => {
     const client = await db();
@@ -1434,24 +1445,32 @@ export const confirmBeatOrder = createServerFn({ method: "POST" })
     // older order paid on the platform account still reads through the ordinary client.
     const { data: orderRow } = await client
       .from("beat_orders")
-      .select("producer_id")
+      .select("producer_id, buyer_id, stripe_session_id")
       .eq("id", data.orderId)
       .maybeSingle();
+    const order = orderRow as {
+      producer_id: string;
+      buyer_id: string;
+      stripe_session_id: string | null;
+    } | null;
+    // Only the order's own buyer can ask it to be confirmed; the mark below checks it again.
+    if (!order) throw new Error("That order doesn't exist.");
+    if (order.buyer_id !== context.userId) throw new Error("That order belongs to another buyer.");
+    const sessionId = data.sessionId || order.stripe_session_id || "";
+    if (!sessionId) throw new Error("That order has no payment to check yet.");
     const [{ createBeatStoreStripeClient }, { getPaymentsEnvironment }, { payoutAccount }] =
       await Promise.all([
         import("@/lib/stripe.server"),
         import("@/lib/payments-env"),
         import("@/lib/payouts.server"),
       ]);
-    const producerAccount = orderRow
-      ? await payoutAccount(client, (orderRow as { producer_id: string }).producer_id)
-      : null;
+    const producerAccount = await payoutAccount(client, order.producer_id);
     const direct = !!producerAccount?.charges_enabled;
     const stripe = direct
       ? createBeatStoreStripeClient(getPaymentsEnvironment())
       : await stripeForCheckout();
     const session = await stripe.checkout.sessions.retrieve(
-      data.sessionId,
+      sessionId,
       undefined,
       direct ? { stripeAccount: producerAccount!.stripe_account_id } : undefined,
     );

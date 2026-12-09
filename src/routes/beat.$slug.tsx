@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { DollarSign, Headphones, Loader2, Music, Tag } from "lucide-react";
@@ -30,6 +30,7 @@ import { BEAT_LEASE_TERMS, beatTierOffers } from "@/lib/beat-lease-terms";
 import { MIN_OFFER_CENTS, offerStatusLabel, type BeatOfferStatus } from "@/lib/beat-offers";
 import {
   cardOnFile,
+  confirmBeatOrder,
   getPublicBeat,
   listOffersIMade,
   offerBeatLicense,
@@ -113,15 +114,44 @@ function PublicBeatPage() {
   // The direct-charge checkout returns here (founder, 2026-12-08), so the page says how it ended instead of leaving the
   // buyer to guess. The card fee and the download live in the journal; this is the answer to the tap.
   const [checkout, setCheckout] = useState<"success" | "cancelled" | null>(null);
+  // The order the return names, and whether this page has already asked Stripe about it. A payment is confirmed from
+  // here as well as from the Connect webhook (founder, 2026-12-09): the buyer is on the page the moment they paid, and
+  // their downloads must not wait on an event that may land late.
+  const returnedOrder = useRef<{ orderId: string; sessionId: string | null } | null>(null);
+  const confirmTried = useRef(false);
+  const [confirmed, setConfirmed] = useState(false);
+  const fnConfirm = useServerFn(confirmBeatOrder);
   useEffect(() => {
-    const status = new URLSearchParams(window.location.search).get("checkout");
+    const url = new URL(window.location.href);
+    const status = url.searchParams.get("checkout");
     if (status !== "success" && status !== "cancelled") return;
     setCheckout(status);
-    const url = new URL(window.location.href);
+    const orderId = url.searchParams.get("order");
+    if (status === "success" && orderId)
+      returnedOrder.current = { orderId, sessionId: url.searchParams.get("session_id") };
     url.searchParams.delete("checkout");
     url.searchParams.delete("order");
+    url.searchParams.delete("session_id");
     window.history.replaceState({}, "", url.toString());
   }, []);
+  // The confirmation waits until the page knows who is signed in, because only the order's own buyer can mark it paid.
+  useEffect(() => {
+    const returned = returnedOrder.current;
+    if (!returned || loading || !user || confirmTried.current) return;
+    confirmTried.current = true;
+    void fnConfirm({
+      data: returned.sessionId
+        ? { orderId: returned.orderId, sessionId: returned.sessionId }
+        : { orderId: returned.orderId },
+    })
+      .then((result) => {
+        if (!result.paid) return;
+        setConfirmed(true);
+        toast.success("Payment confirmed. Your license and downloads are in your journal.");
+      })
+      // The webhook records the same payment, so a refusal here is not a lost purchase: the banner still explains it.
+      .catch(() => undefined);
+  }, [user?.id, loading]); // eslint-disable-line react-hooks/exhaustive-deps
   // Which lease's terms are open, so a buyer can read what they are paying for before signing in (founder, 2026-12-07).
   const [termsTier, setTermsTier] = useState<BeatTier | null>(null);
   // A buyer can name their own price instead of paying the listed one (founder, 2026-12-07); the producer answers it.
@@ -242,9 +272,11 @@ function PublicBeatPage() {
                       : "mt-4 rounded-xl border border-white/15 px-3 py-2 text-sm text-[#E5E4E2]/70"
                   }
                 >
-                  {checkout === "success"
-                    ? "Checkout complete. Stripe pays the producer directly, and your licence and downloads appear in your journal as soon as the payment is confirmed."
-                    : "Checkout was cancelled and nothing was charged. The beat is still here when you're ready."}
+                  {checkout === "cancelled"
+                    ? "Checkout was cancelled and nothing was charged. The beat is still here when you're ready."
+                    : confirmed
+                      ? "Payment confirmed. Stripe pays the producer directly, and your licence and downloads are in your journal and your email."
+                      : "Checkout complete. Stripe pays the producer directly, and your licence and downloads appear in your journal as soon as the payment is confirmed."}
                 </p>
               ) : null}
 
