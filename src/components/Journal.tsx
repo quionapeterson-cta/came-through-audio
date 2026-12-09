@@ -144,7 +144,7 @@ import { BEAT_STORE_PASSES } from "@/lib/plans";
 import { beatStoreAccess, startBeatStoreCheckout } from "@/lib/beat-store.functions";
 import { producerSlug } from "@/lib/beat-store";
 import { PILL, PILL_IDLE } from "@/lib/cta-store-ui";
-import { BeatRow, type StoreRowBeat, useStorePlayer } from "@/components/BeatStore";
+import { BeatRow, BeatStoreSurface, type StoreRowBeat, useStorePlayer } from "@/components/BeatStore";
 import { offerStatusLabel, type BeatOfferStatus } from "@/lib/beat-offers";
 import { PAYOUT_STATE } from "@/lib/payouts";
 import type { PayoutSummary } from "@/lib/payouts.server";
@@ -1127,6 +1127,42 @@ function SongSheet({
     await persist({ ...lyrics, piano: next });
   };
 
+  const [beatStoreOpen, setBeatStoreOpen] = useState(false);
+
+  /**
+   * A beat from BEAT STORE becomes the demo's locked reference lane (founder, 2026-12-09): its title, tempo, key and
+   * producer travel with it, and the writer's voice records on a separate lane. An unsaved take is never thrown away
+   * without a yes.
+   */
+  const pickStoreBeat = async (beat: StoreRowBeat) => {
+    if (!page.canEdit) {
+      toast.error("Only an editor can change the demo.");
+      return;
+    }
+    if (page.demo.stems.length) {
+      const ok = window.confirm(
+        "Replace this demo's bed? The beat becomes the reference lane, and your saved vocal stems stay on the page.",
+      );
+      if (!ok) return;
+    }
+    await changeDemo({
+      ...page.demo,
+      bed: {
+        kind: "beat",
+        label: beat.title || "Beat",
+        key: "",
+        beatId: beat.id,
+        storeOwnerType: beat.storeOwnerType ?? "independent",
+        bpm: beat.bpm ?? null,
+        musicalKey: beat.musicalKey,
+        previewUrl: beat.previewUrl ?? undefined,
+      },
+    });
+    if (beat.musicalKey) setKeyName(normalizeRoot(beat.musicalKey));
+    if (beat.bpm) setBpm(String(beat.bpm));
+    toast.success(`“${beat.title || "Beat"}” is the reference lane. Record your voice on its own lane.`);
+  };
+
   const changeDemo = async (next: SongDemo) => {
     if (!page.canEdit) throw new Error("Only an editor can change the demo.");
     setLyrics((current) => ({ ...current, demo: next }));
@@ -1204,57 +1240,116 @@ function SongSheet({
         </div>
       </div>
 
+      {/* The compact page header (founder, 2026-12-09): three short rows in about 110px, in #141414 ink with #141414 at
+          55% placeholders. The old "Page header · You own this page · N collaborators" line and the day-tracker hint are
+          gone; the ownership answer lives with Invite co-writer. */}
       <div
-        className="rounded-3xl border-2 p-4 sm:p-7"
-        style={{ background: theme.paper, color: theme.ink, borderColor: theme.stitch }}
+        className="rounded-2xl border-2 px-3 py-2.5"
+        style={{ background: theme.paper, color: HEADER_INK, borderColor: theme.stitch }}
       >
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-          <div className="min-w-0 flex-1">
-            <Input
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              disabled={!page.canEdit}
-              placeholder="Untitled"
-              maxLength={120}
-              className="border-0 bg-transparent px-0 text-2xl font-black shadow-none focus-visible:ring-0 sm:text-3xl"
-              style={{ color: theme.ink }}
-            />
-            <div className="mt-2 flex flex-wrap items-center gap-2 text-xs opacity-75">
-              <span>Page header</span>
-              <span>·</span>
-              <span>{page.isOwner ? "You own this page" : "Shared with you"}</span>
-              <span>·</span>
-              <span>
-                {page.collaborators.length} collaborator{page.collaborators.length === 1 ? "" : "s"}
-              </span>
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <select
-              value={status}
-              onChange={(e) => setStatus(e.target.value)}
-              disabled={!page.canEdit}
-              className="h-9 rounded-md border px-2 text-sm"
-              style={{ borderColor: theme.stitch, background: "transparent", color: theme.ink }}
+        <div className="flex items-center gap-2">
+          <Input
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            disabled={!page.canEdit}
+            placeholder="Untitled"
+            maxLength={120}
+            aria-label="Song title"
+            className="h-9 min-w-0 flex-1 border-0 bg-transparent px-0 text-xl font-black shadow-none placeholder:text-[#141414]/55 focus-visible:ring-0"
+            style={{ color: HEADER_INK }}
+          />
+          {page.canEdit ? (
+            <button
+              type="button"
+              onClick={() => void save()}
+              disabled={saving}
+              className={`${PILL} h-8 shrink-0`}
             >
-              {SONG_STATUSES.map((s) => (
-                <option key={s.id} value={s.id} className="text-black">
-                  {s.label}
-                </option>
-              ))}
-            </select>
-            <Input
-              type="date"
-              value={dateStamp}
-              onChange={(e) => setDateStamp(e.target.value)}
-              disabled={!page.canEdit}
-              className="h-9 w-36"
-              style={{ color: theme.ink }}
-            />
-          </div>
+              {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} Save page
+            </button>
+          ) : (
+            <span className="shrink-0 rounded-md border px-2 py-1 text-[11px]" style={{ borderColor: theme.stitch }}>
+              Read-only
+            </span>
+          )}
+          {page.isOwner ? (
+            <button
+              type="button"
+              aria-label="Delete this page"
+              className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border"
+              style={{ borderColor: theme.stitch, color: HEADER_INK }}
+              onClick={() => {
+                if (window.confirm("Remove this page and its version history?"))
+                  void fnDeleteSong({ data: { songId: song.id } }).then(onDeleted);
+              }}
+            >
+              <Trash2 className="h-4 w-4" />
+            </button>
+          ) : null}
         </div>
-
-        <div className="mt-4 flex flex-wrap items-center gap-1.5" aria-label="Day tracker">
+        <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
+          <select
+            value={status}
+            onChange={(e) => setStatus(e.target.value)}
+            disabled={!page.canEdit}
+            aria-label="Song type"
+            className="h-7 rounded-md border px-1.5 text-xs"
+            style={{ borderColor: theme.stitch, background: "transparent", color: HEADER_INK }}
+          >
+            {SONG_STATUSES.map((s) => (
+              <option key={s.id} value={s.id} className="text-black">
+                {s.label}
+              </option>
+            ))}
+          </select>
+          <Input
+            type="date"
+            value={dateStamp}
+            onChange={(e) => setDateStamp(e.target.value)}
+            disabled={!page.canEdit}
+            aria-label="Date"
+            className="h-7 w-32 text-xs"
+            style={{ color: HEADER_INK }}
+          />
+          <select
+            value={keyName}
+            onChange={(e) => setKeyName(normalizeRoot(e.target.value))}
+            disabled={!page.canEdit}
+            aria-label="Key"
+            className="h-7 rounded-md border px-1.5 text-xs"
+            style={{ borderColor: theme.stitch, background: "transparent", color: HEADER_INK }}
+          >
+            {ROOT_NOTES.map((n) => (
+              <option key={n} value={n} className="text-black">
+                {n}
+              </option>
+            ))}
+          </select>
+          <select
+            value={mode}
+            onChange={(e) => setMode(e.target.value as ScaleMode)}
+            disabled={!page.canEdit}
+            aria-label="Scale"
+            className="h-7 rounded-md border px-1.5 text-xs"
+            style={{ borderColor: theme.stitch, background: "transparent", color: HEADER_INK }}
+          >
+            {SCALE_MODES.map((m) => (
+              <option key={m} value={m} className="text-black">
+                {m}
+              </option>
+            ))}
+          </select>
+          <Input
+            value={bpm}
+            onChange={(e) => setBpm(e.target.value.replace(/\D/g, "").slice(0, 3))}
+            placeholder="TEMPO"
+            disabled={!page.canEdit}
+            aria-label="Tempo"
+            className="h-7 w-20 text-xs placeholder:text-[#141414]/55"
+            style={{ color: HEADER_INK }}
+          />
+        </div>
+        <div className="mt-1.5 flex items-center gap-1" aria-label="Day tracker">
           {WEEKDAY_CIRCLES.map((letter, index) => (
             <button
               key={WEEKDAY_NAMES[index]}
@@ -1263,101 +1358,16 @@ function SongSheet({
               aria-label={WEEKDAY_NAMES[index]}
               aria-pressed={day === index}
               onClick={() => setDay((current) => (current === index ? null : index))}
-              className="flex h-8 w-8 items-center justify-center rounded-full border text-xs font-bold transition"
+              className="flex h-7 w-7 items-center justify-center rounded-full border text-[11px] font-bold transition"
               style={{
                 borderColor: day === index ? theme.accent : theme.stitch,
-                color: theme.ink,
+                color: HEADER_INK,
                 boxShadow: day === index ? `inset 0 0 0 2px ${theme.accent}` : undefined,
               }}
             >
               {letter}
             </button>
           ))}
-          <span className="ml-2 text-[11px] opacity-70">
-            Tap the day to ink a circle around it.
-          </span>
-        </div>
-
-        <div className="mt-5 grid gap-3 sm:grid-cols-[1fr_auto_auto] sm:items-end">
-          <div>
-            <Label className="text-[11px] uppercase tracking-wide opacity-70">Key</Label>
-            <div className="mt-1 flex gap-2">
-              <select
-                value={keyName}
-                onChange={(e) => setKeyName(normalizeRoot(e.target.value))}
-                disabled={!page.canEdit}
-                className="h-9 rounded-md border px-2 text-sm"
-                style={{ borderColor: theme.stitch, background: "transparent", color: theme.ink }}
-              >
-                {ROOT_NOTES.map((n) => (
-                  <option key={n} value={n} className="text-black">
-                    {n}
-                  </option>
-                ))}
-              </select>
-              <select
-                value={mode}
-                onChange={(e) => setMode(e.target.value as ScaleMode)}
-                disabled={!page.canEdit}
-                className="h-9 rounded-md border px-2 text-sm"
-                style={{ borderColor: theme.stitch, background: "transparent", color: theme.ink }}
-              >
-                {SCALE_MODES.map((m) => (
-                  <option key={m} value={m} className="text-black">
-                    {m}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-          <div>
-            <Label className="text-[11px] uppercase tracking-wide opacity-70">Tempo</Label>
-            <Input
-              value={bpm}
-              onChange={(e) => setBpm(e.target.value.replace(/\D/g, "").slice(0, 3))}
-              placeholder="84"
-              disabled={!page.canEdit}
-              className="mt-1 h-9 w-24"
-              style={{ color: theme.ink }}
-            />
-          </div>
-          <div className="flex gap-2">
-            {page.canEdit ? (
-              <Button
-                onClick={() => void save()}
-                disabled={saving}
-                className="bg-[#004AAD] text-white"
-              >
-                {saving ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <Check className="h-4 w-4" />
-                )}{" "}
-                Save page
-              </Button>
-            ) : (
-              <span
-                className="flex items-center rounded-md border px-2.5 py-1 text-[11px]"
-                style={{ color: theme.ink, borderColor: theme.stitch }}
-              >
-                Read-only · you can leave notes
-              </span>
-            )}
-            {page.isOwner ? (
-              <Button
-                variant="outline"
-                aria-label="Delete this page"
-                className="bg-transparent hover:bg-black/5"
-                style={{ color: theme.ink, borderColor: theme.stitch }}
-                onClick={() => {
-                  if (window.confirm("Remove this page and its version history?"))
-                    void fnDeleteSong({ data: { songId: song.id } }).then(onDeleted);
-                }}
-              >
-                <Trash2 className="h-4 w-4" />
-              </Button>
-            ) : null}
-          </div>
         </div>
       </div>
 
@@ -1393,7 +1403,23 @@ function SongSheet({
         ideas={pianoIdeas}
         canEdit={page.canEdit}
         onPersist={changeDemo}
+        onPickBeat={() => setBeatStoreOpen(true)}
+        onPickKeyTempo={(key, bpm) => {
+          // The beat's own key and tempo fill the page header, and the writer can still change both (founder, 2026-12-09).
+          if (key) setKeyName(normalizeRoot(key));
+          if (bpm) setBpm(String(bpm));
+        }}
       />
+      {/* BEAT STORE (founder, 2026-12-09): the Beat Hub catalog over the demo. Record locks a beat as the reference lane. */}
+      {beatStoreOpen ? (
+        <BeatStoreOverlay
+          onClose={() => setBeatStoreOpen(false)}
+          onRecord={(beat) => {
+            setBeatStoreOpen(false);
+            void pickStoreBeat(beat);
+          }}
+        />
+      ) : null}
 
       <div className="grid gap-4 lg:grid-cols-[1fr_280px]">
         {/* min-w-0 on both columns: a truncated collaborator email is white-space:nowrap, whose min-content otherwise
@@ -2676,6 +2702,50 @@ function DealRoom({
 
 // ------------------------------------------------------------------ beat store
 
+/** The page header's ink and its placeholder (founder, 2026-12-09): #141414, and #141414 at 55% for a placeholder. */
+const HEADER_INK = "#141414";
+
+/**
+ * BEAT STORE, over the demo (founder, 2026-12-09): the same Beat Hub catalog as compact rows with a genre search. A
+ * beat's Record button makes it the demo's reference lane; nothing here buys a license.
+ */
+function BeatStoreOverlay({
+  onClose,
+  onRecord,
+}: {
+  onClose: () => void;
+  onRecord: (beat: StoreRowBeat) => void;
+}) {
+  const fn = useServerFn(listBeatStore);
+  const [beats, setBeats] = useState<BeatView[]>([]);
+  useEffect(() => {
+    void fn()
+      .then((data) => setBeats(data.beats.filter((b) => b.isPublished)))
+      .catch(() => toast.error("Couldn't load the beat store."));
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center" role="dialog" aria-modal="true" aria-label="BEAT STORE">
+      <button type="button" aria-label="Close" className="absolute inset-0 bg-black/60" onClick={onClose} />
+      <div className="relative max-h-[85vh] w-full max-w-3xl overflow-y-auto rounded-t-2xl border border-white/10 bg-[#0B0B0B] p-4 text-white sm:rounded-2xl">
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <h3 className="text-sm font-black uppercase tracking-[0.2em] text-white">Beat Store</h3>
+          <button type="button" onClick={onClose} className="rounded-lg border border-white/15 px-2 py-1 text-xs text-white/70">
+            Close
+          </button>
+        </div>
+        <BeatStoreSurface
+          beats={beats.map(beatRowOf)}
+          title="BEAT STORE"
+          subtitle="Record a beat as the reference lane, then sing over it."
+          signedIn
+          onRecord={onRecord}
+          emptyNote="No beats are listed yet."
+        />
+      </div>
+    </div>
+  );
+}
+
 /** A Beat Hub listing as the compact row reads it: the four tiers, the files, and the store it sits on. */
 function beatRowOf(b: BeatView): StoreRowBeat {
   return {
@@ -3209,9 +3279,11 @@ function BuyBeatDialog({ beat, onClose }: { beat: BeatView; onClose: () => void 
               className={field}
             >
               <option value="non_exclusive">
-                Non-exclusive · {formatCents(beat.nonExclusiveCents)}
+                Non-Exclusive · {formatCents(beat.nonExclusiveCents)}
               </option>
-              <option value="trackout">Trackout · {formatCents(beat.trackoutCents)}</option>
+              <option value="limited_exclusive">
+                Limited Exclusive · {formatCents(beat.trackoutCents)}
+              </option>
               <option value="exclusive">Exclusive · {formatCents(beat.exclusiveCents)}</option>
             </select>
           </div>
@@ -3291,8 +3363,10 @@ function ListBeatDialog({
   const [lease, setLease] = useState<string>(
     beat ? dollars(beat.nonExclusiveCents) : BEAT_PRICE_DEFAULTS.lease,
   );
-  // $99 is the founder's trackout default for a producer who uploads trackouts (2026-12-07).
+  // $99 is the founder's trackout default for a producer who uploads trackouts (2026-12-07); it is the Limited Exclusive
+  // price now. Limited Non-Exclusive starts unsold at $0.
   const [trackout, setTrackout] = useState<string>(beat ? dollars(beat.trackoutCents) : "99.99");
+  const [limitedNonExclusive, setLimitedNonExclusive] = useState<string>("0");
   const [exclusive, setExclusive] = useState<string>(
     beat ? dollars(beat.exclusiveCents) : BEAT_PRICE_DEFAULTS.exclusive,
   );
@@ -3399,13 +3473,22 @@ function ListBeatDialog({
               </datalist>
             </div>
           </div>
-          <div className="grid grid-cols-3 gap-2">
+          {/* The four tiers (founder, 2026-12-09). $0 means the tier is not sold on this beat. */}
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             <div>
-              <Label>Lease $</Label>
+              <Label>Non-Exclusive $</Label>
               <Input inputMode="decimal" value={lease} onChange={(e) => setLease(e.target.value)} />
             </div>
             <div>
-              <Label>Trackout $</Label>
+              <Label>Limited Non-Exclusive $</Label>
+              <Input
+                inputMode="decimal"
+                value={limitedNonExclusive}
+                onChange={(e) => setLimitedNonExclusive(e.target.value)}
+              />
+            </div>
+            <div>
+              <Label>Limited Exclusive $</Label>
               <Input
                 inputMode="decimal"
                 value={trackout}
@@ -3492,8 +3575,9 @@ function ListBeatDialog({
           <div className="space-y-2 rounded-lg border border-border p-2.5">
             <Label>What a licence delivers</Label>
             <p className="text-[11px] text-muted-foreground">
-              A lease delivers the MP3. Trackout and exclusive deliver the MP3, the WAV and the
-              trackout ZIP. Buyers get them from their paid order, never before.
+              Non-Exclusive delivers the MP3. Limited Non-Exclusive delivers the WAV alone. Limited
+              Exclusive and Exclusive deliver the WAV and the trackout ZIP. Every file keeps one
+              producer tag. Buyers get them from their paid order, never before.
             </p>
             {(
               [
@@ -3658,6 +3742,8 @@ function ListBeatDialog({
                     previewKey,
                     taggedPreview: tagged,
                     nonExclusiveCents: Math.round(Number(lease || 0) * 100),
+                    limitedNonExclusiveCents: Math.round(Number(limitedNonExclusive || 0) * 100),
+                    limitedExclusiveCents: Math.round(Number(trackout || 0) * 100),
                     trackoutCents: Math.round(Number(trackout || 0) * 100),
                     exclusiveCents: Math.round(Number(exclusive || 0) * 100),
                     requireBuyerProIpi: requiresIpi,

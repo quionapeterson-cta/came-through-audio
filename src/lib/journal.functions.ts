@@ -869,6 +869,25 @@ export const recordDealStems = createServerFn({ method: "POST" })
 
 // ------------------------------------------------------------------ beat store
 
+/**
+ * Whether this writer holds a cleared license for a store beat (founder, 2026-12-09). The demo's export asks before it
+ * renders: a paid order for that beat, or a journal page already marked licensed, is what clears it.
+ */
+export const beatLicenseStatus = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ beatId: uuid }).parse(d))
+  .handler(async ({ data, context }): Promise<{ status: "licensed" | "unlicensed_draft" }> => {
+    const client = await db();
+    const { data: order } = await client
+      .from("beat_orders")
+      .select("id")
+      .eq("beat_id", data.beatId)
+      .eq("buyer_id", context.userId)
+      .not("paid_at", "is", null)
+      .limit(1);
+    return { status: order && (order as unknown[]).length ? "licensed" : "unlicensed_draft" };
+  });
+
 export const listBeatStore = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => ({
@@ -886,7 +905,11 @@ const beatInput = z.object({
   previewKey: z.string().trim().max(500).default(""),
   taggedPreview: z.boolean().default(true),
   nonExclusiveCents: z.number().int().min(0).max(10_000_000),
-  trackoutCents: z.number().int().min(0).max(10_000_000),
+  // The four tiers (founder, 2026-12-09). `trackoutCents` is the old third tier's field and now fills Limited Exclusive
+  // when the new field is left empty, so an older form keeps working.
+  limitedNonExclusiveCents: z.number().int().min(0).max(10_000_000).default(0),
+  limitedExclusiveCents: z.number().int().min(0).max(10_000_000).default(0),
+  trackoutCents: z.number().int().min(0).max(10_000_000).default(0),
   exclusiveCents: z.number().int().min(0).max(10_000_000),
   requireBuyerProIpi: z.boolean().default(true),
   isPublished: z.boolean().default(true),

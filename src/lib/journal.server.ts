@@ -668,8 +668,14 @@ export async function readPage(db: Db, userId: string, songId: string): Promise<
   const demoDoc = normalizeDemo((song.lyrics_json as { demo?: unknown } | null)?.demo);
   const demo: DemoView = {
     bed: demoDoc.bed,
+    // A beat picked from the store (founder, 2026-12-09) has no key of its own: its audio is the store's preview, which
+    // the page reads with its own access. A beat uploaded to the page still gets a signed listen link.
     bedUrl:
-      demoDoc.bed?.kind === "beat" ? await signed(db, JOURNAL_MEMO_BUCKET, demoDoc.bed.key) : null,
+      demoDoc.bed?.kind === "beat"
+        ? demoDoc.bed.key
+          ? await signed(db, JOURNAL_MEMO_BUCKET, demoDoc.bed.key)
+          : (demoDoc.bed.previewUrl ?? null)
+        : null,
     stems: await Promise.all(
       demoDoc.stems.map(async (stem) => ({
         ...stem,
@@ -1411,7 +1417,10 @@ export async function saveBeat(
     previewKey: string;
     taggedPreview: boolean;
     nonExclusiveCents: number;
-    trackoutCents: number;
+    /** The four tiers (founder, 2026-12-09); `trackoutCents` is the old third tier and fills Limited Exclusive. */
+    limitedNonExclusiveCents?: number | undefined;
+    limitedExclusiveCents?: number | undefined;
+    trackoutCents?: number | undefined;
     exclusiveCents: number;
     requireBuyerProIpi: boolean;
     isPublished: boolean;
@@ -1435,7 +1444,10 @@ export async function saveBeat(
     ...(input.previewKey || !input.id ? { preview_r2_key: input.previewKey } : {}),
     tagged_preview: input.taggedPreview,
     non_exclusive_price_cents: Math.max(0, Math.round(input.nonExclusiveCents)),
-    trackout_price_cents: Math.max(0, Math.round(input.trackoutCents)),
+    limited_non_exclusive_price_cents: Math.max(0, Math.round(input.limitedNonExclusiveCents ?? 0)),
+    limited_exclusive_price_cents: Math.max(0, Math.round(input.limitedExclusiveCents || input.trackoutCents || 0)),
+    // The old column keeps the Limited Exclusive price too, so a read that still names it shows the same number.
+    trackout_price_cents: Math.max(0, Math.round(input.limitedExclusiveCents || input.trackoutCents || 0)),
     exclusive_price_cents: Math.max(0, Math.round(input.exclusiveCents)),
     require_buyer_pro_ipi: input.requireBuyerProIpi,
     is_published: input.isPublished,

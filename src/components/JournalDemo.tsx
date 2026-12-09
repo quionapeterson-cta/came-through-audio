@@ -33,7 +33,9 @@ import {
 } from "@/components/ui/select";
 import { supabase } from "@/integrations/supabase/client";
 import { CountInBadge } from "@/components/CountInBadge";
-import { createJournalBeatUpload, createJournalMemoUpload } from "@/lib/journal.functions";
+import { beatLicenseStatus, createJournalBeatUpload, createJournalMemoUpload } from "@/lib/journal.functions";
+import { LicenseGate } from "@/components/BeatStore";
+import type { StoreRowBeat } from "@/components/BeatStore";
 import {
   BEAT_FILE_ACCEPT,
   BEAT_FILE_EXTENSION,
@@ -155,6 +157,8 @@ export function JournalDemo({
   ideas,
   canEdit,
   onPersist,
+  onPickBeat,
+  onPickKeyTempo,
 }: {
   songId: string;
   songTitle: string;
@@ -162,9 +166,14 @@ export function JournalDemo({
   ideas: PianoIdea[];
   canEdit: boolean;
   onPersist: (next: SongDemo) => Promise<void>;
+  /** "Pick a Beat" (founder, 2026-12-09): opens BEAT STORE over the demo. */
+  onPickBeat?: (() => void) | undefined;
+  /** A store beat becomes the bed: the page's KEY and TEMPO follow it, and the writer can still edit both. */
+  onPickKeyTempo?: ((key: string, bpm: number | null) => void) | undefined;
 }) {
   const startUpload = useServerFn(createJournalMemoUpload);
   const startBeatUpload = useServerFn(createJournalBeatUpload);
+  const fnLicenseStatus = useServerFn(beatLicenseStatus);
 
   const [recording, setRecording] = useState(false);
   const [elapsed, setElapsed] = useState(0);
@@ -974,10 +983,48 @@ export function JournalDemo({
     }
   }, [ensureCtx]);
 
+  /**
+   * The license gate (founder, 2026-12-09): a demo on a store beat exports only once that beat's license is cleared. An
+   * unlicensed one opens the License drawer for the beat and offers "Save and buy later", which keeps the vocal take and
+   * the beat link and exports nothing.
+   */
+  const [licenseGate, setLicenseGate] = useState<StoreRowBeat | null>(null);
+  const [licenseStatus, setLicenseStatus] = useState<string>("unlicensed_draft");
+  useEffect(() => {
+    if (bed?.kind !== "beat" || !bed.beatId) return;
+    let live = true;
+    void fnLicenseStatus({ data: { beatId: bed.beatId } })
+      .then((r) => {
+        if (live) setLicenseStatus(r.status);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [bed, fnLicenseStatus]);
+
   /** Export Full Demo: the bed and every audible stem rendered offline, then written as a 16-bit 48 kHz WAV. */
   const exportDemo = useCallback(async () => {
     setError("");
     setExportNote("");
+    // A store beat that is not licensed yet stops here, before anything renders.
+    if (bed?.kind === "beat" && bed.beatId && licenseStatus !== "licensed") {
+      setLicenseGate({
+        id: bed.beatId,
+        slug: "",
+        title: bed.label,
+        producerName: "",
+        musicalKey: bed.musicalKey ?? "",
+        bpm: bed.bpm ?? null,
+        genre: "",
+        coverUrl: null,
+        nonExclusiveCents: 0,
+        trackoutCents: 0,
+        exclusiveCents: 0,
+        storeOwnerType: bed.storeOwnerType ?? "independent",
+      });
+      return;
+    }
     setExporting(true);
     try {
       await loadAll();
@@ -1003,15 +1050,28 @@ export function JournalDemo({
     } finally {
       setExporting(false);
     }
-  }, [loadAll, mixLength, mixTracks, songTitle, stopTransport]);
+  }, [bed, licenseStatus, loadAll, mixLength, mixTracks, songTitle, stopTransport]);
 
   const levelPercent = Math.min(100, Math.round(level * 140));
+  const gate = licenseGate ? (
+    <LicenseGate
+      beat={licenseGate}
+      onClose={() => setLicenseGate(null)}
+      onBuyLater={() => {
+        // The take and the beat link stay on the page; only the export waits for the license.
+        setLicenseGate(null);
+        toast.success("Saved. Your take and the beat stay on this page until you license it.");
+      }}
+    />
+  ) : null;
 
   /** The playhead, as a percentage of the one clock the bed and every lane share. */
   const laneProgress = length > 0 ? Math.max(0, Math.min(100, (position / length) * 100)) : 0;
   const laneLive = playing || recording;
 
   return (
+    <>
+    {gate}
     <section
       className="relative overflow-hidden rounded-[26px] border p-4 sm:p-5"
       style={{
@@ -1336,6 +1396,22 @@ export function JournalDemo({
               }}
             />
           </label>
+          {/* Pick a Beat (founder, 2026-12-09): the same Beat Hub catalog, with a genre search, over the demo. */}
+          {onPickBeat ? (
+            <button
+              type="button"
+              onClick={onPickBeat}
+              disabled={busy}
+              className="flex flex-col gap-1 rounded-xl border border-white/10 bg-white/[0.04] p-2.5 text-left text-sm text-white/80 hover:border-[#4D8CFF]/45 sm:col-span-2"
+            >
+              <span className="flex items-center gap-1.5 font-semibold">
+                <Music className="h-3.5 w-3.5" /> Pick a Beat
+              </span>
+              <span className="text-[11px] text-muted-foreground">
+                Choose a beat from BEAT STORE. It locks as the reference lane, so your voice records on its own lane.
+              </span>
+            </button>
+          ) : null}
           <div className="flex flex-col gap-1 rounded-xl border border-white/10 bg-white/[0.04] p-2.5">
             <span className="flex items-center gap-1.5 text-sm font-semibold">
               <Repeat className="h-3.5 w-3.5" /> Use a piano loop
@@ -1763,6 +1839,7 @@ export function JournalDemo({
         </p>
       ) : null}
     </section>
+    </>
   );
 }
 

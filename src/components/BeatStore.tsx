@@ -481,6 +481,43 @@ function LicenseDrawer({
   );
 }
 
+// ------------------------------------------------------------------ the license gate
+
+/**
+ * The demo's export gate (founder, 2026-12-09): a store beat that is not licensed yet opens its License drawer with
+ * "Save and buy later", which keeps the vocal take and the beat link and exports nothing.
+ */
+export function LicenseGate({
+  beat,
+  onClose,
+  onBuyLater,
+}: {
+  beat: StoreRowBeat;
+  onClose: () => void;
+  onBuyLater: () => void;
+}) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3" role="dialog" aria-modal="true" aria-label="License needed">
+      <button type="button" aria-label="Close" className="absolute inset-0 bg-black/60" onClick={onClose} />
+      <div className={`relative w-full max-w-md rounded-2xl p-4 text-white ${GLASS}`} style={GLASS_STYLE}>
+        <h3 className="text-sm font-black">License this beat to export</h3>
+        <p className="mt-1 text-xs leading-relaxed text-white/65">
+          “{beat.title || "This beat"}” is not licensed yet, so the demo cannot be exported with it. Your vocal take and
+          the beat stay on the page either way.
+        </p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <button type="button" className={`${PILL} h-8`} onClick={onBuyLater}>
+            Save and buy later
+          </button>
+          <button type="button" className={`${RECORD} h-8`} onClick={onClose}>
+            Close
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // ------------------------------------------------------------------ the surface
 
 /**

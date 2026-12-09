@@ -258,7 +258,22 @@ export const MAX_DEMO_STEMS = 12;
 export const MAX_PIANO_LOOP_MINUTES = 15;
 
 export type DemoBed =
-  | { kind: "beat"; label: string; key: string }
+  | {
+      kind: "beat";
+      label: string;
+      key: string;
+      /**
+       * A beat picked from the store (founder, 2026-12-09): the row it came from, so the page keeps its link and the
+       * export can check the license. `key` is empty for one of these, because the beat's audio is streamed from the
+       * store and never copied into the writer's own bucket.
+       */
+      beatId?: string | undefined;
+      producerId?: string | undefined;
+      storeOwnerType?: "cta_label" | "independent" | undefined;
+      bpm?: number | null | undefined;
+      musicalKey?: string | undefined;
+      previewUrl?: string | undefined;
+    }
   | { kind: "piano"; label: string; ideaId: string; loopMinutes: number };
 
 export type DemoStem = {
@@ -289,14 +304,26 @@ export function normalizeDemo(value: unknown): SongDemo {
   const rawBed = raw["bed"];
   if (rawBed && typeof rawBed === "object") {
     const b = rawBed as Record<string, unknown>;
-    if (b["kind"] === "beat" && typeof b["key"] === "string" && b["key"].trim()) {
+    const beatId = typeof b["beatId"] === "string" ? b["beatId"].trim().slice(0, 80) : "";
+    if (b["kind"] === "beat" && ((typeof b["key"] === "string" && b["key"].trim()) || beatId)) {
+      const bpm = Number(b["bpm"]);
       bed = {
         kind: "beat",
         label:
           typeof b["label"] === "string" && b["label"].trim()
             ? b["label"].trim().slice(0, 120)
             : "Beat",
-        key: b["key"].trim().slice(0, 500),
+        key: typeof b["key"] === "string" ? b["key"].trim().slice(0, 500) : "",
+        ...(beatId ? { beatId } : {}),
+        ...(typeof b["producerId"] === "string" ? { producerId: b["producerId"].slice(0, 80) } : {}),
+        ...(b["storeOwnerType"] === "cta_label" || b["storeOwnerType"] === "independent"
+          ? { storeOwnerType: b["storeOwnerType"] }
+          : {}),
+        ...(Number.isFinite(bpm) && bpm > 0 ? { bpm } : {}),
+        ...(typeof b["musicalKey"] === "string" ? { musicalKey: b["musicalKey"].slice(0, 20) } : {}),
+        ...(typeof b["previewUrl"] === "string" && b["previewUrl"].startsWith("https://")
+          ? { previewUrl: b["previewUrl"].slice(0, 2000) }
+          : {}),
       };
     } else if (b["kind"] === "piano" && typeof b["ideaId"] === "string") {
       const minutes = Number(b["loopMinutes"]);

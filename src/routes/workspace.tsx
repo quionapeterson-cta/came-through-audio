@@ -37,6 +37,8 @@ import { useAuth } from "@/hooks/useAuth";
 import { useArtistName } from "@/hooks/useArtistName";
 import { WorkspaceRemindersProvider } from "@/hooks/useWorkspaceReminders";
 import { WorkspaceReminderHeaderActions } from "@/components/WorkspaceReminderHeaderActions";
+import { WorkspaceHeaderStack } from "@/components/WorkspaceHeaderStack";
+import { RemindersBell } from "@/components/RemindersBell";
 import { WorkspaceReminderStrip } from "@/components/WorkspaceReminderStrip";
 import { useReminderSpotlight } from "@/hooks/useFocusHighlight";
 import { Button } from "@/components/ui/button";
@@ -915,6 +917,9 @@ function Workspace() {
               <Badge variant="outline" className="border-ink-border text-ink-foreground">
                 {TIER_LABEL[tier]}
               </Badge>
+              {/* The reminders bell (founder, 2026-12-09): the header stack folds away on most tabs, so the top bar keeps
+                  the way to My Reminders and to a new reminder. */}
+              <RemindersBell />
               <Button
                 variant="ghost"
                 className="gap-2 text-ink-foreground hover:bg-ink-border hover:text-ink-foreground"
@@ -1068,7 +1073,10 @@ function Workspace() {
               enough for the capsule's disc, label and Studio button together (21rem); below 1280px the capsule takes
               the row under the name instead, because a squeezed column left its label 45px wide and every word broke
               one letter per line. */}
-            <div className="mt-8 grid items-center gap-4 sm:min-h-24 sm:grid-cols-[14rem_minmax(0,1fr)_14rem] xl:grid-cols-[21rem_minmax(0,1fr)_21rem]">
+            {/* The header stack is gone from CTA Studio and Beat Hub (founder, 2026-12-09), and folds into a 36px bar on
+                every other tab. The Journal tab holds the Studio, its Demo and BEAT STORE. */}
+            <WorkspaceHeaderStack tab={tab === "journal" ? "studio" : tab}>
+            <div className="grid items-center gap-4 sm:min-h-24 sm:grid-cols-[14rem_minmax(0,1fr)_14rem] xl:grid-cols-[21rem_minmax(0,1fr)_21rem]">
               <div className="hidden sm:block" />
               <div className="min-w-0">
                 <h1 className="flex items-center justify-center gap-[0.3em] text-center text-4xl font-extrabold leading-none tracking-tight md:text-5xl">
@@ -1099,6 +1107,7 @@ function Workspace() {
                 />
               )}
             </div>
+            </WorkspaceHeaderStack>
             {/* Full-width, directly under the artist-name header; it stays until opened, snoozed or completed. */}
             <WorkspaceReminderStrip />
             <BadgeViewer
