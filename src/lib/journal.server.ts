@@ -564,6 +564,15 @@ export async function saveSong(
       : found.song.date_stamp,
     lyrics_json: lyrics,
     scratchpad_notes: input.scratchpad.slice(0, 20000),
+    // The page records the beat it was written on and whether that beat's license is cleared (founder, 2026-12-09), so
+    // the link survives a pick and the export knows what it may hand over. An uploaded beat keeps the page's record.
+    ...(lyrics.demo?.bed?.kind === "beat" && lyrics.demo.bed.beatId
+      ? {
+          beat_id: lyrics.demo.bed.beatId,
+          ...(lyrics.demo.bed.producerId ? { producer_id: lyrics.demo.bed.producerId } : {}),
+          license_status: lyrics.demo.bed.licenseStatus ?? "unlicensed_draft",
+        }
+      : {}),
   };
   const { error } = await db
     .from("journal_songs")
@@ -682,7 +691,13 @@ export async function readPage(db: Db, userId: string, songId: string): Promise<
         url: await signed(db, JOURNAL_MEMO_BUCKET, stem.key),
       })),
     ),
+    songLicenseStatus:
+      (song as { license_status?: string | null }).license_status === "licensed" ? "licensed" : "unlicensed_draft",
   };
+  // The license the page recorded travels with the bed, so the next save keeps it instead of writing the draft again.
+  if (demo.bed?.kind === "beat" && demo.bed.beatId) {
+    demo.bed = { ...demo.bed, licenseStatus: demo.songLicenseStatus };
+  }
 
   let deal: DealView | null = null;
   if (dealRes.data) {

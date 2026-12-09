@@ -43,6 +43,11 @@ export type JournalSong = {
   reminder_at: string | null;
   lyrics_json: unknown;
   scratchpad_notes: string;
+  /** The store beat the page was written on, and whether its license is cleared (20261209150000). */
+  beat_id?: string | null;
+  producer_id?: string | null;
+  vocal_take_url?: string | null;
+  license_status?: string;
   created_at: string;
   updated_at: string;
 };
@@ -256,4 +261,6 @@ export type DemoView = {
   bed: DemoBed | null;
   bedUrl: string | null;
   stems: DemoStemView[];
+  /** The page's own license record for a store beat (founder, 2026-12-09). */
+  songLicenseStatus?: "licensed" | "unlicensed_draft";
 };

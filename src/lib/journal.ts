@@ -273,6 +273,8 @@ export type DemoBed =
       bpm?: number | null | undefined;
       musicalKey?: string | undefined;
       previewUrl?: string | undefined;
+      /** The page's license record for this beat; written to `journal_songs.license_status` on every save. */
+      licenseStatus?: "licensed" | "unlicensed_draft" | undefined;
     }
   | { kind: "piano"; label: string; ideaId: string; loopMinutes: number };
 
@@ -323,6 +325,9 @@ export function normalizeDemo(value: unknown): SongDemo {
         ...(typeof b["musicalKey"] === "string" ? { musicalKey: b["musicalKey"].slice(0, 20) } : {}),
         ...(typeof b["previewUrl"] === "string" && b["previewUrl"].startsWith("https://")
           ? { previewUrl: b["previewUrl"].slice(0, 2000) }
+          : {}),
+        ...(b["licenseStatus"] === "licensed" || b["licenseStatus"] === "unlicensed_draft"
+          ? { licenseStatus: b["licenseStatus"] }
           : {}),
       };
     } else if (b["kind"] === "piano" && typeof b["ideaId"] === "string") {

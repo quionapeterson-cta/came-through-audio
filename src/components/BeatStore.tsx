@@ -61,6 +61,8 @@ export type StoreRowBeat = StoreBeat & {
   isExclusiveSold?: boolean;
   /** Whether the producer asks for a PRO and IPI before the license is issued. */
   requireBuyerProIpi?: boolean;
+  /** The producer's account, when the surface reads it, so the page can keep it with the beat link. */
+  producerId?: string;
 };
 
 /** The facts line: genre, tempo and key, with every missing field left out so no separator dangles. */
@@ -532,6 +534,7 @@ export function BeatStoreSurface({
   signedIn = false,
   onRecord,
   emptyNote,
+  bare = false,
 }: {
   beats: StoreRowBeat[];
   title: string;
@@ -540,6 +543,8 @@ export function BeatStoreSurface({
   signedIn?: boolean;
   onRecord?: ((beat: StoreRowBeat) => void) | undefined;
   emptyNote?: string;
+  /** The caller filters the beats itself (the sync catalog), so the store's own search, pills and links are left out. */
+  bare?: boolean;
 }) {
   const player = useStorePlayer();
   const [genre, setGenre] = useState("All");
@@ -566,38 +571,44 @@ export function BeatStoreSurface({
             <h1 className="text-xl font-black leading-tight text-white sm:text-2xl">{title}</h1>
             {subtitle ? <p className="text-xs text-white/55">{subtitle}</p> : null}
           </div>
-          <div className="flex items-center gap-2">
-            <Link to="/sync" className={PILL_IDLE}>
-              Sync licensing
-            </Link>
-            <Link to="/store" className={PILL_IDLE}>
-              <ShoppingBag className="h-3.5 w-3.5" /> All stores
-            </Link>
-          </div>
+          {bare ? null : (
+            <div className="flex items-center gap-2">
+              <Link to="/sync" className={PILL_IDLE}>
+                Sync licensing
+              </Link>
+              <Link to="/store" className={PILL_IDLE}>
+                <ShoppingBag className="h-3.5 w-3.5" /> All stores
+              </Link>
+            </div>
+          )}
         </div>
-        <div className="flex items-center gap-2">
-          <div className="relative min-w-0 flex-1">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-white/40" />
-            <Input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search beats, producers, genres"
-              className="h-9 border-white/10 bg-white/[0.04] pl-8 text-white placeholder:text-white/35"
-            />
-          </div>
-        </div>
-        <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
-          {genres.map((g) => (
-            <button
-              key={g}
-              type="button"
-              onClick={() => setGenre(g)}
-              className={g === genre ? `${PILL} h-7 shrink-0` : `${PILL_IDLE} h-7 shrink-0`}
-            >
-              {g}
-            </button>
-          ))}
-        </div>
+        {bare ? null : (
+          <>
+            <div className="flex items-center gap-2">
+              <div className="relative min-w-0 flex-1">
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-white/40" />
+                <Input
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Search beats, producers, genres"
+                  className="h-9 border-white/10 bg-white/[0.04] pl-8 text-white placeholder:text-white/35"
+                />
+              </div>
+            </div>
+            <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
+              {genres.map((g) => (
+                <button
+                  key={g}
+                  type="button"
+                  onClick={() => setGenre(g)}
+                  className={g === genre ? `${PILL} h-7 shrink-0` : `${PILL_IDLE} h-7 shrink-0`}
+                >
+                  {g}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
       </header>
       {shown.length ? (
         <ul className="mt-3 space-y-2">

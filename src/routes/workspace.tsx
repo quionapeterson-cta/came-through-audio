@@ -1074,8 +1074,9 @@ function Workspace() {
               the row under the name instead, because a squeezed column left its label 45px wide and every word broke
               one letter per line. */}
             {/* The header stack is gone from CTA Studio and Beat Hub (founder, 2026-12-09), and folds into a 36px bar on
-                every other tab. The Journal tab holds the Studio, its Demo and BEAT STORE. */}
-            <WorkspaceHeaderStack tab={tab === "journal" ? "studio" : tab}>
+                every other tab. The Journal tab holds the Studio, its Demo and BEAT STORE; it gets no stack at all. */}
+            {tab !== "journal" ? (
+            <WorkspaceHeaderStack tab={tab}>
             <div className="grid items-center gap-4 sm:min-h-24 sm:grid-cols-[14rem_minmax(0,1fr)_14rem] xl:grid-cols-[21rem_minmax(0,1fr)_21rem]">
               <div className="hidden sm:block" />
               <div className="min-w-0">
@@ -1108,8 +1109,10 @@ function Workspace() {
               )}
             </div>
             </WorkspaceHeaderStack>
-            {/* Full-width, directly under the artist-name header; it stays until opened, snoozed or completed. */}
-            <WorkspaceReminderStrip />
+            ) : null}
+            {/* Full-width, directly under the artist-name header; it stays until opened, snoozed or completed. The
+                Studio tab has no stack and its own reminder bell in BEAT STORE, so the strip is left out there. */}
+            {tab !== "journal" ? <WorkspaceReminderStrip /> : null}
             <BadgeViewer
               src={viewAvatar ? onboard?.avatar : undefined}
               round={!isBadgeImage(onboard?.avatar)}

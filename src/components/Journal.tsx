@@ -1145,21 +1145,58 @@ function SongSheet({
       );
       if (!ok) return;
     }
-    await changeDemo({
-      ...page.demo,
-      bed: {
-        kind: "beat",
-        label: beat.title || "Beat",
-        key: "",
-        beatId: beat.id,
-        storeOwnerType: beat.storeOwnerType ?? "independent",
-        bpm: beat.bpm ?? null,
-        musicalKey: beat.musicalKey,
-        previewUrl: beat.previewUrl ?? undefined,
-      },
-    });
-    if (beat.musicalKey) setKeyName(normalizeRoot(beat.musicalKey));
-    if (beat.bpm) setBpm(String(beat.bpm));
+    try {
+      await setReferenceBeat(beat);
+    } catch (error) {
+      // The save is refused (for example a beat field the page does not accept yet), so the reason is shown instead of a
+      // success that never reached the page (founder, 2026-12-09).
+      toast.error(error instanceof Error ? error.message : "Couldn't set that beat as the reference lane.");
+    }
+  };
+
+  /**
+   * One write for a store beat: the bed, the page's KEY and TEMPO, the beat link and its license go to the server
+   * together. The save's own payload is built here, not from the page's state, so a title or lyric still being typed can
+   * never hold the bed back (founder, 2026-12-09).
+   */
+  const setReferenceBeat = async (beat: StoreRowBeat) => {
+    const bed = {
+      kind: "beat" as const,
+      label: beat.title || "Beat",
+      key: "",
+      beatId: beat.id,
+      ...(beat.producerId ? { producerId: beat.producerId } : {}),
+      storeOwnerType: beat.storeOwnerType ?? ("independent" as const),
+      bpm: beat.bpm ?? null,
+      musicalKey: beat.musicalKey,
+      ...(beat.previewUrl ? { previewUrl: beat.previewUrl } : {}),
+      licenseStatus: "unlicensed_draft" as const,
+    };
+    const nextKey = normalizeRoot(beat.musicalKey || "");
+    const nextBpm = beat.bpm ? String(beat.bpm) : "";
+    const demo = { ...page.demo, bed };
+    setLyrics((current) => ({ ...current, demo }));
+    try {
+      await fnSave({
+        data: {
+          id: song.id,
+          title,
+          musicalKey: `${nextKey} ${mode}`,
+          bpm: nextBpm ? Number(nextBpm) : null,
+          status,
+          dateStamp,
+          dateCircleDay: day === null ? null : String(day),
+          lyrics: { ...lyrics, demo },
+          scratchpad,
+        },
+      });
+    } catch (error) {
+      setLyrics((current) => ({ ...current, demo: page.demo }));
+      throw error;
+    }
+    setKeyName(nextKey);
+    setBpm(nextBpm);
+    await onRefresh();
     toast.success(`“${beat.title || "Beat"}” is the reference lane. Record your voice on its own lane.`);
   };
 
@@ -1408,6 +1445,31 @@ function SongSheet({
           // The beat's own key and tempo fill the page header, and the writer can still change both (founder, 2026-12-09).
           if (key) setKeyName(normalizeRoot(key));
           if (bpm) setBpm(String(bpm));
+        }}
+        onLicenseStatus={(status) => {
+          // The demo has the beat in front of it, so it writes the license onto the page, with the demo exactly as it is
+          // (founder, 2026-12-09): the Journal's own copy follows on the next save, and a licensed beat is never written
+          // back as a draft.
+          if (page.demo.bed?.kind !== "beat" || page.demo.songLicenseStatus === status) return;
+          void fnSave({
+            data: {
+              id: song.id,
+              title,
+              musicalKey: `${keyName} ${mode}`,
+              bpm: bpm ? Number(bpm) : null,
+              status,
+              dateStamp,
+              dateCircleDay: day === null ? null : String(day),
+              lyrics: {
+                ...lyrics,
+                demo: {
+                  ...page.demo,
+                  bed: { ...page.demo.bed, licenseStatus: status },
+                },
+              },
+              scratchpad,
+            },
+          }).catch(() => toast.error("Couldn't record this beat's license on the page."));
         }}
       />
       {/* BEAT STORE (founder, 2026-12-09): the Beat Hub catalog over the demo. Record locks a beat as the reference lane. */}
@@ -3473,8 +3535,9 @@ function ListBeatDialog({
               </datalist>
             </div>
           </div>
-          {/* The four tiers (founder, 2026-12-09). $0 means the tier is not sold on this beat. */}
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {/* The four tiers (founder, 2026-12-09). $0 means the tier is not sold on this beat. The dialog is 384px wide,
+              so two columns keep each label on one line; four squeezed it into two words a line. */}
+          <div className="grid grid-cols-2 gap-2">
             <div>
               <Label>Non-Exclusive $</Label>
               <Input inputMode="decimal" value={lease} onChange={(e) => setLease(e.target.value)} />

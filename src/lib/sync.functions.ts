@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { requireStaffAccess } from "./staff-access.server";
 import { listPublicBeats, type Db } from "./journal.server";
 import { canActivateSync, canMoveSync, submissionProblems, syncCatalog } from "./sync-licensing";
 
@@ -10,6 +11,7 @@ import { canActivateSync, canMoveSync, submissionProblems, syncCatalog } from ".
  *
  * The catalog is read on the server and sorted label-signed first. A quote request creates a `sync_inquiries` row and
  * never a lease checkout. Every status move is checked here, so the browser can only ask for a move the rules allow.
+ * Staff review goes through `requireStaffAccess`, the same `user_roles` lookup every staff panel uses.
  */
 async function db() {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -19,7 +21,8 @@ async function db() {
 /** The /sync catalog: every live sync beat, label-signed first, then the curated outside beats. */
 export const listSyncCatalog = createServerFn({ method: "GET" }).handler(async () => {
   const beats = await listPublicBeats(await db());
-  return { beats: syncCatalog(beats) };
+  // A sync buyer needs the separate tracks: a beat with no trackout file is not in the catalog yet.
+  return { beats: syncCatalog(beats, { stemsOnly: true }) };
 });
 
 /** A buyer asks for a sync quote. It is a message to a person, never a charge. */
@@ -92,7 +95,7 @@ export const submitBeatForSync = createServerFn({ method: "POST" })
         producer_id: context.userId,
         status: "submitted",
         no_uncleared_samples: data.noUnclearedSamples,
-        co_producers: data.coProducers,
+        co_producers: data.coProducers.filter((c) => c.name.trim()),
         ipi: data.ipi,
         mood: data.mood,
         note: data.note,
@@ -102,7 +105,7 @@ export const submitBeatForSync = createServerFn({ method: "POST" })
     if (error) throw new Error("Couldn't send that submission. Try again.");
     await client
       .from("producer_beats")
-      .update({ sync_status: "submitted", mood: data.mood } as never)
+      .update({ sync_status: "submitted", ...(data.mood ? { mood: data.mood } : {}) } as never)
       .eq("id", row.id);
     return { status: "submitted" };
   });
@@ -150,11 +153,8 @@ export const reviewSyncSubmission = createServerFn({ method: "POST" })
       .parse(d),
   )
   .handler(async ({ data, context }): Promise<{ status: string }> => {
+    await requireStaffAccess(context, "Only staff can review a sync submission.");
     const client = await db();
-    const { data: staff } = await context.supabase.rpc("is_staff" as never, {
-      _user: context.userId,
-    } as never);
-    if (!staff) throw new Error("Only staff can review a sync submission.");
     const { data: beat } = await client
       .from("producer_beats")
       .select("id, sync_status, sync_enabled, store_owner_type")
@@ -164,7 +164,8 @@ export const reviewSyncSubmission = createServerFn({ method: "POST" })
       | { id: string; sync_status: string; sync_enabled: boolean; store_owner_type: string }
       | null;
     if (!row) throw new Error("That beat isn't in the store.");
-    if (!canMoveSync(row.sync_status, data.to))
+    // A resubmitted beat reads `rejected`: the review may take it to `in_review` from there.
+    if (!canMoveSync(row.sync_status, data.to) && !(row.sync_status === "rejected" && data.to === "in_review"))
       throw new Error("That submission can't move there from where it is.");
     if (data.to === "active_in_sync") {
       const { data: terms } = await client
@@ -178,7 +179,7 @@ export const reviewSyncSubmission = createServerFn({ method: "POST" })
           signed,
           syncEnabled: row.sync_enabled,
           status: row.sync_status,
-          terms: terms as { producer_signed_at: string | null; cta_signed_at: string | null } | null,
+          terms: (terms ?? null) as { producer_signed_at: string | null; cta_signed_at: string | null } | null,
         })
       )
         throw new Error(
@@ -245,12 +246,13 @@ export const listSplitLedger = createServerFn({ method: "POST" })
       .parse(d),
   )
   .handler(async ({ data, context }) => {
+    await requireStaffAccess(context, "Only staff can read the ledger.");
     const client = await db();
-    const { data: staff } = await context.supabase.rpc("is_staff" as never, {
-      _user: context.userId,
-    } as never);
-    if (!staff) throw new Error("Only staff can read the ledger.");
-    let query = client.from("order_splits" as never).select("*").order("created_at", { ascending: false }).limit(500);
+    let query = client
+      .from("order_splits" as never)
+      .select("*")
+      .order("created_at", { ascending: false })
+      .limit(500);
     if (data.producerId) query = query.eq("producer_id", data.producerId);
     if (data.tier) query = query.eq("license_tier", data.tier);
     if (data.mode) query = query.eq("payout_mode", data.mode);

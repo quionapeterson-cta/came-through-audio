@@ -331,6 +331,15 @@ export const saveJournalSong = createServerFn({ method: "POST" })
                     kind: z.literal("beat"),
                     label: z.string().max(120),
                     key: z.string().max(500),
+                    // A beat picked from the store (founder, 2026-12-09). Without these the save is refused and the bed
+                    // never reaches the page, so they must be named here as well as in `normalizeDemo`.
+                    beatId: z.string().max(80).optional(),
+                    producerId: z.string().max(80).optional(),
+                    storeOwnerType: z.enum(["cta_label", "independent"]).optional(),
+                    bpm: z.number().int().min(20).max(300).nullable().optional(),
+                    musicalKey: z.string().max(20).optional(),
+                    previewUrl: z.string().max(2000).optional(),
+                    licenseStatus: z.enum(["licensed", "unlicensed_draft"]).optional(),
                   }),
                   z.object({
                     kind: z.literal("piano"),

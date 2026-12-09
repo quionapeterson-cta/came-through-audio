@@ -44,8 +44,13 @@ export const BEAT_TIER_FILES: Record<ShopTier, BeatFileKind[]> = {
   exclusive: ["wav", "trackout"],
 };
 
-/** The tiers that take the beat off the store once they clear, in step with the buyer's agreement. */
-export const EXCLUSIVE_TIERS: ShopTier[] = ["limited_exclusive", "exclusive"];
+/**
+ * The one tier that takes the beat off the store once it clears, in step with the buyer's agreement: only Exclusive has
+ * a lockout. Limited Exclusive is sold as "one recording, the WAV and the stems, while the beat stays listed" (the
+ * license drawer's own words and the Limited Exclusive Beat License), so it must not unlist the beat (founder,
+ * 2026-12-09: checked against the drawer copy).
+ */
+export const EXCLUSIVE_TIERS: ShopTier[] = ["exclusive"];
 
 export function isShopTier(value: string | null | undefined): value is ShopTier {
   return !!value && (BEAT_TIERS as readonly string[]).includes(value);
@@ -161,7 +166,9 @@ export function saleSplit(input: {
   if (input.owner.producer_type !== "label_signed") {
     return { payoutMode: "settled_direct", chargeAccount: "connect", applicationFeeCents: 0, ctaCut: 0, producerNet: gross };
   }
-  if (EXCLUSIVE_TIERS.includes(shopTier(input.tier))) {
+  // A signed producer's 25% follows the two highest tiers, whichever one takes the beat off the store.
+  const tier = shopTier(input.tier);
+  if (tier === "exclusive" || tier === "limited_exclusive") {
     const fee = Math.round((gross * SIGNED_EXCLUSIVE_CTA_BPS) / 10_000);
     return {
       payoutMode: "settled_connect_split",

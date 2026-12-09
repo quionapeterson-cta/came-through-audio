@@ -38,7 +38,7 @@ alter table public.sync_submissions enable row level security;
 drop policy if exists "A producer reads their sync submission" on public.sync_submissions;
 create policy "A producer reads their sync submission" on public.sync_submissions
   for select to authenticated
-  using (producer_id = auth.uid() or public.is_staff(auth.uid()));
+  using (producer_id = auth.uid());
 
 drop trigger if exists sync_submissions_touch on public.sync_submissions;
 create trigger sync_submissions_touch before update on public.sync_submissions
@@ -73,7 +73,7 @@ alter table public.sync_terms enable row level security;
 drop policy if exists "A producer reads their sync terms" on public.sync_terms;
 create policy "A producer reads their sync terms" on public.sync_terms
   for select to authenticated
-  using (producer_id = auth.uid() or public.is_staff(auth.uid()));
+  using (producer_id = auth.uid());
 
 drop trigger if exists sync_terms_touch on public.sync_terms;
 create trigger sync_terms_touch before update on public.sync_terms
@@ -105,7 +105,7 @@ alter table public.sync_inquiries enable row level security;
 drop policy if exists "A producer reads inquiries on their beats" on public.sync_inquiries;
 create policy "A producer reads inquiries on their beats" on public.sync_inquiries
   for select to authenticated
-  using (producer_id = auth.uid() or requester_id = auth.uid() or public.is_staff(auth.uid()));
+  using (producer_id = auth.uid() or requester_id = auth.uid());
 
 -- ------------------------------------------------------------------ the sync catalog
 

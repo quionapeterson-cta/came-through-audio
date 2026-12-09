@@ -120,6 +120,7 @@ function SyncPage() {
             title="Sync catalog"
             subtitle={`${shown.length} beat${shown.length === 1 ? "" : "s"} cleared for sync.`}
             emptyNote="No sync beats match those filters yet."
+            bare
           />
         </div>
         <ul className="mt-4 space-y-2">

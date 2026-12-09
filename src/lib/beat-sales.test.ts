@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BEAT_TIER_FILES, offeredTiers, saleSplit, shopTier, syncSplit, tierPriceCents } from "./beat-sales";
+import { BEAT_TIER_FILES, EXCLUSIVE_TIERS, offeredTiers, saleSplit, shopTier, syncSplit, tierPriceCents } from "./beat-sales";
 
 const independent = { producer_type: "independent_subscriber" as const, is_house_owner: false };
 const signed = { producer_type: "label_signed" as const, is_house_owner: false };
@@ -11,6 +11,11 @@ describe("the four tiers", () => {
     expect(BEAT_TIER_FILES.limited_non_exclusive).toEqual(["wav"]);
     expect(BEAT_TIER_FILES.limited_exclusive).toEqual(["wav", "trackout"]);
     expect(BEAT_TIER_FILES.exclusive).toEqual(["wav", "trackout"]);
+  });
+
+  it("takes the beat off the store only for Exclusive, as the drawer promises", () => {
+    // Limited Exclusive says "while the beat stays listed to other artists".
+    expect(EXCLUSIVE_TIERS).toEqual(["exclusive"]);
   });
 
   it("reads the old trackout tier as Limited Exclusive", () => {

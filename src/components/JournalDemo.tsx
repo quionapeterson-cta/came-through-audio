@@ -159,6 +159,7 @@ export function JournalDemo({
   onPersist,
   onPickBeat,
   onPickKeyTempo,
+  onLicenseStatus,
 }: {
   songId: string;
   songTitle: string;
@@ -170,6 +171,8 @@ export function JournalDemo({
   onPickBeat?: (() => void) | undefined;
   /** A store beat becomes the bed: the page's KEY and TEMPO follow it, and the writer can still edit both. */
   onPickKeyTempo?: ((key: string, bpm: number | null) => void) | undefined;
+  /** The beat's license as it is read: the page records it with its own beat link (founder, 2026-12-09). */
+  onLicenseStatus?: ((status: "licensed" | "unlicensed_draft") => void) | undefined;
 }) {
   const startUpload = useServerFn(createJournalMemoUpload);
   const startBeatUpload = useServerFn(createJournalBeatUpload);
@@ -990,18 +993,28 @@ export function JournalDemo({
    */
   const [licenseGate, setLicenseGate] = useState<StoreRowBeat | null>(null);
   const [licenseStatus, setLicenseStatus] = useState<string>("unlicensed_draft");
+  // The page's license record is read each time the beat is: the page is saved after it, so a stale record would write
+  // the draft back over a cleared license (founder, 2026-12-09).
+  const reportedLicense = useRef<string | null>(null);
   useEffect(() => {
     if (bed?.kind !== "beat" || !bed.beatId) return;
     let live = true;
+    reportedLicense.current = null;
     void fnLicenseStatus({ data: { beatId: bed.beatId } })
       .then((r) => {
-        if (live) setLicenseStatus(r.status);
+        if (!live) return;
+        setLicenseStatus(r.status);
+        // Reported once per read, and only when the page does not say it yet.
+        if (demo.songLicenseStatus !== r.status && reportedLicense.current !== r.status) {
+          reportedLicense.current = r.status;
+          onLicenseStatus?.(r.status);
+        }
       })
       .catch(() => undefined);
     return () => {
       live = false;
     };
-  }, [bed, fnLicenseStatus]);
+  }, [bed, fnLicenseStatus]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** Export Full Demo: the bed and every audible stem rendered offline, then written as a 16-bit 48 kHz WAV. */
   const exportDemo = useCallback(async () => {
