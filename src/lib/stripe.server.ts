@@ -134,6 +134,13 @@ export function webhookSecretName(env: StripeEnv): string {
   return env === "sandbox" ? "PAYMENTS_SANDBOX_WEBHOOK_SECRET" : "PAYMENTS_LIVE_WEBHOOK_SECRET";
 }
 
+/** Both live Stripe accounts deliver to the same endpoint; sandbox never accepts live secrets. */
+function webhookSecretNames(env: StripeEnv): string[] {
+  return env === "live"
+    ? [webhookSecretName(env), "BEAT_STORE_LIVE_WEBHOOK_SECRET"]
+    : [webhookSecretName(env)];
+}
+
 /**
  * A webhook arrived for an environment whose signing secret was never set (founder, 2026-12-03): a deployment fault, not
  * a caller's mistake. It is its own error so the route can answer 500 and say what is wrong, instead of the 400 a bad
@@ -141,7 +148,7 @@ export function webhookSecretName(env: StripeEnv): string {
  */
 export class MissingWebhookSecretError extends Error {
   constructor(readonly env: StripeEnv) {
-    super(`${webhookSecretName(env)} is not set, so no ${env} webhook can be verified`);
+    super(`${webhookSecretNames(env).join(" or ")} is not set, so no ${env} webhook can be verified`);
     this.name = "MissingWebhookSecretError";
   }
 }
@@ -152,8 +159,10 @@ export async function verifyWebhook(
 ): Promise<{ type: string; data: { object: unknown } }> {
   // Before the signature is judged: without a secret nothing can verify, and answering "invalid signature" would blame
   // the sender for our own missing configuration. The body is not read first, so an unsigned probe reports the fault too.
-  const secret = process.env[webhookSecretName(env)] || undefined;
-  if (!secret) throw new MissingWebhookSecretError(env);
+  const secrets = webhookSecretNames(env)
+    .map((name) => process.env[name])
+    .filter((secret): secret is string => Boolean(secret));
+  if (secrets.length === 0) throw new MissingWebhookSecretError(env);
 
   const signature = req.headers.get("stripe-signature");
   const body = await req.text();
@@ -177,28 +186,25 @@ export async function verifyWebhook(
 
   // Check timestamp freshness (5 minute tolerance)
   const age = Math.abs(Date.now() / 1000 - Number(timestamp));
-  if (age > 300) {
+  if (!Number.isFinite(age) || age > 300) {
     throw new Error("Webhook timestamp too old");
   }
 
-  // Compute expected signature: HMAC-SHA256(secret, "timestamp.body")
-  const key = await crypto.subtle.importKey(
-    "raw",
-    new TextEncoder().encode(secret),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"],
-  );
-  const signed = await crypto.subtle.sign(
-    "HMAC",
-    key,
-    new TextEncoder().encode(`${timestamp}.${body}`),
-  );
-  const expected = Buffer.from(new Uint8Array(signed)).toString("hex");
-
-  if (!v1Signatures.includes(expected)) {
-    throw new Error("Invalid webhook signature");
+  // Web Crypto verifies HMAC without a timing-sensitive string comparison or Node-only helpers.
+  const payload = new TextEncoder().encode(`${timestamp}.${body}`);
+  for (const secret of secrets) {
+    const key = await crypto.subtle.importKey(
+      "raw",
+      new TextEncoder().encode(secret),
+      { name: "HMAC", hash: "SHA-256" },
+      false,
+      ["verify"],
+    );
+    for (const candidate of v1Signatures) {
+      if (!/^[a-f0-9]{64}$/i.test(candidate)) continue;
+      const bytes = Uint8Array.from(candidate.match(/.{2}/g) ?? [], (hex) => parseInt(hex, 16));
+      if (await crypto.subtle.verify("HMAC", key, bytes, payload)) return JSON.parse(body);
+    }
   }
-
-  return JSON.parse(body);
+  throw new Error("Invalid webhook signature");
 }
