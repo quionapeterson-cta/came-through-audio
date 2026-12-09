@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "run_id": "01a25cd9-5446-7923-9cdb-4b2d98492830",
+  "refreshed_at": "2026-12-09T22:11:27.559941136Z",
+  "period": "December 2 to December 9, 2026",
+  "window": {
+    "from": "2026-12-02",
+    "to": "2026-12-09",
+    "visits": 2
+  },
+  "reports": [],
+  "steps": [
+    {
+      "id": "sign-links-skip-passcode",
+      "title": "Let collaborators open their signing link without the site passcode",
+      "status": "open",
+      "problem": "Invited collaborators can't reach their split sheet to sign it",
+      "cause": "While the site passcode is on, a signing link opens the passcode page, so collaborators who don't have it can't sign.",
+      "kind": "change",
+      "target": {
+        "metric": "Split sheets signed by every collaborator each month",
+        "window_days": 30
+      },
+      "cta": "Open signing links to all",
+      "change": "Let split sheet and document signing links skip the passcode page, so any invitee can sign.",
+      "message": "Let anyone with a split sheet signing link open it without the site passcode, the way company agreement links already do. While the passcode is on, signing links send collaborators to the passcode page, so they can't sign. This is step sign-links-skip-passcode in .lovable/north-star/next-steps.json.",
+      "context": "Visits December 2 to 9 on the Lovable address: 2 (0 look automated), on the sign-in page and the workspace only, so no visit reached a signing link. In the root route's passcode check, company agreement links with a private token, password reset links, share cards and store pages skip the passcode, but split sheet signing links (/sign/<id>) and document packet signing links (/sign/packet/<id>) do not. The signing page still asks for an account under the invited email, and invite sign-up already stays open before launch. Whether the passcode is set on each host could not be read."
+    },
+    {
+      "id": "open-sign-ups-and-payments",
+      "title": "Open sign-ups and paid plans to musicians",
+      "status": "open",
+      "problem": "Musicians can't sign up or buy the plan that sends split sheets",
+      "cause": "The site is still in pre-launch: new accounts are closed and checkout takes no real payments, so no musician can send a split sheet for signing.",
+      "kind": "change",
+      "target": {
+        "metric": "Split sheets signed by every collaborator each month",
+        "window_days": 30
+      },
+      "cta": "Open the site to musicians",
+      "change": "Test one live payment end to end, then turn off pre-launch, so musicians can join and pay.",
+      "message": "I want to open Came Through Audio to musicians. Check what still stands between us and launch, confirm the live payment setup with me, help me run one real payment test, then turn off the pre-launch lock so new accounts and paid plans open. Ask me before switching anything that takes real money. This is step open-sign-ups-and-payments in .lovable/north-star/next-steps.json.",
+      "context": "The pre-launch switch in the code is still on: new accounts (except invited collaborators) and checkout are closed. Sending split sheets for e-signature needs the Catalog & Collaborate plan. The hosting plan in the repo says the counted payment environment was set back to sandbox on 2026-12-03 because the live webhook secret and live price keys were not yet confirmed. Visits December 2 to 9 on the Lovable address: 2 (0 look automated)."
+    },
+    {
+      "id": "remind-unsigned-collaborators",
+      "title": "Remind collaborators who haven't signed their split sheet",
+      "status": "open",
+      "problem": "Unsigned collaborators get no reminder unless the owner resends",
+      "cause": "A signing request is emailed once and only the owner can send it again, so a missed email leaves the sheet unsigned.",
+      "kind": "feature",
+      "target": {
+        "metric": "Split sheets signed by every collaborator each month",
+        "window_days": 30
+      },
+      "cta": "Send signing reminders",
+      "change": "Email each collaborator who hasn't signed a few days after the request, so sheets get fully signed.",
+      "message": "Email collaborators a reminder when their split sheet is still unsigned a few days after the request, and stop once they sign or opt out. Today the request goes out once and only the owner can resend it. Ask me how many days to wait and how many reminders to send. This is step remind-unsigned-collaborators in .lovable/north-star/next-steps.json.",
+      "context": "Signing requests are emailed through Resend by the split sheet invite server function; each request can be sent at most 3 times and recipients can turn invites off from the email. Scheduled jobs exist for task, trial and registration reminders and catalog lapses, but none for unsigned split sheets. Count reminders toward the per-request send limit and respect the opt-out list. Visits December 2 to 9 on the Lovable address: 2 (0 look automated)."
+    }
+  ]
+}
