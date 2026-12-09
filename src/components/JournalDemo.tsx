@@ -35,6 +35,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { CountInBadge } from "@/components/CountInBadge";
 import { beatLicenseStatus, createJournalBeatUpload, createJournalMemoUpload } from "@/lib/journal.functions";
 import { LicenseGate } from "@/components/BeatStore";
+import { DrivePickButton } from "@/components/DrivePickButton";
 import type { StoreRowBeat } from "@/components/BeatStore";
 import {
   BEAT_FILE_ACCEPT,
@@ -1409,6 +1410,17 @@ export function JournalDemo({
               }}
             />
           </label>
+          {/* A beat that already lives in Drive (founder, 2026-12-09): picked there, then added like a chosen file. */}
+          <div className="sm:col-span-1">
+            <DrivePickButton
+              label="Add a beat from Google Drive"
+              disabled={busy}
+              onFiles={(picked) => {
+                const picked0 = picked[0];
+                if (picked0) void uploadBeat(picked0);
+              }}
+            />
+          </div>
           {/* Pick a Beat (founder, 2026-12-09): the same Beat Hub catalog, with a genre search, over the demo. */}
           {onPickBeat ? (
             <button

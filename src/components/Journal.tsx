@@ -144,6 +144,7 @@ import {
 import { BEAT_GENRES, BEAT_KEYS, BEAT_PRICE_DEFAULTS } from "@/lib/beat-form";
 import { stickerCoverValue, stickerCoverOf } from "@/lib/beat-cover";
 import { BeatCoverPicker } from "@/components/BeatCoverPicker";
+import { DrivePickButton } from "@/components/DrivePickButton";
 import { BEAT_STORE_PASSES } from "@/lib/plans";
 import { beatStoreAccess, getPublicStoreBeat, startBeatStoreCheckout } from "@/lib/beat-store.functions";
 import { producerSlug } from "@/lib/beat-store";
@@ -3819,6 +3820,7 @@ function ListBeatDialog({
                   set: setMasterMp3,
                   accept: "audio/mpeg,.mp3",
                   has: beat?.hasMp3,
+                  drive: "audio/mpeg",
                 },
                 {
                   key: "wav",
@@ -3827,6 +3829,7 @@ function ListBeatDialog({
                   set: setMasterWav,
                   accept: "audio/wav,audio/x-wav,.wav",
                   has: beat?.hasWav,
+                  drive: "audio/wav,audio/x-wav",
                 },
                 {
                   key: "trackout",
@@ -3835,6 +3838,7 @@ function ListBeatDialog({
                   set: setTrackoutZip,
                   accept: "application/zip,.zip",
                   has: beat?.hasTrackout,
+                  drive: "application/zip,application/x-zip-compressed",
                 },
               ] as const
             ).map((row) => (
@@ -3850,6 +3854,16 @@ function ListBeatDialog({
                   aria-label={row.label}
                   accept={row.accept}
                   onChange={(e) => row.set(e.target.files?.[0] ?? null)}
+                />
+                {/* The master or the trackout ZIP usually sits in Drive already (founder, 2026-12-09). */}
+                <DrivePickButton
+                  size="sm"
+                  label={`${row.label} from Google Drive`}
+                  mimes={row.drive}
+                  onFiles={(picked) => {
+                    const picked0 = picked[0];
+                    if (picked0) row.set(picked0);
+                  }}
                 />
               </div>
             ))}

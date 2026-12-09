@@ -1,0 +1,61 @@
+import { useState } from "react";
+import { FolderOpen, Loader2 } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { downloadDriveFile, drivePickerReady, pickFromDrive } from "@/lib/google-drive";
+
+/** Drive's own types for the files this app takes: MP3, WAV and a ZIP of the trackout stems. */
+export const DRIVE_AUDIO_MIMES = "audio/mpeg,audio/wav,audio/x-wav,application/zip,application/x-zip-compressed";
+export const DRIVE_ZIP_MIMES = "application/zip,application/x-zip-compressed";
+
+/**
+ * "From Google Drive" (founder, 2026-12-09): pick a master, a WAV or a trackout ZIP in Google's own window, then hand
+ * it to the same path a chosen file takes. Nothing is drawn until the Google key and client id are set, so a half-set
+ * project never shows a button that cannot work.
+ */
+export function DrivePickButton({
+  onFiles,
+  label = "From Google Drive",
+  mimes = DRIVE_AUDIO_MIMES,
+  multiple = false,
+  disabled = false,
+  size = "default",
+}: {
+  onFiles: (files: File[]) => void | Promise<void>;
+  label?: string;
+  mimes?: string;
+  multiple?: boolean;
+  disabled?: boolean;
+  size?: "default" | "sm";
+}) {
+  const [busy, setBusy] = useState(false);
+  if (!drivePickerReady()) return null;
+  const pick = async () => {
+    setBusy(true);
+    try {
+      const picked = await pickFromDrive(mimes);
+      if (!picked.length) return;
+      const files: File[] = [];
+      for (const item of picked.slice(0, multiple ? 40 : 1)) {
+        files.push(await downloadDriveFile(item));
+      }
+      await onFiles(files);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Google Drive didn't finish that file.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Button
+      type="button"
+      size={size}
+      variant="outline"
+      disabled={disabled || busy}
+      onClick={() => void pick()}
+    >
+      {busy ? <Loader2 className="animate-spin" /> : <FolderOpen />}
+      {label}
+    </Button>
+  );
+}

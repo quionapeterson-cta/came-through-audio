@@ -31,6 +31,7 @@ import {
 import { capShare, splitStatus, splitSummary } from "@/lib/splits-total";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { DrivePickButton } from "@/components/DrivePickButton";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -1602,6 +1603,14 @@ export function MetadataUploader({
                         : "Choose MP3 or WAV"
                       : "Choose MP3s or WAVs"}
                 </Button>
+                {/* A master that already lives in Drive (founder, 2026-12-09): picked there, then added as if chosen. */}
+                <DrivePickButton
+                  label="From Google Drive"
+                  mimes="audio/mpeg,audio/wav,audio/x-wav"
+                  multiple={!full}
+                  disabled={busy}
+                  onFiles={(files) => addFiles(files)}
+                />
                 {!full && !audio && (
                   <span className="text-xs text-muted-foreground">
                     Drop a whole EP or album. Songs wait in your session queue.
