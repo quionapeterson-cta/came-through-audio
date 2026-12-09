@@ -108,6 +108,7 @@ function StorePage() {
             title={STORE_NAME}
             subtitle={`${beats.length} beat${beats.length === 1 ? "" : "s"} from the Came Through Audio roster and the producers on the label's store.`}
             emptyNote="A producer's beat appears here the moment they publish it and switch it public."
+            recordToStudio
           />
         </div>
       </div>

@@ -37,7 +37,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useArtistName } from "@/hooks/useArtistName";
 import { WorkspaceRemindersProvider } from "@/hooks/useWorkspaceReminders";
 import { WorkspaceReminderHeaderActions } from "@/components/WorkspaceReminderHeaderActions";
-import { WorkspaceHeaderStack } from "@/components/WorkspaceHeaderStack";
+import { HeaderFold } from "@/components/WorkspaceHeaderStack";
 import { RemindersBell } from "@/components/RemindersBell";
 import { WorkspaceReminderStrip } from "@/components/WorkspaceReminderStrip";
 import { useReminderSpotlight } from "@/hooks/useFocusHighlight";
@@ -173,6 +173,8 @@ export const Route = createFileRoute("/workspace")({
     // The Journal's own hub, and the one beat a shared beat page sends a member to.
     journal?: string | undefined;
     beat?: string | undefined;
+    // A public store row's Record link (`?record_beat=<public slug>`), which lands in the Studio's demo.
+    record_beat?: string | undefined;
     welcome?: string | undefined;
   } => {
     const str = (key: string) => (typeof s[key] === "string" ? (s[key] as string) : undefined);
@@ -199,6 +201,7 @@ export const Route = createFileRoute("/workspace")({
       report: str("report"),
       journal: str("journal"),
       beat: str("beat"),
+      record_beat: str("record_beat"),
       // Set by the seat invite after it is accepted; opens the onboarding walkthrough once.
       welcome: str("welcome"),
     };
@@ -240,11 +243,25 @@ function Workspace() {
   const { user, loading } = useAuth();
   const navigate = useNavigate();
   const search = Route.useSearch();
+  // Which room of CTA Studio is open; Beat Hub draws its own header (founder, 2026-12-09).
+  const [studioHub, setStudioHub] = useState<"journal" | "deals" | "beats">(() =>
+    typeof window !== "undefined" &&
+    new URLSearchParams(window.location.search).get("journal") === "beats"
+      ? "beats"
+      : "journal",
+  );
   const [tab, setTab] = useState(() => {
     const asked = search.tab ?? "embed";
-    // Links written before the Journal had its own tab say `?tab=learn&journal=…`; they open the Journal now.
+    // Links written before the Journal had its own tab say `?tab=learn&journal=…`; they open the Journal now. So does
+    // a public store row's Record link.
     const legacyJournal =
-      typeof window !== "undefined" && !!new URLSearchParams(window.location.search).get("journal");
+      typeof window !== "undefined" &&
+      !!new URLSearchParams(window.location.search).get("journal") &&
+      asked !== "journal";
+    const recordBeat =
+      typeof window !== "undefined" &&
+      !!new URLSearchParams(window.location.search).get("record_beat");
+    if (recordBeat) return "journal";
     if (legacyJournal && asked !== "journal") return "journal";
     return asked;
   });
@@ -1073,15 +1090,13 @@ function Workspace() {
               enough for the capsule's disc, label and Studio button together (21rem); below 1280px the capsule takes
               the row under the name instead, because a squeezed column left its label 45px wide and every word broke
               one letter per line. */}
-            {/* The header stack is gone from CTA Studio and Beat Hub (founder, 2026-12-09), and folds into a 36px bar on
-                every other tab. The Journal tab holds the Studio, its Demo and BEAT STORE; it gets no stack at all. */}
-            {tab !== "journal" ? (
-            <WorkspaceHeaderStack tab={tab}>
-            <div className="grid items-center gap-4 sm:min-h-24 sm:grid-cols-[14rem_minmax(0,1fr)_14rem] xl:grid-cols-[21rem_minmax(0,1fr)_21rem]">
-              <div className="hidden sm:block" />
-              <div className="min-w-0">
-                <h1 className="flex items-center justify-center gap-[0.3em] text-center text-4xl font-extrabold leading-none tracking-tight md:text-5xl">
-                  <span className="min-w-0 break-words">{name}</span>
+            {/* The artist name and picture stay on every tab's header, CTA Studio included (founder, 2026-12-09); the
+                badge capsule, the reminders and the strip fold away with "Hide header". */}
+            {tab === "journal" && studioHub === "beats" ? null : (
+            <HeaderFold
+              tab={tab}
+              title={
+                <h1 className="flex min-w-0 items-center gap-2 text-2xl font-extrabold leading-none tracking-tight sm:text-3xl md:text-4xl">
                   {/* Avatar matches the name's height so badges can be enjoyed up close; click for full size. */}
                   {onboard?.avatar && (
                     <button
@@ -1093,26 +1108,21 @@ function Workspace() {
                       <ArtistAvatar src={onboard.avatar} className="h-[1.15em] w-[1.15em]" />
                     </button>
                   )}
+                  <span className="min-w-0 break-words">{name}</span>
                 </h1>
-                {/* Beside the artist's name: the custom reminder and the drawer with every scheduled one (founder, 2026-11-19). */}
-                <div className="mt-2">
-                  <WorkspaceReminderHeaderActions />
-                </div>
-              </div>
-              {/* Badges are awarded from Catalog Plus up (founder, 2026-12-09), so a Free account has no capsule. */}
-              {hasTier(tier, "plus") && (
-                <PrestigeBadgeCapsule
-                  userId={user.id}
-                  tab={TAB_BADGES[tab] ?? "catalog"}
-                  className="col-span-full justify-self-center xl:col-span-1"
-                />
-              )}
-            </div>
-            </WorkspaceHeaderStack>
-            ) : null}
-            {/* Full-width, directly under the artist-name header; it stays until opened, snoozed or completed. The
-                Studio tab has no stack and its own reminder bell in BEAT STORE, so the strip is left out there. */}
-            {tab !== "journal" ? <WorkspaceReminderStrip /> : null}
+              }
+              /* Beside the artist's name: the custom reminder and the drawer with every scheduled one (founder, 2026-11-19). */
+              reminders={<WorkspaceReminderHeaderActions />}
+              /* Badges are awarded from Catalog Plus up (founder, 2026-12-09), so a Free account has no capsule. */
+              capsule={
+                hasTier(tier, "plus") ? (
+                  <PrestigeBadgeCapsule userId={user.id} tab={TAB_BADGES[tab] ?? "catalog"} compact />
+                ) : null
+              }
+              /* Full-width, directly under the artist-name header; it stays until opened, snoozed or completed. */
+              below={<WorkspaceReminderStrip />}
+            />
+            )}
             <BadgeViewer
               src={viewAvatar ? onboard?.avatar : undefined}
               round={!isBadgeImage(onboard?.avatar)}
@@ -1250,7 +1260,7 @@ function Workspace() {
               />
             </TabsContent>
             <TabsContent value="journal">
-              <Journal userId={user.id} onUpgrade={upgrade} />
+              <Journal userId={user.id} onUpgrade={upgrade} onHubChange={setStudioHub} />
             </TabsContent>
             <TabsContent value="learn">
               <Learn

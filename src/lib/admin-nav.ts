@@ -1,6 +1,7 @@
 import type { LucideIcon } from "lucide-react";
 import {
   Award,
+  BadgeCheck,
   BookOpen,
   Building,
   Building2,
@@ -30,6 +31,7 @@ import {
   Trophy,
   UserCog,
   Users2,
+  Wallet,
 } from "lucide-react";
 
 /**
@@ -64,7 +66,7 @@ const GROUPS: { key: string; label: string; hint: string; values: string[] }[] =
     label: "Roster & Revenue",
     hint: "Members, money and artwork",
     // Platform Insights leads: it is the founder's read on who is arriving and which product they use.
-    values: ["insights", "reg", "splits", "purchases", "billing", "badges"],
+    values: ["insights", "reg", "splits", "purchases", "billing", "badges", "ledger"],
   },
   {
     key: "legal",
@@ -121,6 +123,8 @@ const ICONS: Record<string, LucideIcon> = {
   tasks: LayoutList,
   calendar: CalendarDays,
   support: LifeBuoy,
+  "sync-review": BadgeCheck,
+  ledger: Wallet,
   scripts: MessagesSquare,
   accounts: UserCog,
   insights: ChartColumn,

@@ -14,6 +14,7 @@ import {
 } from "./beat-store";
 import { beatStorePass } from "./plans";
 import { stickerCoverArt } from "./beat-cover";
+import type { StoreRowBeat } from "@/components/BeatStore";
 
 /**
  * The beat storefronts' reads and the access pass checkout (founder, 2026-12-08).
@@ -155,6 +156,62 @@ export const getProducerStorefront = createServerFn({ method: "GET" })
         signed: seller || isSignedProducer(name),
       },
       beats,
+    };
+  });
+
+/**
+ * One public beat as every store row draws it, read without an account (founder, 2026-12-09): the `?record_beat=` link
+ * from a public store row needs the beat the buyer tapped, and the demo needs it before the writer is signed in on that
+ * page. Only a beat that is published and public is returned, so the address cannot reach a private listing.
+ */
+export const getPublicStoreBeat = createServerFn({ method: "GET" })
+  .inputValidator((d: unknown) => z.object({ beatSlug: z.string().trim().min(1).max(120) }).parse(d))
+  .handler(async ({ data }): Promise<{ beat: StoreRowBeat } | null> => {
+    const client = await db();
+    const { data: beatRows } = await client
+      .from("producer_beats")
+      .select("*")
+      .eq("public_slug", data.beatSlug)
+      .eq("is_published", true)
+      .eq("is_public", true)
+      .limit(1);
+    const row = (beatRows ?? [])[0] as Record<string, unknown> | undefined;
+    if (!row) return null;
+    const producerId = row["producer_id"] as string;
+    const { data: profile } = await client
+      .from("profiles")
+      .select("id, stage_name, legal_name, artist_defaults")
+      .eq("id", producerId)
+      .maybeSingle();
+    const p = profile as ProfileRow | null;
+    const name = p?.stage_name?.trim() || p?.legal_name?.trim() || "";
+    const ownerType = storeRow(row).store_owner_type ?? "independent";
+    const slug = (row["public_slug"] as string) || data.beatSlug;
+    return {
+      beat: {
+        id: row["id"] as string,
+        slug,
+        title: (row["title"] as string) || "Beat",
+        producerName: name,
+        producerId,
+        producerSlug: producerSlug(name),
+        musicalKey: (row["musical_key"] as string) ?? "",
+        bpm: (row["bpm"] as number | null) ?? null,
+        genre: (row["genre"] as string) ?? "",
+        coverUrl: row["cover_r2_key"] ? `/beat/${encodeURIComponent(slug)}/cover` : null,
+        coverArt: row["cover_r2_key"] ? stickerCoverArt(row["cover_r2_key"] as string) : null,
+        nonExclusiveCents: (row["non_exclusive_price_cents"] as number) ?? 0,
+        trackoutCents: (row["trackout_price_cents"] as number) ?? 0,
+        limitedNonExclusiveCents: storeRow(row).limited_non_exclusive_price_cents ?? 0,
+        limitedExclusiveCents: storeRow(row).limited_exclusive_price_cents ?? 0,
+        exclusiveCents: (row["exclusive_price_cents"] as number) ?? 0,
+        mood: storeRow(row).mood ?? "",
+        durationSec: storeRow(row).duration_sec ?? null,
+        ...(storeRow(row).available_files ? { availableFiles: storeRow(row).available_files! } : {}),
+        storeOwnerType: ownerType,
+        ownerSlug: ownerType === "cta_label" ? LABEL_STORE_SEGMENT : producerSlug(name),
+        isExclusiveSold: !!row["is_exclusive_sold"],
+      },
     };
   });
 

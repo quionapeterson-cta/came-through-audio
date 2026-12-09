@@ -38,6 +38,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { supabase } from "@/integrations/supabase/client";
+import { ArtistAvatar } from "@/components/ArtistOnboarding";
+import { HeaderFold } from "@/components/WorkspaceHeaderStack";
 import { CATALOG_BUCKET, listTracks, type CatalogTrack } from "@/lib/catalog";
 import { useWorkspaceReminders } from "@/hooks/useWorkspaceReminders";
 import { loadOnboarding } from "@/lib/artist-profile";
@@ -55,6 +57,7 @@ import {
   WEEKDAY_NAMES,
   beatPrice,
   BEAT_FILE_ACCEPT,
+  emptyLyrics,
   formatCents,
   journalCoverFromHex,
   journalTheme,
@@ -67,6 +70,7 @@ import {
   rhymesFor,
   syllableLines,
   type BeatTier,
+  type DemoBed,
   type GenreVoicing,
   type LyricBlock,
   type LyricsDoc,
@@ -141,7 +145,7 @@ import { BEAT_GENRES, BEAT_KEYS, BEAT_PRICE_DEFAULTS } from "@/lib/beat-form";
 import { stickerCoverValue, stickerCoverOf } from "@/lib/beat-cover";
 import { BeatCoverPicker } from "@/components/BeatCoverPicker";
 import { BEAT_STORE_PASSES } from "@/lib/plans";
-import { beatStoreAccess, startBeatStoreCheckout } from "@/lib/beat-store.functions";
+import { beatStoreAccess, getPublicStoreBeat, startBeatStoreCheckout } from "@/lib/beat-store.functions";
 import { producerSlug } from "@/lib/beat-store";
 import { PILL, PILL_IDLE } from "@/lib/cta-store-ui";
 import { BeatRow, BeatStoreSurface, type StoreRowBeat, useStorePlayer } from "@/components/BeatStore";
@@ -174,14 +178,102 @@ type OfferRow = {
  * the writing tools sit on that page, and the co-writer, producer-deal and beat-store loops hang off it without ever
  * leaving the book. Every write goes through a server function; this component never talks to a journal table directly.
  */
-export function Journal({ userId, onUpgrade }: { userId: string; onUpgrade: () => void }) {
+export function Journal({
+  userId,
+  onUpgrade,
+  onHubChange,
+}: {
+  userId: string;
+  onUpgrade: () => void;
+  /** Which room of CTA Studio is open, so the workspace header steps aside for Beat Hub's own header. */
+  onHubChange?: ((hub: "journal" | "deals" | "beats") => void) | undefined;
+}) {
   const [cover, setCover] = useState<CoverView | null>(null);
   const [page, setPage] = useState<SongPage | null>(null);
   const [hub, setHub] = useState<Hub>("journal");
+  useEffect(() => {
+    onHubChange?.(hub);
+  }, [hub]); // eslint-disable-line react-hooks/exhaustive-deps
   const [loading, setLoading] = useState(true);
   const [songId, setSongId] = useState<string | null>(null);
   // A beat's own page deep-links into the store, so the CTA opens that beat rather than the top of the list.
   const [focusBeatId, setFocusBeatId] = useState<string | null>(null);
+  // A public store row's Record link (`?record_beat=<slug>`): the beat the Studio opens with, picked before the cover.
+  // A writer on a song lands on the lyrics (their take is never replaced from an outside link); on the cover it becomes
+  // the next song's reference lane.
+  const recordBeatSlug = useMemo(() => {
+    if (typeof window === "undefined") return null;
+    return new URLSearchParams(window.location.search).get("record_beat");
+  }, []);
+  const [storeBeats, setStoreBeats] = useState<StoreRowBeat[]>([]);
+  const fnPublicBeat = useServerFn(getPublicStoreBeat);
+  const fnStore = useServerFn(listBeatStore);
+  const [beatNotice, setBeatNotice] = useState<string | null>(null);
+  useEffect(() => {
+    if (!recordBeatSlug) return;
+    void (async () => {
+      try {
+        const found = await fnPublicBeat({ data: { beatSlug: recordBeatSlug } });
+        if (!found) {
+          toast.error("That beat isn't on the store any more.");
+          return;
+        }
+        setStoreBeats((rows) => (rows.length ? rows : [found.beat]));
+      } catch {
+        toast.error("Couldn't open that beat.");
+      }
+    })();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!recordBeatSlug || storeBeats.length) return;
+    // The public read found nothing; a signed-in writer's own store still has the beat if they made it.
+    void fnStore()
+      .then((data) => setStoreBeats(data.beats.filter((b) => b.isPublished).map(beatRowOf)))
+      .catch(() => undefined);
+  }, [recordBeatSlug, storeBeats.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  const recordBeat = useMemo(
+    () => storeBeats.find((b) => b.slug === recordBeatSlug) ?? null,
+    [storeBeats, recordBeatSlug],
+  );
+  // The Beat Hub header's picture: the same avatar the workspace header shows (founder, 2026-12-09).
+  const profileAvatar = useMemo(() => loadOnboarding(userId)?.avatar ?? "", [userId]);
+  // A player of its own for the strip's row: the page is not the store, so the tune here plays on its own.
+  const recordPlayer = useStorePlayer();
+
+  /**
+   * "New song with this beat": one page is made and the beat is already its reference lane, so the writer opens the
+   * demo with the beat in place and never has to pick it again (founder, 2026-12-09).
+   */
+  const openNewSongWithBeat = async (beat: StoreRowBeat) => {
+    setBeatNotice("closed");
+    window.history.replaceState(null, "", "?tab=journal&journal=1");
+    try {
+      const fnSave = await import("@/lib/journal.functions").then((m) => m.saveJournalSong);
+      const created = await fnCreateSong({ data: {} });
+      await loadCover();
+      const bed = bedOfBeat(beat);
+      const today = new Date();
+      // The new page's own blank lyrics, with the beat as its bed: the save's payload is built here, not from the
+      // cover's state, so nothing typed elsewhere holds the beat back.
+      await fnSave({
+        data: {
+          id: created.id,
+          title: beat.title ? `${beat.title} song` : "New page",
+          musicalKey: normalizeRoot(beat.musicalKey || ""),
+          bpm: beat.bpm ?? null,
+          status: "draft",
+          dateStamp: today.toISOString().slice(0, 10),
+          dateCircleDay: String(today.getDate()),
+          lyrics: { ...emptyLyrics(), demo: { bed, stems: [] } },
+          scratchpad: "",
+        },
+      });
+      await openSong(created.id);
+      toast.success(`“${beat.title || "Beat"}” is the reference lane. Record your voice on its own lane.`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't start a page with that beat.");
+    }
+  };
 
   const fnCover = useServerFn(getJournalCover);
   const fnPage = useServerFn(getJournalPage);
@@ -365,6 +457,45 @@ export function Journal({ userId, onUpgrade }: { userId: string; onUpgrade: () =
         </p>
       </div>
 
+      {recordBeat && !beatNotice ? (
+        // A public store row's Record link (founder, 2026-12-09): the beat it named is here, so the writer records on it
+        // now instead of hunting for it in the store.
+        <section
+          aria-label="Record on the beat you picked"
+          className="space-y-2 rounded-xl border border-white/10 bg-white/[0.04] p-3"
+        >
+          <p className="text-xs text-muted-foreground">
+            You picked this beat from the store. Open a song to record on it, or start a new page with it as its
+            reference lane.
+          </p>
+          <BeatRow beat={recordBeat} beats={storeBeats} index={0} player={recordPlayer} />
+          <div className="flex flex-wrap gap-2">
+            <Button
+              size="sm"
+              disabled={!journalRecordable(recordBeat)}
+              onClick={() => void openNewSongWithBeat(recordBeat)}
+            >
+              <Music className="h-4 w-4" /> New song with this beat
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => setBeatNotice("closed")}>
+              Not now
+            </Button>
+          </div>
+        </section>
+      ) : null}
+      {
+        // Beat Hub has a header of its own: the same artist name and picture, and the same Hide header button
+        // (founder, 2026-12-09). The workspace header steps aside there, so only one header shows.
+        hub === "beats" ? <HeaderFold
+          tab={`journal-beats-${userId}`}
+          title={<ArtistTitle name={artistName} avatar={profileAvatar} />}
+          reminders={
+            <p className="text-xs text-muted-foreground">
+              Every beat on the label and the producer shelves.
+            </p>
+          }
+        /> : null
+      }
       {hub === "journal" ? (
         <Cover
           cover={cover}
@@ -2825,9 +2956,44 @@ function beatRowOf(b: BeatView): StoreRowBeat {
     previewUrl: b.previewUrl,
     requireBuyerProIpi: b.requireBuyerProIpi,
     availableFiles: { mp3: b.hasMp3, wav: b.hasWav, trackout: b.hasTrackout },
-    storeOwnerType: "independent",
-    ownerSlug: producerSlug(b.producerName),
+    producerId: b.producerId,
+    storeOwnerType: b.storeOwnerType,
+    ownerSlug: b.ownerSlug || producerSlug(b.producerName),
   };
+}
+
+/**
+ * The bed a store beat makes on a page, built in one place so the Record link, the picker and the demo always write the
+ * same fields (founder, 2026-12-09).
+ */
+function bedOfBeat(beat: StoreRowBeat): DemoBed {
+  return {
+    kind: "beat",
+    label: beat.title || "Beat",
+    key: "",
+    beatId: beat.id,
+    ...(beat.producerId ? { producerId: beat.producerId } : {}),
+    storeOwnerType: beat.storeOwnerType ?? "independent",
+    bpm: beat.bpm ?? null,
+    musicalKey: beat.musicalKey,
+    ...(beat.previewUrl ? { previewUrl: beat.previewUrl } : {}),
+    licenseStatus: "unlicensed_draft",
+  };
+}
+
+const journalRecordable = (b: StoreRowBeat) => !b.isExclusiveSold;
+
+/**
+ * The Beat Hub header's name and picture, in the workspace header's own style (founder, 2026-12-09): the artist's stage
+ * name, with the profile avatar beside it, so the tab always says whose store this is.
+ */
+function ArtistTitle({ name, avatar }: { name: string; avatar?: string }) {
+  return (
+    <p className="flex min-w-0 items-center gap-2 text-2xl font-extrabold leading-none tracking-tight sm:text-3xl">
+      {avatar ? <ArtistAvatar src={avatar} className="h-[1.15em] w-[1.15em] shrink-0" /> : null}
+      <span className="min-w-0 break-words">{name || "Your Studio"}</span>
+    </p>
+  );
 }
 
 function BeatHub({ userId, focusBeatId }: { userId: string; focusBeatId?: string | null }) {
@@ -3535,46 +3701,47 @@ function ListBeatDialog({
               </datalist>
             </div>
           </div>
-          {/* The four tiers (founder, 2026-12-09). $0 means the tier is not sold on this beat. The dialog is 384px wide,
-              so two columns keep each label on one line; four squeezed it into two words a line. */}
-          <div className="grid grid-cols-2 gap-2">
-            <div>
-              <Label>Non-Exclusive $</Label>
-              <Input inputMode="decimal" value={lease} onChange={(e) => setLease(e.target.value)} />
-            </div>
-            <div>
-              <Label>Limited Non-Exclusive $</Label>
-              <Input
-                inputMode="decimal"
-                value={limitedNonExclusive}
-                onChange={(e) => setLimitedNonExclusive(e.target.value)}
-              />
-            </div>
-            <div>
-              <Label>Limited Exclusive $</Label>
-              <Input
-                inputMode="decimal"
-                value={trackout}
-                onChange={(e) => setTrackout(e.target.value)}
-              />
-            </div>
-            <div>
-              <Label>Exclusive $</Label>
-              <Input
-                inputMode="decimal"
-                value={exclusive}
-                onChange={(e) => setExclusive(e.target.value)}
-              />
-            </div>
+          {/* The four tiers (founder, 2026-12-09). $0 means the tier is not sold on this beat. One column on every
+              screen (founder, 2026-12-09, second pass): a two-column grid let the longer tier names wrap to two lines and
+              the "$" fell under its label, so the four inputs did not line up on a phone. One list keeps every label on
+              one line and every box the same width. */}
+          <div className="grid grid-cols-1 gap-2">
+            {(
+              [
+                { key: "lease", label: "Non-Exclusive $", value: lease, set: setLease },
+                {
+                  key: "limited-non",
+                  label: "Limited Non-Exclusive $",
+                  value: limitedNonExclusive,
+                  set: setLimitedNonExclusive,
+                },
+                { key: "limited-ex", label: "Limited Exclusive $", value: trackout, set: setTrackout },
+                { key: "exclusive", label: "Exclusive $", value: exclusive, set: setExclusive },
+              ] as const
+            ).map((tier) => (
+              <div key={tier.key}>
+                <Label htmlFor={`beat-tier-${tier.key}`} className="whitespace-nowrap">
+                  {tier.label}
+                </Label>
+                <Input
+                  id={`beat-tier-${tier.key}`}
+                  inputMode="decimal"
+                  value={tier.value}
+                  onChange={(e) => tier.set(e.target.value)}
+                />
+              </div>
+            ))}
           </div>
           {!editing ? (
             <div className="space-y-2 rounded-lg border border-border p-2.5">
-              <div className="flex flex-wrap gap-2">
+              {/* One column, like the prices above: `sm:` would split them again inside a narrow dialog. */}
+              <div className="grid grid-cols-1 gap-2">
                 <Button
                   type="button"
                   size="sm"
                   variant={source === "upload" ? "default" : "outline"}
                   aria-pressed={source === "upload"}
+                  className="w-full"
                   onClick={() => setSource("upload")}
                 >
                   Upload a file
@@ -3583,6 +3750,7 @@ function ListBeatDialog({
                   type="button"
                   size="sm"
                   variant={source === "catalog" ? "default" : "outline"}
+                  className="w-full"
                   aria-pressed={source === "catalog"}
                   disabled={loadingMasters || masters.length === 0}
                   onClick={() => setSource("catalog")}

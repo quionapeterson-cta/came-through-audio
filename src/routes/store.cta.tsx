@@ -76,6 +76,7 @@ function LabelStorePage() {
             subtitle="Every beat from the Came Through Audio roster."
             labelOnly
             emptyNote="The label's first beats are on their way."
+            recordToStudio
           />
         </div>
       </div>

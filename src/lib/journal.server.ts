@@ -14,6 +14,10 @@ import type {
 import { beatShareUrl, beatSlugFrom } from "./beat-links";
 import { stickerCoverArt } from "./beat-cover";
 import { beatLicensePath, beatLicenseToken } from "./beat-license";
+import { LABEL_STORE_SEGMENT, producerSlug } from "./beat-store";
+
+/** The bucket a producer's own beat files sit in: the preview is the one file the demo may stream. */
+const PRODUCER_BEAT_BUCKET = "producer-beats";
 import {
   BEAT_FILES,
   beatDownloadFiles,
@@ -204,6 +208,9 @@ export type BeatView = {
   createdAt: string;
   /** Its own public address and art (20261207210000_public-beats.sql). */
   slug: string;
+  /** Which store it sits on: the label's shelf shows only `cta_label` beats, and a shelf link needs the slug. */
+  ownerSlug: string;
+  storeOwnerType: "cta_label" | "independent";
   shareUrl: string;
   coverUrl: string | null;
   isPublic: boolean;
@@ -243,6 +250,20 @@ async function signed(
   if (!key) return null;
   const { data } = await db.storage.from(bucket).createSignedUrl(key, seconds);
   return data?.signedUrl ?? null;
+}
+
+/**
+ * A store beat's preview, as a signed listen link for the demo's reference lane. Only the beat's own row is read, and only
+ * the preview key is signed, so the master files stay private.
+ */
+async function beatPreviewUrl(db: Db, beatId: string): Promise<string | null> {
+  const { data } = await db
+    .from("producer_beats")
+    .select("preview_r2_key")
+    .eq("id", beatId)
+    .maybeSingle();
+  const key = (data as { preview_r2_key?: string | null } | null)?.preview_r2_key ?? "";
+  return signed(db, PRODUCER_BEAT_BUCKET, key);
 }
 
 /** The profile name behind an account, so a song shows a writer rather than an id. */
@@ -677,13 +698,16 @@ export async function readPage(db: Db, userId: string, songId: string): Promise<
   const demoDoc = normalizeDemo((song.lyrics_json as { demo?: unknown } | null)?.demo);
   const demo: DemoView = {
     bed: demoDoc.bed,
-    // A beat picked from the store (founder, 2026-12-09) has no key of its own: its audio is the store's preview, which
-    // the page reads with its own access. A beat uploaded to the page still gets a signed listen link.
+    // A beat picked from the store (founder, 2026-12-09) has no key of its own: its audio is the producer's own preview
+    // in the beat bucket, handed out as a signed listen link so the demo can decode it (a public shelf never streams
+    // one). A beat uploaded to the page keeps its signed link, and the preview URL is the last fallback.
     bedUrl:
       demoDoc.bed?.kind === "beat"
         ? demoDoc.bed.key
           ? await signed(db, JOURNAL_MEMO_BUCKET, demoDoc.bed.key)
-          : (demoDoc.bed.previewUrl ?? null)
+          : demoDoc.bed.beatId
+            ? ((await beatPreviewUrl(db, demoDoc.bed.beatId)) ?? demoDoc.bed.previewUrl ?? null)
+            : (demoDoc.bed.previewUrl ?? null)
         : null,
     stems: await Promise.all(
       demoDoc.stems.map(async (stem) => ({
@@ -1397,6 +1421,8 @@ async function beatView(db: Db, userId: string, row: ProducerBeat): Promise<Beat
     isMine: row.producer_id === userId,
     createdAt: row.created_at,
     slug: row.public_slug ?? "",
+    ownerSlug: (row as { store_owner_type?: string | null }).store_owner_type === "cta_label" ? LABEL_STORE_SEGMENT : producerSlug(await displayName(db, row.producer_id)),
+    storeOwnerType: (row as { store_owner_type?: string | null }).store_owner_type === "cta_label" ? "cta_label" : "independent",
     shareUrl: row.public_slug ? beatShareUrl(row.public_slug) : "",
     // A sticker chosen as the cover is the sticker's own art path, drawn like any other cover (founder, 2026-12-09).
     coverUrl: row.cover_r2_key

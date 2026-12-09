@@ -134,11 +134,16 @@ export function webhookSecretName(env: StripeEnv): string {
   return env === "sandbox" ? "PAYMENTS_SANDBOX_WEBHOOK_SECRET" : "PAYMENTS_LIVE_WEBHOOK_SECRET";
 }
 
-/** Both live Stripe accounts deliver to the same endpoint; sandbox never accepts live secrets. */
+/**
+ * The secrets one endpoint accepts. Both live Stripe accounts deliver to the same endpoint, so live reads the main
+ * account's secret and the Beat Store account's (`BEAT_STORE_LIVE_WEBHOOK_SECRET`). The Beat Store takes beat sales in
+ * both modes, so its sandbox account signs a sandbox event with `BEAT_STORE_SANDBOX_WEBHOOK_SECRET` (founder,
+ * 2026-12-09). A live secret is never accepted on sandbox, so a replayed live event cannot be counted as a test one.
+ */
 function webhookSecretNames(env: StripeEnv): string[] {
   return env === "live"
     ? [webhookSecretName(env), "BEAT_STORE_LIVE_WEBHOOK_SECRET"]
-    : [webhookSecretName(env)];
+    : [webhookSecretName(env), "BEAT_STORE_SANDBOX_WEBHOOK_SECRET"];
 }
 
 /**

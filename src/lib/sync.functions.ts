@@ -139,6 +139,67 @@ export const signSyncTerms = createServerFn({ method: "POST" })
     return { producerSignedAt: at };
   });
 
+/**
+ * The staff review screen's list (founder, 2026-12-09): every beat that has been sent for sync, newest first, with the
+ * producer's declaration, its signatures and the status the move rules read. Staff only, by the same gate the review uses.
+ */
+export const listSyncSubmissions = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    await requireStaffAccess(context, "Only staff can review a sync submission.");
+    const client = await db();
+    const { data: beats, error } = await client
+      .from("producer_beats")
+      .select("id, producer_id, title, sync_status, sync_enabled, store_owner_type")
+      .neq("sync_status", "none")
+      .order("updated_at", { ascending: false })
+      .limit(200);
+    if (error) throw new Error("Couldn't read the sync submissions.");
+    const rows = (beats ?? []) as {
+      id: string;
+      producer_id: string;
+      title: string;
+      sync_status: string;
+      sync_enabled: boolean;
+      store_owner_type: string | null;
+    }[];
+    const [{ data: subs }, { data: terms }] = await Promise.all([
+      client.from("sync_submissions" as never).select("*") as unknown as Promise<{ data: unknown[] | null }>,
+      client.from("sync_terms" as never).select("*") as unknown as Promise<{ data: unknown[] | null }>,
+    ]);
+    const subOf = new Map(
+      ((subs ?? []) as { beat_id: string }[]).map((s) => [s.beat_id, s as Record<string, unknown>]),
+    );
+    const termsOf = new Map(
+      ((terms ?? []) as { beat_id: string }[]).map((t) => [t.beat_id, t as Record<string, unknown>]),
+    );
+    const { displayName } = await import("./journal.server");
+    return {
+      rows: await Promise.all(
+        rows.map(async (beat) => {
+          const sub = subOf.get(beat.id) ?? {};
+          const t = termsOf.get(beat.id) ?? {};
+          return {
+            beatId: beat.id,
+            title: beat.title,
+            status: beat.sync_status,
+            syncEnabled: !!beat.sync_enabled,
+            storeOwnerType: beat.store_owner_type === "cta_label" ? "cta_label" : "independent",
+            producerName: await displayName(client, beat.producer_id),
+            noUnclearedSamples: sub["no_uncleared_samples"] === true,
+            ipi: String(sub["ipi"] ?? ""),
+            note: String(sub["note"] ?? ""),
+            coProducers: Array.isArray(sub["co_producers"])
+              ? (sub["co_producers"] as { name: string; share: string }[])
+              : [],
+            producerSignedAt: (t["producer_signed_at"] as string | null) ?? null,
+            ctaSignedAt: (t["cta_signed_at"] as string | null) ?? null,
+          };
+        }),
+      ),
+    };
+  });
+
 /** Staff review: move a submission along, and countersign the schedule when it is approved. */
 export const reviewSyncSubmission = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])

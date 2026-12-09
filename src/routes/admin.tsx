@@ -69,6 +69,8 @@ import { BadgeProtocolPanel } from "@/components/BadgeProtocolPanel";
 import { StaffSubmissionsPanel } from "@/components/StaffSubmissionsPanel";
 import { RetiredIscrsPanel } from "@/components/RetiredIscrsPanel";
 import { BillingConsolePanel } from "@/components/BillingConsolePanel";
+import { SyncReviewPanel } from "@/components/SyncReviewPanel";
+import { SplitLedgerPanel } from "@/components/SplitLedgerPanel";
 import { LifetimeMembershipsPanel } from "@/components/LifetimeMembershipsPanel";
 import { PlansPanel } from "@/components/PlansPanel";
 import { TestimonialsEditor } from "@/components/TestimonialsEditor";
@@ -501,6 +503,16 @@ function AdminPage() {
                       {/* A lifetime membership is a comped plan, not money: it sits with billing and only a super
                           admin may give one (founder, 2026-12-07). */}
                       {isSuper && <LifetimeMembershipsPanel />}
+                    </TabsContent>
+                  )}
+                  {show("sync-review") && (
+                    <TabsContent value="sync-review">
+                      <SyncReviewPanel />
+                    </TabsContent>
+                  )}
+                  {show("ledger") && (
+                    <TabsContent value="ledger">
+                      <SplitLedgerPanel />
                     </TabsContent>
                   )}
                   {show("inbox") && (

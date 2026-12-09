@@ -118,6 +118,7 @@ function ProducerStorePage() {
             beats={beats}
             title={`${producer.name} Beats`}
             subtitle={`${beats.length} beat${beats.length === 1 ? "" : "s"} on this shelf.`}
+            recordToStudio
             emptyNote="A beat appears here the moment the producer publishes it and switches it public."
           />
         </div>

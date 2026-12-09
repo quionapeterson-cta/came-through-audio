@@ -372,5 +372,15 @@ export function visibleTabs(
     access.role === "super_admin" && view === "all"
       ? [{ value: "insights", label: "Platform Insights" }]
       : [];
-  return [...withTasks, ...inbox, ...insights, ...holiday, ...company, ...plans];
+  // Sync review and the split ledger (founder, 2026-12-09): both read what only CTA can see — a producer's declaration
+  // and the money each sale split into — so they sit in the all-departments view like Plans, and the server asks
+  // `requireStaffAccess` before either read.
+  const beats =
+    access.role === "super_admin" && view === "all"
+      ? [
+          { value: "sync-review", label: "Sync Review" },
+          { value: "ledger", label: "Split Ledger" },
+        ]
+      : [];
+  return [...withTasks, ...inbox, ...insights, ...holiday, ...company, ...plans, ...beats];
 }

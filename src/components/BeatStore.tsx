@@ -284,6 +284,7 @@ export function BeatRow({
   index,
   onLicense,
   onRecord,
+  recordToStudio = false,
   activeGenre,
 }: {
   beat: StoreRowBeat;
@@ -292,6 +293,8 @@ export function BeatRow({
   index: number;
   onLicense?: ((beat: StoreRowBeat) => void) | undefined;
   onRecord?: ((beat: StoreRowBeat) => void) | undefined;
+  /** Record links to the Studio's demo with this beat picked, for a store nobody is signed in on. */
+  recordToStudio?: boolean;
   /** The genre filter in force, so a matching row glows like a hover. */
   activeGenre?: string | null;
 }) {
@@ -301,6 +304,7 @@ export function BeatRow({
   const state = locked ? "locked" : playing ? "playing" : genreMatch ? "hover" : "resting";
   const price = fromPrice(beat);
   const href = beat.beatHref ?? (beat.ownerSlug ? storeBeatHref(beat.ownerSlug, beat.slug) : undefined);
+  const recordHref = !recordToStudio || locked || !beat.slug ? undefined : `/workspace?tab=journal&record_beat=${encodeURIComponent(beat.slug)}`;
   return (
     <li className={`${beatRowClass(state)} ${state === "resting" ? ROW_HOVER : ""} h-[76px]`}>
       <div className="flex h-full items-center gap-3 px-2.5">
@@ -350,6 +354,12 @@ export function BeatRow({
             <button type="button" className={`${RECORD} h-8`} onClick={() => onRecord(beat)} disabled={locked}>
               Record
             </button>
+          ) : recordHref ? (
+            // A public store row (founder, 2026-12-09): Record opens the Studio's demo with this beat on its
+            // reference lane, so a visitor hears a beat and records on it without finding the tab first.
+            <Link to={recordHref} className={`${RECORD} h-8`} aria-disabled={locked}>
+              Record
+            </Link>
           ) : null}
           {onLicense ? (
             <button type="button" className={`${PILL} h-8`} onClick={() => onLicense(beat)} disabled={locked}>
@@ -535,6 +545,7 @@ export function BeatStoreSurface({
   onRecord,
   emptyNote,
   bare = false,
+  recordToStudio = false,
 }: {
   beats: StoreRowBeat[];
   title: string;
@@ -545,6 +556,11 @@ export function BeatStoreSurface({
   emptyNote?: string;
   /** The caller filters the beats itself (the sync catalog), so the store's own search, pills and links are left out. */
   bare?: boolean;
+  /**
+   * A public store shows no Record button, because nobody on it is signed in. With this set (the CTA Official Label
+   * Store and a producer's shelf) a row's Record links to the Studio's demo with the beat already picked.
+   */
+  recordToStudio?: boolean;
 }) {
   const player = useStorePlayer();
   const [genre, setGenre] = useState("All");
@@ -622,6 +638,7 @@ export function BeatStoreSurface({
               activeGenre={genre}
               onLicense={setLicensing}
               onRecord={onRecord}
+              recordToStudio={recordToStudio}
             />
           ))}
         </ul>

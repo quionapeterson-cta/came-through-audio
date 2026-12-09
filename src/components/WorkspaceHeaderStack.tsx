@@ -2,35 +2,46 @@ import { useEffect, useState, type ReactNode } from "react";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { useWorkspaceReminders } from "@/hooks/useWorkspaceReminders";
 import { activeReminders } from "@/lib/workspace-reminders";
-import { PILL_IDLE } from "@/lib/cta-store-ui";
 
 /**
- * The workspace header stack, folded away on every tab but the Studio (founder, 2026-12-09).
+ * The workspace header, with a Hide header button (founder, 2026-12-09).
  *
- * The artist heading, the reminder pair and the badge capsule used to sit above every tab. They are gone from CTA Studio
- * (the Journal, its Demo and BEAT STORE) and from Beat Hub, and on every other tab they fold into a bar no taller than
- * 36px. The fold is remembered per tab in this browser (`cta_header_open:<tab>`), never globally, and a tab opens with
- * the stack open the first time it is visited.
+ * The artist's name and profile picture stay on every tab's header, including CTA Studio and Beat Hub. Everything else —
+ * the badge capsule, the reminders and the reminder strip under the header — folds away with one button and comes back
+ * with the same one. The choice is remembered per tab in this browser (`cta_header_hidden:<tab>`), never globally, and a
+ * tab starts open the first time it is visited. The button keeps its shape on a phone: one 36px row that never wraps.
  */
-export function WorkspaceHeaderStack({
+export function HeaderFold({
   tab,
-  children,
+  title,
+  capsule,
+  reminders,
+  below,
 }: {
   tab: string;
-  children: ReactNode;
+  /** The artist's name and picture: always shown. */
+  title: ReactNode;
+  /** The badge capsule: folded away, and only drawn when the account has one. */
+  capsule?: ReactNode;
+  /** The custom reminder and its drawer: folded away with the capsule. */
+  reminders: ReactNode;
+  /** The reminder strip under the header: folded away with them. */
+  below?: ReactNode;
 }) {
-  const key = `cta_header_open:${tab}`;
-  const [open, setOpen] = useState(true);
+  const key = `cta_header_hidden:${tab}`;
+  const [hidden, setHidden] = useState(false);
+  // The first paint matches the saved choice, so the header does not jump on a slow phone.
   useEffect(() => {
     try {
       const saved = localStorage.getItem(key);
-      setOpen(saved === null ? true : saved === "1");
+      const older = localStorage.getItem(`cta_header_open:${tab}`);
+      setHidden(saved === null ? older === "0" : saved === "1");
     } catch {
-      setOpen(true);
+      setHidden(false);
     }
   }, [key]);
   const toggle = () => {
-    setOpen((was) => {
+    setHidden((was) => {
       try {
         localStorage.setItem(key, was ? "0" : "1");
       } catch {
@@ -40,40 +51,40 @@ export function WorkspaceHeaderStack({
     });
   };
   return (
-    <div className="mt-4">
-      {open ? (
-        <div className="relative">
-          {children}
-          <button
-            type="button"
-            onClick={toggle}
-            aria-expanded
-            aria-label="Fold the header away"
-            className="absolute right-0 top-0 rounded-lg border border-white/10 bg-white/[0.04] p-1 text-muted-foreground hover:text-foreground"
-          >
-            <ChevronUp className="h-3.5 w-3.5" />
-          </button>
+    <div className="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+      <div className="min-w-0 flex-1">{title}</div>
+      <button
+        type="button"
+        onClick={toggle}
+        aria-expanded={!hidden}
+        aria-controls={`header-detail-${tab}`}
+        className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-white/10 bg-white/[0.04] px-3 text-xs font-semibold text-muted-foreground hover:text-foreground"
+      >
+        {hidden ? <ChevronDown className="h-3.5 w-3.5 shrink-0" /> : <ChevronUp className="h-3.5 w-3.5 shrink-0" />}
+        {hidden ? "Show header" : "Hide header"}
+        {hidden ? <HiddenSummary /> : null}
+      </button>
+      {hidden ? null : (
+        <div
+          id={`header-detail-${tab}`}
+          className="flex w-full flex-col gap-2 lg:flex-row lg:flex-wrap lg:items-center"
+        >
+          {reminders}
+          {capsule}
         </div>
-      ) : (
-        <CollapsedBar tab={tab} onOpen={toggle} />
       )}
+      {hidden || !below ? null : <div className="w-full">{below}</div>}
     </div>
   );
 }
 
-/** The folded bar: the handle, the next badge's share and the way back open, in one line under 36px. */
-function CollapsedBar({ tab, onOpen }: { tab: string; onOpen: () => void }) {
+/** What the folded header still says: how many reminders are waiting. */
+function HiddenSummary() {
   const store = useWorkspaceReminders();
   const reminders = store ? activeReminders(store.reminders).length : 0;
-  return (
-    <div className="flex h-9 items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-3 text-xs">
-      <span className="min-w-0 truncate font-semibold capitalize text-foreground">{tab}</span>
-      <span className="flex shrink-0 items-center gap-2 text-muted-foreground">
-        {reminders ? <span>{reminders} reminder{reminders === 1 ? "" : "s"}</span> : null}
-        <button type="button" onClick={onOpen} className={`${PILL_IDLE} h-6 gap-1 px-2`} aria-expanded={false}>
-          <ChevronDown className="h-3 w-3" /> Show header
-        </button>
-      </span>
-    </div>
-  );
+  return reminders ? (
+    <span className="hidden text-muted-foreground sm:inline">
+      · {reminders} reminder{reminders === 1 ? "" : "s"}
+    </span>
+  ) : null;
 }

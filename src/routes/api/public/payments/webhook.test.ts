@@ -58,6 +58,7 @@ beforeAll(() => {
   process.env["PAYMENTS_SANDBOX_WEBHOOK_SECRET"] = SANDBOX;
   process.env["PAYMENTS_LIVE_WEBHOOK_SECRET"] = LIVE;
   vi.stubEnv("BEAT_STORE_LIVE_WEBHOOK_SECRET", BEAT_STORE);
+  vi.stubEnv("BEAT_STORE_SANDBOX_WEBHOOK_SECRET", `${BEAT_STORE}_sandbox`);
   // jsdom's crypto has no subtle: the gate's HMAC needs the real one.
   if (!globalThis.crypto?.subtle)
     Object.defineProperty(globalThis, "crypto", { value: webcrypto, configurable: true });
@@ -90,6 +91,11 @@ describe("the webhook's signature gate", () => {
     } finally {
       process.env["PAYMENTS_LIVE_WEBHOOK_SECRET"] = LIVE;
     }
+  });
+
+  it("accepts the Beat Store's sandbox account on sandbox, so a test beat sale is recorded", async () => {
+    const body = delayedPayment("checkout.session.completed");
+    expect((await post(body, sign(body, `${BEAT_STORE}_sandbox`))).status).toBe(200);
   });
 
   it("never accepts a Beat Store live signature on sandbox", async () => {

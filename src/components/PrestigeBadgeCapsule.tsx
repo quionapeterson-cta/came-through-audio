@@ -79,11 +79,17 @@ export function PrestigeBadgeCapsule({
   userId,
   tab,
   className = "",
+  compact = false,
 }: {
   userId: string;
   /** The open workspace tab: the pill walks that tab's badges, never the whole ecosystem. */
   tab: BadgeTab;
   className?: string;
+  /**
+   * The pill sits beside the artist's name (founder, 2026-12-09): a smaller disc and button, a width cap on a phone, and
+   * the action kept whole (it never truncates) so the name has room beside it.
+   */
+  compact?: boolean;
 }) {
   const { states, data } = useBadgeStates(userId);
   const [style, setStyle] = useState<PrestigeStyle>(() => loadPrestigeStyle(userId));
@@ -291,7 +297,9 @@ export function PrestigeBadgeCapsule({
         className={cn(
           // Wide enough on a desktop that a long action still fits beside the disc without a fourth line; tablets keep the
           // 22rem pill they had, so the header never has to squeeze the artist's name (see .prestige-capsule-shell).
-          "prestige-capsule-shell relative mx-auto w-full sm:mx-0",
+          // Compact keeps a plain cap at every width (founder, 2026-12-09): `sm:` variants would let a phone's own
+          // media query widen the pill past the column again.
+          compact ? "prestige-capsule-shell relative w-full max-w-[22rem] shrink-0" : "prestige-capsule-shell relative mx-auto w-full sm:mx-0",
           className,
         )}
         data-prestige-capsule=""
@@ -333,7 +341,7 @@ export function PrestigeBadgeCapsule({
                 ) : null}
               </TooltipContent>
             </Tooltip>
-            <div ref={rowRef} className="flex items-center gap-2 sm:gap-3">
+            <div ref={rowRef} className={compact ? "flex items-center gap-2 sm:gap-2.5" : "flex items-center gap-2 sm:gap-3"}>
               {/* The disc takes the row's height and its face is the square inside it (founder, 2026-11-21): the face
                 derives its width from that height, so a wrapped action grows the icon with it. Sizing the disc from the
                 row alone is what collapsed it to a sliver when the art had no intrinsic width. */}
@@ -341,7 +349,9 @@ export function PrestigeBadgeCapsule({
                 ref={discRef}
                 style={discPx ? { width: discPx, height: discPx } : undefined}
                 className={cn(
-                  "prestige-medallion size-14 shrink-0 sm:size-[4.5rem]",
+                  compact
+                    ? "prestige-medallion size-10 shrink-0 sm:size-12"
+                    : "prestige-medallion size-14 shrink-0 sm:size-[4.5rem]",
                   style.liquid === "gold" && "prestige-medallion-gold",
                 )}
                 aria-hidden
@@ -377,7 +387,13 @@ export function PrestigeBadgeCapsule({
                 </span>
                 {/* Breaks between words, never through one (founder, 2026-11-21): at phone width the action column is
                   narrow enough that "registration" used to split as "registratio / n". */}
-                <span className="mt-0.5 block text-[17px] font-extrabold leading-[1.1] text-white break-words sm:text-[20px] sm:leading-[1.05]">
+                <span
+                  className={
+                    compact
+                      ? "mt-0.5 block text-[17px] font-extrabold leading-[1.1] text-white break-words sm:text-[20px] sm:leading-[1.05]"
+                      : "mt-0.5 block text-[17px] font-extrabold leading-[1.1] text-white break-words sm:text-[20px] sm:leading-[1.05]"
+                  }
+                >
                   {badge ? badge.action : "Earn one to start"}
                 </span>
               </span>
@@ -389,7 +405,7 @@ export function PrestigeBadgeCapsule({
                     type="button"
                     aria-label="Open Badge Studio"
                     title="Badge Studio"
-                    className="prestige-icon-button relative z-20 h-9 w-9 shrink-0 self-start text-[#E5E4E2]/80 hover:text-white sm:h-10 sm:w-10"
+                    className={`prestige-icon-button relative z-20 ${compact ? "h-8 w-8" : "h-9 w-9 sm:h-10 sm:w-10"} shrink-0 self-start text-[#E5E4E2]/80 hover:text-white`}
                   >
                     <Sparkles className="h-4 w-4" />
                   </button>
