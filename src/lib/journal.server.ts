@@ -1580,6 +1580,7 @@ export async function listPublicBeats(db: Db, limit = 400) {
     availableFiles: { mp3: boolean; wav: boolean; trackout: boolean };
     storeOwnerType: "cta_label" | "independent";
     isExclusiveSold: boolean;
+    syncStatus: string;
   }[] = [];
   for (const row of rows) {
     const slug = row.public_slug?.trim();
@@ -1609,6 +1610,7 @@ export async function listPublicBeats(db: Db, limit = 400) {
       },
       storeOwnerType: ownerType,
       isExclusiveSold: !!row.is_exclusive_sold,
+      syncStatus: row.sync_status ?? "none",
     });
   }
   return out;

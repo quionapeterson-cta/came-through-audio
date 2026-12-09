@@ -118,6 +118,9 @@ export type StoreBeat = {
   storeOwnerType?: "cta_label" | "independent";
   /** The owner's own address segment, so a card links back to the shelf it sits on ("cta" for the label store). */
   ownerSlug?: string;
+  /** Sync licensing (founder, 2026-12-09): the beat's own status, and whether it is sold exclusively. */
+  syncStatus?: string;
+  isExclusiveSold?: boolean;
 };
 
 /** A producer as the official store lists them, with the shelf their name makes. */
