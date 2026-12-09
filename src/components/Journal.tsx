@@ -138,6 +138,8 @@ import {
   type CoverArtGroupId,
 } from "@/lib/journal-cover-art";
 import { BEAT_GENRES, BEAT_KEYS, BEAT_PRICE_DEFAULTS } from "@/lib/beat-form";
+import { stickerCoverValue, stickerCoverOf } from "@/lib/beat-cover";
+import { BeatCoverPicker } from "@/components/BeatCoverPicker";
 import { BEAT_STORE_PASSES } from "@/lib/plans";
 import { beatStoreAccess, startBeatStoreCheckout } from "@/lib/beat-store.functions";
 import { offerStatusLabel, type BeatOfferStatus } from "@/lib/beat-offers";
@@ -3307,6 +3309,16 @@ function ListBeatDialog({
   // A producer can sell a master already in My Catalog instead of uploading a second copy by hand.
   const [source, setSource] = useState<"upload" | "catalog">("upload");
   const [coverFile, setCoverFile] = useState<File | null>(null);
+  // A sticker picked as the cover instead of an upload, or "" for none (founder, 2026-12-09).
+  const [coverSticker, setCoverSticker] = useState(() => stickerCoverOf(beat?.coverUrl) ?? "");
+  // An edit that opened with a cover and had it cleared: saving removes it. Left alone, the cover stays.
+  const [coverHad, setCoverHad] = useState(!!beat?.coverUrl);
+  const coverCleared = coverHad && !coverFile && !coverSticker;
+  const clearCover = () => {
+    setCoverHad(false);
+    setCoverSticker("");
+    setCoverFile(null);
+  };
   const [isPublic, setIsPublic] = useState(beat?.isPublic ?? true);
   const fnCover = useServerFn(createBeatCoverUpload);
   const fnFileUpload = useServerFn(createBeatFileUpload);
@@ -3537,18 +3549,24 @@ function ListBeatDialog({
               file already on the beat.
             </p>
           </div>
-          <div className="space-y-1">
-            <Label>Cover art (optional)</Label>
-            <Input
-              type="file"
-              accept="image/png,image/jpeg,image/webp"
-              onChange={(e) => setCoverFile(e.target.files?.[0] ?? null)}
-            />
+          <BeatCoverPicker
+            file={coverFile}
+            sticker={coverSticker}
+            onFile={(f) => {
+              setCoverFile(f);
+              setCoverHad(!!f);
+            }}
+            onSticker={(art) => {
+              setCoverSticker(art);
+              setCoverHad(!!art);
+            }}
+            onClear={editing ? clearCover : undefined}
+          />
+          {editing && coverHad && (
             <p className="text-[11px] text-muted-foreground">
-              JPG, PNG or WebP. It is the picture on the beat's own page.
-              {editing ? " Leave it empty to keep the current cover." : ""}
+              Leave it as it is to keep the current cover.
             </p>
-          </div>
+          )}
           <div className="space-y-1 text-sm">
             <label className="flex items-center gap-2">
               <input
@@ -3618,7 +3636,8 @@ function ListBeatDialog({
                   if (error) throw new Error("The preview didn't finish uploading. Try again.");
                   previewKey = target.path;
                 }
-                let coverKey: string | undefined;
+                // A sticker is saved as its own art path; an upload is saved as its key in the bucket.
+                let coverKey: string | undefined = coverSticker ? stickerCoverValue(coverSticker) : undefined;
                 if (coverFile) {
                   const cover = await fnCover({
                     data: {
@@ -3650,6 +3669,8 @@ function ListBeatDialog({
                     requireBuyerProIpi: requiresIpi,
                     isPublished: true,
                     ...(coverKey ? { coverKey } : {}),
+                    // Clearing the picture and the sticker removes the cover; leaving both alone keeps it.
+                    ...(editing && coverCleared ? { coverKey: "" } : {}),
                     isPublic,
                   },
                 });

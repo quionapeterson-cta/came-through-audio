@@ -12,6 +12,7 @@ import {
   type Storefront,
 } from "./beat-store";
 import { beatStorePass } from "./plans";
+import { stickerCoverArt } from "./beat-cover";
 
 /**
  * The beat storefronts' reads and the access pass checkout (founder, 2026-12-08).
@@ -126,6 +127,8 @@ export const getProducerStorefront = createServerFn({ method: "GET" })
         bpm: row.bpm,
         genre: row.genre,
         coverUrl: row.cover_r2_key ? `/beat/${encodeURIComponent(beatSlug)}/cover` : null,
+        // A sticker cover is drawn from its own art path beside the card (founder, 2026-12-09).
+        coverArt: row.cover_r2_key ? stickerCoverArt(row.cover_r2_key) : null,
         nonExclusiveCents: row.non_exclusive_price_cents,
         trackoutCents: row.trackout_price_cents,
         exclusiveCents: row.exclusive_price_cents,

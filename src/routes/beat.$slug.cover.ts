@@ -1,6 +1,13 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { createClient } from "@supabase/supabase-js";
 import { PRODUCER_BEAT_BUCKET } from "@/lib/journal";
+import { resolveArt } from "@/lib/art-url";
+import { stickerCoverArt } from "@/lib/beat-cover";
+
+/** The art bucket's public address, as the build set it. Empty means the app's own public/ copies. */
+const ART_BASE = ((import.meta as { env?: Record<string, string | undefined> }).env?.["VITE_ART_BASE"] ?? "")
+  .trim()
+  .replace(/\/+$/, "");
 
 /**
  * A public beat's cover art at a stable address (founder, 2026-12-07).
@@ -36,6 +43,11 @@ export const Route = createFileRoute("/beat/$slug/cover")({
         if (!row || !row.is_published || !row.is_public || !row.cover_r2_key) {
           return new Response("Not found", { status: 404 });
         }
+
+        // A sticker cover is the app's own art, served from the site, so the card can point straight at it
+        // (founder, 2026-12-09).
+        const sticker = stickerCoverArt(row.cover_r2_key);
+        if (sticker) return Response.redirect(new URL(resolveArt(sticker, ART_BASE), url.origin).href, 302);
 
         const { data: file, error } = await db.storage
           .from(PRODUCER_BEAT_BUCKET)

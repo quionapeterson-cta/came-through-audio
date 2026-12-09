@@ -271,6 +271,14 @@ Script"`), `SIGNATURE_CSS` for the screen, `SIGNATURE_FILE` for the `.ttf` a PDF
   staging passcode's open list** (`__root.tsx`, beside `/share/`): a stranger pasting that link has no passcode, so
   leaving it out dead-ends the one page built to be shared. The gate is `/beat/<slug>` alone — the server read still
   returns `null` for anything not both published and public, so opening the path shares nothing else.
+- **A beat's cover can be a sticker, and the producer still chooses** (founder, 2026-12-09): the cover in "List a
+  beat" stays optional. The producer uploads their own picture, picks any journal sticker (`BeatCoverPicker`), or leaves
+  the beat with no cover, and an edit can remove the one it had. A sticker choice is stored as `~sticker:<art>~` in
+  `cover_r2_key` (`stickerCoverValue` in `src/lib/beat-cover.ts`), never as a bucket key, because the database checks
+  that a cover sits under the owner's own folder; only a path in the sticker set is read back (`stickerCoverArt`). The
+  beat page, the store cards and the form draw it through `ArtImage`, and `/beat/<slug>/cover` redirects to the
+  sticker's own art so a link preview still shows a picture. Never make a sticker cover a badge, a count or a paid
+  feature.
 - **A beat link previews as the beat** (founder, 2026-12-07): the page's `loader` reads the beat before render, so
   `head` (`src/lib/beat-preview.ts`) writes its own `<title>`, `og:`/`twitter:` title, description and cover image —
   a crawler never runs the page's JavaScript. The preview picture is `/beat/<slug>/cover`, a server route that streams

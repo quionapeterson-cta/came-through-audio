@@ -71,6 +71,8 @@ export type StoreBeat = {
   genre: string;
   /** Our own address for the cover, never a signed storage link that expires and leaves a broken card. */
   coverUrl: string | null;
+  /** A sticker cover's art path, when the producer chose a sticker instead of uploading a picture. */
+  coverArt?: string | null;
   nonExclusiveCents: number;
   trackoutCents: number;
   exclusiveCents: number;

@@ -12,6 +12,7 @@ import type {
   ProducerDealMessage,
 } from "./journal-types";
 import { beatShareUrl, beatSlugFrom } from "./beat-links";
+import { stickerCoverArt } from "./beat-cover";
 import { beatLicensePath, beatLicenseToken } from "./beat-license";
 import {
   BEAT_FILES,
@@ -1375,8 +1376,9 @@ async function beatView(db: Db, userId: string, row: ProducerBeat): Promise<Beat
     createdAt: row.created_at,
     slug: row.public_slug ?? "",
     shareUrl: row.public_slug ? beatShareUrl(row.public_slug) : "",
+    // A sticker chosen as the cover is the sticker's own art path, drawn like any other cover (founder, 2026-12-09).
     coverUrl: row.cover_r2_key
-      ? await signed(db, "producer-beats", row.cover_r2_key, ONE_HOUR * 12)
+      ? stickerCoverArt(row.cover_r2_key)
       : null,
     isPublic: !!row.is_public,
     hasMp3: !!row.master_mp3_key,
@@ -1437,6 +1439,8 @@ export async function saveBeat(
     require_buyer_pro_ipi: input.requireBuyerProIpi,
     is_published: input.isPublished,
     ...(input.isPublic === undefined ? {} : { is_public: input.isPublic }),
+    // An empty choice removes the cover; anything else is the upload's key or the sticker's value. The column is a
+    // non-null text that defaults to "", so "no cover" is written as "" (founder, 2026-12-09).
     ...(input.coverKey === undefined ? {} : { cover_r2_key: input.coverKey }),
     // Omitted means "keep what is stored": an edit of the title or a price never wipes a delivered file.
     ...(input.masterMp3Key ? { master_mp3_key: input.masterMp3Key } : {}),
@@ -1445,7 +1449,8 @@ export async function saveBeat(
   };
   if (input.previewKey && !input.previewKey.startsWith(`${userId}/`))
     throw new Error("That preview isn't in your folder.");
-  if (input.coverKey && !input.coverKey.startsWith(`${userId}/`))
+  // A cover is the owner's own upload, or a sticker the app itself offers (founder, 2026-12-09).
+  if (input.coverKey && !input.coverKey.startsWith(`${userId}/`) && !stickerCoverArt(input.coverKey))
     throw new Error("That cover isn't in your folder.");
   for (const key of [input.masterMp3Key, input.masterWavKey, input.trackoutZipKey]) {
     if (key && !key.startsWith(`${userId}/`)) throw new Error("That file isn't in your folder.");
@@ -1510,7 +1515,7 @@ export async function publicBeat(db: Db, slug: string) {
       ? await signed(db, "producer-beats", row.preview_r2_key, ONE_HOUR * 12)
       : null,
     coverUrl: row.cover_r2_key
-      ? await signed(db, "producer-beats", row.cover_r2_key, ONE_HOUR * 12)
+      ? stickerCoverArt(row.cover_r2_key) ?? (await signed(db, "producer-beats", row.cover_r2_key, ONE_HOUR * 12))
       : null,
   };
 }
@@ -1538,6 +1543,8 @@ export async function listPublicBeats(db: Db, limit = 200) {
     bpm: number | null;
     genre: string;
     coverUrl: string | null;
+    /** A sticker cover's art path, when the producer chose a sticker instead of uploading a picture. */
+    coverArt?: string | null;
     nonExclusiveCents: number;
     trackoutCents: number;
     exclusiveCents: number;
@@ -1554,6 +1561,7 @@ export async function listPublicBeats(db: Db, limit = 200) {
       bpm: row.bpm,
       genre: row.genre,
       coverUrl: row.cover_r2_key ? `/beat/${encodeURIComponent(slug)}/cover` : null,
+      coverArt: row.cover_r2_key ? stickerCoverArt(row.cover_r2_key) : null,
       nonExclusiveCents: row.non_exclusive_price_cents,
       trackoutCents: row.trackout_price_cents,
       exclusiveCents: row.exclusive_price_cents,
