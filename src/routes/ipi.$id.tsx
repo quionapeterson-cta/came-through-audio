@@ -72,6 +72,18 @@ async function saveToOwnProfile(userId: string, a: IpiAnswer) {
   if (ob && !ob.legalName?.trim()) saveOnboarding(userId, { ...ob, legalName: a.legal_name });
 }
 
+/** Plain reason the form cannot be sent yet; empty when it can. */
+function sendBlocker(legal: string, pro: string, ipi: string, noPro: boolean): string {
+  if (!legal.trim()) return "Add your legal name.";
+  if (noPro) return "";
+  const digits = ipi.replace(/\D/g, "");
+  if (!pro && !digits) return 'Choose your PRO and add your IPI, or tick "I\'m not in a PRO yet".';
+  if (!pro) return 'Choose your PRO, or tick "I\'m not in a PRO yet".';
+  if (!digits) return 'Add your IPI name number, or tick "I\'m not in a PRO yet".';
+  if (!/^\d{9,11}$/.test(digits)) return "Your IPI name number is 9 to 11 digits.";
+  return "";
+}
+
 function IpiPage() {
   const { id } = Route.useParams();
   const { user, loading } = useAuth();
@@ -82,6 +94,8 @@ function IpiPage() {
   const [ipi, setIpi] = useState("");
   const [noPro, setNoPro] = useState(false);
   const [busy, setBusy] = useState(false);
+  // Shown under the button after a Send that could not go out, so the reason stays in view.
+  const [showBlocker, setShowBlocker] = useState(false);
   const grantTrial = useServerFn(grantCollaboratorTrial);
 
   const load = () => {
@@ -119,12 +133,9 @@ function IpiPage() {
       ipi: noPro ? "" : ipi.replace(/\D/g, ""),
       no_pro: noPro,
     };
-    if (!a.legal_name) {
-      toast.error("Add your legal name.");
-      return;
-    }
-    if (!noPro && (!a.pro || !/^\d{9,11}$/.test(a.ipi))) {
-      toast.error('Choose your PRO and add your 9–11 digit IPI, or tick "I\'m not in a PRO yet".');
+    const blocker = sendBlocker(legal, pro, ipi, noPro);
+    if (blocker) {
+      setShowBlocker(true);
       return;
     }
     setBusy(true);
@@ -140,6 +151,7 @@ function IpiPage() {
     }
   }
 
+  const blocker = sendBlocker(legal, pro, ipi, noPro);
   const songs = invite?.songs ?? [];
   return (
     <div className="min-h-screen bg-background text-foreground">
@@ -240,7 +252,10 @@ function IpiPage() {
                 </span>
                 <Input
                   value={legal}
-                  onChange={(e) => setLegal(e.target.value)}
+                  onChange={(e) => {
+                    setLegal(e.target.value);
+                    setShowBlocker(false);
+                  }}
                   autoComplete="name"
                 />
               </label>
@@ -248,7 +263,10 @@ function IpiPage() {
                 <input
                   type="checkbox"
                   checked={noPro}
-                  onChange={(e) => setNoPro(e.target.checked)}
+                  onChange={(e) => {
+                    setNoPro(e.target.checked);
+                    setShowBlocker(false);
+                  }}
                   className="h-4 w-4 accent-primary"
                 />
                 I'm not in a PRO yet
@@ -259,7 +277,14 @@ function IpiPage() {
                     <span className="flex items-center gap-1 font-medium">
                       PRO affiliation <InfoTip term="pro" />
                     </span>
-                    <ProSelect value={pro} onChange={setPro} id="ipi-pro" />
+                    <ProSelect
+                      value={pro}
+                      onChange={(v) => {
+                        setPro(v);
+                        setShowBlocker(false);
+                      }}
+                      id="ipi-pro"
+                    />
                   </div>
                   <label className="block space-y-1 text-sm">
                     <span className="flex items-center gap-1 font-medium">
@@ -267,7 +292,10 @@ function IpiPage() {
                     </span>
                     <Input
                       value={ipi}
-                      onChange={(e) => setIpi(e.target.value)}
+                      onChange={(e) => {
+                        setIpi(e.target.value);
+                        setShowBlocker(false);
+                      }}
                       inputMode="numeric"
                       placeholder="9 to 11 digits"
                     />
@@ -281,10 +309,22 @@ function IpiPage() {
                 Only {invite.artist_name || "your co-writer"} sees what you send. It's used to
                 register these songs and is never published or added to the music files.
               </p>
-              <Button disabled={busy} onClick={() => void send()}>
-                {busy && <Loader2 className="animate-spin" />}Send to{" "}
-                {invite.artist_name || "your co-writer"}
-              </Button>
+              <div className="space-y-2">
+                <Button
+                  disabled={busy}
+                  aria-describedby={showBlocker && blocker ? "ipi-send-blocker" : undefined}
+                  title={blocker || undefined}
+                  onClick={() => void send()}
+                >
+                  {busy && <Loader2 className="animate-spin" />}Send to{" "}
+                  {invite.artist_name || "your co-writer"}
+                </Button>
+                {showBlocker && blocker && (
+                  <p id="ipi-send-blocker" role="alert" className="text-sm font-medium text-destructive">
+                    {blocker}
+                  </p>
+                )}
+              </div>
             </div>
           </div>
         )}
