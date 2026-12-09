@@ -1154,7 +1154,7 @@ export function producerPaperPresets(): PdfTemplate[] {
         ),
         clauseBlock(
           "1. Exclusive engagement",
-          "During the Term, Producer signs exclusively to CTA as a producer and may not sign a producer, production, or label agreement with another record label. Every Beat created during the Term is delivered to CTA with tracked-out stems (24-bit/44.1kHz WAV), a mixed 2-track WAV, and a sample/loop disclosure log.",
+          "During the Term, Producer signs exclusively to CTA as a producer and may not sign a producer, production, or label agreement with another record label. Every Beat created during the Term is delivered to CTA with the files listed in Clause 8.",
         ),
         clauseBlock(
           "2. Permanent instrumental master ownership (no reversion)",
