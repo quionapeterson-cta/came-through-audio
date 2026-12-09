@@ -120,6 +120,8 @@ function PublicBeatPage() {
   const returnedOrder = useRef<{ orderId: string; sessionId: string | null } | null>(null);
   const confirmTried = useRef(false);
   const [confirmed, setConfirmed] = useState(false);
+  // Stripe answered, and the answer was not "paid": the banner says so instead of claiming the checkout went through.
+  const [confirmRefused, setConfirmRefused] = useState(false);
   const fnConfirm = useServerFn(confirmBeatOrder);
   useEffect(() => {
     const url = new URL(window.location.href);
@@ -145,12 +147,12 @@ function PublicBeatPage() {
         : { orderId: returned.orderId },
     })
       .then((result) => {
-        if (!result.paid) return;
+        if (!result.paid) return setConfirmRefused(true);
         setConfirmed(true);
         toast.success("Payment confirmed. Your license and downloads are in your journal.");
       })
       // The webhook records the same payment, so a refusal here is not a lost purchase: the banner still explains it.
-      .catch(() => undefined);
+      .catch(() => setConfirmRefused(true));
   }, [user?.id, loading]); // eslint-disable-line react-hooks/exhaustive-deps
   // Which lease's terms are open, so a buyer can read what they are paying for before signing in (founder, 2026-12-07).
   const [termsTier, setTermsTier] = useState<BeatTier | null>(null);
@@ -276,7 +278,9 @@ function PublicBeatPage() {
                     ? "Checkout was cancelled and nothing was charged. The beat is still here when you're ready."
                     : confirmed
                       ? "Payment confirmed. Stripe pays the producer directly, and your licence and downloads are in your journal and your email."
-                      : "Checkout complete. Stripe pays the producer directly, and your licence and downloads appear in your journal as soon as the payment is confirmed."}
+                      : confirmRefused
+                        ? "Stripe has not confirmed this payment yet. If the card was charged, your licence and downloads unlock in your journal as soon as Stripe reports it."
+                        : "Stripe is confirming your payment. Your licence and downloads appear in your journal as soon as it clears."}
                 </p>
               ) : null}
 
