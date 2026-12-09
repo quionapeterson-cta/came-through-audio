@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { BrandLogo } from "@/components/BrandLogo";
 import { Button } from "@/components/ui/button";
 import { getProducerStorefront } from "@/lib/beat-store.functions";
-import { StoreNotFound } from "@/routes/store";
+import { StoreNotFound } from "@/components/StoreNotFound";
 import {
   producerStoreTitle,
   producerStoreUrl,

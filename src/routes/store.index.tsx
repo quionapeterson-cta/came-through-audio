@@ -15,7 +15,16 @@ import {
 } from "@/lib/beat-store";
 import { formatCents } from "@/lib/journal";
 
-export const Route = createFileRoute("/store")({
+/**
+ * The official storefront (founder, 2026-12-07; branded 2026-12-08): every producer's published and public beats on one
+ * page. The signed roster is named first, and each producer links to their own shelf at `/store/<slug>`. A card opens
+ * the beat's own `/beat/<slug>` page to listen and license, so a shared beat link keeps working.
+ *
+ * This is the index route (`/store`). The shelf is its own route (`store.$producerSlug.tsx`), and neither is the other's
+ * parent: a `store.tsx` parent that renders this page instead of an `<Outlet />` swallowed the shelf, so a producer's own
+ * link showed the official store (founder, 2026-12-09).
+ */
+export const Route = createFileRoute("/store/")({
   /** Read on the server, so the master link previews and the page arrives with its shelf already on it. */
   loader: () => listStoreBeats(),
   head: () => ({
@@ -39,35 +48,6 @@ export const Route = createFileRoute("/store")({
   }),
   component: StorePage,
 });
-
-/**
- * The official storefront (founder, 2026-12-07; branded 2026-12-08): every producer's published and public beats on one
- * page. The signed roster is named first, and each producer links to their own shelf at `/store/<slug>`. A card opens
- * the beat's own `/beat/<slug>` page to listen and license, so a shared beat link keeps working.
- */
-/** A shared "no such shelf" card, so an old producer link still lands on a branded page. */
-export function StoreNotFound() {
-  return (
-    <main className="min-h-screen bg-[#0b0b0b] px-4 py-10 text-white sm:py-14">
-      <div className="mx-auto w-full max-w-2xl">
-        <div className="flex justify-center">
-          <BrandLogo />
-        </div>
-        <div className="mt-10 rounded-3xl border border-white/15 bg-[#111] p-8 text-center">
-          <h1 className="text-2xl font-black">This shelf isn&apos;t here</h1>
-          <p className="mt-2 text-sm text-white/70">
-            The producer&apos;s name may have changed, or the link is older than their store.
-          </p>
-          <Link to="/store" className="mt-6 inline-block">
-            <Button className="bg-[#004AAD] text-white hover:bg-[#004AAD]/90">
-              Open the official beat store
-            </Button>
-          </Link>
-        </div>
-      </div>
-    </main>
-  );
-}
 
 function StorePage() {
   const { beats, producers } = Route.useLoaderData();
