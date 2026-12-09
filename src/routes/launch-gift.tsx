@@ -5,6 +5,7 @@ import { Check, Gift, Loader2, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { BrandLogo } from "@/components/BrandLogo";
 import { SignupCard } from "@/components/SignupCard";
+import { FirstRunSetup } from "@/components/FirstRunSetup";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
@@ -80,6 +81,8 @@ function LaunchGiftPage() {
 
   return (
     <div className="min-h-screen bg-ink text-ink-foreground">
+      {/* A signer who just created an account stays on this page, so the setup walkthrough opens here. */}
+      <FirstRunSetup userId={user?.id} />
       <header className="mx-auto flex max-w-5xl items-center justify-between px-6 py-5">
         <BrandLogo />
         <Link

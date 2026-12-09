@@ -66,7 +66,13 @@ export function useBadgeStates(userId: string | undefined) {
       art: art[badge.id],
     }));
   }, [query.data]);
-  return { ...query, states, unseen: states.filter((s) => s.earned && !s.earned.seenAt) };
+  return {
+    ...query,
+    states,
+    // undefined while the check is in flight, so a Free member never sees the upgrade note flash on a paid account.
+    awarded: query.data?.awarded,
+    unseen: states.filter((s) => s.earned && !s.earned.seenAt),
+  };
 }
 
 /** The art for one earning: the user's pick for badges with choices, otherwise the badge's own art. */
@@ -117,7 +123,7 @@ export function BadgeWatcher({
   artist?: string | undefined;
   eagle?: boolean | undefined;
 }) {
-  const { unseen: waiting, isFetched } = useBadgeStates(userId);
+  const { unseen: waiting, isFetched, awarded } = useBadgeStates(userId);
   const arrived = useRef(false);
   const [queue, setQueue] = useState<BadgeState[]>([]);
   const [summary, setSummary] = useState<BadgeState[]>([]);
@@ -173,6 +179,9 @@ export function BadgeWatcher({
     );
     setSummary([]);
   }
+
+  // Free accounts are not awarded badges (founder, 2026-12-09), so there is nothing to celebrate.
+  if (awarded === false) return null;
 
   const current = queue[0];
   return (
@@ -389,9 +398,10 @@ export function NextBadgeHint({
   collections: CollectionId[];
   className?: string;
 }) {
-  const { states } = useBadgeStates(userId);
+  const { states, awarded } = useBadgeStates(userId);
   const prefs = badgePrefs(loadOnboarding(userId));
-  if (!prefs.hints) return null;
+  // A Free account earns no badges, so a next-badge bar would point at nothing (founder, 2026-12-09).
+  if (!prefs.hints || awarded === false) return null;
   const next = states
     .filter(
       (s) =>
@@ -474,12 +484,27 @@ export function BadgeShelf({
   /** Sets an earned founder badge as the profile picture, right from its shelf group. */
   onUsePicture?: ((src: string) => void) | undefined;
 }) {
-  const { states, isLoading, isError } = useBadgeStates(userId);
+  const { states, isLoading, isError, awarded } = useBadgeStates(userId);
   const prefs = badgePrefs(loadOnboarding(userId));
   if (isLoading) return <p className="text-sm text-muted-foreground">Loading your badges…</p>;
   if (isError)
     return (
       <p className="text-sm text-destructive">Couldn't load your badges. Refresh to try again.</p>
+    );
+  // Free accounts are not awarded badges, but they can still wear one as their picture (founder, 2026-12-09). Say so
+  // here instead of showing dozens of locked tiles that will never open on this plan.
+  if (awarded === false && !states.some((s) => s.earned))
+    return (
+      <div className="space-y-3 rounded-xl border border-border bg-muted/40 p-5">
+        <p className="text-sm font-semibold">Badges start on Catalog Plus</p>
+        <p className="text-sm text-muted-foreground">
+          A Free account can still use a badge as its profile picture — pick one in Edit profile. Earned
+          awards begin with Catalog Plus, and a badge you earn is never taken away.
+        </p>
+        <Button asChild size="sm">
+          <Link to="/plans">See the plans</Link>
+        </Button>
+      </div>
     );
   // The founder's own four get their own group first (founder, 2026-11-28). Left in the "Your account" group they sat
   // among dozens of milestones and looked missing after a claim.

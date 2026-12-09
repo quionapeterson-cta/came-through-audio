@@ -1,13 +1,32 @@
 import { describe, expect, it } from "vitest";
 import {
   BADGES,
+  BADGE_MIN_TIER,
   BADGE_TAB,
   BADGE_TABS,
   METRIC_UNIT,
   badgeTab,
+  badgesAwarded,
   badgesInTab,
   limitText,
 } from "@/lib/badges";
+
+// Badges are awarded from Catalog Plus up (founder, 2026-12-09). A Free account may still wear one as its picture, so
+// the rule lives in one place and the shelf and the server read it from there.
+describe("who is awarded badges", () => {
+  it("starts at Catalog Plus and never awards a Free account", () => {
+    expect(BADGE_MIN_TIER).toBe("plus");
+    expect(badgesAwarded("free")).toBe(false);
+    expect(badgesAwarded(null)).toBe(false);
+    expect(badgesAwarded(undefined)).toBe(false);
+  });
+
+  it("awards every paid tier, including a live trial's own tier", () => {
+    expect(badgesAwarded("plus")).toBe(true);
+    expect(badgesAwarded("collaborate")).toBe(true);
+    expect(badgesAwarded("management")).toBe(true);
+  });
+});
 
 // A goal is not a limit (founder, 2026-11-21): only a badge that declares a real ceiling prints a fraction.
 describe("limitText", () => {

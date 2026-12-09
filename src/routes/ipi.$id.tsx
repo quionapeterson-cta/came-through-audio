@@ -7,6 +7,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { BrandLogo } from "@/components/BrandLogo";
 import { SignupCard } from "@/components/SignupCard";
+import { FirstRunSetup } from "@/components/FirstRunSetup";
 import { ProSelect } from "@/components/ProSelect";
 import { InfoTip } from "@/components/InfoTip";
 import { Button } from "@/components/ui/button";
@@ -142,6 +143,8 @@ function IpiPage() {
   const songs = invite?.songs ?? [];
   return (
     <div className="min-h-screen bg-background text-foreground">
+      {/* A co-writer who just created an account stays on this page, so the setup walkthrough opens here. */}
+      <FirstRunSetup userId={user?.id} />
       <header className="bg-ink text-ink-foreground">
         <div className="mx-auto flex max-w-5xl items-center justify-between px-6 py-4">
           <BrandLogo />

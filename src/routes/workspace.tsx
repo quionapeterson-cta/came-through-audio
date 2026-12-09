@@ -1090,11 +1090,14 @@ function Workspace() {
                   <WorkspaceReminderHeaderActions />
                 </div>
               </div>
-              <PrestigeBadgeCapsule
-                userId={user.id}
-                tab={TAB_BADGES[tab] ?? "catalog"}
-                className="col-span-full justify-self-center xl:col-span-1"
-              />
+              {/* Badges are awarded from Catalog Plus up (founder, 2026-12-09), so a Free account has no capsule. */}
+              {hasTier(tier, "plus") && (
+                <PrestigeBadgeCapsule
+                  userId={user.id}
+                  tab={TAB_BADGES[tab] ?? "catalog"}
+                  className="col-span-full justify-self-center xl:col-span-1"
+                />
+              )}
             </div>
             {/* Full-width, directly under the artist-name header; it stays until opened, snoozed or completed. */}
             <WorkspaceReminderStrip />

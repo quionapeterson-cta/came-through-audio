@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  activeSubTier,
   assistanceFees,
   assistanceItems,
   assistanceTotal,
@@ -43,6 +44,23 @@ describe("plans", () => {
     expect(tierFromPrice("catalog_collaborate_yearly")).toBe("collaborate");
     expect(hasTier("plus", "collaborate")).toBe(false);
     expect(hasTier("management", "collaborate")).toBe(true);
+  });
+
+  // A free 30-day trial is a live subscription, so it holds the plan from the day they sign up (founder, 2026-12-09).
+  it("reads a live trial as its plan, and an ended one as Free", () => {
+    const later = new Date(Date.now() + 30 * 24 * 3600 * 1000).toISOString();
+    const past = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
+    expect(
+      activeSubTier([
+        { price_id: "catalog_collaborate_yearly", status: "trialing", current_period_end: later },
+      ]),
+    ).toBe("collaborate");
+    expect(
+      activeSubTier([
+        { price_id: "catalog_collaborate_yearly", status: "trialing", current_period_end: past },
+      ]),
+    ).toBe("free");
+    expect(activeSubTier(null)).toBe("free");
   });
 });
 

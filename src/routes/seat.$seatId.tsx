@@ -4,6 +4,7 @@ import { Check, Loader2, Music4, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
 import { SignupCard } from "@/components/SignupCard";
+import { FirstRunSetup } from "@/components/FirstRunSetup";
 import { BrandLogo } from "@/components/BrandLogo";
 import { Button } from "@/components/ui/button";
 import { TIER_LABEL } from "@/lib/plans";
@@ -70,6 +71,8 @@ function SeatPage() {
 
   return (
     <div className="min-h-screen bg-ink text-ink-foreground">
+      {/* An invited artist who just created an account stays on this page, so the setup walkthrough opens here. */}
+      <FirstRunSetup userId={user?.id} />
       <header className="mx-auto flex max-w-5xl items-center justify-between px-6 py-5">
         <BrandLogo />
         <Link

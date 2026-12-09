@@ -15,6 +15,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { BrandLogo } from "@/components/BrandLogo";
 import { SignupCard } from "@/components/SignupCard";
+import { FirstRunSetup } from "@/components/FirstRunSetup";
 import { StarSky } from "@/components/StarSky";
 import { BadgeWatcher } from "@/components/Badges";
 import { SIGNATURE_CSS } from "@/lib/signature-font";
@@ -605,6 +606,8 @@ function AccountSigning() {
         />
       )}
       {user && <BadgeWatcher userId={user.id} />}
+      {/* A signer who just created an account stays on this page, so the setup walkthrough opens here. */}
+      <FirstRunSetup userId={user?.id} />
       {loading ? (
         <Loader2 className="mx-auto h-6 w-6 animate-spin text-primary" />
       ) : !user ? (

@@ -106,6 +106,22 @@ export function isActiveSub(
   return false;
 }
 
+/**
+ * The best tier a member's own subscription rows hold, read the way the page reads them, so a live trial counts. The
+ * database's `user_tier` leaves a trial out of the plan, and a trial member is on Catalog & Collaborate from the day they
+ * sign up (founder, 2026-12-09).
+ */
+export function activeSubTier(
+  rows:
+    | { price_id: string; status: string; current_period_end: string | null }[]
+    | null
+    | undefined,
+): Tier {
+  return (rows ?? [])
+    .filter((r) => isActiveSub(r))
+    .reduce<Tier>((best, r) => highestTier(best, tierFromPrice(r.price_id)), "free");
+}
+
 export type PlanTier = { tier: Tier; price: string; monthly: string; priceId?: string };
 
 /** A yearly price read as a monthly one, in the same "about" wording the plan cards use. */

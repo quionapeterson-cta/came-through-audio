@@ -5,6 +5,17 @@
  */
 
 import { artUrl } from "@/lib/art-url";
+import { hasTier, type Tier as PlanTier } from "@/lib/plans";
+
+/**
+ * Badges are awarded from Catalog Plus up (founder, 2026-12-09). A Free account may still wear a badge as its profile
+ * picture, and it keeps every badge it earned on a paid plan; it just is not awarded a new one while it is Free.
+ */
+export const BADGE_MIN_TIER: PlanTier = "plus";
+
+/** Is this tier awarded badges? Read by the server check and by the shelf that explains the rule. */
+export const badgesAwarded = (tier: PlanTier | null | undefined) =>
+  hasTier(tier ?? "free", BADGE_MIN_TIER);
 
 export type Tier = "standard" | "instant" | "mega" | "ultimate";
 export const TIER_LABEL: Record<Tier, string> = {
