@@ -13,6 +13,7 @@ let builder: {
   setAppId: ReturnType<typeof vi.fn>;
   setOrigin: ReturnType<typeof vi.fn>;
   enableFeature: ReturnType<typeof vi.fn>;
+  setRelayUrl: ReturnType<typeof vi.fn>;
 };
 
 beforeEach(() => {
@@ -36,6 +37,7 @@ beforeEach(() => {
     setOrigin = vi.fn(() => this);
     setTitle() { return this; }
     enableFeature = vi.fn(() => this);
+    setRelayUrl = vi.fn(() => this);
     setCallback(cb: (r: PickerReply) => void) { this.callback = cb; return this; }
     build() { return { setVisible: () => this.callback(reply) }; }
   }
@@ -106,6 +108,12 @@ describe("Google Drive audio selection", () => {
     const drive = await configured();
     reply = { action: "cancel" };
     expect(await drive.pickFromDrive("audio/mpeg")).toEqual([]);
+  });
+
+  it("loads Google's window on a page of this site, not a blank one", async () => {
+    const drive = await configured();
+    await drive.pickFromDrive("audio/mpeg");
+    expect(builder.setRelayUrl).toHaveBeenCalledWith(`${window.location.origin}/drive-picker.html`);
   });
 
   it("enables multiple selection only for an upload area that accepts multiple files", async () => {

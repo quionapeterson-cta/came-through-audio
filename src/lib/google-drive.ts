@@ -59,6 +59,8 @@ type PickerBuilder = {
   enableFeature: (f: string) => PickerBuilder;
   setTitle: (t: string) => PickerBuilder;
   setOrigin: (origin: string) => PickerBuilder;
+  /** The page Google's own iframe loads. */
+  setRelayUrl?: (url: string) => PickerBuilder;
   build: () => { setVisible: (v: boolean) => void };
 };
 
@@ -148,6 +150,13 @@ async function driveToken(clientId: string): Promise<string> {
 type GoogleTokenClient = { requestAccessToken: () => void };
 
 /**
+ * Google's window draws itself inside an iframe that loads a page of its own. Given an `about:blank` page, it shows the
+ * blank page itself, so the screen behind it turns white (founder, 2026-12-10). The iframe gets a real address on this
+ * site instead, which the app answers with one empty page.
+ */
+const DRIVE_PICKER_PAGE = "/drive-picker.html";
+
+/**
  * Open the Google Picker for files of the given types and resolve with what was picked (an empty list when the person
  * closes it). `mimes` are Drive mime types, e.g. "audio/mpeg,audio/wav,application/zip".
  */
@@ -185,6 +194,7 @@ export async function pickFromDrive(mimes: string, title = "Pick a file from you
         resolve(docs);
       });
     if (multiple) builder.enableFeature(picker.Feature.MULTISELECT_ENABLED);
+    builder.setRelayUrl?.(`${window.location.origin}${DRIVE_PICKER_PAGE}`);
     builder.build().setVisible(true);
   });
 }

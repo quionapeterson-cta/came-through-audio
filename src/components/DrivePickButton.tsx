@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { FolderOpen, Loader2 } from "lucide-react";
 import { toast } from "sonner";
@@ -33,6 +33,7 @@ export function DrivePickButton({
   const [busy, setBusy] = useState(false);
   const [ready, setReady] = useState(false);
   const [setup, setSetup] = useState<string | null>(null);
+  const button = useRef<HTMLButtonElement>(null);
   const getConfig = useServerFn(getGoogleDriveConfig);
   useEffect(() => {
     let active = true;
@@ -49,8 +50,26 @@ export function DrivePickButton({
   const pick = async () => {
     setBusy(true);
     setSetup(null);
+    /*
+     * Google's sign-in window opens from a button that lives in an iframe on a page of its own, so Google sends the page
+     * behind it back to the top and the Drive button drops out of sight (founder, 2026-12-10: "the background goes
+     * transparent white and drops to the bottom"). The page's place and the button's place on the screen are kept here,
+     * and put back when Google's window has taken the answer and a file has arrived.
+     */
+    const scrollY = window.scrollY;
+    const wasTop = button.current?.getBoundingClientRect().top;
+    const hold = () => {
+      if (Math.abs(window.scrollY - scrollY) < 2) return;
+      window.scrollTo({ top: scrollY, behavior: "instant" });
+      if (wasTop != null && button.current) {
+        const now = button.current.getBoundingClientRect().top;
+        const drift = wasTop - now;
+        if (Math.abs(drift) > 2) window.scrollTo({ top: window.scrollY + drift, behavior: "instant" });
+      }
+    };
     try {
       const picked = await pickFromDrive(mimes, "Choose audio from Google Drive", multiple);
+      hold();
       if (!picked.length) return;
       const files: File[] = [];
       for (const item of picked.slice(0, multiple ? 40 : 1)) {
@@ -62,12 +81,14 @@ export function DrivePickButton({
       if (error instanceof DriveSetupError) setSetup(error.message);
       else toast.error(error instanceof Error ? error.message : "Google Drive didn't finish that file.");
     } finally {
+      hold();
       setBusy(false);
     }
   };
   return (
     <div className="flex flex-col items-start gap-1">
       <Button
+        ref={button}
         type="button"
         size={size}
         variant="outline"
