@@ -8,13 +8,13 @@
  * Two values come from the founder's Google Cloud project, set as build variables (Vite exposes `VITE_` ones):
  *   VITE_GOOGLE_API_KEY   an API key with the Google Picker API enabled (no restriction on it, or the site's domain).
  *   VITE_GOOGLE_CLIENT_ID an OAuth web client id whose authorized origin is the site (and http://localhost:8080 for the
- *                         dev server), with the "https://www.googleapis.com/auth/drive.readonly" scope on the consent
+ *                         dev server), with the "https://www.googleapis.com/auth/drive.file" scope on the consent
  *                         screen.
  * Until both are set, `drivePickerReady` is false and no Drive button is drawn, so a half-set key never shows a dead
  * button.
  */
 
-export const GOOGLE_DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.readonly";
+export const GOOGLE_DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";
 
 /** The largest file Drive will hand us in one read is far above these, so the app's own limits are the rule. */
 export const DRIVE_DOWNLOAD_CHUNK_BYTES = 8 * 1024 * 1024;
@@ -33,7 +33,7 @@ type GoogleWindow = Window & {
       PickerBuilder: new () => PickerBuilder;
       ViewId: { DOCS: string };
       DocsView: new (viewId?: string) => DocsView;
-      Action: { PICKED: string };
+      Action: { PICKED: string; CANCEL: string };
       Feature: { MULTISELECT_ENABLED: string };
       Response: { ACTION: string; DOCUMENTS: string };
     };
@@ -48,13 +48,21 @@ type PickerBuilder = {
   setCallback: (cb: (r: { action: string; docs: { id: string; name: string; mimeType: string; sizeBytes?: string }[] }) => void) => PickerBuilder;
   enableFeature: (f: string) => PickerBuilder;
   setTitle: (t: string) => PickerBuilder;
+  setOrigin: (origin: string) => PickerBuilder;
   build: () => { setVisible: (v: boolean) => void };
 };
 
-function config(): { apiKey: string; clientId: string } | null {
+type DriveConfig = { apiKey: string; clientId: string };
+let runtimeConfig: DriveConfig | null = null;
+
+export function configureDrivePicker(value: DriveConfig | null): void {
+  runtimeConfig = value;
+}
+
+function config(): DriveConfig | null {
   const apiKey = import.meta.env["VITE_GOOGLE_API_KEY"] as string | undefined;
   const clientId = import.meta.env["VITE_GOOGLE_CLIENT_ID"] as string | undefined;
-  if (!apiKey || !clientId) return null;
+  if (!apiKey || !clientId) return runtimeConfig;
   return { apiKey, clientId };
 }
 
@@ -72,7 +80,11 @@ function loadScript(src: string): Promise<void> {
     el.src = src;
     el.async = true;
     el.onload = () => resolve();
-    el.onerror = () => reject(new Error("Google Drive could not be loaded. Check the connection and try again."));
+    el.onerror = () => {
+      scripts.delete(src);
+      el.remove();
+      reject(new Error("Google Drive could not be loaded. Check the connection and try again."));
+    };
     document.head.appendChild(el);
   });
   scripts.set(src, next);
@@ -81,13 +93,23 @@ function loadScript(src: string): Promise<void> {
 
 let tokenCache: { token: string; expiresAt: number } | null = null;
 
+/** Load before the tap so Google can open its sign-in window inside the user gesture. */
+export async function prepareDrivePicker(): Promise<void> {
+  await Promise.all([
+    loadScript("https://accounts.google.com/gsi/client"),
+    loadScript("https://apis.google.com/js/api.js"),
+  ]);
+}
+
 /**
  * Ask Google for a read-only Drive token. A token already held is reused until a minute before it expires, so a person
  * picking a master and then a trackout ZIP sees one Google window, not two.
  */
 async function driveToken(clientId: string): Promise<string> {
   if (tokenCache && tokenCache.expiresAt > Date.now() + 60_000) return tokenCache.token;
-  await loadScript("https://accounts.google.com/gsi/client");
+  if (!(window as unknown as { google?: { accounts?: unknown } }).google?.accounts) {
+    await loadScript("https://accounts.google.com/gsi/client");
+  }
   const g = (window as unknown as { google?: { accounts?: { oauth2?: { initTokenClient: (c: unknown) => GoogleTokenClient } } } })
     .google;
   const oauth2 = g?.accounts?.oauth2;
@@ -114,7 +136,7 @@ type GoogleTokenClient = { requestAccessToken: () => void };
  * Open the Google Picker for files of the given types and resolve with what was picked (an empty list when the person
  * closes it). `mimes` are Drive mime types, e.g. "audio/mpeg,audio/wav,application/zip".
  */
-export async function pickFromDrive(mimes: string, title = "Pick a file from your Drive"): Promise<PickedDriveFile[]> {
+export async function pickFromDrive(mimes: string, title = "Pick a file from your Drive", multiple = false): Promise<PickedDriveFile[]> {
   const cfg = config();
   if (!cfg) throw new Error("Google Drive isn't set up yet.");
   const token = await driveToken(cfg.clientId);
@@ -133,10 +155,12 @@ export async function pickFromDrive(mimes: string, title = "Pick a file from you
       .addView(view)
       .setOAuthToken(token)
       .setDeveloperKey(cfg.apiKey)
-      .setAppId(cfg.clientId.replace(/\.apps\.googleusercontent\.com$/, ""))
+      .setAppId(cfg.clientId.split("-")[0] ?? "")
+      .setOrigin(window.location.origin)
       .setTitle(title)
       .setCallback((r) => {
-        if (r.action !== picker.Response.ACTION && r.action !== picker.Action.PICKED) return;
+        if (r.action === picker.Action.CANCEL) { resolve([]); return; }
+        if (r.action !== picker.Action.PICKED) return;
         const docs = (r.docs ?? []).map((d) => ({
           id: d.id,
           name: d.name,
@@ -145,7 +169,7 @@ export async function pickFromDrive(mimes: string, title = "Pick a file from you
         }));
         resolve(docs);
       });
-    builder.enableFeature(picker.Feature.MULTISELECT_ENABLED);
+    if (multiple) builder.enableFeature(picker.Feature.MULTISELECT_ENABLED);
     builder.build().setVisible(true);
   });
 }

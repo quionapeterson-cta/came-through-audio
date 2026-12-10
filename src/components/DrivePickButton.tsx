@@ -1,8 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useServerFn } from "@tanstack/react-start";
 import { FolderOpen, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { downloadDriveFile, drivePickerReady, pickFromDrive } from "@/lib/google-drive";
+import { configureDrivePicker, downloadDriveFile, drivePickerReady, pickFromDrive, prepareDrivePicker } from "@/lib/google-drive";
+import { getGoogleDriveConfig } from "@/lib/google-drive.functions";
 
 /** Drive's own types for the files this app takes: MP3, WAV and a ZIP of the trackout stems. */
 export const DRIVE_AUDIO_MIMES = "audio/mpeg,audio/wav,audio/x-wav,application/zip,application/x-zip-compressed";
@@ -29,11 +31,24 @@ export function DrivePickButton({
   size?: "default" | "sm";
 }) {
   const [busy, setBusy] = useState(false);
-  if (!drivePickerReady()) return null;
+  const [ready, setReady] = useState(false);
+  const getConfig = useServerFn(getGoogleDriveConfig);
+  useEffect(() => {
+    let active = true;
+    const prepare = async () => {
+      if (!drivePickerReady()) configureDrivePicker(await getConfig());
+      if (!drivePickerReady()) return;
+      await prepareDrivePicker();
+      if (active) setReady(true);
+    };
+    void prepare().catch(() => { /* Existing local upload remains available. */ });
+    return () => { active = false; };
+  }, [getConfig]);
+  if (!ready) return null;
   const pick = async () => {
     setBusy(true);
     try {
-      const picked = await pickFromDrive(mimes);
+      const picked = await pickFromDrive(mimes, "Choose audio from Google Drive", multiple);
       if (!picked.length) return;
       const files: File[] = [];
       for (const item of picked.slice(0, multiple ? 40 : 1)) {
