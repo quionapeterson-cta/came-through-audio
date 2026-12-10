@@ -92,9 +92,9 @@ export async function journalCheckoutCompleted(session: Stripe.Checkout.Session)
     return true;
   }
   await recordOrderPaid(db, orderId, intent, session.id);
-  // A beat sale is a direct charge on the producer's connected account (founder, 2026-12-08): the money is already the
-  // producer's and Came Through Audio takes 0%, so there is no second transfer to make. The order is simply marked paid,
-  // which is also what unlocks the buyer's downloads (recordOrderPaid issued them with the licence email above).
+  // The split is read from the order, never from the browser (founder, 2026-12-10): a destination charge already sent the
+  // producer's net to their account, and a direct charge is already theirs. The row keeps what CTA kept, so the ledger
+  // reads the same whichever way the payment arrived.
   try {
     const { markDirectOrderPaid } = await import("./payouts.server");
     await markDirectOrderPaid(db, orderId);

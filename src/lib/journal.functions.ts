@@ -1135,6 +1135,13 @@ async function beatCheckout(input: {
     `${back}${back.includes("?") ? "&" : "?"}checkout=${status}&order=${input.orderId}${
       status === "success" ? "&session_id={CHECKOUT_SESSION_ID}" : ""
     }`;
+  // Which Stripe account takes the charge (founder, 2026-12-10). The house owner's own sale settles to CTA, so it is a
+  // platform charge with everything transferred to the house account. A signed producer's 25% is a destination charge:
+  // the platform takes the card and the application fee, then sends the producer's net to their connected account.
+  // Independents, and the two non-exclusive tiers, stay a direct charge on the producer's own account with no fee.
+  const houseSale = routing.owner.is_house_owner && routing.split.chargeAccount !== "connect";
+  const destination = routing.split.payoutMode === "settled_connect_split" && routing.split.applicationFeeCents > 0;
+  const platformCharge = houseSale || destination;
   const session = await stripe.checkout.sessions.create({
     mode: "payment",
     line_items: [
@@ -1168,14 +1175,22 @@ async function beatCheckout(input: {
         splitMode: routing.split.payoutMode,
         ...(input.offerId ? { offerId: input.offerId } : {}),
       },
-      // A destination charge on the producer's account keeps CTA's cut as the application fee (founder, 2026-12-09): 0%
-      // for an independent producer and the two non-exclusive tiers, 25% of gross for a signed producer's Limited
-      // Exclusive and Exclusive, and the whole amount while the house owner's account stands in for CTA's own.
+      // CTA's cut as the application fee: 0% for an independent producer and the two non-exclusive tiers, 25% of gross
+      // for a signed producer's Limited Exclusive and Exclusive, and the whole amount on the house owner's sale. The
+      // transfer then carries what is left to the connected account, so the fee stays on CTA's balance (never reversed).
       ...(routing.split.applicationFeeCents > 0
         ? { application_fee_amount: routing.split.applicationFeeCents }
         : {}),
+      ...(platformCharge
+        ? {
+            transfer_data: {
+              destination: producerAccount.stripe_account_id,
+              ...(routing.split.producerNet > 0 ? { amount: routing.split.producerNet } : {}),
+            },
+          }
+        : {}),
     },
-  }, { stripeAccount: producerAccount.stripe_account_id });
+  }, platformCharge ? undefined : { stripeAccount: producerAccount.stripe_account_id });
   if (!session.url) throw new Error("Stripe didn't return a checkout link.");
   await client
     .from("beat_orders")
@@ -1351,6 +1366,8 @@ export const acceptBeatLicenseOffer = createServerFn({ method: "POST" })
           intent.status === "succeeded"
             ? "succeeded"
             : chargeOutcome(intent.last_payment_error?.code ?? null);
+        // An accepted offer is a sale like any other, so CTA's 25% on a signed producer's exclusive must be recorded
+        // here too (founder, 2026-12-10). It is logged only; the money still goes to the producer's account whole.
       } catch (error) {
         // A decline is an answer, not a crash: the buyer finishes on a checkout link instead.
         charge = chargeOutcome((error as { code?: string }).code ?? null);
@@ -1362,6 +1379,25 @@ export const acceptBeatLicenseOffer = createServerFn({ method: "POST" })
     const settlement = offerSettlement(charge);
     if (settlement === "paid") {
       await recordOrderPaid(client, order.id, paymentIntentId, `offer:${offer.id}`);
+      try {
+        const { beatSaleRouting, recordSplit } = await import("@/lib/order-ledger.server");
+        const routing = await beatSaleRouting(client, beat.producer_id, offer.license_tier, order.amount_cents);
+        await recordSplit(client, {
+          orderId: order.id,
+          beatId: order.beat_id,
+          producerId: beat.producer_id,
+          storeOwnerType: routing.owner.producer_type === "label_signed" ? "cta_label" : "independent",
+          licenseTier: offer.license_tier,
+          gross: order.amount_cents,
+          ctaCut: routing.split.ctaCut,
+          producerNet: routing.split.producerNet,
+          payoutMode: routing.split.payoutMode,
+          payoutReference: paymentIntentId,
+          stripeAccountId: routing.account?.stripe_account_id ?? null,
+        });
+      } catch (error) {
+        console.error("Beat order was paid but its split wasn't recorded:", error);
+      }
       try {
         // Funds were charged on the producer's account, so nothing is owed or transferred: the order is simply paid.
         const { markDirectOrderPaid } = await import("@/lib/payouts.server");

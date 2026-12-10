@@ -440,7 +440,9 @@ export function ArtistOnboarding({
         </DialogContent>
       </Dialog>
       <DialogContent
-        className="max-h-[90vh] max-w-5xl overflow-y-auto"
+        // The box gives the phone its own border, radius and padding (DialogContent), so the walk adds neither: a second
+        // border and a bright ring around it read as two boxes, one inside the other (founder, 2026-12-10).
+        className="max-h-[90vh] max-w-5xl overflow-y-auto max-md:border-0 max-md:shadow-none max-md:ring-0"
         // Setup is unfinished, so the dialog stays until the last step; a Close X here would do nothing.
         hideClose={firstRun}
         onInteractOutside={(e) => firstRun && e.preventDefault()}

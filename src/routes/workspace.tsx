@@ -1258,14 +1258,15 @@ function Workspace() {
                 tier={realTier}
                 ready={billingLoaded}
               />
-              {/* One row, left to right, scrolled on narrow screens: all six belong on the same line (founder, 2026-11-04;
-              centering is for the sub-tab strip under the artist name, not this row). */}
-              <TabsList className="h-auto w-full flex-nowrap justify-start gap-1 overflow-x-auto bg-muted p-1 max-md:snap-x max-md:snap-mandatory max-md:scroll-px-1 max-md:[scrollbar-width:none] max-md:[&::-webkit-scrollbar]:hidden">
+              {/* Left to right, and every tab stays visible (founder, 2026-12-10): a single line scrolled sideways on a
+              wide screen, so the last tab read "7. Contracts" cut in half with a scrollbar under the strip. Now a tab
+              that does not fit moves to the next row instead of off the edge. */}
+              <TabsList className="h-auto w-full flex-wrap justify-start gap-1 overflow-x-auto bg-muted p-1 max-md:snap-x max-md:snap-mandatory max-md:scroll-px-1 max-md:[scrollbar-width:none] max-md:[&::-webkit-scrollbar]:hidden">
                 {tabs.map(({ id, label, icon: Icon }, i) => (
                   <TabsTrigger
                     key={id}
                     value={id}
-                    className="shrink-0 gap-2 px-3 py-2.5 font-semibold data-[state=active]:bg-primary data-[state=active]:text-primary-foreground max-md:snap-start"
+                    className="gap-2 px-3 py-2.5 font-semibold data-[state=active]:bg-primary data-[state=active]:text-primary-foreground max-md:shrink-0 max-md:snap-start"
                   >
                     <span className="text-xs opacity-70">{i + 1}.</span>
                     <Icon className="h-4 w-4" /> {label}

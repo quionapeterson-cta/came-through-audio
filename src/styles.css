@@ -526,6 +526,32 @@ label:has(> [data-infotip]) { line-height: 1.25rem; padding-bottom: 2px; overflo
   }
 
   /*
+   * 2c. No drawn scrollbar in a box that scrolls up and down inside a page on a phone: a thumb with arrows sat beside
+   * the words of the welcome box and the long panels, and cut the width the text needed (founder, 2026-12-10). The
+   * page itself keeps its bar, which is the only one a thumb needs; a desktop is untouched.
+   */
+  main .overflow-y-auto,
+  [role="dialog"] .overflow-y-auto {
+    scrollbar-width: none;
+  }
+  main .overflow-y-auto::-webkit-scrollbar,
+  [role="dialog"] .overflow-y-auto::-webkit-scrollbar {
+    display: none;
+  }
+
+  /*
+   * 2d. The workspace's tab strip is one shape on a phone, not a grid of boxes (founder, 2026-12-10). The 44px thumb
+   * target made each tab a tall pill in a 44px row, and the side padding inside the strip then pushed it out of view.
+   * Each tab carries its own hit area, so the strip drops its padding and the tabs share one height.
+   */
+  [role="tablist"] {
+    padding: 2px;
+  }
+  [role="tablist"] > [role="tab"] {
+    border-radius: 6px;
+  }
+
+  /*
    * 3. Touch targets: 44 × 44 with room around them. Buttons, tabs, menus and links in navigation are the ones a thumb
    * has to hit; checkboxes and radios keep their drawn size so a form does not grow a row of 44px boxes.
    */
@@ -976,10 +1002,14 @@ label:has(> [data-infotip]) { line-height: 1.25rem; padding-bottom: 2px; overflo
   }
   /*
    * The contracts tabs are one grid of equal cells, so each pill starts its icon at the cell's own inset: the first
-   * column's icons stand in one line and the second column's in another (founder, 2026-11-24).
+   * column's icons stand in one line and the second column's in another (founder, 2026-11-24). A cell is wide enough
+   * for its label on one line, so "Contract Generator" no longer breaks onto three (founder, 2026-12-10).
    */
   .contract-tabs > button {
     justify-content: flex-start;
+    white-space: nowrap;
+    font-size: 12px;
+    gap: 0.375rem;
   }
 }
 

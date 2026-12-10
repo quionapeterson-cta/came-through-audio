@@ -434,7 +434,7 @@ export function Contracts({
                 size="sm"
                 // A two-column board on a phone cannot hold "Drafts & out for signature" on one line: the nowrap label
                 // widened its column past the board, so the right edge of that tab was cut off (founder, 2026-12-07).
-                className="max-sm:h-auto max-sm:w-full max-sm:min-w-0 max-sm:whitespace-normal max-sm:break-words max-sm:py-2 max-sm:text-center max-sm:leading-tight"
+                className="max-sm:h-auto max-sm:w-full max-sm:min-w-0 max-sm:py-2 max-sm:leading-tight"
                 variant={view === id ? "default" : "ghost"}
                 onClick={() => {
                   setFocusGuide(undefined);
@@ -711,7 +711,8 @@ function Blueprints({ unlocked, onUse }: { unlocked: boolean; onUse: (bp: Bluepr
         aria-label="Search contracts"
         value={query}
         onChange={(e) => setQuery(e.target.value)}
-        placeholder={`Search ${BLUEPRINTS.length} contracts, e.g. "producer", "photo", "DJ"`}
+        // The examples ran past the box on a phone, so the phone keeps only what it can show (founder, 2026-12-10).
+        placeholder={`Search ${BLUEPRINTS.length} contracts, e.g. "producer"`}
       />
       {CATEGORIES.map((cat) => {
         const list = BLUEPRINTS.filter((bp) => bp.category === cat && matches(bp));
@@ -723,14 +724,16 @@ function Blueprints({ unlocked, onUse }: { unlocked: boolean; onUse: (bp: Bluepr
               type="button"
               aria-expanded={open}
               onClick={() => toggle(cat)}
-              className="flex w-full items-center gap-2 p-4 text-left"
+              className="relative flex w-full flex-wrap items-baseline gap-x-2 gap-y-0 p-4 pr-12 text-left"
             >
               <span className="text-lg font-bold">{cat}</span>
-              <span className="truncate text-sm text-muted-foreground">
+              {/* Truncating the count cut it to "· 6 contrac…" under a name that already wrapped (founder, 2026-12-10).
+                  The count moves under a long name instead, and never truncates. */}
+              <span className="whitespace-nowrap text-sm text-muted-foreground">
                 · {list.length} {list.length === 1 ? "contract" : "contracts"}
               </span>
               <ChevronDown
-                className={`ml-auto h-5 w-5 shrink-0 transition ${open ? "rotate-180" : ""}`}
+                className={`absolute right-4 top-1/2 h-5 w-5 -translate-y-1/2 shrink-0 transition ${open ? "rotate-180" : ""}`}
               />
             </button>
             {open && (

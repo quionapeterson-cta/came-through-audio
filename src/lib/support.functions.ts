@@ -362,22 +362,11 @@ export const listMyTickets = createServerFn({ method: "GET" })
     if (error) throw new Error("Couldn't load your tickets.");
     const rows = (tickets ?? []) as TicketRecord[];
     if (!rows.length) return [] as (TicketRecord & { last_staff_at: string | null })[];
-    const { data: replies } = await context.supabase
-      .from("support_ticket_messages")
-      .select("ticket_id,created_at,author_kind,internal")
-      .in(
-        "ticket_id",
-        rows.map((t) => t.id),
-      )
-      .eq("author_kind", "staff")
-      .eq("internal", false)
-      .order("created_at", { ascending: false })
-      .limit(200);
-    const latest = new Map<string, string>();
-    for (const r of (replies ?? []) as { ticket_id: string; created_at: string }[]) {
-      if (!latest.has(r.ticket_id)) latest.set(r.ticket_id, r.created_at);
-    }
-    return rows.map((t) => ({ ...t, last_staff_at: latest.get(t.id) ?? null }));
+    // "Support replied since you last looked" already has its answer on the ticket itself (`first_reply_at`, set by the
+    // staff reply) and read state is `member_read_at`, so the list makes no second query. Deciding whether someone else
+    // could read a thread is the database's job, and it refused the joined read of `support_ticket_messages` for the
+    // member who owned the ticket (founder's walk-through, 2026-12-10), which left the whole Support tab as an error.
+    return rows.map((t) => ({ ...t, last_staff_at: t.first_reply_at ?? null }));
   });
 
 /** The member answers on their own ticket. A resolved ticket is closed: they open a new one instead. */
