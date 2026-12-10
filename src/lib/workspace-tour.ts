@@ -101,7 +101,7 @@ export const QUICK_TOUR: TourStop[] = [
     id: "splits",
     tab: "splits",
     title: "Split Sheets",
-    body: "Lock the writers' shares before a song leaves the studio, and sign a sheet you are sent for free. You make a sheet, or a writer sends you one, so none appears in your account on its own.",
+    body: "Lock the writers' shares before a song leaves the studio, and sign a sheet you are sent for free. You make a sheet, or a writer sends you one.",
   }),
   stop({
     id: "learn",
@@ -316,7 +316,7 @@ const SPLITS_STOP: TourStop = {
     },
     {
       label: "You make the sheet",
-      text: "A sheet is created by you, or sent to you by a writer. It never appears in your account on its own.",
+      text: "You create a sheet, or a writer sends one to you.",
     },
   ],
 };
