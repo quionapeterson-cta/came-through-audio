@@ -177,8 +177,6 @@ export function WorkspaceTour({
   onClose: (how: "done" | "skip") => void;
   onSwitchMode: (mode: TourMode) => void;
 }) {
-  const [chapter, setChapter] = useState(0);
-  const [index, setIndex] = useState(0);
   const [geo, setGeo] = useState<Geometry | null>(null);
   const [missing, setMissing] = useState(false);
   const card = useRef<HTMLDivElement>(null);
@@ -193,13 +191,36 @@ export function WorkspaceTour({
    */
   const [stepped, setStepped] = useState<TourMode | null>(null);
   useEffect(() => setStepped(mode), [mode]);
+  /**
+   * The stop the card shows. A click moves it in the same render, so the card never shows one stop while the buttons
+   * act on another. The effect below only catches up when the mode changes from outside (the Help Desk, the top bar).
+   */
+  const [shown, setShown] = useState<{ mode: TourMode; chapter: number; index: number }>({
+    mode,
+    chapter: 0,
+    index: 0,
+  });
+  useEffect(() => {
+    setShown((s) => (s.mode === mode ? s : { mode, chapter: 0, index: 0 }));
+  }, [mode]);
   const surface = useContext(TourSurface);
 
   const chapters = fullChapters(tier);
   const quick = quickStops(tier);
-  const ready = stepped === mode;
-  const stops: PlannedStop[] = mode === "quick" ? quick : chapters[chapter]?.stops ?? [];
-  const stop: PlannedStop | undefined = stops[index];
+  const ready = stepped === mode && shown.mode === mode;
+  const stops: PlannedStop[] = mode === "quick" ? quick : chapters[shown.chapter]?.stops ?? [];
+  const stop: PlannedStop | undefined = stops[shown.index];
+  const chapter = shown.chapter;
+  const index = shown.index;
+  /** Move the card to a stop, and the page with it when a full stop opens a tab. */
+  const show = (next: { mode?: TourMode; chapter?: number; index: number }) => {
+    const at = { mode: next.mode ?? mode, chapter: next.chapter ?? chapter, index: next.index };
+    setShown(at);
+    setStepped(at.mode);
+    const target = (at.mode === "quick" ? quick : chapters[at.chapter]?.stops ?? [])[at.index];
+    // A full stop opens an unlocked tab. A locked one is only named: the page behind stays where it is.
+    if (at.mode === "full" && target && !target.locked) setTab(target.tab);
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -221,39 +242,27 @@ export function WorkspaceTour({
     }, 0);
   };
 
-  const go = (s: PlannedStop, i: number) => {
-    // A full stop opens an unlocked tab. A locked one is only named: the page behind stays where it is.
-    if (mode === "full" && !s.locked) setTab(s.tab);
-    setIndex(i);
-  };
-
   const next = () => {
     if (!stop || !ready) return;
     if (mode === "quick") {
       if (index + 1 >= stops.length) return close("done");
-      return go(stops[index + 1]!, index + 1);
+      return show({ index: index + 1 });
     }
-    if (index + 1 < stops.length) return go(stops[index + 1]!, index + 1);
-    if (chapter + 1 < chapters.length) {
-      setChapter(chapter + 1);
-      return go(chapters[chapter + 1]!.stops[0]!, 0);
-    }
+    if (index + 1 < stops.length) return show({ index: index + 1 });
+    if (chapter + 1 < chapters.length) return show({ chapter: chapter + 1, index: 0 });
     close("done");
   };
   const back = () => {
-    if (index > 0) return go(stops[index - 1]!, index - 1);
+    if (index > 0) return show({ index: index - 1 });
     if (mode === "full" && chapter > 0) {
       const prev = chapters[chapter - 1]!;
-      setChapter(chapter - 1);
-      return go(prev.stops[prev.stops.length - 1]!, prev.stops.length - 1);
+      return show({ chapter: chapter - 1, index: prev.stops.length - 1 });
     }
     close("skip");
   };
   const nextChapter = () => {
     if (!ready || chapter + 1 >= chapters.length) return;
-    setChapter(chapter + 1);
-    setStepped("full");
-    go(chapters[chapter + 1]!.stops[0]!, 0);
+    show({ chapter: chapter + 1, index: 0 });
   };
   /**
    * Change mode without losing the place: the same tab is the next stop. "Switch to Quick tour" therefore never opens a
@@ -264,11 +273,12 @@ export function WorkspaceTour({
     onSwitchMode(to);
     const here = stop?.tab;
     const at = here ? quick.findIndex((s) => s.tab === here) : -1;
-    setIndex(Math.max(0, at));
-    setChapter(0);
-    setStepped(to);
-    if (to === "quick") setTab(returnTo.current);
-    else go(chapters[0]!.stops[0]!, 0);
+    if (to === "quick") {
+      setTab(returnTo.current);
+      show({ mode: to, chapter: 0, index: Math.max(0, at) });
+      return;
+    }
+    show({ mode: to, chapter: 0, index: 0 });
   };
 
   // Esc stops the tour. Back is the browser's own: it leaves the workspace, which ends the tour with it. Esc is caught
@@ -326,7 +336,7 @@ export function WorkspaceTour({
         // The nav entry never mounted: this stop is skipped, not stalled on.
         setMissing(true);
         if (mode === "quick") {
-          if (index + 1 < stops.length) go(stops[index + 1]!, index + 1);
+          if (index + 1 < stops.length) show({ index: index + 1 });
         } else if (mode === "full") {
           next();
         }
