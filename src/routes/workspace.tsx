@@ -1231,17 +1231,16 @@ function Workspace() {
                   tab={tab}
                   title={
                     <h1 className="flex min-w-0 items-center gap-2 text-2xl font-extrabold leading-none tracking-tight sm:text-3xl md:text-4xl">
-                      {/* Avatar matches the name's height so badges can be enjoyed up close; click for full size. */}
-                      {onboard?.avatar && (
-                        <button
-                          type="button"
-                          aria-label="View your profile badge"
-                          onClick={() => setViewAvatar(true)}
-                          className="shrink-0 rounded-full transition hover:ring-2 hover:ring-primary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                        >
-                          <ArtistAvatar src={onboard.avatar} className="h-[1.15em] w-[1.15em]" />
-                        </button>
-                      )}
+                      {/* Avatar matches the name's height so badges can be enjoyed up close; click for full size. A member
+                          with no picture still gets the same round badge, as every other header does. */}
+                      <button
+                        type="button"
+                        aria-label="View your profile badge"
+                        onClick={() => setViewAvatar(true)}
+                        className="shrink-0 rounded-full transition hover:ring-2 hover:ring-primary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        <ArtistAvatar src={onboard?.avatar} className="h-[1.3em] w-[1.3em]" />
+                      </button>
                       <span className="min-w-0 break-words">{name}</span>
                     </h1>
                   }

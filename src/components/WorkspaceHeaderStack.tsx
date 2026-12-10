@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { ChevronDown, ChevronUp } from "lucide-react";
+import { ChevronUp } from "lucide-react";
 import { useWorkspaceReminders } from "@/hooks/useWorkspaceReminders";
 import { activeReminders } from "@/lib/workspace-reminders";
 
@@ -8,8 +8,9 @@ import { activeReminders } from "@/lib/workspace-reminders";
  *
  * The artist's name and profile picture stay on every tab's header, including CTA Studio and Beat Hub. Everything else —
  * the badge capsule, the reminders and the reminder strip under the header — folds away with one button and comes back
- * with the same one. The choice is remembered per tab in this browser (`cta_header_hidden:<tab>`), never globally, and a
- * tab starts open the first time it is visited. The button keeps its shape on a phone: one 36px row that never wraps.
+ * with the same one. It is one small arrow on its own: up folds the header away, down brings it back. The choice is
+ * remembered per tab in this browser (`cta_header_hidden:<tab>`), never globally, and a tab starts open the first time it
+ * is visited.
  */
 export function HeaderFold({
   tab,
@@ -58,10 +59,15 @@ export function HeaderFold({
         onClick={toggle}
         aria-expanded={!hidden}
         aria-controls={`header-detail-${tab}`}
-        className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-white/10 bg-white/[0.04] px-3 text-xs font-semibold text-muted-foreground hover:text-foreground"
+        aria-label={hidden ? "Show header" : "Hide header"}
+        title={hidden ? "Show header" : "Hide header"}
+        className="relative inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/[0.04] text-muted-foreground hover:text-foreground max-md:h-9 max-md:w-9"
       >
-        {hidden ? <ChevronDown className="h-3.5 w-3.5 shrink-0" /> : <ChevronUp className="h-3.5 w-3.5 shrink-0" />}
-        {hidden ? "Show header" : "Hide header"}
+        {/* One arrow, turned to say which way the header goes: up folds it, down brings it back. */}
+        <ChevronUp
+          aria-hidden
+          className={`h-4 w-4 shrink-0 transition-transform ${hidden ? "rotate-180" : ""}`}
+        />
         {hidden ? <HiddenSummary /> : null}
       </button>
       {hidden ? null : (
@@ -83,7 +89,7 @@ function HiddenSummary() {
   const store = useWorkspaceReminders();
   const reminders = store ? activeReminders(store.reminders).length : 0;
   return reminders ? (
-    <span className="hidden text-muted-foreground sm:inline">
+    <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold text-primary-foreground">
       · {reminders} reminder{reminders === 1 ? "" : "s"}
     </span>
   ) : null;
