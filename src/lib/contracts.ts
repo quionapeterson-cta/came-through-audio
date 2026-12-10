@@ -351,12 +351,13 @@ export async function reopenContract(id: string) {
   if (error) throw error;
 }
 
+/**
+ * Deletes an agreement, draft or out for signature (founder, 2026-12-10). The database function removes the parties and
+ * the files with it, which a plain row delete cannot do once an agreement is sent, and keeps a note of what was deleted.
+ */
 export async function deleteContract(id: string) {
-  const { error } = await supabase
-    .from("contracts" as never)
-    .delete()
-    .eq("id", id);
-  if (error) throw error;
+  const { error } = await supabase.rpc("delete_contract" as never, { _contract_id: id } as never);
+  if (error) throw new Error(error.message);
 }
 
 export async function markInvited(partyId: string) {

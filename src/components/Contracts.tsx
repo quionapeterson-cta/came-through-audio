@@ -573,6 +573,10 @@ export function Contracts({
                   contracts={open}
                   onOpen={setEditing}
                   workbench={company ? undefined : workbench}
+                  onChanged={() => {
+                    void load();
+                    setEditing(null);
+                  }}
                 />
               )}
             </section>
@@ -602,6 +606,10 @@ export function Contracts({
                     contracts={signed}
                     onOpen={setEditing}
                     workbench={company ? undefined : workbench}
+                    onChanged={() => {
+                      void load();
+                      setEditing(null);
+                    }}
                   />
                 )}
               </section>
@@ -2198,10 +2206,12 @@ function ContractList({
   contracts,
   onOpen,
   workbench,
+  onChanged,
 }: {
   contracts: Contract[];
   onOpen: (c: Contract) => void;
   /** Members only: Save to Working On. */ workbench?: Workbench | undefined;
+  /** A contract was deleted: reload the list and anything open. */ onChanged?: (() => void) | undefined;
 }) {
   const [q, setQ] = useState("");
   const [type, setType] = useState("all");
@@ -2284,6 +2294,7 @@ function ContractList({
                   contract={c}
                   onOpen={() => onOpen(c)}
                   workbench={workbench}
+                  onChanged={onChanged}
                 />
               ))}
             </ul>
@@ -2298,12 +2309,47 @@ function ContractRow({
   contract: c,
   onOpen,
   workbench,
+  onChanged,
 }: {
   contract: Contract;
   onOpen: () => void;
   workbench?: Workbench | undefined;
+  onChanged?: (() => void) | undefined;
 }) {
   const done = c.parties.filter((p) => p.signedAt).length;
+  const [deleting, setDeleting] = useState(false);
+  /**
+   * A contract out for signature can go too (founder, 2026-12-10). The dialog says what happens to the signers, so no
+   * working link or signed copy is removed by a stray click.
+   */
+  const remove = async () => {
+    if (!c.id) return;
+    const signed = c.parties.some((p) => p.signedAt);
+    const ok = await confirmAction({
+      title: `Delete "${c.title}"?`,
+      text:
+        c.status === "draft"
+          ? "The draft is deleted. This cannot be undone."
+          : signed
+            ? "This contract has a signature. It is deleted from every list, and its signing links stop working. This cannot be undone."
+            : c.status === "sent"
+              ? "It is out for signature. It is deleted from every list, and the signing links stop working, so nobody can sign it. This cannot be undone."
+              : "It is deleted with its files. This cannot be undone.",
+      action: "Delete",
+      tone: "destructive",
+    });
+    if (!ok) return;
+    setDeleting(true);
+    try {
+      await deleteContract(c.id);
+      toast.success("Contract deleted.");
+      onChanged?.();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not delete the contract.");
+    } finally {
+      setDeleting(false);
+    }
+  };
   const pinned = !!c.id && !!workbench?.get("contract", c.id).pinned;
   return (
     <li
@@ -2350,6 +2396,17 @@ function ContractRow({
         )}
         <Button size="sm" variant="outline" onClick={onOpen}>
           {c.status === "draft" ? "Edit" : "Open"}
+        </Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          className="text-destructive hover:text-destructive"
+          disabled={deleting}
+          aria-label={`Delete ${c.title}`}
+          title="Delete"
+          onClick={() => void remove()}
+        >
+          {deleting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
         </Button>
       </div>
     </li>
@@ -3455,7 +3512,7 @@ function ContractEditor({
                     className="ml-auto"
                     disabled={busy}
                     onClick={async () => {
-                      if (await confirmAction({ title: "Delete this draft?" }))
+                      if (await confirmAction({ title: "Delete this contract?" }))
                         void deleteContract(c.id!).then(onClose);
                     }}
                   >
@@ -3475,6 +3532,41 @@ function ContractEditor({
 
         {!draft && (
           <Step title="Signatures">
+            {/* A contract that is out for signature can be deleted from here too (founder, 2026-12-10). */}
+            {c.id && (
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border p-4">
+                <p className="text-xs text-muted-foreground">
+                  Deleting this contract removes it from every list and stops its signing links. It cannot be undone.
+                </p>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="text-destructive hover:text-destructive"
+                  disabled={busy}
+                  onClick={async () => {
+                    const ok = await confirmAction({
+                      title: `Delete "${c.title}"?`,
+                      text: "The contract is deleted from every list, and the signing links stop working. This cannot be undone.",
+                      action: "Delete",
+                      tone: "destructive",
+                    });
+                    if (!ok) return;
+                    setBusy(true);
+                    try {
+                      await deleteContract(c.id!);
+                      toast.success("Contract deleted.");
+                      onClose();
+                    } catch (e) {
+                      toast.error(e instanceof Error ? e.message : "Could not delete the contract.");
+                      setBusy(false);
+                    }
+                  }}
+                >
+                  <Trash2 className="h-4 w-4" />
+                  Delete contract
+                </Button>
+              </div>
+            )}
             {/* The files sent with the agreement (founder, 2026-12-10): approved artwork, a press kit, a finished video. */}
             <div className="mb-4 rounded-xl border border-border p-4">
               <p className="text-sm font-semibold">Sent with the request</p>
