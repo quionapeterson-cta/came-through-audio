@@ -10,6 +10,7 @@ import {
   ChevronUp,
   Copy,
   DollarSign,
+  Download,
   FileMusic,
   Globe,
   Headphones,
@@ -144,6 +145,8 @@ import { JournalPiano } from "@/components/JournalPiano";
 import { JournalRecorder } from "@/components/JournalRecorder";
 import { JournalDemo } from "@/components/JournalDemo";
 import { JournalStickerLayer, type StickerView } from "@/components/JournalStickerLayer";
+import { myBrand } from "@/lib/brand-load";
+import { downloadJournalLyricsPdf } from "@/lib/journal-lyrics-pdf";
 import { CoverArtLayer, CoverArtPreview } from "@/components/JournalCoverArt";
 import {
   COVER_ART,
@@ -1205,6 +1208,32 @@ function SongSheet({
   const [day, setDay] = useState<number | null>(() => weekdayIndexFromStored(song.dateCircleDay));
   const [lyrics, setLyrics] = useState<LyricsDoc>(normalizeLyrics(song.lyrics));
   const [scratchpad, setScratchpad] = useState(song.scratchpad);
+  /**
+   * The words as a PDF (founder, 2026-12-10): Came Through Audio's own header by default, or the member's Personal
+   * Branding kit when their plan or a paid kit year allows one. `myBrand` asks the server, so the browser never turns a
+   * kit on, and a failed check simply prints our header.
+   */
+  const exportLyrics = async () => {
+    try {
+      const brand = await myBrand("lyrics");
+      await downloadJournalLyricsPdf(
+        {
+          title,
+          meta: [`${keyName} ${mode}`, bpm ? `${bpm} BPM` : "", status].filter(Boolean).join(" · "),
+          blocks: lyrics.blocks.map((block) => ({ type: block.type, text: block.text })),
+          notes: scratchpad,
+        },
+        brand,
+      );
+      toast.success(
+        brand
+          ? "Lyrics PDF downloaded with your brand kit."
+          : "Lyrics PDF downloaded in Came Through Audio branding.",
+      );
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't make that lyrics PDF.");
+    }
+  };
   const [focusBlock, setFocusBlock] = useState<string | null>(null);
   const [typewriter, setTypewriter] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -1706,6 +1735,10 @@ function SongSheet({
                 <DropdownMenuItem onSelect={() => setScratchOpen(true)}>
                   <Sparkles className="h-3.5 w-3.5" /> Scratchpad
                 </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onSelect={() => void exportLyrics()}>
+                  <Download className="h-3.5 w-3.5" /> Export lyrics (PDF)
+                </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
@@ -1745,9 +1778,9 @@ function SongSheet({
                     onFocus={() => setFocusBlock(block.id)}
                     onBlur={() => setFocusBlock(null)}
                     readOnly={!page.canEdit}
-                    rows={Math.max(3, block.text.split("\n").length + 1)}
+                    rows={Math.max(7, block.text.split("\n").length + 1)}
                     placeholder={`Write the ${block.type.toLowerCase()}…`}
-                    className="min-h-20 flex-1 resize-y border-0 bg-transparent px-0 text-base leading-7 shadow-none focus-visible:ring-0"
+                    className="min-h-40 flex-1 resize-y border-0 bg-transparent px-0 text-base leading-7 shadow-none focus-visible:ring-0"
                   />
                   <div className="hidden w-8 shrink-0 pt-3 text-right font-mono text-[10px] leading-7 text-muted-foreground sm:block">
                     {lines.map((line, i) => (
