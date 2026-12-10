@@ -691,6 +691,33 @@ export function JournalStickerLayer({
         </div>
       ) : null}
 
+      {/* With the bar hidden (the cover's drawer, and the page's now under the lyrics) a picked sticker still needs a
+          way to go: one small pill with delete and deselect (founder, 2026-12-10). */}
+      {!readOnly && hideBar && selected ? (
+        <div className="pointer-events-auto absolute left-1/2 top-2 z-40 flex -translate-x-1/2 items-center gap-1 rounded-full border border-white/15 bg-[#0b0b0b]/90 px-1.5 py-1.5 shadow-xl backdrop-blur">
+          <Button
+            type="button"
+            size="icon"
+            variant="ghost"
+            className="h-7 w-7 text-red-300 hover:text-red-200"
+            aria-label="Delete sticker"
+            onClick={() => setPendingDelete(selected)}
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+          </Button>
+          <Button
+            type="button"
+            size="icon"
+            variant="ghost"
+            className="h-7 w-7 text-white/70 hover:text-white"
+            aria-label="Deselect sticker"
+            onClick={() => setSelectedId(null)}
+          >
+            <X className="h-3.5 w-3.5" />
+          </Button>
+        </div>
+      ) : null}
+
       <Dialog open={!readOnly && drawerOpen} onOpenChange={setDrawerOpen}>
         {/* Full screen on a phone (founder, 2026-12-07): the drawer is the picker, so it gets the whole screen and one
             scrolling grid instead of a card inside a page that also scrolls. A desktop gets a large panel. */}

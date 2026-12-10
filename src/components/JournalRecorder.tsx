@@ -1,13 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { AlertCircle, Loader2, Mic, RotateCcw, Square, Upload, Waves } from "lucide-react";
+import { AlertCircle, Loader2, Mic, RotateCcw, Square, Trash2, Upload, Waves } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { CountInBadge } from "@/components/CountInBadge";
 import { useCountIn } from "@/hooks/useCountIn";
 import { supabase } from "@/integrations/supabase/client";
-import { addJournalVoiceMemo, createJournalMemoUpload } from "@/lib/journal.functions";
+import {
+  addJournalVoiceMemo,
+  createJournalMemoUpload,
+  deleteJournalVoiceMemo,
+} from "@/lib/journal.functions";
 import { JOURNAL_MEMO_BUCKET, MAX_MEMO_BYTES } from "@/lib/journal";
 
 export type MemoView = {
@@ -73,6 +77,7 @@ export function JournalRecorder({
 }) {
   const startUpload = useServerFn(createJournalMemoUpload);
   const addMemo = useServerFn(addJournalVoiceMemo);
+  const removeMemo = useServerFn(deleteJournalVoiceMemo);
 
   const [recording, setRecording] = useState(false);
   const {
@@ -88,6 +93,8 @@ export function JournalRecorder({
   const [busy, setBusy] = useState(false);
   const [stage, setStage] = useState("");
   const [error, setError] = useState("");
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<string | null>(null);
 
   const recorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -340,6 +347,21 @@ export function JournalRecorder({
     }
   };
 
+  /** A saved memo can be removed (founder, 2026-12-10): the server drops the row and the file, then the page re-reads. */
+  const deleteMemo = async (memo: MemoView) => {
+    setDeleting(memo.id);
+    setError("");
+    try {
+      await removeMemo({ data: { memoId: memo.id } });
+      setConfirmDelete(null);
+      onChanged();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't delete that memo. Try again.");
+    } finally {
+      setDeleting(null);
+    }
+  };
+
   const full = memos.length >= 3;
 
   return (
@@ -454,14 +476,60 @@ export function JournalRecorder({
             >
               <div className="flex flex-wrap items-baseline justify-between gap-1">
                 <span className="text-sm font-semibold">{memo.label}</span>
-                <span className="text-xs text-muted-foreground">
+                <span className="flex items-center gap-1 text-xs text-muted-foreground">
                   {clock(memo.durationSec)} ·{" "}
                   {new Date(memo.createdAt).toLocaleDateString(undefined, {
                     month: "short",
                     day: "numeric",
                   })}
+                  <button
+                    type="button"
+                    aria-label={`Delete ${memo.label}`}
+                    title={
+                      canEdit
+                        ? "Delete this memo"
+                        : "Only a writer with edit access can delete a memo."
+                    }
+                    disabled={!canEdit || deleting === memo.id}
+                    onClick={() =>
+                      setConfirmDelete((current) => (current === memo.id ? null : memo.id))
+                    }
+                    className="grid h-6 w-6 place-items-center rounded-full text-muted-foreground hover:text-red-400 disabled:opacity-30"
+                  >
+                    {deleting === memo.id ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Trash2 className="h-3.5 w-3.5" />
+                    )}
+                  </button>
                 </span>
               </div>
+              {confirmDelete === memo.id ? (
+                <div className="mt-1 flex flex-wrap items-center gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-2 py-1">
+                  <span className="text-xs text-destructive">Delete this memo?</span>
+                  <Button
+                    size="sm"
+                    variant="destructive"
+                    className="h-6 px-2 text-[11px]"
+                    disabled={deleting === memo.id}
+                    onClick={() => void deleteMemo(memo)}
+                  >
+                    {deleting === memo.id ? (
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                    ) : null}
+                    Delete
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-6 px-2 text-[11px] text-muted-foreground"
+                    disabled={deleting === memo.id}
+                    onClick={() => setConfirmDelete(null)}
+                  >
+                    Keep
+                  </Button>
+                </div>
+              ) : null}
               {memo.url ? (
                 <audio controls src={memo.url} className="mt-1 h-7 w-full" preload="metadata" />
               ) : (

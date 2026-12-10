@@ -34,6 +34,8 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
@@ -1223,6 +1225,8 @@ function SongSheet({
   const [inviteOpen, setInviteOpen] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
   const [scratchOpen, setScratchOpen] = useState(false);
+  // The page sticker drawer sits under the lyrics now (founder, 2026-12-10), not floating over the words.
+  const [pageStickerDrawer, setPageStickerDrawer] = useState(false);
   const [remindOpen, setRemindOpen] = useState(false);
   const [dealOpen, setDealOpen] = useState(false);
   const [splitOpen, setSplitOpen] = useState(false);
@@ -1642,6 +1646,9 @@ function SongSheet({
             overlay={false}
             emptyHint=""
             readOnly={!page.canEdit}
+            hideBar
+            drawerOpen={pageStickerDrawer}
+            onDrawerOpenChange={setPageStickerDrawer}
             stickers={page.stickers.map((s) => ({
               id: s.id,
               stickerAsset: s.stickerAsset,
@@ -1672,32 +1679,35 @@ function SongSheet({
           />
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-lg font-bold">Lyrics</h3>
-            <div className="flex flex-wrap gap-1">
-              {BLOCK_TYPES.map((t) => (
-                <Button
-                  key={t}
-                  size="sm"
-                  variant="outline"
-                  disabled={!page.canEdit}
-                  onClick={() => insertBlock(t)}
-                >
-                  <Plus className="h-3 w-3" /> {t}
+            {/* One hamburger holds the block pills, the typewriter, the notes and the scratchpad (founder, 2026-12-10). */}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button size="sm" variant="outline" aria-label="Lyrics tools">
+                  <Menu className="h-4 w-4" /> Lyrics tools
                 </Button>
-              ))}
-              <Button
-                size="sm"
-                variant={typewriter ? "default" : "outline"}
-                onClick={() => setTypewriter((v) => !v)}
-              >
-                Typewriter
-              </Button>
-              <Button size="sm" variant="outline" onClick={() => setNotesOpen(true)}>
-                <StickyNote className="h-3 w-3" /> Notes ({page.comments.length})
-              </Button>
-              <Button size="sm" variant="outline" onClick={() => setScratchOpen(true)}>
-                <Sparkles className="h-3 w-3" /> Scratchpad
-              </Button>
-            </div>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-56">
+                <DropdownMenuLabel className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                  Add a block
+                </DropdownMenuLabel>
+                {BLOCK_TYPES.map((t) => (
+                  <DropdownMenuItem key={t} disabled={!page.canEdit} onSelect={() => insertBlock(t)}>
+                    <Plus className="h-3.5 w-3.5" /> {t}
+                  </DropdownMenuItem>
+                ))}
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onSelect={() => setTypewriter((v) => !v)}>
+                  <span className="flex-1">Typewriter</span>
+                  {typewriter ? <Check className="h-3.5 w-3.5" /> : null}
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => setNotesOpen(true)}>
+                  <StickyNote className="h-3.5 w-3.5" /> Notes ({page.comments.length})
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => setScratchOpen(true)}>
+                  <Sparkles className="h-3.5 w-3.5" /> Scratchpad
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
 
           {lyrics.blocks.map((block) => {
@@ -1748,6 +1758,18 @@ function SongSheet({
               </div>
             );
           })}
+
+          {/* The sticker drawer lives under the lyrics (founder, 2026-12-10), so it never covers a line. */}
+          {page.canEdit ? (
+            <Button
+              size="sm"
+              variant="outline"
+              className="w-fit"
+              onClick={() => setPageStickerDrawer(true)}
+            >
+              <Sparkles className="h-3 w-3" /> Stickers
+            </Button>
+          ) : null}
         </div>
 
         <aside className="min-w-0 space-y-4">

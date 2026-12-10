@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  Check,
   ChevronLeft,
   ChevronRight,
   Circle,
   Loader2,
+  Menu,
   Music2,
   Play,
   Repeat,
@@ -12,6 +14,14 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { toast } from "sonner";
 import {
   Select,
@@ -87,6 +97,27 @@ function useCompactKeybed(): boolean {
 
 const KEYS = pianoKeys();
 
+/** The beat a take snaps to, and how many of them fit in one beat of the tempo. */
+const QUANTIZE_BEATS = [
+  ["off", "Off"],
+  ["1/4", "1/4"],
+  ["1/8", "1/8"],
+  ["1/16", "1/16"],
+] as const;
+type QuantizeBeat = (typeof QUANTIZE_BEATS)[number][0];
+const QUANTIZE_DIVISION: Record<Exclude<QuantizeBeat, "off">, number> = { "1/4": 1, "1/8": 2, "1/16": 4 };
+
+/** Snap every note's start and length onto the grid, so a played idea lands on the beat it was written to. */
+function quantizedNotes(notes: PianoNote[], beat: QuantizeBeat, bpm: number): PianoNote[] {
+  if (beat === "off") return notes;
+  const step = 60_000 / Math.min(220, Math.max(40, bpm)) / QUANTIZE_DIVISION[beat];
+  return notes.map((note) => ({
+    ...note,
+    at: Math.round(Math.round(note.at / step) * step),
+    dur: Math.max(Math.round(step), Math.round(Math.round(note.dur / step) * step)),
+  }));
+}
+
 function clock(ms: number): string {
   const seconds = Math.max(0, ms / 1000);
   return `${Math.floor(seconds)}.${String(Math.floor((seconds % 1) * 10))}s`;
@@ -144,6 +175,9 @@ export function JournalPiano({
   const [playingId, setPlayingId] = useState<string | null>(null);
   const [loopingId, setLoopingId] = useState<string | null>(null);
   const [loopMinutes, setLoopMinutes] = useState(2);
+  // Quantize (founder, 2026-12-10): the take snaps to the chosen beat at the chosen tempo before it plays or saves.
+  const [quantize, setQuantize] = useState<QuantizeBeat>("off");
+  const [quantizeBpm, setQuantizeBpm] = useState(90);
   const loopTimerRef = useRef<number | null>(null);
   const loopEndsAtRef = useRef(0);
 
@@ -419,7 +453,7 @@ export function JournalPiano({
   );
 
   const saveIdea = async () => {
-    const notes = draft;
+    const notes = draft ? quantizedNotes(draft, quantize, quantizeBpm) : null;
     if (!notes?.length) return;
     setSaving(true);
     try {
@@ -809,26 +843,68 @@ export function JournalPiano({
                 ? "Come in on 1"
                 : `${ideas.length} saved on this page`}
           </span>
-          <span className="flex flex-wrap items-center gap-1" aria-label="Piano tone">
-            <span className="text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
-              Piano Tone
-            </span>
-            {PIANO_TONES.map((preset) => (
+          {/* The four tones live behind one hamburger (founder, 2026-12-10): four pills wrapped unevenly on a phone,
+              so the menu rows run full width and line up. */}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
               <button
-                key={preset.id}
                 type="button"
-                onClick={() => chooseTone(preset.id)}
-                aria-pressed={tone === preset.id}
-                title={preset.hint}
-                className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold transition ${
-                  tone === preset.id
-                    ? "border-[#FFD700]/70 bg-[#FFD700]/15 text-[#FFD700]"
-                    : "border-border text-muted-foreground hover:text-foreground"
-                }`}
+                aria-label="Piano tone"
+                className="flex items-center gap-1 rounded-full border border-border px-2 py-1 text-[10px] font-semibold text-muted-foreground hover:text-foreground"
               >
-                {preset.label}
+                <Menu className="h-3 w-3" />
+                {PIANO_TONES.find((preset) => preset.id === tone)?.label ?? "Piano tone"}
               </button>
-            ))}
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="w-56">
+              <DropdownMenuLabel className="text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
+                Piano tone
+              </DropdownMenuLabel>
+              {PIANO_TONES.map((preset) => (
+                <DropdownMenuItem
+                  key={preset.id}
+                  onSelect={() => chooseTone(preset.id)}
+                  className="flex w-full items-center justify-between gap-2"
+                >
+                  <span className="truncate">{preset.label}</span>
+                  {tone === preset.id ? <Check className="h-3.5 w-3.5 text-[#FFD700]" /> : null}
+                </DropdownMenuItem>
+              ))}
+              <DropdownMenuSeparator />
+              <p className="px-2 py-1 text-[10px] leading-snug text-muted-foreground">
+                {PIANO_TONES.find((preset) => preset.id === tone)?.hint ?? ""}
+              </p>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          {/* Quantize (founder, 2026-12-10): the take snaps to the beat chosen here, at this tempo, when it plays or
+              saves. Off leaves the timing exactly as it was played. */}
+          <span className="flex items-center gap-1 text-[10px] text-muted-foreground">
+            Quantize
+            <select
+              value={quantize}
+              aria-label="Quantize to a beat"
+              onChange={(event) => setQuantize(event.target.value as QuantizeBeat)}
+              className="h-6 rounded border border-border bg-background px-1 text-[11px]"
+            >
+              {QUANTIZE_BEATS.map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+            <input
+              type="number"
+              min={40}
+              max={220}
+              value={quantizeBpm}
+              aria-label="Quantize tempo in BPM"
+              onChange={(event) =>
+                setQuantizeBpm(Math.min(220, Math.max(40, Number(event.target.value) || 90)))
+              }
+              disabled={quantize === "off"}
+              className="h-6 w-11 rounded border border-border bg-background px-1 text-[11px] disabled:opacity-50"
+            />
+            BPM
           </span>
           <span className="ml-auto flex items-center gap-1 text-[10px] text-muted-foreground">
             <Repeat className="h-3 w-3" /> Loop
@@ -856,15 +932,39 @@ export function JournalPiano({
               onChange={(event) => setName(event.target.value.slice(0, 60))}
               placeholder="Name this idea"
               aria-label="Piano idea name"
-              className="h-8 min-w-0 flex-1 text-xs"
+              className="h-8 w-full min-w-0 text-xs sm:w-auto sm:flex-1"
             />
-            <span className="text-[10px] text-muted-foreground">{draft.length} notes</span>
+            <span className="text-[10px] text-muted-foreground">
+              {draft.length} notes
+              {quantize === "off" ? "" : ` · snaps to ${quantize} at ${quantizeBpm} BPM`}
+            </span>
             <button
               type="button"
-              onClick={() => playIdea({ id: "draft", name, notes: draft, createdAt: "", tone })}
+              onClick={() => {
+                if (playingId === "draft") {
+                  stopLoop();
+                  return;
+                }
+                playIdea({
+                  id: "draft",
+                  name,
+                  notes: quantizedNotes(draft, quantize, quantizeBpm),
+                  createdAt: "",
+                  tone,
+                });
+              }}
+              aria-label={playingId === "draft" ? "Stop the take" : "Play the take"}
               className="flex items-center gap-1 rounded-full border border-border px-2 py-1 text-[11px] hover:bg-muted/40"
             >
-              <Play className="h-3 w-3" /> Play
+              {playingId === "draft" ? (
+                <>
+                  <Square className="h-3 w-3 fill-current" /> Stop
+                </>
+              ) : (
+                <>
+                  <Play className="h-3 w-3" /> Play
+                </>
+              )}
             </button>
             <button
               type="button"
@@ -895,12 +995,12 @@ export function JournalPiano({
               >
                 <button
                   type="button"
-                  onClick={() => playIdea(idea)}
-                  aria-label={`Play ${idea.name}`}
+                  onClick={() => (playingId === idea.id ? stopLoop() : playIdea(idea))}
+                  aria-label={playingId === idea.id ? `Stop ${idea.name}` : `Play ${idea.name}`}
                   className="grid h-5 w-5 place-items-center rounded-full text-[#4D8CFF] hover:bg-[#004AAD]/20"
                 >
                   {playingId === idea.id ? (
-                    <Loader2 className="h-3 w-3 animate-spin" />
+                    <Square className="h-2.5 w-2.5 fill-current" />
                   ) : (
                     <Play className="h-3 w-3" />
                   )}
