@@ -111,7 +111,35 @@ export const openSignLink = createServerFn({ method: "POST" })
     const parties = ((all ?? []) as Party[]).sort(
       (a, b) => a.position - b.position || a.created_at.localeCompare(b.created_at),
     );
+    // The files sent with the agreement, each with a link that lasts an hour (founder, 2026-12-10). The signer has no
+    // account, so the links are made here rather than by the storage rules.
+    const { data: files } = await db
+      .from("contract_files" as never)
+      .select("id, name, path, bytes, type")
+      .eq("contract_id", k.id)
+      .order("created_at");
+    const attachments = await Promise.all(
+      ((files ?? []) as { id: string; name: string; path: string; bytes: number; type: string }[]).map(
+        async (f) => {
+          const { data: link } = await db.storage
+            .from("contract-files")
+            .createSignedUrl(f.path, 3600);
+          return {
+            id: f.id,
+            name: f.name,
+            path: f.path,
+            bytes: f.bytes,
+            type: f.type,
+            url: link?.signedUrl,
+          };
+        },
+      ),
+    );
+    // The company's own line: the representative who countersigns on the admin screen, and never the signer's own line.
+    const company = parties.find((x) => x.is_owner && /company|came through audio|representative/i.test(x.role));
     const invite: ContractInvite & { email_hint: string } = {
+      attachments,
+      ...(company ? { company_signer: { id: company.id, name: company.legal_name } } : {}),
       party_id: p.id,
       contract_id: k.id,
       title: k.title,
@@ -133,6 +161,7 @@ export const openSignLink = createServerFn({ method: "POST" })
         signed_at: x.signed_at,
         signature_name: x.signature_name,
         signature_hash: x.signature_hash,
+        is_owner: x.is_owner,
       })),
       email_hint: maskEmail(p.email),
       company_title: k.fields?.["signerTitle"] || "Founder & CEO",

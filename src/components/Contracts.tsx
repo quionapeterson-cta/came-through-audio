@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { confirmAction } from "@/components/ConfirmHost";
 import { FollowUpReminderButton } from "@/components/FollowUpReminderButton";
 import { trackFeatureAction } from "@/lib/platform-activity";
@@ -31,6 +31,7 @@ import {
   StickyNote,
   Trash2,
   Unlock,
+  Upload,
   Vault,
 } from "lucide-react";
 import { useServerFn } from "@tanstack/react-start";
@@ -154,6 +155,12 @@ import {
 import { claimDefaultsSky } from "@/lib/celebrate";
 import {
   approveContract,
+  contractFilesProblem,
+  listContractFiles,
+  removeContractFile,
+  uploadContractFile,
+  MAX_CONTRACT_FILES_BYTES,
+  type ContractFile,
   contractLink,
   deleteContract,
   emptyParty,
@@ -2650,17 +2657,102 @@ function ContractEditor({
     if (fresh) setC(fresh);
   };
 
+  /*
+   * Files sent with the agreement (founder, 2026-12-10): a testimonial signer gets the approved artwork, the press kit or
+   * the finished video beside the request, so the materials match the words they sign. They are not part of the wording
+   * and are never hashed with it.
+   */
+  const [files, setFiles] = useState<ContractFile[]>([]);
+  const [uploading, setUploading] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (!c.id) {
+      setFiles([]);
+      return;
+    }
+    let live = true;
+    listContractFiles(c.id)
+      .then((list) => {
+        if (live) setFiles(list);
+      })
+      .catch(() => {
+        if (live) setFiles([]);
+      });
+    return () => {
+      live = false;
+    };
+  }, [c.id]);
+  /** A draft must exist before a file can stay with it: the first file saves the agreement quietly. */
+  const addFiles = async (chosen: File[]) => {
+    if (!chosen.length) return;
+    const total = files.reduce((n, f) => n + f.bytes, 0) + chosen.reduce((n, f) => n + f.size, 0);
+    const problem =
+      contractFilesProblem(chosen, files.length) ??
+      (total > MAX_CONTRACT_FILES_BYTES
+        ? `These files would make ${Math.round(total / 1024 / 1024)} MB. Keep one agreement's files under 40 MB.`
+        : null);
+    if (problem) {
+      toast.error(problem);
+      return;
+    }
+    setUploading(true);
+    try {
+      let id = c.id;
+      if (!id) {
+        const saved = await saveContract({ ...c, body });
+        if (!saved?.id) return;
+        setC(saved);
+        id = saved.id;
+      }
+      for (const file of chosen) await uploadContractFile(id, file);
+      setFiles(await listContractFiles(id));
+      toast.success(chosen.length === 1 ? `${chosen[0]!.name} added.` : `${chosen.length} files added.`);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not add that file.");
+    } finally {
+      setUploading(false);
+    }
+  };
+  const dropFile = async (file: ContractFile) => {
+    try {
+      await removeContractFile(file);
+      setFiles((list) => list.filter((f) => f.id !== file.id));
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not remove that file.");
+    }
+  };
+
   /**
    * Signing happens at the bottom, after reading: it locks the text (frozen, with its SHA-256) and records your
    * signature. Sending to the others is a separate click afterwards, so nothing goes out by accident.
    */
+  /**
+   * A super admin approving a waiting agreement signs the company's line with the name typed in the signing box. The
+   * name is checked first, so a mistyped one never locks the wording without the signature that was meant for it
+   * (founder, 2026-12-10: approving used to sign the founder's name while the typed box was thrown away).
+   */
+  const ownerSignature = (): string | undefined => {
+    const name = typed.trim();
+    if (name && owner && name.toLowerCase() !== owner.legalName.trim().toLowerCase()) {
+      toast.error(`Type your legal name exactly as listed: ${owner.legalName}`);
+      return undefined;
+    }
+    return typed;
+  };
   const signAndLock = async () => {
     if (missing.length) {
       setShowMissing(true);
       return;
     }
-    if (signsHere && typed.trim().toLowerCase() !== owner!.legalName.trim().toLowerCase()) {
-      toast.error(`Type your legal name exactly as listed: ${owner.legalName}`);
+    // A person signing here types their own name. The approver's name is asked for in this same box and kept below.
+    const typedHere = typed.trim();
+    if (
+      typedHere &&
+      typedHere.toLowerCase() !== owner?.legalName.trim().toLowerCase()
+    ) {
+      toast.error(
+        `Type your legal name exactly as listed: ${owner?.legalName ?? typedHere}`,
+      );
       return;
     }
     const saved = await save(true);
@@ -2669,7 +2761,9 @@ function ContractEditor({
     try {
       // The approver's own click: the wording as it stands is what gets hashed and sent (founder, 2026-11-16).
       if (saved.status === "pending_approval" && canApprove) {
-        await approveContract(saved.id, "");
+        const typedNow = ownerSignature();
+        if (typedNow === undefined && typed.trim()) return;
+        await approveContract(saved.id, "", typedNow);
         remember(c.fields);
         setTyped("");
         const fresh = await getContract(saved.id);
@@ -3381,6 +3475,61 @@ function ContractEditor({
 
         {!draft && (
           <Step title="Signatures">
+            {/* The files sent with the agreement (founder, 2026-12-10): approved artwork, a press kit, a finished video. */}
+            <div className="mb-4 rounded-xl border border-border p-4">
+              <p className="text-sm font-semibold">Sent with the request</p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Add the approved photos, documents or video for this signer. They travel in the request email and stay
+                on the signing page. They are not part of the agreement's words.
+              </p>
+              {files.length > 0 && (
+                <ul className="mt-3 divide-y divide-border">
+                  {files.map((f) => (
+                    <li key={f.id} className="flex items-center justify-between gap-3 py-2">
+                      <span className="min-w-0 break-words text-sm">{f.name}</span>
+                      <span className="flex items-center gap-2">
+                        <span className="text-xs text-muted-foreground">
+                          {(f.bytes / 1024 / 1024).toFixed(1)} MB
+                        </span>
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          aria-label={`Remove ${f.name}`}
+                          onClick={() => void dropFile(f)}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={uploading}
+                  onClick={() => fileInput.current?.click()}
+                >
+                  {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
+                  Add photos or documents
+                </Button>
+                <span className="text-xs text-muted-foreground">
+                  PDF, Word, Excel, image, audio or video. Up to 25 MB each, 40 MB in all.
+                </span>
+              </div>
+              <input
+                ref={fileInput}
+                type="file"
+                multiple
+                className="sr-only"
+                aria-label="Files to send with the agreement"
+                onChange={(e) => {
+                  void addFiles([...(e.target.files ?? [])]);
+                  e.target.value = "";
+                }}
+              />
+            </div>
             {c.status === "sent" && awaiting.length > 0 && (
               <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary bg-primary/5 p-4">
                 <p className="text-sm">

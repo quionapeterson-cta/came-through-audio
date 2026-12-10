@@ -61,6 +61,44 @@ export type Contract = {
   blockValues?: BlockValues;
 };
 
+/**
+ * A file a super admin sends with an agreement (founder, 2026-12-10): approved artwork, a press kit, a finished video for a
+ * testimonial. It lives in the private `contract-files` bucket; each reader gets a signed link that lasts an hour.
+ */
+export type ContractFile = {
+  id: string;
+  name: string;
+  path: string;
+  bytes: number;
+  type: string;
+  /** A signed link, filled when the list is read. */
+  url?: string | undefined;
+};
+
+export const CONTRACT_FILES_BUCKET = "contract-files";
+/** One file's cap, and a message's own cap: a press kit is a few images and a PDF, not a film reel. */
+export const MAX_CONTRACT_FILE_BYTES = 25 * 1024 * 1024;
+export const MAX_CONTRACT_FILES_BYTES = 40 * 1024 * 1024;
+/** Files this service cannot carry: the types the inbox already refuses, plus anything a browser would run. */
+export const CONTRACT_FILE_TYPES = /\.(pdf|docx?|xlsx?|pptx?|csv|txt|rtf|odt|png|jpe?g|gif|webp|heic|tiff?|mp3|wav|aiff?|m4a|mp4|mov|zip)$/i;
+
+/** Why these files cannot go with the agreement, or null when they can. */
+export function contractFilesProblem(
+  extra: { name: string; size: number }[],
+  already = 0,
+): string | null {
+  if (!extra.length) return null;
+  if (already + extra.length > 10) return "Send up to 10 files with one agreement.";
+  for (const f of extra) {
+    if (!CONTRACT_FILE_TYPES.test(f.name))
+      return `${f.name} can't be sent. Use a PDF, Word or Excel file, an image, an audio or video file, or a ZIP.`;
+    if (f.size <= 0) return `${f.name} looks empty.`;
+    if (f.size > MAX_CONTRACT_FILE_BYTES)
+      return `${f.name} is over 25 MB. Send it as a link instead.`;
+  }
+  return null;
+}
+
 export const emptyParty = (role: string, isOwner = false): ContractParty => ({
   role,
   legalName: "",
@@ -272,11 +310,19 @@ export async function submitForApproval(id: string) {
   if (error) throw error;
 }
 
-/** The approver signs off: the text is locked and signing opens. The note stays internal. */
-export async function approveContract(id: string, note?: string) {
+/**
+ * The approver signs off: the text is locked and signing opens. The note stays internal. The owner's typed name, when
+ * given, signs the company's line at the same moment, so "Approve & send" never records the founder's signature for
+ * them while the box they typed in is thrown away (founder, 2026-12-10).
+ */
+export async function approveContract(id: string, note?: string, ownerSignature?: string) {
   const { error } = await supabase.rpc(
     "approve_contract" as never,
-    { _contract_id: id, _note: note ?? null } as never,
+    {
+      _contract_id: id,
+      _note: note ?? null,
+      _owner_signature: ownerSignature?.trim() || null,
+    } as never,
   );
   if (error) throw error;
   requestBadgeCheck();
@@ -336,6 +382,10 @@ export type ContractInvite = {
   can_sign: boolean;
   /** Company agreements opened by private link: the signer's title for the Company signature block. */
   company_title?: string;
+  /** The files the sender included with the agreement (name, link), added for a testimonial or a press kit. */
+  attachments?: ContractFile[] | undefined;
+  /** The company's representative on this agreement: who may countersign from the admin screen. */
+  company_signer?: { id: string; name: string } | undefined;
   parties: {
     name: string;
     role: string;
@@ -390,6 +440,59 @@ export async function listReceivedContracts(): Promise<ReceivedContract[]> {
   const { data, error } = await supabase.rpc("my_contract_invites" as never);
   if (error) throw error;
   return (data ?? []) as unknown as ReceivedContract[];
+}
+
+/**
+ * The files sent with an agreement, with a link that works for an hour. The database decides who may read them: the
+ * sender, a staff account, and the agreement's own parties (founder, 2026-12-10).
+ */
+export async function listContractFiles(contractId: string): Promise<ContractFile[]> {
+  const { data, error } = await supabase
+    .from("contract_files" as never)
+    .select("id, name, path, bytes, type")
+    .eq("contract_id", contractId)
+    .order("created_at");
+  if (error) throw error;
+  const rows = (data ?? []) as unknown as ContractFile[];
+  return Promise.all(
+    rows.map(async (f) => {
+      const { data: link } = await supabase.storage
+        .from(CONTRACT_FILES_BUCKET)
+        .createSignedUrl(f.path, 3600);
+      return { ...f, url: link?.signedUrl } as ContractFile;
+    }),
+  );
+}
+
+/** Puts one file with an agreement. Only the agreement's sender can (the database checks it, not this screen). */
+export async function uploadContractFile(contractId: string, file: File): Promise<ContractFile> {
+  const problem = contractFilesProblem([file]);
+  if (problem) throw new Error(problem);
+  const safe = file.name.replace(/[^A-Za-z0-9._-]+/g, "-").slice(-80) || "file";
+  const path = `${contractId}/${crypto.randomUUID()}-${safe}`;
+  const { error: upErr } = await supabase.storage
+    .from(CONTRACT_FILES_BUCKET)
+    .upload(path, file, { contentType: file.type || "application/octet-stream", upsert: false });
+  if (upErr) throw new Error(upErr.message);
+  const { data, error } = await supabase
+    .from("contract_files" as never)
+    .insert({ contract_id: contractId, name: file.name, path, bytes: file.size, type: file.type } as never)
+    .select("id, name, path, bytes, type")
+    .single();
+  if (error) {
+    await supabase.storage.from(CONTRACT_FILES_BUCKET).remove([path]);
+    throw new Error(error.message);
+  }
+  return data as unknown as ContractFile;
+}
+
+export async function removeContractFile(file: ContractFile) {
+  const { error } = await supabase
+    .from("contract_files" as never)
+    .delete()
+    .eq("id", file.id);
+  if (error) throw error;
+  await supabase.storage.from(CONTRACT_FILES_BUCKET).remove([file.path]);
 }
 
 /** Shared links always open the live site, never a Lovable editor preview (which needs a Lovable login). */

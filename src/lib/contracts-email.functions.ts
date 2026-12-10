@@ -4,6 +4,9 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { emailLayout, escapeHtml, SITE_URL } from "./email-layout";
 import { mailKey, sendMail } from "./mailer";
 import { CONTRACT_INVITE_DAILY_LIMIT, trustedOrigin } from "./invite-limits";
+
+/** The mail provider's limit for one message: a file over it is left to the signing page. */
+const MAIL_ATTACHMENT_BYTES = 20 * 1024 * 1024;
 import { COMPANY_LEGAL_NAME } from "./contract-blueprints";
 
 const esc = escapeHtml;
@@ -84,6 +87,39 @@ export const sendContractInvite = createServerFn({ method: "POST" })
     const link = k.is_company
       ? (await import("./contract-sign.server")).signLink(origin, p.id)
       : `${origin}/contract/${p.id}`;
+    /*
+     * The files sent with the agreement travel in the email itself (founder, 2026-12-10): a testimonial signer gets the
+     * approved artwork, press kit or finished video beside the link, so nothing depends on a page that needs a login. A
+     * file over the mail provider's size is left to the signing page, which offers a link instead.
+     */
+    const { data: files } = await context.supabase
+      .from("contract_files" as never)
+      .select("name, path, bytes, type")
+      .eq("contract_id", p.contract_id)
+      .order("created_at");
+    const sending = (files ?? []) as { name: string; path: string; bytes: number }[];
+    const attachments: { filename: string; content: string }[] = [];
+    const tooBig: string[] = [];
+    for (const f of sending) {
+      if (f.bytes > MAIL_ATTACHMENT_BYTES) {
+        tooBig.push(f.name);
+        continue;
+      }
+      const { data: blob } = await context.supabase.storage.from("contract-files").download(f.path);
+      if (!blob) continue;
+      attachments.push({
+        filename: f.name,
+        content: Buffer.from(await blob.arrayBuffer()).toString("base64"),
+      });
+    }
+    const filesNote = sending.length
+      ? `<p style="font-size:13px;line-height:1.6;color:#555;margin-top:16px">Sent with this email: <b>${esc(sending.map((f) => f.name).join(", "))}</b>. ${
+          tooBig.length
+            ? `${esc(tooBig.join(", "))} ${tooBig.length === 1 ? "is" : "are"} too large for email, so ${tooBig.length === 1 ? "it is" : "they are"} on the signing page. `
+            : ""
+        }These files are not part of the agreement's words.</p>`
+      : "";
+
     const howToSign = k.is_company
       ? `<b>No account needed.</b> Open the agreement, read it, and sign with a 6-digit code we email to this address (<b>${esc(email)}</b>). Your signature is time-stamped and secured with a verification hash, and you'll get the signed copy when everyone has signed. Take your time before you sign.`
       : `<b>Signing is always free.</b> Log in or create a free account with this email (<b>${esc(email)}</b>) to read the full contract and sign. Your signature is time-stamped and secured with a verification hash, and you can download the signed copy when everyone has signed. Take your time before you sign.`;
@@ -107,7 +143,11 @@ export const sendContractInvite = createServerFn({ method: "POST" })
       from: "collaborate",
       to: [email],
       subject: `Please review and sign "${k.title}"`,
-      html,
+      html: filesNote ? html.replace(
+        /(<p style="font-size:13px;line-height:1.6;color:#555;margin-top:24px">)/,
+        `${filesNote}$1`,
+      ) : html,
+      ...(attachments.length ? { attachments } : {}),
       key: mailKey("contract-invite", p.id, Math.floor(Date.now() / 60_000)),
     });
     if (!res.ok) {
