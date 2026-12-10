@@ -163,6 +163,7 @@ import {
   saveEmbedCover,
   loadEmbedDraft,
   orderAudioFiles,
+  embedDraftTyped,
   saveEmbedDraft,
 } from "@/lib/embed-session";
 import { artworkChoice, coverFile, FILE_ART_IGNORED } from "@/lib/embed-artwork";
@@ -523,10 +524,12 @@ export function MetadataUploader({
   }, [userId, full]);
   useEffect(() => {
     if (full) return;
-    const t = setTimeout(
-      () => saveEmbedDraft(userId, metadata, withProfile(loadProfile(userId))),
-      400,
-    );
+    // Only a form somebody typed in is kept. The form itself opens filled with the profile's defaults, and saving those as a
+    // draft said "your unsaved details are back" to every member who had typed nothing (founder, 2026-12-10).
+    const t = setTimeout(() => {
+      if (!embedDraftTyped(metadata, withProfile(loadProfile(userId)))) return;
+      saveEmbedDraft(userId, metadata, withProfile(loadProfile(userId)));
+    }, 400);
     return () => clearTimeout(t);
   }, [metadata, userId, full]);
   const artInput = useRef<HTMLInputElement>(null);

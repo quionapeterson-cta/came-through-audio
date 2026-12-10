@@ -18,6 +18,28 @@ export function loadEmbedDraft(userId?: string): Metadata | undefined {
   }
 }
 
+/**
+ * Whether the form holds anything a member typed. A form that only repeats the profile's defaults is not a draft: the
+ * effect that saves it also runs on the first render, so saving that state made every visit announce unsaved details
+ * (founder, 2026-12-10). The title, the album and the contributors are the fields that carry a song.
+ */
+export function embedDraftTyped(m: Metadata, defaults: Metadata): boolean {
+  const typed = (v: unknown) => typeof v === "string" && v.trim().length > 0;
+  if (typed(m.title) && m.title.trim() !== (defaults.title ?? "").trim()) return true;
+  if (typed(m.album) && m.album.trim() !== (defaults.album ?? "").trim()) return true;
+  if (typed(m.trackNumber) || typed(m.trackTotal) || typed(m.releaseDate)) return true;
+  // A contributor row that is still blank is not something somebody typed.
+  const people = (list: { name?: string }[] | undefined) =>
+    JSON.stringify((list ?? []).filter((c) => (c.name ?? "").trim()));
+  const featured = (x: Metadata) => JSON.stringify((x.featured ?? []).filter((f) => f.trim()));
+  return (
+    people(m.writers) !== people(defaults.writers) ||
+    people(m.producers) !== people(defaults.producers) ||
+    people(m.composers) !== people(defaults.composers) ||
+    featured(m) !== featured(defaults)
+  );
+}
+
 /** Saves the draft, or clears it when the form only holds the profile's defaults (nothing typed yet). */
 export function saveEmbedDraft(userId: string | undefined, m: Metadata, defaults: Metadata) {
   try {

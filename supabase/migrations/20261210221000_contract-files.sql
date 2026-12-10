@@ -54,6 +54,10 @@ CREATE POLICY contract_files_delete ON public.contract_files FOR DELETE TO authe
   USING (uploaded_by = auth.uid() OR public.has_role(auth.uid(), 'super_admin'));
 
 REVOKE ALL ON public.contract_files FROM anon;
+-- The rows are read and written by the app, and appointments are made in the storage rules. The server's own role needs
+-- its rights, or every upload and every list failed with "permission denied" (found by the 2026-12-10 walk-through);
+-- the member's own rights come from GRANT SELECT, INSERT, DELETE below, widened or narrowed by the policies above.
+GRANT SELECT, INSERT, DELETE ON public.contract_files TO authenticated, service_role;
 
 -- The files themselves: one private bucket, 25 MB a file, the types the app accepts.
 INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)

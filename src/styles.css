@@ -513,6 +513,19 @@ label:has(> [data-infotip]) { line-height: 1.25rem; padding-bottom: 2px; overflo
   }
 
   /*
+   * 2b. No scrollbar under a strip that scrolls sideways on its own: the tab row already hides its bar, and the bar
+   * drawn below every other such strip (a list of presets, a row of chips) was a second, grey control under a black
+   * one on the phone (founder, 2026-12-10). The strip still scrolls by swipe; nothing above it loses its bar on a
+   * desktop.
+   */
+  .overflow-x-auto {
+    scrollbar-width: none;
+  }
+  .overflow-x-auto::-webkit-scrollbar {
+    display: none;
+  }
+
+  /*
    * 3. Touch targets: 44 × 44 with room around them. Buttons, tabs, menus and links in navigation are the ones a thumb
    * has to hit; checkboxes and radios keep their drawn size so a form does not grow a row of 44px boxes.
    */
