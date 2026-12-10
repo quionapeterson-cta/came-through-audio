@@ -589,8 +589,8 @@ export function WorkspaceTour({
         </p>
         {missing && (
           <p className="mt-2 flex items-start gap-2 rounded-lg bg-muted p-2 text-xs font-semibold">
-            <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden /> That part is not on the page yet, so the tour
-            moves on.
+            <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden /> The tour points at this part while the full
+            page is open. Save a song first, then the guided stop lands on it.
           </p>
         )}
         <div className="mt-2 flex flex-wrap items-center gap-2">
