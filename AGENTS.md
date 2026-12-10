@@ -688,6 +688,23 @@ raise, remove or route around one of those limits to move a release along: chang
 the same commit, and any new number needs founder approval first. Neither kind of mail may be reused for a list, an
 announcement or anything a named recipient did not ask for.
 
+## A Terms Update Reaches Every Member (always follow)
+
+- **Every Terms of Service change is emailed, not just posted** (founder, 2026-12-10): after launch, each update to the
+  Terms sends one email to every member with a confirmed address. The email carries the updated wording and a link to
+  `/terms-of-service`, where the new text and its date already show. Posting the new text alone is not an update.
+- **The page's own date is the version** (founder, 2026-12-10): the update is the newest `updated_at` in
+  `legal_overrides` for `doc: "terms"` (`src/lib/legal-overrides.ts`), or `TERMS.updated` in `src/lib/legal-docs.tsx`
+  when the built-in text changed. Build the idempotency key from that date with `mailKey("terms-update", …)` and send
+  through `sendMail` in `src/lib/mailer.ts` from the `legal` mailbox, so a retry or a double click never sends the same
+  update twice.
+- **The founder approves the wording first** (founder, 2026-12-10): the summary of what changed and the subject line are
+  approved before the send. No notice period, acceptance deadline or "by continuing you agree" line goes in until the
+  founder approves that exact value.
+- **A legal notice is its own kind of mail** (founder, 2026-12-10): it is not a marketing list and not a reuse of
+  signature or invite mail. It goes to members who signed up, never to a bought or imported address, and it carries no
+  promotion.
+
 ## Account Help & Holiday Cover (always follow)
 
 - **Who may touch a member's account** (founder, 2026-11-05): Support and super admins correct the person (stage name and
