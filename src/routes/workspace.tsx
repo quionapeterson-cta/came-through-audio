@@ -61,7 +61,7 @@ import { Journal } from "@/components/Journal";
 import { FreeStartChooser, type FreeStartPick } from "@/components/FreeStartChooser";
 import { TourFrame, TourLauncher, WorkspaceTour } from "@/components/WorkspaceTour";
 import { TOUR_EVENT } from "@/components/HelpChat";
-import { readTourMemory, tourFields, tourWanted, type TourMode } from "@/lib/workspace-tour";
+import { readTourMemory, tourFields, tourWanted, type TourMode, type TourRun } from "@/lib/workspace-tour";
 import { BrandLogo } from "@/components/BrandLogo";
 import type { CatalogTrack } from "@/lib/catalog";
 import { ArtistAvatar, ArtistOnboarding } from "@/components/ArtistOnboarding";
@@ -661,12 +661,13 @@ function Workspace() {
   // member, after the first-door chooser has been answered and its area opened. The answer is kept with the account
   // (user_metadata), so it never opens by itself on another device. It can be replayed from the top bar and the Help Desk.
   const [tourLauncher, setTourLauncher] = useState(false);
-  const [tour, setTour] = useState<TourMode | null>(null);
+  /** "here" is one stop on the tab the member is already on, started from a Help Desk guide. */
+  const [tour, setTour] = useState<{ mode: TourRun; tab?: string } | null>(null);
   const tourAsked = useRef(false);
   /** Starting, replaying or switching a tour: the answer is kept with the account, so no device asks again. */
   const startTour = (how: TourMode) => {
     setTourLauncher(false);
-    setTour(how);
+    setTour({ mode: how });
     if (user) {
       void supabase.auth
         .updateUser({ data: tourFields({ mode: how, dismissedAt: new Date().toISOString() }) })
@@ -684,7 +685,7 @@ function Workspace() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id]);
   const tourClosed = (how: "done" | "skip") => {
-    const mode = tour;
+    const mode = tour?.mode === "full" || tour?.mode === "quick" ? tour.mode : null;
     setTour(null);
     if (!user) return;
     void supabase.auth
@@ -1141,13 +1142,14 @@ function Workspace() {
         />
         <WorkspaceTour
           open={!!tour}
-          mode={tour ?? "quick"}
+          mode={tour?.mode ?? "quick"}
+          here={tour?.mode === "here" ? tour.tab : undefined}
           // `tier` is the plan this screen runs at: a super admin previewing Free meets the Free tour, with locked tabs
           // previewed rather than opened, exactly as a real Free member meets it (founder, 2026-12-10).
           tier={tier}
           setTab={setTab}
           onClose={tourClosed}
-          onSwitchMode={(m) => setTour(m)}
+          onSwitchMode={(m) => setTour({ mode: m })}
         />
         <main className="mx-auto max-w-7xl px-6 py-8 max-md:px-4 max-md:py-6">
           {audit && (tab === "catalog" || tab === "health") && (

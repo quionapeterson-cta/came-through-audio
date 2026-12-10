@@ -4,6 +4,7 @@ import {
   QUICK_TOUR,
   TOUR_META,
   fullChapters,
+  hereStop,
   quickStops,
   readTourMemory,
   tourWanted,
@@ -38,11 +39,37 @@ describe("the first-time workspace tour", () => {
       expect(c.stops.length).toBeGreaterThanOrEqual(2);
       expect(c.stops.length).toBeLessThanOrEqual(3);
     }
+    // Every stop is its own stop: the full tour adds a detailed Embed and Catalog stop beside the quick ones.
+    const all = FULL_TOUR.flatMap((c) => c.stops).map((s) => s.id);
+    expect(new Set(all).size).toBe(all.length);
     // Every tab is in the full tour exactly once; the chapters are grouped by connection, not by nav position.
     const order = FULL_TOUR.flatMap((c) => c.stops.map((s) => s.tab));
     expect([...order].sort()).toEqual([...QUICK_TOUR.map((s) => s.tab)].sort());
     const chapters = fullChapters("plus");
     expect(chapters[2]!.stops[0]!.counter).toMatch(/^Chapter 3 of 4 · Step 1 of 2$/);
+  });
+
+  it("tells a paid member how to use Embed Metadata and My Catalog, defaults included", () => {
+    const stops = fullChapters("plus").flatMap((c) => c.stops);
+    const embed = stops.find((s) => s.tab === "embed")!;
+    const catalog = stops.find((s) => s.tab === "catalog")!;
+    expect(embed.details.length).toBeGreaterThanOrEqual(3);
+    expect(embed.details.map((d) => d.text).join(" ")).toContain("Embed Defaults");
+    expect(embed.box ?? embed.anchor).toBeTruthy();
+    expect(catalog.details.length).toBeGreaterThanOrEqual(3);
+    expect(catalog.details.map((d) => d.text).join(" ")).toContain("Catalog Defaults");
+    // A form section that a stop opens by name is the same id the song form gives it.
+    for (const s of stops) if (s.box) expect(s.box.id).toMatch(/^song-section-/);
+    // The quick tour stays short: it carries no detail points.
+    for (const s of quickStops("plus")) expect(s.details).toEqual([]);
+  });
+
+  it("shows no how-to points on a locked tab, and aims a single stop at one part", () => {
+    const free = fullChapters("free").flatMap((c) => c.stops);
+    for (const s of free) if (s.locked) expect(s.details).toEqual([]);
+    const one = hereStop("embed", "plus")!;
+    expect(one.counter).toBe("Just this part");
+    expect(hereStop("nope", "plus")).toBeNull();
   });
 
   it("previews a tab the plan has not unlocked, and names the plan that does", () => {

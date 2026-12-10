@@ -13,9 +13,11 @@ import {
   FULL_TOUR,
   QUICK_TOUR,
   fullChapters,
+  hereStop,
   quickStops,
   type PlannedStop,
   type TourMode,
+  type TourRun,
 } from "@/lib/workspace-tour";
 import type { Tier } from "@/lib/plans";
 
@@ -42,9 +44,11 @@ const NAV_LABEL: Record<string, string> = Object.fromEntries(QUICK_TOUR.map((s) 
 
 const RING = 6;
 const GAP = 14;
-const CARD_W = 380;
+const CARD_W = 400;
 /** The workspace header is fixed at the top; the card never slides under it. */
 const HEADER_ROOM = 88;
+/** Room the card needs under the header. A lit part below this line leaves that room for the card. */
+const CARD_MIN_ROOM = 120;
 const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), hi);
 
 /**
@@ -62,17 +66,48 @@ export function findNavTarget(tab: string): HTMLElement | null {
   );
 }
 
+type Box = { top: number; left: number; width: number; height: number };
+
 type Geometry = {
   /** The ring around the nav entry, in the viewport. */
-  ring: { top: number; left: number; width: number; height: number };
-  /** The page part this stop names, when it has one. */
-  focus?: { top: number; left: number; width: number; height: number } | undefined;
+  ring: Box;
+  /** A part of the page to read, inside the box it names: the tour scrolls it here and rings it. */
+  box?: Box | undefined;
   at: string;
 };
 
-function rectOf(el: Element, pad = 0) {
+function rectOf(el: Element, pad = 0): Box {
   const r = el.getBoundingClientRect();
   return { top: r.top - pad, left: r.left - pad, width: r.width + pad * 2, height: r.height + pad * 2 };
+}
+
+/**
+ * Bring a nav entry fully into view. The strip scrolls sideways on a narrow screen, so a stop whose tab sat out of
+ * sight was ringed off-screen and the card aimed at nothing (founder, 2026-12-10: the highlight glitched over the wrong
+ * area). It scrolls the strip, and only the strip, never the page.
+ */
+function revealNav(el: HTMLElement) {
+  el.scrollIntoView({ block: "nearest", inline: "center", behavior: "instant" });
+}
+
+/**
+ * Aim one spot and ring it. A box wider than the card sits beside the card instead: otherwise the card would cover the
+ * fields the stop names (founder, 2026-12-10: "the highlighted box needs to show on screen").
+ */
+function place(geo: Geometry, vw: number) {
+  const cardW = Math.min(CARD_W, vw - 24);
+  const target = geo.box ?? geo.ring;
+  const wide = target.width + RING * 2 > cardW;
+  const band = wide ? geo.box ?? geo.ring : geo.ring;
+  return { target: band, wide };
+}
+
+/** Scroll a part of the page to a steady place, so the ring and the card both stay on the screen. */
+function revealBox(el: HTMLElement) {
+  const r = el.getBoundingClientRect();
+  if (r.top >= CARD_MIN_ROOM && r.bottom <= window.innerHeight - 24) return;
+  const top = r.top + window.scrollY - Math.min(CARD_MIN_ROOM, Math.max(24, window.innerHeight - r.height) / 2);
+  window.scrollTo({ top, behavior: "smooth" });
 }
 
 /**
@@ -106,7 +141,7 @@ export function TourLauncher({
           <DialogTitle>Show me around</DialogTitle>
           <DialogDescription>
             You are set up. A short tour points at every main tab. The full tour walks the tabs in order and says how
-            the work connects.{lockedTabs > 0 ? " Nothing opens that your plan does not include." : ""}
+            to use each one, including the defaults that fill your forms.{lockedTabs > 0 ? " Nothing opens that your plan does not include." : ""}
           </DialogDescription>
         </DialogHeader>
         <div className="mt-2 space-y-3">
@@ -128,12 +163,12 @@ export function TourLauncher({
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <h3 className="font-bold">Full tour</h3>
               <span className="text-xs font-semibold text-muted-foreground">
-                ~2–3 min · {FULL_TOUR.length} chapters
+                ~4 min · {FULL_TOUR.length} chapters
               </span>
             </div>
             <p className="mt-1 text-sm text-muted-foreground">
-              Tabs in order, and how they connect: a beat, the studio, the journal, and a split sheet on the way out.
-              You can stop and finish it later.
+              Every tab and how to use it: Embed Metadata and My Catalog with their defaults, then the studio, the
+              paperwork and the split sheet on the way out. You can stop and finish it later.
             </p>
             <Button variant="outline" className="mt-3 w-full sm:w-auto" onClick={() => onStart("full")}>
               Full tour <ArrowRight className="h-4 w-4" />
@@ -158,20 +193,24 @@ export function TourLauncher({
 /**
  * The tour itself. Quick mode only points: it lights the nav entries in order and changes no page. Full mode opens each
  * tab it visits, and only that: it clicks nothing, so it never starts a recording, saves a song or opens a checkout. A
- * locked tab is never opened; its nav entry is lit with the plan that includes it. Esc, Skip and "Finish later" close
- * it and put the member back on the tab they were reading, with focus returned to where it was.
+ * locked tab is never opened; its nav entry is lit with the plan that includes it. A stop with a box opens the form
+ * section it names and rings it, so the member reads the real words on the page. "here" aims one stop at the tab the
+ * member is already on. Esc, Skip and "Finish later" close it and put the member back on the tab they were reading.
  */
 export function WorkspaceTour({
   open,
   mode,
   tier,
+  here,
   setTab,
   onClose,
   onSwitchMode,
 }: {
   open: boolean;
-  mode: TourMode;
+  mode: TourRun;
   tier: Tier;
+  /** The tab a "here" run points at. */
+  here?: string | undefined;
   /** The workspace's own tab switch. The tour writes no address; it opens a tab, nothing more. */
   setTab: (tab: string) => void;
   onClose: (how: "done" | "skip") => void;
@@ -180,22 +219,29 @@ export function WorkspaceTour({
   const [geo, setGeo] = useState<Geometry | null>(null);
   const [missing, setMissing] = useState(false);
   const card = useRef<HTMLDivElement>(null);
+  /** The card's measured height. Measured after each stop, because the placement depends on it. */
+  const [cardH, setCardH] = useState(250);
+  useLayoutEffect(() => {
+    const h = card.current?.offsetHeight;
+    if (h) setCardH(h);
+  });
   /** The tab the member was on when the tour opened; "Finish later" and Esc put them back on it. */
   const returnTo = useRef("embed");
   const lastFocus = useRef<Element | null>(null);
   const closing = useRef(false);
   /**
-   * Which mode the counters belong to. Switching mode re-seeds `chapter`/`index`, and both setters apply in the same
-   * render, so the counters only count for the mode they were seeded for. Until then the card shows "Next"; after a
-   * click it is right in the same render, so no click ever runs on a stale position.
+   * Which mode the counters belong to. Switching mode re-seeds `shown`, and both setters apply in the same render,
+   * so the counters only count for the mode they were seeded for. Until then the card shows "Next"; after a click it
+   * is right in the same render, so no click ever runs on a stale position.
    */
-  const [stepped, setStepped] = useState<TourMode | null>(null);
+  const [stepped, setStepped] = useState<TourRun | null>(null);
   useEffect(() => setStepped(mode), [mode]);
   /**
    * The stop the card shows. A click moves it in the same render, so the card never shows one stop while the buttons
-   * act on another. The effect below only catches up when the mode changes from outside (the Help Desk, the top bar).
+   * act on another. Starting a run always shows its first stop: a switch from the other mode lands on the same tab, but
+   * a new tour never opened on its own step 1 before (founder, 2026-12-10).
    */
-  const [shown, setShown] = useState<{ mode: TourMode; chapter: number; index: number }>({
+  const [shown, setShown] = useState<{ mode: TourRun; chapter: number; index: number }>({
     mode,
     chapter: 0,
     index: 0,
@@ -203,23 +249,41 @@ export function WorkspaceTour({
   useEffect(() => {
     setShown((s) => (s.mode === mode ? s : { mode, chapter: 0, index: 0 }));
   }, [mode]);
+  // A run starts on its first stop. A switch keeps its place, so this only fires when a tour is opened fresh.
+  const [startedAt, setStartedAt] = useState(0);
+  useEffect(() => {
+    if (open) setStartedAt((n) => n + 1);
+  }, [open]);
+  useEffect(() => {
+    if (!open) return;
+    // The first stop of the mode that opened: a stop kept from the last visit would be the wrong one.
+    setShown((s) => (s.mode === mode && s.chapter === 0 && s.index === 0 ? s : { mode, chapter: 0, index: 0 }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [startedAt]);
   const surface = useContext(TourSurface);
 
   const chapters = fullChapters(tier);
   const quick = quickStops(tier);
+  const alone = mode === "here" && here ? hereStop(here, tier) : null;
   const ready = stepped === mode && shown.mode === mode;
-  const stops: PlannedStop[] = mode === "quick" ? quick : chapters[shown.chapter]?.stops ?? [];
+  const stops: PlannedStop[] =
+    mode === "quick" ? quick : mode === "here" ? (alone ? [alone] : []) : chapters[shown.chapter]?.stops ?? [];
   const stop: PlannedStop | undefined = stops[shown.index];
   const chapter = shown.chapter;
   const index = shown.index;
   /** Move the card to a stop, and the page with it when a full stop opens a tab. */
-  const show = (next: { mode?: TourMode; chapter?: number; index: number }) => {
+  const show = (next: { mode?: TourRun; chapter?: number; index: number }) => {
     const at = { mode: next.mode ?? mode, chapter: next.chapter ?? chapter, index: next.index };
     setShown(at);
     setStepped(at.mode);
-    const target = (at.mode === "quick" ? quick : chapters[at.chapter]?.stops ?? [])[at.index];
+    const target =
+      at.mode === "quick"
+        ? quick[at.index]
+        : at.mode === "here"
+          ? alone
+          : chapters[at.chapter]?.stops[at.index];
     // A full stop opens an unlocked tab. A locked one is only named: the page behind stays where it is.
-    if (at.mode === "full" && target && !target.locked) setTab(target.tab);
+    if (at.mode !== "quick" && target && !target.locked) setTab(target.tab);
   };
 
   useEffect(() => {
@@ -244,7 +308,7 @@ export function WorkspaceTour({
 
   const next = () => {
     if (!stop || !ready) return;
-    if (mode === "quick") {
+    if (mode !== "full") {
       if (index + 1 >= stops.length) return close("done");
       return show({ index: index + 1 });
     }
@@ -269,16 +333,18 @@ export function WorkspaceTour({
    * locked tab: a quick stop only points, whatever tab it lands on.
    */
   const switchMode = (to: TourMode) => {
-    if (!ready) return;
+    if (!ready || mode === "here") return;
     onSwitchMode(to);
-    const here = stop?.tab;
-    const at = here ? quick.findIndex((s) => s.tab === here) : -1;
+    const at = stop ? quick.findIndex((s) => s.tab === stop.tab) : -1;
+    const toFullChapter = stop ? chapters.findIndex((c) => c.stops.some((s) => s.tab === stop.tab)) : -1;
     if (to === "quick") {
       setTab(returnTo.current);
       show({ mode: to, chapter: 0, index: Math.max(0, at) });
       return;
     }
-    show({ mode: to, chapter: 0, index: 0 });
+    const c = Math.max(0, toFullChapter);
+    const i = Math.max(0, chapters[c]!.stops.findIndex((s) => s.tab === stop?.tab));
+    show({ mode: to, chapter: c, index: i });
   };
 
   // Esc stops the tour. Back is the browser's own: it leaves the workspace, which ends the tour with it. Esc is caught
@@ -299,12 +365,13 @@ export function WorkspaceTour({
 
   /**
    * A tab may scroll its page when it opens. The next stop is aimed at the top of the page, where the page part and the
-   * card are, instead of wherever the last tab left the scroll (found with the demo account, 2026-12-10).
+   * card are, instead of wherever the last tab left the scroll (found with the demo account, 2026-12-10). A "here" run
+   * leaves the page where the member had it.
    */
   useEffect(() => {
-    if (!open) return;
+    if (!open || mode === "here") return;
     window.scrollTo({ top: 0, behavior: "instant" });
-  }, [open, stop?.tab]);
+  }, [open, mode, stop?.tab]);
 
   /**
    * Aim the ring, and give up cleanly when the nav or a stop's page part never arrives: the card says so and the tour
@@ -314,30 +381,59 @@ export function WorkspaceTour({
     if (!open || !stop) return;
     let live = true;
     const started = performance.now();
-    const giveUpMs = stop.anchor?.settleMs ?? 1500;
+    const giveUpMs = stop.anchor?.settleMs ?? (stop.box ? 2500 : 1500);
     setGeo(null);
     setMissing(false);
     let frame = 0;
+    let shownBox = false;
+    /**
+     * The entry and the page part are found once per stop. Finding the entry again re-reads the strip, and a strip that
+     * scrolls back mid-read answers a different tab (founder, 2026-12-10: the highlight glitched over the wrong area).
+     */
+    let navEl: HTMLElement | null = null;
+    let boxEl: HTMLElement | null = null;
+    const look = () => {
+      navEl ??= findNavTarget(stop.tab);
+      if (!boxEl && stop.box) boxEl = document.getElementById(stop.box.id);
+    };
     const aim = () => {
       if (!live) return;
-      const nav = findNavTarget(stop.tab);
-      const focus = stop.anchor ? document.getElementById(stop.anchor.id) : null;
+      look();
+      const nav = navEl;
+      const box = boxEl;
       if (nav) {
-        const at = `${stop.tab}:${stop.anchor?.id ?? ""}`;
-        setGeo({ ring: rectOf(nav, RING), ...(focus ? { focus: rectOf(focus, RING) } : {}), at });
-        if (stop.anchor && !focus && performance.now() - started < giveUpMs) {
-          frame = requestAnimationFrame(aim);
-        } else if (stop.anchor && !focus) {
-          setMissing(true);
+        revealNav(nav);
+        // A box stop opens its part first, then reads where it landed.
+        if (stop.box && !shownBox) {
+          if (stop.box.open) {
+            const target = document.getElementById(stop.box.open);
+            if (target instanceof HTMLDetailsElement) target.open = true;
+          }
+          if (box && box.getBoundingClientRect().height > 0) {
+            shownBox = true;
+            revealBox(box);
+            frame = requestAnimationFrame(aim);
+            return;
+          }
+        }
+        if (box && shownBox) revealBox(box);
+        setGeo({
+          ring: rectOf(nav, RING),
+          ...(box && box.getBoundingClientRect().height > 0 ? { box: rectOf(box, RING) } : {}),
+          at: `${stop.tab}:${stop.box?.id ?? ""}`,
+        });
+        if (stop.box && !(box && box.getBoundingClientRect().height > 0)) {
+          if (performance.now() - started < giveUpMs) frame = requestAnimationFrame(aim);
+          else setMissing(true);
         }
         return;
       }
       if (performance.now() - started > giveUpMs) {
         // The nav entry never mounted: this stop is skipped, not stalled on.
         setMissing(true);
-        if (mode === "quick") {
+        if (mode !== "full") {
           if (index + 1 < stops.length) show({ index: index + 1 });
-        } else if (mode === "full") {
+        } else {
           next();
         }
         return;
@@ -346,10 +442,14 @@ export function WorkspaceTour({
     };
     frame = requestAnimationFrame(aim);
     const again = () => {
-      const nav = findNavTarget(stop.tab);
-      if (!nav) return;
-      const focus = stop.anchor ? document.getElementById(stop.anchor.id) : null;
-      setGeo({ ring: rectOf(nav, RING), ...(focus ? { focus: rectOf(focus, RING) } : {}), at: `${stop.tab}` });
+      if (!navEl) return;
+      const nav = navEl;
+      const box = boxEl;
+      setGeo({
+        ring: rectOf(nav, RING),
+        ...(box && box.getBoundingClientRect().height > 0 ? { box: rectOf(box, RING) } : {}),
+        at: `${stop.tab}`,
+      });
     };
     window.addEventListener("resize", again);
     window.addEventListener("scroll", again, true);
@@ -360,17 +460,7 @@ export function WorkspaceTour({
       window.removeEventListener("scroll", again, true);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, mode, chapter, index, stop?.tab, stop?.anchor?.id]);
-
-  // A full stop's page part scrolls into view once its tab has painted.
-  useLayoutEffect(() => {
-    if (!open || mode !== "full" || !stop?.anchor) return;
-    const id = stop.anchor.id;
-    const t = window.setTimeout(() => {
-      document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "center" });
-    }, 300);
-    return () => window.clearTimeout(t);
-  }, [open, mode, chapter, index, stop?.anchor?.id]);
+  }, [open, mode, chapter, index, stop?.tab, stop?.box?.id]);
 
   if (!open || (mode === "full" && !stop && chapter >= chapters.length)) return null;
 
@@ -383,37 +473,61 @@ export function WorkspaceTour({
   const vw = typeof window === "undefined" ? 1024 : window.innerWidth;
   const vh = typeof window === "undefined" ? 768 : window.innerHeight;
   const cardW = Math.min(CARD_W, vw - 24);
-  const cardH = Math.min(vh - 24, card.current?.offsetHeight || 250);
-  const anchorRect = geo?.focus ?? geo?.ring;
-  let cardTop = 88;
+  const cardHeight = Math.min(vh - HEADER_ROOM - 12, cardH);
+  /** The lit part the card avoids: a wide page box, else the nav entry. */
+  const anchorRect = geo ? place(geo, vw).target : undefined;
+  // Room above the lit part, counted from under the fixed header, not from the top of the window.
+  const roomAboveOf = (top: number) => top - GAP - HEADER_ROOM;
+  let cardTop = HEADER_ROOM;
   let cardLeft = Math.max(12, (vw - cardW) / 2);
-  if (anchorRect) {
+  if (anchorRect && geo?.box) {
+    // A wide page part: the card sits under the box, or above it, never on the fields the stop names.
+    const below = vh - 8 - (anchorRect.top + anchorRect.height + GAP);
+    const above = roomAboveOf(anchorRect.top);
+    cardTop =
+      below >= Math.min(cardHeight, 200) || above < Math.min(cardHeight, 200)
+        ? anchorRect.top + anchorRect.height + GAP
+        : Math.max(HEADER_ROOM, anchorRect.top - GAP - cardHeight);
+    cardLeft = Math.max(12, (vw - cardW) / 2);
+  } else if (anchorRect) {
     const aTop = anchorRect.top;
     const aBottom = anchorRect.top + anchorRect.height;
     const aLeft = anchorRect.left;
     const aRight = anchorRect.left + anchorRect.width;
     const roomBelow = vh - 8 - (aBottom + GAP);
-    const roomAbove = aTop - GAP - 8;
+    const roomAbove = roomAboveOf(aTop);
     const roomRight = vw - 8 - (aRight + GAP);
     const roomLeft = aLeft - GAP - 8;
-    if (roomBelow >= cardH) {
+    if (roomBelow >= cardHeight) {
       cardTop = aBottom + GAP;
       cardLeft = clamp(aLeft, 12, vw - 12 - cardW);
-    } else if (roomAbove >= cardH) {
-      cardTop = aTop - GAP - cardH;
+    } else if (roomAbove >= cardHeight) {
+      cardTop = aTop - GAP - cardHeight;
       cardLeft = clamp(aLeft, 12, vw - 12 - cardW);
     } else if (roomRight >= cardW) {
       cardLeft = aRight + GAP;
-      // Beside the lit part, low enough that the card's top stays under the fixed header (78px) where one is showing.
-      cardTop = clamp(aTop + anchorRect.height / 2 - cardH / 2, HEADER_ROOM, vh - 12 - cardH);
+      cardTop = clamp(aTop + anchorRect.height / 2 - cardHeight / 2, HEADER_ROOM, vh - 12 - cardHeight);
     } else if (roomLeft >= cardW) {
       cardLeft = aLeft - GAP - cardW;
-      cardTop = clamp(aTop + anchorRect.height / 2 - cardH / 2, HEADER_ROOM, vh - 12 - cardH);
+      cardTop = clamp(aTop + anchorRect.height / 2 - cardHeight / 2, HEADER_ROOM, vh - 12 - cardHeight);
     } else {
       // No room on any side: the card takes the wider of the bands above and below the lit part, and never overlaps it.
-      cardTop = roomBelow >= roomAbove ? aBottom + GAP : Math.max(8, aTop - GAP - cardH);
-      cardTop = clamp(cardTop, 8, Math.max(8, vh - 8 - cardH));
+      cardTop = roomBelow >= roomAbove ? aBottom + GAP : Math.max(HEADER_ROOM, aTop - GAP - cardHeight);
       cardLeft = clamp(aLeft, 12, Math.max(12, vw - 12 - cardW));
+    }
+  }
+  // Whatever the placement found, the card stays whole on the screen and under the header. It also never covers the
+  // lit tab entry: a card beside the strip keeps the strip's own horizontal room.
+  cardTop = clamp(cardTop, HEADER_ROOM, Math.max(HEADER_ROOM, vh - 12 - cardHeight));
+  cardLeft = clamp(cardLeft, 12, Math.max(12, vw - 12 - cardW));
+  if (geo && !geo.box) {
+    const r = geo.ring;
+    const coversRing = cardLeft < r.left + r.width && cardLeft + cardW > r.left && cardTop < r.top + r.height && cardTop + cardHeight > r.top;
+    if (coversRing) {
+      // Sit to the left of the entry when there is room, else below it.
+      cardLeft = r.left - cardW - GAP >= 12 ? r.left - cardW - GAP : clamp(r.left, 12, Math.max(12, vw - 12 - cardW));
+      cardTop = r.top - cardHeight - GAP >= HEADER_ROOM ? r.top - cardHeight - GAP : r.top + r.height + GAP;
+      cardTop = clamp(cardTop, HEADER_ROOM, Math.max(HEADER_ROOM, vh - 12 - cardHeight));
     }
   }
 
@@ -421,12 +535,35 @@ export function WorkspaceTour({
   const lastChapter = chapter + 1 >= chapters.length;
 
   const layer = (
-    <div className="fixed inset-0 z-[70]">
+    <div className="fixed inset-0 z-[70]" data-tour-box={geo?.box ? "yes" : "no"}>
       {/* The page stays as it is; only a thin dim sits over it, and the ring is drawn above that so the words in it keep
           their own colour in light and dark themes. */}
       <div aria-hidden className="pointer-events-none absolute inset-0 bg-black/45" />
-      {geo && (
+      {/* A box stop names a part of the page: the whole part stays undimmed so its words can be read, and the rest of
+          the page darkens around it. Its shadow is cut off at the card, because a shadow paints over a later sibling
+          and would darken the card's own words. */}
+      {geo?.box && (
         <div
+          data-tour-shape="box"
+          aria-hidden
+          className="pointer-events-none absolute rounded-2xl"
+          style={{
+            top: geo.box.top,
+            left: geo.box.left,
+            width: geo.box.width,
+            height: geo.box.height,
+            // The ring, and a dim that stays inside the lit space between the box and the card, so it never darkens
+            // the box or the card.
+            boxShadow: "0 0 0 3px rgba(255,255,255,0.95)",
+            clipPath: `inset(${Math.max(0, cardTop - geo.box.top)}px ${Math.max(0, geo.box.left + geo.box.width - cardLeft)}px ${
+              Math.max(0, geo.box.top + geo.box.height - cardTop - cardHeight)
+            }px ${Math.max(0, cardLeft - geo.box.left)}px)`,
+          }}
+        />
+      )}
+      {geo && !geo.box && (
+        <div
+          data-tour-shape="ring"
           aria-hidden
           className="pointer-events-none absolute rounded-xl"
           style={{
@@ -438,19 +575,12 @@ export function WorkspaceTour({
           }}
         />
       )}
-      {geo?.focus && (
-        <div
-          aria-hidden
-          className="pointer-events-none absolute rounded-xl border-2 border-dashed border-white/80"
-          style={{ top: geo.focus.top, left: geo.focus.left, width: geo.focus.width, height: geo.focus.height }}
-        />
-      )}
       <div
         ref={card}
         role="dialog"
         aria-modal="false"
-        aria-label={mode === "quick" ? "Quick tour" : "Full tour"}
-        className="absolute w-[min(380px,calc(100vw-24px))] rounded-2xl bg-background p-4 text-foreground shadow-2xl ring-1 ring-border"
+        aria-label={mode === "quick" ? "Quick tour" : mode === "here" ? "This part" : "Full tour"}
+        className="absolute max-h-[calc(100vh-100px)] w-[min(400px,calc(100vw-24px))] overflow-y-auto rounded-2xl bg-background p-4 text-foreground shadow-2xl ring-1 ring-border"
         style={{ top: cardTop, left: cardLeft }}
       >
         <p className="text-[11px] font-bold uppercase tracking-[2px] text-muted-foreground">
@@ -482,13 +612,23 @@ export function WorkspaceTour({
           )}
         </div>
         <p className="mt-1 text-sm text-muted-foreground">{stop?.body}</p>
+        {stop?.details && stop.details.length > 0 && (
+          <ul className="mt-3 space-y-2 border-t border-border pt-3">
+            {stop.details.map((d) => (
+              <li key={d.label} className="text-sm">
+                <span className="font-semibold text-foreground">{d.label}. </span>
+                <span className="text-muted-foreground">{d.text}</span>
+              </li>
+            ))}
+          </ul>
+        )}
         <div className="mt-4 flex flex-wrap items-center gap-2">
           {/* Back never sits disabled: on the first stop of a tour it stops the tour, the same as Esc. */}
           <Button variant="ghost" size="sm" onClick={back}>
             <ArrowLeft className="h-4 w-4" /> Back
           </Button>
           <Button size="sm" onClick={next} disabled={!ready}>
-            {ready && lastStop && (mode === "quick" || lastChapter)
+            {ready && lastStop && (mode !== "full" || lastChapter)
               ? mode === "quick"
                 ? "Finish"
                 : "Finish tour"
@@ -509,13 +649,15 @@ export function WorkspaceTour({
           >
             {mode === "full" ? "Finish later" : "Skip"}
           </button>
-          <button
-            type="button"
-            className="font-semibold text-primary underline"
-            onClick={() => switchMode(mode === "quick" ? "full" : "quick")}
-          >
-            {mode === "quick" ? "Switch to the full tour" : "Switch to Quick tour"}
-          </button>
+          {mode !== "here" && (
+            <button
+              type="button"
+              className="font-semibold text-primary underline"
+              onClick={() => switchMode(mode === "quick" ? "full" : "quick")}
+            >
+              {mode === "quick" ? "Switch to the full tour" : "Switch to Quick tour"}
+            </button>
+          )}
         </div>
         <p className="mt-1 text-[10px] text-muted-foreground">Press Esc to stop. Nothing on the page is changed.</p>
       </div>

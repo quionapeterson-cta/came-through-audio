@@ -227,6 +227,9 @@ export function Journal({
   const fnStore = useServerFn(listBeatStore);
   const [beatNotice, setBeatNotice] = useState<string | null>(null);
   const [payoutHelpOpen, setPayoutHelpOpen] = useState(false);
+  // BEAT STORE opens from Pick a Beat, over the cover and the Beat Hub alike. It used to be drawn on the cover only, so
+  // the button did nothing outside it (founder, 2026-12-10). The tab holds it now, around every room.
+  const [beatStoreOpen, setBeatStoreOpen] = useState(false);
   useEffect(() => {
     if (!recordBeatSlug) return;
     void (async () => {
@@ -447,6 +450,11 @@ export function Journal({
 
   return (
     <div className="space-y-6">
+      {/* BEAT STORE over every room of the tab: Pick a Beat sits on the cover and on the Beat Hub, and a store drawn on
+          one room only never answered the other (founder, 2026-12-10). Record opens a page on the beat, ready to record. */}
+      {beatStoreOpen ? (
+        <BeatStoreOverlay onClose={() => setBeatStoreOpen(false)} onRecord={openNewSongWithBeat} />
+      ) : null}
       {/* The studio's four rooms are one even grid on a phone (founder, 2026-12-10): two columns of equal pills, and the
           longest label takes the full width instead of squeezing its neighbours. */}
       <div className="space-y-2">
@@ -475,6 +483,7 @@ export function Journal({
           >
             <Music className="h-4 w-4" /> Pick a Beat
           </Button>
+
           {/* The bank-account pill sits beside Pick a Beat (founder, 2026-12-09), and its dialog links to Stripe's own
               setup guide, so a producer who is stuck knows where to read before starting. */}
           <Button

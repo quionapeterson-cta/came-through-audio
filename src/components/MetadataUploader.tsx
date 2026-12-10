@@ -4066,6 +4066,10 @@ const TIPS = {
     "You'll own the recording forever. Uncheck if your rights end on a set date, for example when a license or deal expires.",
 };
 
+/** The tour's name for a section: "Song info" reads song-info. */
+export const sectionId = (title: string) =>
+  `song-section-${title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}`;
+
 /** A titled dropdown section of the song form. The closed summary shows ⚠️ or ✓; it starts open when asked to. */
 function FormSection({
   title,
@@ -4089,7 +4093,10 @@ function FormSection({
   return (
     <details
       open={initial}
-      className="group rounded-xl border border-border open:border-primary/60"
+      // Found by name, so the tour can point at a section without a hand-copied id.
+      data-form-section={sectionId(title)}
+      id={sectionId(title)}
+      className="group scroll-mt-24 rounded-xl border border-border open:border-primary/60"
     >
       {/* The status line was unbreakable, so one long value ("mastered in · owner …") set this card's min-content
           wider than a phone and the whole song card ran off the right edge, clipped by the page. It wraps on phones
