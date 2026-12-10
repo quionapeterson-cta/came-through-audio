@@ -145,6 +145,20 @@ export type TemplateBlock =
    * A dated line for an agreement's opening page (founder, 2026-11-16). The day is stored on the block, never read from
    * the clock when the page prints: a copy downloaded a month later must show the same date the signer saw.
    */
+  /**
+   * A photo or a picture in the document (founder, 2026-12-10): a logo, a headshot, a product shot or artwork. `url` is
+   * empty until the picture is picked in the studio, and a block with no picture prints its caption and nothing else.
+   */
+  | {
+      id: string;
+      kind: "photo";
+      /** Public web address of the picture (jpeg or png). */
+      url: string;
+      /** Words under the picture; blank prints none. */
+      caption: string;
+      /** Width across the page: half, full, or a small stamp. */
+      size: "small" | "half" | "full";
+    }
   | {
       id: string;
       kind: "date";
@@ -232,7 +246,7 @@ export const isCompanyParty = (p: { is_owner?: boolean; isOwner?: boolean; role:
  * 2. Every other line takes the people who are not the company, in party order.
  * 3. A line that names nobody at all takes whoever is left, the company included.
  * 4. A signer the template gave no line still gets one, printed underneath with their own label, so a signature can
- *    never be left without a place to go.
+ *    never be left without a place to go — once, even when the same person is passed twice.
  */
 export function signatureRows(
   parties: { id: string; label: string }[],
@@ -243,6 +257,14 @@ export function signatureRows(
   const used = new Set<number>();
   const labels = parties.map((p) => fillTokens(p.label, data));
   const rows: SignatureRow[] = labels.map((label) => ({ label, signer: null }));
+
+  // A person signs once. The second copy of the same signer (a page that passes them for two sets of lines) stays used
+  // from the start, so they fill one line and never a second one (founder, 2026-12-10).
+  const samePerson = (a: SignatureLine, b: SignatureLine) =>
+    a.signedAt === b.signedAt && (a.legalName?.trim() || a.name) === (b.legalName?.trim() || b.name);
+  present.forEach((signer, index) => {
+    if (present.findIndex((other) => samePerson(other, signer)) !== index) used.add(index);
+  });
 
   const take = (line: number, match: (s: SignatureLine) => boolean) => {
     const found = present.findIndex((s, index) => !used.has(index) && match(s));
@@ -393,6 +415,11 @@ export function blocksToText(blocks: TemplateBlock[], title = ""): string {
     }
     if (block.kind === "printName") {
       lines.push("", `${block.label.trim() || "Print legal name"}: ____________________`);
+      continue;
+    }
+    // A photo is a picture, not words: only the caption it prints belongs in the text.
+    if (block.kind === "photo") {
+      if (block.caption.trim()) lines.push("", block.caption.trim());
       continue;
     }
     if (block.kind === "signature") {
@@ -864,6 +891,15 @@ function blockHtml(
     return `<section style="padding:26px 48px 0">
   <div style="font-size:11px;font-weight:600;color:${BRAND.black};margin-bottom:6px">${esc(fillTokens(block.label, data))}</div>
   <div style="border-bottom:1px solid ${BRAND.black};min-height:26px;padding:4px 0 5px;font-size:13px;color:${BRAND.black}">${esc(value)}</div>
+</section>`;
+  }
+  // The picture in an HTML copy of the document (founder, 2026-12-10): shown at the width the studio picked.
+  if (block.kind === "photo") {
+    if (!block.url.trim() && !block.caption.trim()) return "";
+    const width = block.size === "small" ? "30%" : block.size === "half" ? "50%" : "100%";
+    return `<section style="padding:26px 48px 0">
+  ${block.url.trim() ? `<img src="${esc(block.url.trim())}" alt="${esc(fillTokens(block.caption, data))}" style="display:block;width:${width};max-height:320px;object-fit:contain" />` : ""}
+  ${block.caption.trim() ? `<div style="margin-top:6px;font-size:11px;color:${BRAND.black};opacity:0.7">${esc(fillTokens(block.caption, data))}</div>` : ""}
 </section>`;
   }
   if (block.kind === "signature") {

@@ -40,6 +40,16 @@ describe("signature lines find their signer", () => {
     expect(rows).toHaveLength(2);
   });
 
+  it("prints a signer once when the page passes them twice (founder, 2026-12-10)", () => {
+    // A testimonial release showed every signature twice, because the same person was passed for two sets of lines.
+    const rows = signatureRows(
+      [line("a", "Recipient signature"), line("b", "Recipient")],
+      [BILLY, BILLY],
+    );
+    expect(rows.filter((row) => row.signer?.name === BILLY.name)).toHaveLength(1);
+    expect(rows).toHaveLength(2);
+  });
+
   it("prints the signer's legal name under the line, keeping the line's own word", () => {
     const rows = signatureRows(
       [line("a", "{{ARTIST_NAME}} · artist")],

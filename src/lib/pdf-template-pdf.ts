@@ -1,4 +1,11 @@
-import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
+import {
+  PDFDocument,
+  StandardFonts,
+  rgb,
+  type PDFFont,
+  type PDFImage,
+  type PDFPage,
+} from "pdf-lib";
 import {
   BRAND,
   fillTokens,
@@ -143,6 +150,31 @@ export async function templateToPdfBytes(
   const newPage = () => {
     page = doc.addPage([PAGE.width, PAGE.height]);
     y = PAGE.height - MARGIN;
+  };
+
+  /**
+   * One picture from a public web address, embedded once however many times the block appears. A picture that cannot be
+   * loaded prints its caption alone, so a document always renders.
+   */
+  const pictures = new Map<string, Promise<{ image: PDFImage; width: number; height: number } | null>>();
+  const loadPicture = (url: string) => {
+    const known = pictures.get(url);
+    if (known) return known;
+    const loading = (async () => {
+      try {
+        const res = await fetch(url);
+        if (!res.ok) return null;
+        const bytes = new Uint8Array(await res.arrayBuffer());
+        const image = /^image\/png/i.test(res.headers.get("content-type") ?? "") || bytes[1] === 0x50
+          ? await doc.embedPng(bytes)
+          : await doc.embedJpg(bytes);
+        return { image, width: image.width, height: image.height };
+      } catch {
+        return null;
+      }
+    })();
+    pictures.set(url, loading);
+    return loading;
   };
 
   /** Reserves height for a block, moving to a new page when the current one is full. */
@@ -325,6 +357,40 @@ export async function templateToPdfBytes(
         y -= 40;
       }
       y -= 8;
+      continue;
+    }
+
+    if (block.kind === "photo") {
+      const picture = block.url.trim() ? await loadPicture(block.url.trim()) : null;
+      const caption = block.caption.trim() ? wrapText(text(block.caption), regular, 8.5, contentWidth) : [];
+      if (picture) {
+        const box = block.size === "small" ? contentWidth * 0.3 : block.size === "half" ? contentWidth * 0.5 : contentWidth;
+        const scale = Math.min(box / picture.width, 320 / picture.height);
+        const width = picture.width * scale;
+        const height = picture.height * scale;
+        ensure(height + 14 + caption.length * 12);
+        page.drawImage(picture.image, { x: MARGIN, y: y - height, width, height });
+        y -= height + 6;
+      }
+      for (const line of caption) {
+        ensure(12);
+        page.drawText(line, { x: MARGIN, y, size: 8.5, font: regular, color: ink(BRAND.black), opacity: 0.7 });
+        y -= 12;
+      }
+      if (!picture && !caption.length) {
+        // An empty photo block prints a placeholder note rather than an invisible gap.
+        ensure(14);
+        page.drawText("[Photo: pick a picture in the Template Studio]", {
+          x: MARGIN,
+          y,
+          size: 9,
+          font: regular,
+          color: ink(BRAND.black),
+          opacity: 0.5,
+        });
+        y -= 14;
+      }
+      y -= 12;
       continue;
     }
 

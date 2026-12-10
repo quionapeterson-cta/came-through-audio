@@ -31,6 +31,7 @@ const BLOCK_KINDS = [
   "signature",
   "date",
   "printName",
+  "photo",
 ] as const;
 
 const blockSchema = z

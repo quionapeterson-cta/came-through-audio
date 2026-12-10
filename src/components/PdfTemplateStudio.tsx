@@ -100,6 +100,7 @@ const BLOCK_LABELS: Record<TemplateBlock["kind"], string> = {
   signature: "Signature block",
   date: "Date",
   printName: "Print legal name",
+  photo: "Photo",
 };
 
 /** The words a block prints with, so a 100-block packet reads as its forms instead of a column of "Clause". */
@@ -109,6 +110,7 @@ function blockName(block: TemplateBlock): string {
   if (block.kind === "seal") return block.label.trim() || BLOCK_LABELS.seal;
   if (block.kind === "date") return block.label.trim() || BLOCK_LABELS.date;
   if (block.kind === "printName") return block.label.trim() || BLOCK_LABELS.printName;
+  if (block.kind === "photo") return block.caption.trim() || BLOCK_LABELS.photo;
   return block.heading.trim() || BLOCK_LABELS[block.kind];
 }
 
@@ -457,6 +459,46 @@ function Paper({
                 </div>
               </div>
             )}
+            {block.kind === "photo" && (
+              <div style={{ padding: "24px 44px 0" }}>
+                {block.url.trim() ? (
+                  <img
+                    src={block.url.trim()}
+                    alt={block.caption.trim() || "Photo"}
+                    style={{
+                      display: "block",
+                      width:
+                        block.size === "small"
+                          ? "30%"
+                          : block.size === "half"
+                            ? "50%"
+                            : "100%",
+                      maxHeight: 320,
+                      objectFit: "contain",
+                      border: `1px solid ${BRAND.platinum}`,
+                    }}
+                  />
+                ) : (
+                  <div
+                    style={{
+                      border: `1px dashed ${BRAND.cobalt}66`,
+                      borderRadius: 4,
+                      padding: "28px 16px",
+                      textAlign: "center",
+                      fontSize: 12,
+                      color: BRAND.cobalt,
+                    }}
+                  >
+                    Choose a photo in the panel on the right
+                  </div>
+                )}
+                {block.caption.trim() ? (
+                  <div style={{ marginTop: 6, fontSize: 11, color: `${BRAND.black}99` }}>
+                    <Rich text={block.caption} sample={sample} />
+                  </div>
+                ) : null}
+              </div>
+            )}
             {block.kind === "date" && (
               <div style={{ padding: "24px 44px 0" }}>
                 {block.label.trim() ? (
@@ -666,6 +708,8 @@ export function PdfTemplateStudio() {
                   heading: "Signatures",
                   parties: [{ id: newId(), label: "{{ARTIST_NAME}} · artist" }],
                 }
+              : kind === "photo"
+                ? { id: newId(), kind, url: "", caption: "", size: "half" }
               : kind === "date"
                 ? { id: newId(), kind, label: "Effective date", value: todayIso(), format: "long" }
                 : kind === "printName"
@@ -1125,6 +1169,7 @@ export function PdfTemplateStudio() {
                       "signature",
                       "date",
                       "printName",
+                      "photo",
                     ] as const
                   ).map((kind) => (
                     <button
@@ -1808,6 +1853,77 @@ export function PdfTemplateStudio() {
                             />
                             Include a date line
                           </label>
+                        </>
+                      )}
+
+                      {active.kind === "photo" && (
+                        <>
+                          <label className="block space-y-1 text-xs font-medium text-muted-foreground">
+                            Photo
+                            <input
+                              type="file"
+                              accept="image/png,image/jpeg,image/webp"
+                              className="block w-full text-xs text-foreground file:mr-2 file:rounded-md file:border file:border-border file:bg-background file:px-2 file:py-1 file:text-xs"
+                              onChange={(e) => {
+                                const file = e.target.files?.[0];
+                                e.target.value = "";
+                                if (!file) return;
+                                if (!/^image\/(png|jpeg|webp)$/.test(file.type)) {
+                                  toast.error("Use a PNG, JPEG or WebP picture.");
+                                  return;
+                                }
+                                if (file.size > 3 * 1024 * 1024) {
+                                  toast.error("That picture is over 3 MB. Use a smaller copy.");
+                                  return;
+                                }
+                                // Kept inside the template itself, so the picture prints wherever the template goes.
+                                const reader = new FileReader();
+                                reader.onload = () =>
+                                  patch(active.id, { url: String(reader.result ?? "") });
+                                reader.readAsDataURL(file);
+                              }}
+                            />
+                          </label>
+                          <div className="grid grid-cols-[1fr_auto] gap-1">
+                            <Input
+                              value={active.url.startsWith("data:") ? "" : active.url}
+                              onChange={(e) => patch(active.id, { url: e.target.value })}
+                              aria-label="Photo address"
+                              placeholder="Or paste a picture address"
+                            />
+                            {active.url ? (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => patch(active.id, { url: "" })}
+                              >
+                                Remove
+                              </Button>
+                            ) : null}
+                          </div>
+                          <Input
+                            value={active.caption}
+                            onChange={(e) => patch(active.id, { caption: e.target.value })}
+                            aria-label="Photo caption"
+                            placeholder="Caption under the photo (optional)"
+                          />
+                          <div className="grid grid-cols-3 gap-1">
+                            {(["small", "half", "full"] as const).map((size) => (
+                              <button
+                                key={size}
+                                type="button"
+                                onClick={() => patch(active.id, { size })}
+                                className={`rounded-md border px-2 py-1 text-xs capitalize ${active.size === size ? "border-primary" : "border-border"}`}
+                              >
+                                {size}
+                              </button>
+                            ))}
+                          </div>
+                          <p className="text-xs text-muted-foreground">
+                            Use a PNG, JPEG or WebP picture up to 3 MB. The picture is saved in
+                            the template, so it goes wherever the template goes.
+                          </p>
                         </>
                       )}
 
