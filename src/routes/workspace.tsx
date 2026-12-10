@@ -663,11 +663,18 @@ function Workspace() {
   const [tourLauncher, setTourLauncher] = useState(false);
   /** "here" is one stop on the tab the member is already on, started from a Help Desk guide. */
   const [tour, setTour] = useState<{ mode: TourRun; tab?: string } | null>(null);
+  /**
+   * Which start this is. A tour started while one is already open (the Account menu on top of it, the Help Desk, or the
+   * other mode) keeps `tour` truthy, so the tour's own "open" never changed and it stayed on the old stop and did not
+   * draw again (founder, 2026-12-10). Every start raises this, so the tour opens on its own first card.
+   */
+  const [tourRun, setTourRun] = useState(0);
   const tourAsked = useRef(false);
   /** Starting, replaying or switching a tour: the answer is kept with the account, so no device asks again. */
   const startTour = (how: TourMode) => {
     setTourLauncher(false);
     setTour({ mode: how });
+    setTourRun((n) => n + 1);
     if (user) {
       void supabase.auth
         .updateUser({ data: tourFields({ mode: how, dismissedAt: new Date().toISOString() }) })
@@ -1141,6 +1148,7 @@ function Workspace() {
           }}
         />
         <WorkspaceTour
+          key={tourRun}
           open={!!tour}
           mode={tour?.mode ?? "quick"}
           here={tour?.mode === "here" ? tour.tab : undefined}

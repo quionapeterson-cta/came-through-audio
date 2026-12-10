@@ -473,7 +473,9 @@ export function WorkspaceTour({
   const vw = typeof window === "undefined" ? 1024 : window.innerWidth;
   const vh = typeof window === "undefined" ? 768 : window.innerHeight;
   const cardW = Math.min(CARD_W, vw - 24);
-  const cardHeight = Math.min(vh - HEADER_ROOM - 12, cardH);
+  // The height the card is laid out in, which is also what its own max-height is, or the card sits over the tab strip
+  // (found on a phone, 2026-12-10: a long step drew 605px over a 844px screen and covered the strip).
+  const cardMax = Math.min(cardH, vh - HEADER_ROOM - 12);
   /** The lit part the card avoids: a wide page box, else the nav entry. */
   const anchorRect = geo ? place(geo, vw).target : undefined;
   // Room above the lit part, counted from under the fixed header, not from the top of the window.
@@ -485,9 +487,9 @@ export function WorkspaceTour({
     const below = vh - 8 - (anchorRect.top + anchorRect.height + GAP);
     const above = roomAboveOf(anchorRect.top);
     cardTop =
-      below >= Math.min(cardHeight, 200) || above < Math.min(cardHeight, 200)
+      below >= Math.min(cardMax, 200) || above < Math.min(cardMax, 200)
         ? anchorRect.top + anchorRect.height + GAP
-        : Math.max(HEADER_ROOM, anchorRect.top - GAP - cardHeight);
+                 : Math.max(HEADER_ROOM, anchorRect.top - GAP - cardMax);
     cardLeft = Math.max(12, (vw - cardW) / 2);
   } else if (anchorRect) {
     const aTop = anchorRect.top;
@@ -498,36 +500,36 @@ export function WorkspaceTour({
     const roomAbove = roomAboveOf(aTop);
     const roomRight = vw - 8 - (aRight + GAP);
     const roomLeft = aLeft - GAP - 8;
-    if (roomBelow >= cardHeight) {
+    if (roomBelow >= cardMax) {
       cardTop = aBottom + GAP;
       cardLeft = clamp(aLeft, 12, vw - 12 - cardW);
-    } else if (roomAbove >= cardHeight) {
-      cardTop = aTop - GAP - cardHeight;
+    } else if (roomAbove >= cardMax) {
+      cardTop = aTop - GAP - cardMax;
       cardLeft = clamp(aLeft, 12, vw - 12 - cardW);
     } else if (roomRight >= cardW) {
       cardLeft = aRight + GAP;
-      cardTop = clamp(aTop + anchorRect.height / 2 - cardHeight / 2, HEADER_ROOM, vh - 12 - cardHeight);
+      cardTop = clamp(aTop + anchorRect.height / 2 - cardMax / 2, HEADER_ROOM, vh - 12 - cardMax);
     } else if (roomLeft >= cardW) {
       cardLeft = aLeft - GAP - cardW;
-      cardTop = clamp(aTop + anchorRect.height / 2 - cardHeight / 2, HEADER_ROOM, vh - 12 - cardHeight);
+      cardTop = clamp(aTop + anchorRect.height / 2 - cardMax / 2, HEADER_ROOM, vh - 12 - cardMax);
     } else {
       // No room on any side: the card takes the wider of the bands above and below the lit part, and never overlaps it.
-      cardTop = roomBelow >= roomAbove ? aBottom + GAP : Math.max(HEADER_ROOM, aTop - GAP - cardHeight);
+      cardTop = roomBelow >= roomAbove ? aBottom + GAP : Math.max(HEADER_ROOM, aTop - GAP - cardMax);
       cardLeft = clamp(aLeft, 12, Math.max(12, vw - 12 - cardW));
     }
   }
   // Whatever the placement found, the card stays whole on the screen and under the header. It also never covers the
   // lit tab entry: a card beside the strip keeps the strip's own horizontal room.
-  cardTop = clamp(cardTop, HEADER_ROOM, Math.max(HEADER_ROOM, vh - 12 - cardHeight));
+  cardTop = clamp(cardTop, HEADER_ROOM, Math.max(HEADER_ROOM, vh - 12 - cardMax));
   cardLeft = clamp(cardLeft, 12, Math.max(12, vw - 12 - cardW));
   if (geo && !geo.box) {
     const r = geo.ring;
-    const coversRing = cardLeft < r.left + r.width && cardLeft + cardW > r.left && cardTop < r.top + r.height && cardTop + cardHeight > r.top;
+    const coversRing = cardLeft < r.left + r.width && cardLeft + cardW > r.left && cardTop < r.top + r.height && cardTop + cardMax > r.top;
     if (coversRing) {
       // Sit to the left of the entry when there is room, else below it.
       cardLeft = r.left - cardW - GAP >= 12 ? r.left - cardW - GAP : clamp(r.left, 12, Math.max(12, vw - 12 - cardW));
-      cardTop = r.top - cardHeight - GAP >= HEADER_ROOM ? r.top - cardHeight - GAP : r.top + r.height + GAP;
-      cardTop = clamp(cardTop, HEADER_ROOM, Math.max(HEADER_ROOM, vh - 12 - cardHeight));
+      cardTop = r.top - cardMax - GAP >= HEADER_ROOM ? r.top - cardMax - GAP : r.top + r.height + GAP;
+      cardTop = clamp(cardTop, HEADER_ROOM, Math.max(HEADER_ROOM, vh - 12 - cardMax));
     }
   }
 
@@ -556,7 +558,7 @@ export function WorkspaceTour({
             // the box or the card.
             boxShadow: "0 0 0 3px rgba(255,255,255,0.95)",
             clipPath: `inset(${Math.max(0, cardTop - geo.box.top)}px ${Math.max(0, geo.box.left + geo.box.width - cardLeft)}px ${
-              Math.max(0, geo.box.top + geo.box.height - cardTop - cardHeight)
+              Math.max(0, geo.box.top + geo.box.height - cardTop - cardMax)
             }px ${Math.max(0, cardLeft - geo.box.left)}px)`,
           }}
         />
@@ -580,8 +582,8 @@ export function WorkspaceTour({
         role="dialog"
         aria-modal="false"
         aria-label={mode === "quick" ? "Quick tour" : mode === "here" ? "This part" : "Full tour"}
-        className="absolute max-h-[calc(100vh-100px)] w-[min(400px,calc(100vw-24px))] overflow-y-auto rounded-2xl bg-background p-4 text-foreground shadow-2xl ring-1 ring-border"
-        style={{ top: cardTop, left: cardLeft }}
+        className="absolute w-[min(400px,calc(100vw-24px))] overflow-y-auto rounded-2xl bg-background p-4 text-foreground shadow-2xl ring-1 ring-border"
+        style={{ top: cardTop, left: cardLeft, maxHeight: cardMax }}
       >
         <p className="text-[11px] font-bold uppercase tracking-[2px] text-muted-foreground">
           {mode === "full" && `${chapters[chapter]?.title} · `}
