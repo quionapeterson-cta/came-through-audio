@@ -87,7 +87,16 @@ function rectOf(el: Element, pad = 0): Box {
  * area). It scrolls the strip, and only the strip, never the page.
  */
 function revealNav(el: HTMLElement) {
-  el.scrollIntoView({ block: "nearest", inline: "center", behavior: "instant" });
+  const r = el.getBoundingClientRect();
+  const list = el.parentElement;
+  // The strip scrolls the entry fully into sight and centres it, with 16px to spare on each side, so the ring (6px out)
+  // is never cut at the screen's edge. `scrollIntoView` stops early when the strip's own box already reaches the edge
+  // (found on a phone, 2026-12-10: CTA Studio's ring sat 46px past the right edge).
+  if (list && list.scrollWidth > list.clientWidth + 1) {
+    const lr = list.getBoundingClientRect();
+    list.scrollTo({ left: list.scrollLeft + (r.left - lr.left) - (lr.width - r.width) / 2, behavior: "instant" });
+  }
+  el.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
 }
 
 /**
@@ -444,6 +453,9 @@ export function WorkspaceTour({
     const again = () => {
       if (!navEl) return;
       const nav = navEl;
+      // A strip that scrolled after the ring was drawn (the tour switching tab, a snap) moves the entry: it is put back
+      // into sight and the ring follows it.
+      revealNav(nav);
       const box = boxEl;
       setGeo({
         ring: rectOf(nav, RING),
@@ -453,11 +465,15 @@ export function WorkspaceTour({
     };
     window.addEventListener("resize", again);
     window.addEventListener("scroll", again, true);
+    // The strip's scroll does not reach the window on every browser, so its own scrolling is watched too.
+    const strip = document.querySelector<HTMLElement>('[role="tablist"]');
+    strip?.addEventListener("scroll", again, { passive: true });
     return () => {
       live = false;
       cancelAnimationFrame(frame);
       window.removeEventListener("resize", again);
       window.removeEventListener("scroll", again, true);
+      strip?.removeEventListener("scroll", again);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, mode, chapter, index, stop?.tab, stop?.box?.id]);

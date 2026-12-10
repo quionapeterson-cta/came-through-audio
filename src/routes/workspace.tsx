@@ -177,11 +177,21 @@ export const Route = createFileRoute("/workspace")({
     // The Journal's own hub, and the one beat a shared beat page sends a member to.
     journal?: string | undefined;
     beat?: string | undefined;
+    // A tab the page opened on its own (the free doors, the notes above): the server would redirect it away, so it is
+    // kept as a value nothing reads.
+    new?: string | undefined;
+    entry?: string | undefined;
     // A public store row's Record link (`?record_beat=<public slug>`), which lands in the Studio's demo.
     record_beat?: string | undefined;
     welcome?: string | undefined;
   } => {
     const str = (key: string) => (typeof s[key] === "string" ? (s[key] as string) : undefined);
+    // `?journal=1` arrives as a number, and a value that is not read here is dropped on the way in (a page load would
+    // redirect it away). Anything is kept, as its text.
+    const any = (key: string) =>
+      s[key] === undefined || s[key] === null || typeof s[key] === "object"
+        ? undefined
+        : String(s[key]);
     return {
       tab: str("tab"),
       checkout: s["checkout"] === "success" ? "success" : undefined,
@@ -203,8 +213,10 @@ export const Route = createFileRoute("/workspace")({
       trail: str("trail"),
       song: str("song"),
       report: str("report"),
-      journal: str("journal"),
+      journal: any("journal"),
       beat: str("beat"),
+      new: any("new"),
+      entry: any("entry"),
       record_beat: str("record_beat"),
       // Set by the seat invite after it is accepted; opens the onboarding walkthrough once.
       welcome: str("welcome"),
@@ -256,18 +268,61 @@ function Workspace() {
   );
   const [tab, setTab] = useState(() => {
     const asked = search.tab ?? "embed";
-    // Links written before the Journal had its own tab say `?tab=learn&journal=…`; they open the Journal now. So does
-    // a public store row's Record link.
+    // A link that still says `journal` (the name the Journal had inside Contracts & Blueprints) opens the Journal, the
+    // tab it lives on now, whatever tab the link also names. A link that names no tab (`?journal=beats`, Beat Hub's own
+    // address) keeps the tab it opens, or every tab would depend on a value that can come and go with the address
+    // (founder, 2026-12-10: a leftover `?journal=beats` sent every tab back to CTA Studio on a reload).
     const legacyJournal =
       typeof window !== "undefined" &&
       !!new URLSearchParams(window.location.search).get("journal") &&
+      !!search.tab &&
       asked !== "journal";
     const recordBeat =
       typeof window !== "undefined" &&
       !!new URLSearchParams(window.location.search).get("record_beat");
     if (recordBeat) return "journal";
-    if (legacyJournal && asked !== "journal") return "journal";
+    if (legacyJournal) return "journal";
     return asked;
+  });
+  /**
+   * Opening a tab writes its name in the address, so a reload and the browser's Back open the same tab instead of the one
+   * the address was left on (founder, 2026-12-10). The first render leaves the address alone, so a link is not rewritten
+   * before it is read. A full-page hop (the tour's first stop after another page) starts again on the first render.
+   */
+  const tabWritten = useRef(false);
+  useEffect(() => {
+    if (!tabWritten.current) {
+      tabWritten.current = true;
+      return;
+    }
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("tab") === tab) return;
+    // Only the tab: the other values belong to the link that opened the page and are followed again on a reload.
+    for (const key of [
+      "songId",
+      "focusField",
+      "agencyIsrc",
+      "agencyVersion",
+      "agencyVersions",
+      "action",
+      "song",
+      "report",
+      "trail",
+      "ticket",
+      "view",
+      "panel",
+      "society",
+      "beat",
+      "record_beat",
+      "welcome",
+      "plan",
+      "journal",
+      "new",
+      "entry",
+    ])
+      url.searchParams.delete(key);
+    url.searchParams.set("tab", tab);
+    window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
   });
   const [splitTrackId, setSplitTrackId] = useState<string>();
   const [catalogKey, setCatalogKey] = useState(0);
