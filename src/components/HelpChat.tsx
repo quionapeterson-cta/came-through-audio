@@ -25,6 +25,8 @@ type Message = {
 };
 
 const HIDDEN = [/^\/admin/, /^\/verify\//, /^\/contract\//, /^\/sign\//];
+/** A closed burst event: the Help Desk asks the workspace to start its tour in this mode (founder, 2026-12-10). */
+export const TOUR_EVENT = "cta:workspace-tour";
 const HELLO: Message = {
   from: "help",
   text: "Ask about plans and pricing, refunds, embedding, ISRC and ISWC, registrations, splits, contracts, branding or label services. A person can take over from the Help Center.",
@@ -47,6 +49,11 @@ export function HelpChat() {
   useEffect(() => {
     end.current?.scrollIntoView({ block: "end" });
   }, [messages, open, busy]);
+  /** Replay the workspace tour from here: the desk closes and the tour takes over, in either mode. */
+  const startTour = (mode: "quick" | "full") => {
+    setOpen(false);
+    window.dispatchEvent(new CustomEvent(TOUR_EVENT, { detail: mode }));
+  };
 
   // The button lives at the page's end now, so closing the drawer brings it back into view instead of leaving the reader
   // with nothing to reopen. Only after the desk has been opened once, or landing on a page would jump to its foot.
@@ -252,6 +259,20 @@ export function HelpChat() {
       )}
 
       <div className="flex shrink-0 flex-wrap gap-1.5 border-t border-border px-3 py-2">
+        <button
+          type="button"
+          onClick={() => startTour("quick")}
+          className="rounded-full border border-border px-2.5 py-1 text-[11px] font-bold text-foreground transition hover:bg-muted"
+        >
+          Tour: quick
+        </button>
+        <button
+          type="button"
+          onClick={() => startTour("full")}
+          className="rounded-full border border-border px-2.5 py-1 text-[11px] font-bold text-foreground transition hover:bg-muted"
+        >
+          Tour: full
+        </button>
         {actions.map((a) => (
           <a
             key={a.label}

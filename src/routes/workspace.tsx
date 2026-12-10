@@ -22,6 +22,7 @@ import {
   LifeBuoy,
   ChevronDown,
   Star,
+  ArrowRight,
 } from "lucide-react";
 import { IosInstallHelp, useInstallApp } from "@/components/InstallApp";
 import {
@@ -58,6 +59,9 @@ import { SplitSheets } from "@/components/SplitSheets";
 import { Contracts } from "@/components/Contracts";
 import { Journal } from "@/components/Journal";
 import { FreeStartChooser, type FreeStartPick } from "@/components/FreeStartChooser";
+import { TourFrame, TourLauncher, WorkspaceTour } from "@/components/WorkspaceTour";
+import { TOUR_EVENT } from "@/components/HelpChat";
+import { readTourMemory, tourFields, tourWanted, type TourMode } from "@/lib/workspace-tour";
 import { BrandLogo } from "@/components/BrandLogo";
 import type { CatalogTrack } from "@/lib/catalog";
 import { ArtistAvatar, ArtistOnboarding } from "@/components/ArtistOnboarding";
@@ -586,9 +590,12 @@ function Workspace() {
   // The setup walkthrough (embed defaults, catalog profile) opens for every plan on the first visit that has no saved
   // setup, Free included (founder, 2026-12-09). The Genesis Crown is claimed on its last step, so a Free account that
   // never saw the walkthrough held no badge at all and had no way to claim one.
+  // `onboard === undefined` means the read has not come back yet: the walkthrough waits for the answer (founder,
+  // 2026-12-10 — it used to open on that undefined and then hide for an account whose setup was already saved).
   useEffect(() => {
-    if (billingLoaded && onboardSynced && !onboard?.done) setProfileOpen(true);
-  }, [billingLoaded, onboardSynced, onboard?.done]);
+    if (billingLoaded && onboardSynced && onboard !== undefined && !onboard?.done)
+      setProfileOpen(true);
+  }, [billingLoaded, onboardSynced, onboard]);
   const upgrade = () => document.getElementById("plans-trigger")?.click();
   const openQuickCheck = () => {
     setTab("health");
@@ -616,7 +623,7 @@ function Workspace() {
     }
     // The setup walkthrough comes first (founder, 2026-12-09): the Genesis Crown is claimed on its last step, so the free
     // doors never open on top of it or before it.
-    if (!onboard?.done) return;
+    if (!onboard || !onboard.done) return;
     // Never stack it over a seat welcome that is already asking for an answer.
     if (profileOpen || seatsOpen || seatWelcome) return;
     // A member who opened their Journal or a shared song has already picked a door: the welcome must never drop over
@@ -640,7 +647,56 @@ function Workspace() {
       return;
     }
     if (!seen) setFreeStart(true);
-  }, [user, billingLoaded, onboardSynced, onboard?.done, realTier, profileOpen, seatsOpen, seatWelcome]);
+  }, [
+    user,
+    billingLoaded,
+    onboardSynced,
+    onboard?.done,
+    realTier,
+    profileOpen,
+    seatsOpen,
+    seatWelcome,
+  ]);
+  // The first-time tour (founder, 2026-12-10): the launcher opens once, after the setup walkthrough and, for a Free
+  // member, after the first-door chooser has been answered and its area opened. The answer is kept with the account
+  // (user_metadata), so it never opens by itself on another device. It can be replayed from the top bar and the Help Desk.
+  const [tourLauncher, setTourLauncher] = useState(false);
+  const [tour, setTour] = useState<TourMode | null>(null);
+  const tourAsked = useRef(false);
+  /** Starting, replaying or switching a tour: the answer is kept with the account, so no device asks again. */
+  const startTour = (how: TourMode) => {
+    setTourLauncher(false);
+    setTour(how);
+    if (user) {
+      void supabase.auth
+        .updateUser({ data: tourFields({ mode: how, dismissedAt: new Date().toISOString() }) })
+        .catch(() => undefined);
+    }
+  };
+  // The Help Desk's "Tour" buttons hand the tour over through one event, so the desk needs no second copy of the tour.
+  useEffect(() => {
+    const onTour = (e: Event) => {
+      const how = (e as CustomEvent<string>).detail;
+      if (how === "quick" || how === "full") startTour(how);
+    };
+    window.addEventListener(TOUR_EVENT, onTour);
+    return () => window.removeEventListener(TOUR_EVENT, onTour);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id]);
+  const tourClosed = (how: "done" | "skip") => {
+    const mode = tour;
+    setTour(null);
+    if (!user) return;
+    void supabase.auth
+      .updateUser({
+        data: tourFields(
+          how === "done"
+            ? { mode, completedAt: new Date().toISOString() }
+            : { dismissedAt: new Date().toISOString() },
+        ),
+      })
+      .catch(() => undefined);
+  };
   const chooseFreeStart = (where: FreeStartPick) => {
     if (user) {
       try {
@@ -648,6 +704,8 @@ function Workspace() {
       } catch {
         /* storage blocked: nothing to remember, the prompt simply comes back */
       }
+      // The tour follows the free doors, never opens on top of them: the member is told about the tour after landing.
+      setTourLauncher(true);
     }
     setFreeStart(false);
     if (where === "health") {
@@ -667,10 +725,38 @@ function Workspace() {
     if (hasTier(realTier, "plus") || freeReportRouted.current) return;
     freeReportRouted.current = true;
     goJournal();
-    toast.info(
-      "Your report is saved in My reports. CTA Studio is free — it's open for you now.",
-    );
+    toast.info("Your report is saved in My reports. CTA Studio is free — it's open for you now.");
   };
+  // The tour's turn: once the setup walkthrough is done and no other welcome is asking for an answer. A Free member's
+  // chooser starts the tour itself (see chooseFreeStart), so the tour never stacks over either one.
+  useEffect(() => {
+    if (!user || !billingLoaded || !onboardSynced || tourAsked.current) return;
+    if (!onboard || !onboard.done || freeStart || profileOpen || seatsOpen || seatWelcome) return;
+    if (!hasTier(realTier, "plus")) {
+      // A Free member's chooser comes first: the tour waits until it has been answered and its area opened.
+      let seen: string | null = null;
+      try {
+        seen = localStorage.getItem(`cta.freeStart.${user.id}`);
+      } catch {
+        /* storage blocked: the chooser asks again next visit, and the tour follows it then */
+      }
+      if (!seen) return;
+    }
+    tourAsked.current = true;
+    if (!tourWanted(readTourMemory(user.user_metadata as Record<string, unknown>))) return;
+    const t = window.setTimeout(() => setTourLauncher(true), 400);
+    return () => window.clearTimeout(t);
+  }, [
+    user,
+    billingLoaded,
+    onboardSynced,
+    onboard,
+    freeStart,
+    profileOpen,
+    seatsOpen,
+    seatWelcome,
+    realTier,
+  ]);
   const studio = useStudioMode();
   const app = useInstallApp();
   // A reminder's Open deep link lands on this card and lights it, the same spotlight a diagnostic fix uses. Wait for
@@ -872,6 +958,19 @@ function Workspace() {
                   </DropdownMenuItem>
                 )}
                 <DropdownMenuSeparator />
+                {/* Replay the first-time tour any time, in either mode (founder, 2026-12-10). */}
+                <DropdownMenuLabel className="font-normal text-xs text-muted-foreground">
+                  Workspace tour
+                </DropdownMenuLabel>
+                <DropdownMenuItem onSelect={() => startTour("quick")}>
+                  <ArrowRight />
+                  Quick tour
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => startTour("full")}>
+                  <ArrowRight />
+                  Full tour
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
                 <DropdownMenuItem
                   onSelect={async () => {
                     await supabase.auth.signOut();
@@ -1028,6 +1127,28 @@ function Workspace() {
         <BadgeWatcher userId={user.id} artist={names.artist} eagle={tier === "management"} />
         {/* A free member's first door: three free places, opened by their own click (founder, 2026-12-07). */}
         <FreeStartChooser open={freeStart} onOpenChange={setFreeStart} onPick={chooseFreeStart} />
+        {/* The first-time tour: a launcher once, then the tour itself, never before the doors above have had their say. */}
+        <TourLauncher
+          open={tourLauncher}
+          tier={tier}
+          onStart={startTour}
+          onSkip={() => {
+            setTourLauncher(false);
+            void supabase.auth
+              .updateUser({ data: tourFields({ dismissedAt: new Date().toISOString() }) })
+              .catch(() => undefined);
+          }}
+        />
+        <WorkspaceTour
+          open={!!tour}
+          mode={tour ?? "quick"}
+          // `tier` is the plan this screen runs at: a super admin previewing Free meets the Free tour, with locked tabs
+          // previewed rather than opened, exactly as a real Free member meets it (founder, 2026-12-10).
+          tier={tier}
+          setTab={setTab}
+          onClose={tourClosed}
+          onSwitchMode={(m) => setTour(m)}
+        />
         <main className="mx-auto max-w-7xl px-6 py-8 max-md:px-4 max-md:py-6">
           {audit && (tab === "catalog" || tab === "health") && (
             <AuditBar
@@ -1062,237 +1183,250 @@ function Workspace() {
               </Button>
             </div>
           )}
-          <Tabs value={tab} onValueChange={setTab}>
-            {/* Records which product tab this account opened, for Admin → Platform Insights. Silent on failure. */}
-            <TabViewTracker
-              module={tabs.find((t) => t.id === tab)?.label}
-              tier={realTier}
-              ready={billingLoaded}
-            />
-            {/* One row, left to right, scrolled on narrow screens: all six belong on the same line (founder, 2026-11-04;
+          {/* The tab panel holds the tour, so the tour's card takes the panel's own light or dark colours. */}
+          <TourFrame>
+            <Tabs value={tab} onValueChange={setTab}>
+              {/* Records which product tab this account opened, for Admin → Platform Insights. Silent on failure. */}
+              <TabViewTracker
+                module={tabs.find((t) => t.id === tab)?.label}
+                tier={realTier}
+                ready={billingLoaded}
+              />
+              {/* One row, left to right, scrolled on narrow screens: all six belong on the same line (founder, 2026-11-04;
               centering is for the sub-tab strip under the artist name, not this row). */}
-            <TabsList className="h-auto w-full flex-nowrap justify-start gap-1 overflow-x-auto bg-muted p-1 max-md:snap-x max-md:snap-mandatory max-md:scroll-px-1 max-md:[scrollbar-width:none] max-md:[&::-webkit-scrollbar]:hidden">
-              {tabs.map(({ id, label, icon: Icon }, i) => (
-                <TabsTrigger
-                  key={id}
-                  value={id}
-                  className="shrink-0 gap-2 px-3 py-2.5 font-semibold data-[state=active]:bg-primary data-[state=active]:text-primary-foreground max-md:snap-start"
-                >
-                  <span className="text-xs opacity-70">{i + 1}.</span>
-                  <Icon className="h-4 w-4" /> {label}
-                </TabsTrigger>
-              ))}
-            </TabsList>
+              <TabsList className="h-auto w-full flex-nowrap justify-start gap-1 overflow-x-auto bg-muted p-1 max-md:snap-x max-md:snap-mandatory max-md:scroll-px-1 max-md:[scrollbar-width:none] max-md:[&::-webkit-scrollbar]:hidden">
+                {tabs.map(({ id, label, icon: Icon }, i) => (
+                  <TabsTrigger
+                    key={id}
+                    value={id}
+                    className="shrink-0 gap-2 px-3 py-2.5 font-semibold data-[state=active]:bg-primary data-[state=active]:text-primary-foreground max-md:snap-start"
+                  >
+                    <span className="text-xs opacity-70">{i + 1}.</span>
+                    <Icon className="h-4 w-4" /> {label}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
 
-            {/* Same row on every tab: the artist name centered, the tab's own badge capsule pinned top right
+              {/* Same row on every tab: the artist name centered, the tab's own badge capsule pinned top right
               (founder, 2026-10-25: back to the card, not the round medal; 2026-11-21: the capsule walks this tab's
               badges). Fixed side columns and height keep it in the same spot on every tab. The side columns are wide
               enough for the capsule's disc, label and Studio button together (21rem); below 1280px the capsule takes
               the row under the name instead, because a squeezed column left its label 45px wide and every word broke
               one letter per line. */}
-            {/* The artist name and picture stay on every tab's header, CTA Studio included (founder, 2026-12-09); the
+              {/* The artist name and picture stay on every tab's header, CTA Studio included (founder, 2026-12-09); the
                 badge capsule, the reminders and the strip fold away with "Hide header". */}
-            {tab === "journal" && studioHub === "beats" ? null : (
-            <HeaderFold
-              tab={tab}
-              title={
-                <h1 className="flex min-w-0 items-center gap-2 text-2xl font-extrabold leading-none tracking-tight sm:text-3xl md:text-4xl">
-                  {/* Avatar matches the name's height so badges can be enjoyed up close; click for full size. */}
-                  {onboard?.avatar && (
-                    <button
-                      type="button"
-                      aria-label="View your profile badge"
-                      onClick={() => setViewAvatar(true)}
-                      className="shrink-0 rounded-full transition hover:ring-2 hover:ring-primary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    >
-                      <ArtistAvatar src={onboard.avatar} className="h-[1.15em] w-[1.15em]" />
-                    </button>
-                  )}
-                  <span className="min-w-0 break-words">{name}</span>
-                </h1>
-              }
-              /* Beside the artist's name: the custom reminder and the drawer with every scheduled one (founder, 2026-11-19). */
-              reminders={<WorkspaceReminderHeaderActions />}
-              /* Badges are awarded from Catalog Plus up (founder, 2026-12-09), so a Free account has no capsule. */
-              capsule={
-                hasTier(tier, "plus") ? (
-                  <PrestigeBadgeCapsule userId={user.id} tab={TAB_BADGES[tab] ?? "catalog"} compact />
-                ) : null
-              }
-              /* Full-width, directly under the artist-name header; it stays until opened, snoozed or completed. */
-              below={<WorkspaceReminderStrip />}
-            />
-            )}
-            <BadgeViewer
-              src={viewAvatar ? onboard?.avatar : undefined}
-              round={!isBadgeImage(onboard?.avatar)}
-              onClose={() => setViewAvatar(false)}
-              about={(() => {
-                const b = badgeForArt(onboard?.avatar);
-                return b ? { description: b.description, times: 1 } : undefined;
-              })()}
-              share={{ ...share, artist: share.artist || names.artist || name }}
-            />
-            {/* The status eagle's share card: the same art the header shows, shared as a card under the artist's name. */}
-            <BadgeViewer
-              src={viewEagle ? eagle.art : undefined}
-              name={eagle.label}
-              round={false}
-              onClose={() => setViewEagle(false)}
-              about={{
-                description: eagle.locked ? eagle.detail : `${eagle.label}. ${eagle.stage.detail}`,
-                times: 1,
-              }}
-              share={{ ...share, artist: share.artist || names.artist || name }}
-            />
+              {tab === "journal" && studioHub === "beats" ? null : (
+                <HeaderFold
+                  tab={tab}
+                  title={
+                    <h1 className="flex min-w-0 items-center gap-2 text-2xl font-extrabold leading-none tracking-tight sm:text-3xl md:text-4xl">
+                      {/* Avatar matches the name's height so badges can be enjoyed up close; click for full size. */}
+                      {onboard?.avatar && (
+                        <button
+                          type="button"
+                          aria-label="View your profile badge"
+                          onClick={() => setViewAvatar(true)}
+                          className="shrink-0 rounded-full transition hover:ring-2 hover:ring-primary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        >
+                          <ArtistAvatar src={onboard.avatar} className="h-[1.15em] w-[1.15em]" />
+                        </button>
+                      )}
+                      <span className="min-w-0 break-words">{name}</span>
+                    </h1>
+                  }
+                  /* Beside the artist's name: the custom reminder and the drawer with every scheduled one (founder, 2026-11-19). */
+                  reminders={<WorkspaceReminderHeaderActions />}
+                  /* Badges are awarded from Catalog Plus up (founder, 2026-12-09), so a Free account has no capsule. */
+                  capsule={
+                    hasTier(tier, "plus") ? (
+                      <PrestigeBadgeCapsule
+                        userId={user.id}
+                        tab={TAB_BADGES[tab] ?? "catalog"}
+                        compact
+                      />
+                    ) : null
+                  }
+                  /* Full-width, directly under the artist-name header; it stays until opened, snoozed or completed. */
+                  below={<WorkspaceReminderStrip />}
+                />
+              )}
+              <BadgeViewer
+                src={viewAvatar ? onboard?.avatar : undefined}
+                round={!isBadgeImage(onboard?.avatar)}
+                onClose={() => setViewAvatar(false)}
+                about={(() => {
+                  const b = badgeForArt(onboard?.avatar);
+                  return b ? { description: b.description, times: 1 } : undefined;
+                })()}
+                share={{ ...share, artist: share.artist || names.artist || name }}
+              />
+              {/* The status eagle's share card: the same art the header shows, shared as a card under the artist's name. */}
+              <BadgeViewer
+                src={viewEagle ? eagle.art : undefined}
+                name={eagle.label}
+                round={false}
+                onClose={() => setViewEagle(false)}
+                about={{
+                  description: eagle.locked
+                    ? eagle.detail
+                    : `${eagle.label}. ${eagle.stage.detail}`,
+                  times: 1,
+                }}
+                share={{ ...share, artist: share.artist || names.artist || name }}
+              />
 
-            <TabsContent value="embed" forceMount className="data-[state=inactive]:hidden">
-              {canCatalog ? (
-                <MetadataUploader
-                  key={`embed-${catalogOwner}-${embedKey}`}
-                  userId={catalogOwner}
-                  mode="embed"
-                  canWav={hasTier(workTier, "management")}
-                  onShareInfo={(i) => setTabShare((m) => ({ ...m, embed: i }))}
-                  onSubmitted={() => setCatalogKey((k) => k + 1)}
-                />
-              ) : (
-                <PlusLock
-                  title="Embed Metadata starts with Catalog Plus"
-                  onQuickCheck={openQuickCheck}
-                  onUpgrade={upgrade}
-                />
-              )}
-            </TabsContent>
-            <TabsContent value="catalog" forceMount className="data-[state=inactive]:hidden">
-              {!canCatalog && !catalogReadOnly ? (
-                <PlusLock
-                  title="My Catalog starts with Catalog Plus"
-                  onQuickCheck={openQuickCheck}
-                  onUpgrade={upgrade}
-                />
-              ) : (
-                <>
+              <TabsContent value="embed" forceMount className="data-[state=inactive]:hidden">
+                {canCatalog ? (
                   <MetadataUploader
-                    key={`catalog-${catalogOwner}-${catalogKey}`}
+                    key={`embed-${catalogOwner}-${embedKey}`}
                     userId={catalogOwner}
-                    mode="catalog"
+                    mode="embed"
                     canWav={hasTier(workTier, "management")}
-                    readOnly={catalogReadOnly}
-                    onShareInfo={(i) => setTabShare((m) => ({ ...m, catalog: i }))}
-                    canSplit={canSplit}
-                    canExport={canCollect}
-                    focus={catalogFix}
-                    onFocused={() => setCatalogFix(undefined)}
-                    onFixAcknowledged={() => setCatalogFix(undefined)}
-                    onSplitSheet={(t) => {
-                      setSplitTrackId(t.id);
-                      setTab("splits");
-                    }}
-                    onProtect={(t) => {
-                      setProtectTrack(t);
-                      setTab("protect");
-                    }}
-                    onHealthCheck={(trackId, release) => {
-                      setHealthStart({ trackId, release, nonce: Date.now() });
-                      setTab("health");
-                    }}
-                    onExpert={() => {
-                      setOpenExpert(true);
-                      setTab("health");
-                    }}
+                    onShareInfo={(i) => setTabShare((m) => ({ ...m, embed: i }))}
+                    onSubmitted={() => setCatalogKey((k) => k + 1)}
                   />
-                </>
-              )}
-            </TabsContent>
-            <TabsContent value="protect">
-              <AIProtectionHub
-                userId={user.id}
-                purchases={purchases}
-                justPaid={search.checkout === "success" && search.bought === "ai"}
-                track={protectTrack}
-              />
-            </TabsContent>
-            <TabsContent value="splits">
-              <SplitSheets
-                userId={user.id}
-                canSplit={canSplit}
-                canCollect={canCollect}
-                prefillTrackId={splitTrackId}
-                onUpgrade={upgrade}
-              />
-            </TabsContent>
-            {/* forceMount: a visit has state in it (the streaming pull, an agency list, the check-in answers), so
-              switching to My Catalog or another tab must not throw the appointment away. */}
-            <TabsContent
-              value="health"
-              {...(healthMounted ? { forceMount: true as const } : {})}
-              className="data-[state=inactive]:hidden"
-            >
-              <Health
-                startView={
-                  openExpert || search.view === "expert" || search.bought === "expert"
-                    ? "expert"
-                    : "check"
-                }
-                justPaid={search.bought === "expert"}
-                canCatalog={canCatalog}
-                onFix={() => setTab("catalog")}
-                onFixField={fixInCatalog}
-                onAuditFrom={auditFrom}
-                focusSong={search.song}
-                openReport={search.report === "yes"}
-                onAddSong={(newTitle, artist) => {
-                  setCatalogFix({ newTitle, artist, nonce: Date.now() });
-                  setTab("catalog");
-                }}
-                onEmbed={() => setTab("embed")}
-                userId={user.id}
-                purchases={purchases}
-                canUtility={canCollect}
-                onUpgrade={upgrade}
-                onSplitSheet={(id) => {
-                  setSplitTrackId(id);
-                  setTab("splits");
-                }}
-                onReportReady={routeFreeReportToJournal}
-                start={healthStart}
-              />
-            </TabsContent>
-            <TabsContent value="journal">
-              <Journal userId={user.id} onUpgrade={upgrade} onHubChange={setStudioHub} />
-            </TabsContent>
-            <TabsContent value="learn">
-              <Learn
-                userId={user.id}
-                unlocked={hasTier(tier, "management")}
-                onUpgrade={upgrade}
-                onOpen={(link) => {
-                  if (link.where === "profile") setProfileOpen(true);
-                  else if (
-                    link.where === "catalog" ||
-                    link.where === "health" ||
-                    link.where === "splits"
-                  )
-                    setTab(link.where);
-                }}
-              />
-            </TabsContent>
-            <TabsContent value="pdf">
-              {hasTier(tier, "management") ? (
-                <PdfTools canEmail={false} canSave={false} title="Fill, sign and download a PDF" />
-              ) : (
-                <PlusLock
-                  title="PDF Fill & Sign starts with Catalog Management"
-                  onQuickCheck={openQuickCheck}
+                ) : (
+                  <PlusLock
+                    title="Embed Metadata starts with Catalog Plus"
+                    onQuickCheck={openQuickCheck}
+                    onUpgrade={upgrade}
+                  />
+                )}
+              </TabsContent>
+              <TabsContent value="catalog" forceMount className="data-[state=inactive]:hidden">
+                {!canCatalog && !catalogReadOnly ? (
+                  <PlusLock
+                    title="My Catalog starts with Catalog Plus"
+                    onQuickCheck={openQuickCheck}
+                    onUpgrade={upgrade}
+                  />
+                ) : (
+                  <>
+                    <MetadataUploader
+                      key={`catalog-${catalogOwner}-${catalogKey}`}
+                      userId={catalogOwner}
+                      mode="catalog"
+                      canWav={hasTier(workTier, "management")}
+                      readOnly={catalogReadOnly}
+                      onShareInfo={(i) => setTabShare((m) => ({ ...m, catalog: i }))}
+                      canSplit={canSplit}
+                      canExport={canCollect}
+                      focus={catalogFix}
+                      onFocused={() => setCatalogFix(undefined)}
+                      onFixAcknowledged={() => setCatalogFix(undefined)}
+                      onSplitSheet={(t) => {
+                        setSplitTrackId(t.id);
+                        setTab("splits");
+                      }}
+                      onProtect={(t) => {
+                        setProtectTrack(t);
+                        setTab("protect");
+                      }}
+                      onHealthCheck={(trackId, release) => {
+                        setHealthStart({ trackId, release, nonce: Date.now() });
+                        setTab("health");
+                      }}
+                      onExpert={() => {
+                        setOpenExpert(true);
+                        setTab("health");
+                      }}
+                    />
+                  </>
+                )}
+              </TabsContent>
+              <TabsContent value="protect">
+                <AIProtectionHub
+                  userId={user.id}
+                  purchases={purchases}
+                  justPaid={search.checkout === "success" && search.bought === "ai"}
+                  track={protectTrack}
+                />
+              </TabsContent>
+              <TabsContent value="splits">
+                <SplitSheets
+                  userId={user.id}
+                  canSplit={canSplit}
+                  canCollect={canCollect}
+                  prefillTrackId={splitTrackId}
                   onUpgrade={upgrade}
                 />
-              )}
-            </TabsContent>
-            <TabsContent value="support">
-              <SupportCenter userId={user.id} openTicketId={search.ticket} />
-            </TabsContent>
-          </Tabs>
+              </TabsContent>
+              {/* forceMount: a visit has state in it (the streaming pull, an agency list, the check-in answers), so
+              switching to My Catalog or another tab must not throw the appointment away. */}
+              <TabsContent
+                value="health"
+                {...(healthMounted ? { forceMount: true as const } : {})}
+                className="data-[state=inactive]:hidden"
+              >
+                <Health
+                  startView={
+                    openExpert || search.view === "expert" || search.bought === "expert"
+                      ? "expert"
+                      : "check"
+                  }
+                  justPaid={search.bought === "expert"}
+                  canCatalog={canCatalog}
+                  onFix={() => setTab("catalog")}
+                  onFixField={fixInCatalog}
+                  onAuditFrom={auditFrom}
+                  focusSong={search.song}
+                  openReport={search.report === "yes"}
+                  onAddSong={(newTitle, artist) => {
+                    setCatalogFix({ newTitle, artist, nonce: Date.now() });
+                    setTab("catalog");
+                  }}
+                  onEmbed={() => setTab("embed")}
+                  userId={user.id}
+                  purchases={purchases}
+                  canUtility={canCollect}
+                  onUpgrade={upgrade}
+                  onSplitSheet={(id) => {
+                    setSplitTrackId(id);
+                    setTab("splits");
+                  }}
+                  onReportReady={routeFreeReportToJournal}
+                  start={healthStart}
+                />
+              </TabsContent>
+              <TabsContent value="journal">
+                <Journal userId={user.id} onUpgrade={upgrade} onHubChange={setStudioHub} />
+              </TabsContent>
+              <TabsContent value="learn">
+                <Learn
+                  userId={user.id}
+                  unlocked={hasTier(tier, "management")}
+                  onUpgrade={upgrade}
+                  onOpen={(link) => {
+                    if (link.where === "profile") setProfileOpen(true);
+                    else if (
+                      link.where === "catalog" ||
+                      link.where === "health" ||
+                      link.where === "splits"
+                    )
+                      setTab(link.where);
+                  }}
+                />
+              </TabsContent>
+              <TabsContent value="pdf">
+                {hasTier(tier, "management") ? (
+                  <PdfTools
+                    canEmail={false}
+                    canSave={false}
+                    title="Fill, sign and download a PDF"
+                  />
+                ) : (
+                  <PlusLock
+                    title="PDF Fill & Sign starts with Catalog Management"
+                    onQuickCheck={openQuickCheck}
+                    onUpgrade={upgrade}
+                  />
+                )}
+              </TabsContent>
+              <TabsContent value="support">
+                <SupportCenter userId={user.id} openTicketId={search.ticket} />
+              </TabsContent>
+            </Tabs>
+          </TourFrame>
         </main>
       </div>
     </WorkspaceRemindersProvider>

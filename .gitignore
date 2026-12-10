@@ -66,3 +66,4 @@ scripts/demo/*.webp
 # Review-only previews kept out of the app build (mock page and its screenshot)
 /preview-mock/
 /artifacts/
+.freebuff-vite-key

@@ -371,7 +371,7 @@ KNOWLEDGE.push(
   {
     id: "tabs",
     title: "The workspace tabs",
-    text: "The workspace has eight tabs: Embed Metadata, My Catalog, Royalties and Registrations, AI Protection Hub, Split Sheets, Contracts & Blueprints, PDF Fill & Sign and Support. Work them left to right; Support is where you open a ticket.",
+    text: "The workspace has nine tabs: Embed Metadata, My Catalog, Royalties and Registrations, CTA Studio, AI Protection Hub, Split Sheets, Contracts & Blueprints, PDF Fill & Sign and Support. Work them left to right; Support is where you open a ticket. A first-time tour can point them out for you: open the Help Desk and choose Tour: quick or Tour: full.",
     terms: [
       "tab",
       "tabs",
@@ -382,6 +382,9 @@ KNOWLEDGE.push(
       "sections",
       "many",
       "eight",
+      "nine",
+      "tour",
+      "walkthrough",
     ],
     link: { label: "Open your workspace", to: "/workspace" },
   },

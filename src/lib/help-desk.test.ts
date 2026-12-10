@@ -131,7 +131,7 @@ describe("local knowledge base", () => {
 
   it("explains the studio-to-catalog workflow and the tab count", () => {
     expect(localAnswer("what is the studio to catalog workflow?").text).toMatch(/Six steps/i);
-    expect(localAnswer("how many tabs are in the dashboard?").text).toMatch(/eight tabs/i);
+    expect(localAnswer("how many tabs are in the dashboard?").text).toMatch(/nine tabs/i);
   });
 
   it("answers refunds and AI Protection prices", () => {
