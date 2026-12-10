@@ -1258,15 +1258,15 @@ function Workspace() {
                 tier={realTier}
                 ready={billingLoaded}
               />
-              {/* Left to right, and every tab stays visible (founder, 2026-12-10): a single line scrolled sideways on a
-              wide screen, so the last tab read "7. Contracts" cut in half with a scrollbar under the strip. Now a tab
-              that does not fit moves to the next row instead of off the edge. */}
-              <TabsList className="h-auto w-full flex-wrap justify-start gap-1 overflow-x-auto bg-muted p-1 max-md:snap-x max-md:snap-mandatory max-md:scroll-px-1 max-md:[scrollbar-width:none] max-md:[&::-webkit-scrollbar]:hidden">
+              {/* One line, left to right, that scrolls sideways on every width (founder, 2026-12-10: the second row hid
+              tabs, so the strip is a single row again and the tabs off screen are reached by a swipe; CTA Studio is the
+              fourth of nine). */}
+              <TabsList className="h-auto w-full justify-start gap-1 overflow-x-auto bg-muted p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden max-md:flex-nowrap max-md:snap-x max-md:snap-mandatory max-md:scroll-px-1">
                 {tabs.map(({ id, label, icon: Icon }, i) => (
                   <TabsTrigger
                     key={id}
                     value={id}
-                    className="gap-2 px-3 py-2.5 font-semibold data-[state=active]:bg-primary data-[state=active]:text-primary-foreground max-md:shrink-0 max-md:snap-start"
+                    className="shrink-0 gap-2 px-3 py-2.5 font-semibold data-[state=active]:bg-primary data-[state=active]:text-primary-foreground max-md:snap-start"
                   >
                     <span className="text-xs opacity-70">{i + 1}.</span>
                     <Icon className="h-4 w-4" /> {label}
@@ -1286,7 +1286,9 @@ function Workspace() {
                 <HeaderFold
                   tab={tab}
                   title={
-                    <h1 className="flex min-w-0 items-center gap-2 text-2xl font-extrabold leading-none tracking-tight sm:text-3xl md:text-4xl">
+                    // Centred under the tabs (founder, 2026-12-10): the name and picture sit in the middle of the row, at
+                    // every width, instead of starting at the left edge.
+                    <h1 className="mx-auto flex min-w-0 max-w-full flex-wrap items-center justify-center gap-2 text-center text-2xl font-extrabold leading-none tracking-tight sm:text-3xl md:text-4xl">
                       {/* Avatar matches the name's height so badges can be enjoyed up close; click for full size. A member
                           with no picture still gets the same round badge, as every other header does. */}
                       <button

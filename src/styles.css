@@ -546,9 +546,13 @@ label:has(> [data-infotip]) { line-height: 1.25rem; padding-bottom: 2px; overflo
    */
   [role="tablist"] {
     padding: 2px;
+    /* One row that a thumb moves sideways, so a tab that does not fit is a swipe away, never a second row. */
+    flex-wrap: nowrap;
+    overflow-x: auto;
   }
   [role="tablist"] > [role="tab"] {
     border-radius: 6px;
+    flex: 0 0 auto;
   }
 
   /*

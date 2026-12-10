@@ -724,12 +724,12 @@ function Blueprints({ unlocked, onUse }: { unlocked: boolean; onUse: (bp: Bluepr
               type="button"
               aria-expanded={open}
               onClick={() => toggle(cat)}
-              className="relative flex w-full flex-wrap items-baseline gap-x-2 gap-y-0 p-4 pr-12 text-left"
+              className="flex w-full items-center gap-2 p-4 pr-12 text-left"
             >
-              <span className="text-lg font-bold">{cat}</span>
-              {/* Truncating the count cut it to "· 6 contrac…" under a name that already wrapped (founder, 2026-12-10).
-                  The count moves under a long name instead, and never truncates. */}
-              <span className="whitespace-nowrap text-sm text-muted-foreground">
+              <span className="min-w-0 truncate text-lg font-bold">{cat}</span>
+              {/* One line per category with the count always whole (founder, 2026-12-10): the name shortens when the row
+                  is narrow, never the count, and the chevron keeps its own place at the right edge. */}
+              <span className="shrink-0 whitespace-nowrap text-sm text-muted-foreground">
                 · {list.length} {list.length === 1 ? "contract" : "contracts"}
               </span>
               <ChevronDown

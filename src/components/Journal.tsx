@@ -3194,7 +3194,7 @@ const journalRecordable = (b: StoreRowBeat) => !b.isExclusiveSold;
  */
 function ArtistTitle({ name, avatar }: { name: string; avatar?: string }) {
   return (
-    <p className="flex min-w-0 items-center gap-2 text-2xl font-extrabold leading-none tracking-tight sm:text-3xl md:text-4xl">
+    <p className="mx-auto flex min-w-0 max-w-full flex-wrap items-center justify-center gap-2 text-center text-2xl font-extrabold leading-none tracking-tight sm:text-3xl md:text-4xl">
       <ArtistAvatar src={avatar} className="h-[1.3em] w-[1.3em] shrink-0" />
       <span className="min-w-0 break-words">{name || "Your Studio"}</span>
     </p>
