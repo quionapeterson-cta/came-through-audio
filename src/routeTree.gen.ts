@@ -51,10 +51,12 @@ import { Route as SignRowIdRouteImport } from './routes/sign.$rowId'
 import { Route as StoreIndexRouteImport } from './routes/store.index'
 import { Route as StoreProducerSlugRouteImport } from './routes/store.$producerSlug'
 import { Route as StoreCtaRouteImport } from './routes/store.cta'
+import { Route as SyncSubmitRouteImport } from './routes/sync_.submit'
 import { Route as VerifyIdRouteImport } from './routes/verify.$id'
 import { Route as ApiCalendarFeedRouteImport } from './routes/api/calendar/feed'
 import { Route as ApiInboxFileRouteImport } from './routes/api/inbox/file'
 import { Route as ApiStaffFileRouteImport } from './routes/api/staff/file'
+import { Route as BeatSlugAudioRouteImport } from './routes/beat.$slug.audio'
 import { Route as BeatSlugCoverRouteImport } from './routes/beat.$slug.cover'
 import { Route as JournalDealTokenRouteImport } from './routes/journal.deal.$token'
 import { Route as JournalInviteTokenRouteImport } from './routes/journal.invite.$token'
@@ -280,6 +282,11 @@ const StoreCtaRoute = StoreCtaRouteImport.update({
   path: '/store/cta',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SyncSubmitRoute = SyncSubmitRouteImport.update({
+  id: '/sync_/submit',
+  path: '/sync/submit',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const VerifyIdRoute = VerifyIdRouteImport.update({
   id: '/verify/$id',
   path: '/verify/$id',
@@ -299,6 +306,11 @@ const ApiStaffFileRoute = ApiStaffFileRouteImport.update({
   id: '/api/staff/file',
   path: '/api/staff/file',
   getParentRoute: () => rootRouteImport,
+} as any)
+const BeatSlugAudioRoute = BeatSlugAudioRouteImport.update({
+  id: '/audio',
+  path: '/audio',
+  getParentRoute: () => BeatSlugRoute,
 } as any)
 const BeatSlugCoverRoute = BeatSlugCoverRouteImport.update({
   id: '/cover',
@@ -420,11 +432,13 @@ export interface FileRoutesByFullPath {
   '/sign/$rowId': typeof SignRowIdRoute
   '/store/$producerSlug': typeof StoreProducerSlugRoute
   '/store/cta': typeof StoreCtaRoute
+  '/sync/submit': typeof SyncSubmitRoute
   '/verify/$id': typeof VerifyIdRoute
   '/store/': typeof StoreIndexRoute
   '/api/calendar/feed': typeof ApiCalendarFeedRoute
   '/api/inbox/file': typeof ApiInboxFileRoute
   '/api/staff/file': typeof ApiStaffFileRoute
+  '/beat/$slug/audio': typeof BeatSlugAudioRoute
   '/beat/$slug/cover': typeof BeatSlugCoverRoute
   '/journal/deal/$token': typeof JournalDealTokenRoute
   '/journal/invite/$token': typeof JournalInviteTokenRoute
@@ -482,11 +496,13 @@ export interface FileRoutesByTo {
   '/sign/$rowId': typeof SignRowIdRoute
   '/store/$producerSlug': typeof StoreProducerSlugRoute
   '/store/cta': typeof StoreCtaRoute
+  '/sync/submit': typeof SyncSubmitRoute
   '/verify/$id': typeof VerifyIdRoute
   '/store': typeof StoreIndexRoute
   '/api/calendar/feed': typeof ApiCalendarFeedRoute
   '/api/inbox/file': typeof ApiInboxFileRoute
   '/api/staff/file': typeof ApiStaffFileRoute
+  '/beat/$slug/audio': typeof BeatSlugAudioRoute
   '/beat/$slug/cover': typeof BeatSlugCoverRoute
   '/journal/deal/$token': typeof JournalDealTokenRoute
   '/journal/invite/$token': typeof JournalInviteTokenRoute
@@ -545,11 +561,13 @@ export interface FileRoutesById {
   '/sign/$rowId': typeof SignRowIdRoute
   '/store/$producerSlug': typeof StoreProducerSlugRoute
   '/store/cta': typeof StoreCtaRoute
+  '/sync_/submit': typeof SyncSubmitRoute
   '/verify/$id': typeof VerifyIdRoute
   '/store/': typeof StoreIndexRoute
   '/api/calendar/feed': typeof ApiCalendarFeedRoute
   '/api/inbox/file': typeof ApiInboxFileRoute
   '/api/staff/file': typeof ApiStaffFileRoute
+  '/beat/$slug/audio': typeof BeatSlugAudioRoute
   '/beat/$slug/cover': typeof BeatSlugCoverRoute
   '/journal/deal/$token': typeof JournalDealTokenRoute
   '/journal/invite/$token': typeof JournalInviteTokenRoute
@@ -609,11 +627,13 @@ export interface FileRouteTypes {
     | '/sign/$rowId'
     | '/store/$producerSlug'
     | '/store/cta'
+    | '/sync/submit'
     | '/verify/$id'
     | '/store/'
     | '/api/calendar/feed'
     | '/api/inbox/file'
     | '/api/staff/file'
+    | '/beat/$slug/audio'
     | '/beat/$slug/cover'
     | '/journal/deal/$token'
     | '/journal/invite/$token'
@@ -671,11 +691,13 @@ export interface FileRouteTypes {
     | '/sign/$rowId'
     | '/store/$producerSlug'
     | '/store/cta'
+    | '/sync/submit'
     | '/verify/$id'
     | '/store'
     | '/api/calendar/feed'
     | '/api/inbox/file'
     | '/api/staff/file'
+    | '/beat/$slug/audio'
     | '/beat/$slug/cover'
     | '/journal/deal/$token'
     | '/journal/invite/$token'
@@ -733,11 +755,13 @@ export interface FileRouteTypes {
     | '/sign/$rowId'
     | '/store/$producerSlug'
     | '/store/cta'
+    | '/sync_/submit'
     | '/verify/$id'
     | '/store/'
     | '/api/calendar/feed'
     | '/api/inbox/file'
     | '/api/staff/file'
+    | '/beat/$slug/audio'
     | '/beat/$slug/cover'
     | '/journal/deal/$token'
     | '/journal/invite/$token'
@@ -796,6 +820,7 @@ export interface RootRouteChildren {
   SignRowIdRoute: typeof SignRowIdRoute
   StoreProducerSlugRoute: typeof StoreProducerSlugRoute
   StoreCtaRoute: typeof StoreCtaRoute
+  SyncSubmitRoute: typeof SyncSubmitRoute
   VerifyIdRoute: typeof VerifyIdRoute
   StoreIndexRoute: typeof StoreIndexRoute
   ApiCalendarFeedRoute: typeof ApiCalendarFeedRoute
@@ -1112,6 +1137,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StoreCtaRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/sync_/submit': {
+      id: '/sync_/submit'
+      path: '/sync/submit'
+      fullPath: '/sync/submit'
+      preLoaderRoute: typeof SyncSubmitRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/verify/$id': {
       id: '/verify/$id'
       path: '/verify/$id'
@@ -1139,6 +1171,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/api/staff/file'
       preLoaderRoute: typeof ApiStaffFileRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/beat/$slug/audio': {
+      id: '/beat/$slug/audio'
+      path: '/audio'
+      fullPath: '/beat/$slug/audio'
+      preLoaderRoute: typeof BeatSlugAudioRouteImport
+      parentRoute: typeof BeatSlugRoute
     }
     '/beat/$slug/cover': {
       id: '/beat/$slug/cover'
@@ -1242,10 +1281,12 @@ declare module '@tanstack/react-router' {
 }
 
 interface BeatSlugRouteChildren {
+  BeatSlugAudioRoute: typeof BeatSlugAudioRoute
   BeatSlugCoverRoute: typeof BeatSlugCoverRoute
 }
 
 const BeatSlugRouteChildren: BeatSlugRouteChildren = {
+  BeatSlugAudioRoute: BeatSlugAudioRoute,
   BeatSlugCoverRoute: BeatSlugCoverRoute,
 }
 
@@ -1295,6 +1336,7 @@ const rootRouteChildren: RootRouteChildren = {
   SignRowIdRoute: SignRowIdRoute,
   StoreProducerSlugRoute: StoreProducerSlugRoute,
   StoreCtaRoute: StoreCtaRoute,
+  SyncSubmitRoute: SyncSubmitRoute,
   VerifyIdRoute: VerifyIdRoute,
   StoreIndexRoute: StoreIndexRoute,
   ApiCalendarFeedRoute: ApiCalendarFeedRoute,

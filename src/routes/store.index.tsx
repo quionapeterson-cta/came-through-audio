@@ -60,7 +60,7 @@ function StorePage() {
   return (
     <main className="min-h-screen bg-[#0B0B0B] px-3 py-4 text-white sm:px-6 sm:py-6">
       <div className="mx-auto w-full max-w-6xl">
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <BrandLogo />
           <Link to="/" className={PILL_IDLE}>
             Home

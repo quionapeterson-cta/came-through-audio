@@ -85,9 +85,30 @@ export function submissionProblems(input: {
   return problems;
 }
 
+/**
+ * Whether a beat is open in the sync catalog (founder, 2026-12-10). A label-signed beat is cleared by the label itself,
+ * so its own trackout files are the switch: Karma Came's beat with stems appears in the sync area by itself, with no
+ * submission and no review. An outside beat still needs the review that ends in `active_in_sync`.
+ */
+export function syncLive(beat: {
+  storeOwnerType?: string | undefined;
+  syncStatus?: string | undefined;
+  availableFiles?: { trackout?: boolean } | undefined;
+  isExclusiveSold?: boolean | undefined;
+}): boolean {
+  if (beat.isExclusiveSold) return false;
+  if (beat.syncStatus === "active_in_sync") return true;
+  return beat.storeOwnerType === "cta_label" && !!beat.availableFiles?.trackout;
+}
+
 /** A beat's "One-Stop Ready" mark: the master and the writing are cleared in one place. */
-export function oneStopReady(beat: { storeOwnerType?: string; syncStatus?: string }): boolean {
-  return beat.storeOwnerType === "cta_label" && beat.syncStatus === "active_in_sync";
+export function oneStopReady(beat: {
+  storeOwnerType?: string | undefined;
+  syncStatus?: string | undefined;
+  availableFiles?: { trackout?: boolean } | undefined;
+  isExclusiveSold?: boolean | undefined;
+}): boolean {
+  return beat.storeOwnerType === "cta_label" && syncLive(beat);
 }
 
 export type SyncFilters = {
@@ -105,8 +126,7 @@ export function syncCatalog<T extends StoreBeat & { syncStatus?: string; isExclu
   filters: SyncFilters = {},
 ): T[] {
   const live = beats.filter((b) => {
-    if (b.isExclusiveSold) return false;
-    if (b.syncStatus !== "active_in_sync") return false;
+    if (!syncLive(b)) return false;
     if (filters.genre && filters.genre !== "All" && b.genre !== filters.genre) return false;
     if (filters.mood && filters.mood !== "All" && (b.mood ?? "") !== filters.mood) return false;
     if (filters.bpmMin != null && (b.bpm ?? 0) < filters.bpmMin) return false;

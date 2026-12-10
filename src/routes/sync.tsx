@@ -54,14 +54,18 @@ function SyncPage() {
   return (
     <main className="min-h-screen bg-[#0B0B0B] px-3 py-4 text-white sm:px-6 sm:py-6">
       <div className="mx-auto w-full max-w-6xl">
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <BrandLogo />
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Link to="/store" className={PILL_IDLE}>
               Pick a Beat
             </Link>
             <Link to="/store/cta" className={PILL_IDLE}>
               CTA Official
+            </Link>
+            {/* A producer's way in: send a beat to the sync review (founder, 2026-12-10). */}
+            <Link to="/sync/submit" className={PILL}>
+              <Send className="h-3.5 w-3.5" /> Submit a beat
             </Link>
           </div>
         </div>
@@ -75,13 +79,13 @@ function SyncPage() {
           </p>
         </header>
         <div className="mt-3 flex flex-wrap items-end gap-2">
-          <div className="flex gap-1.5 overflow-x-auto">
+          <div className="-mx-3 flex w-full gap-1.5 overflow-x-auto px-3 pb-1 sm:mx-0 sm:w-auto sm:flex-wrap sm:px-0">
             {moods.map((m) => (
               <button
                 key={m}
                 type="button"
                 onClick={() => setMood(m)}
-                className={m === mood ? `${PILL} h-7 shrink-0` : `${PILL_IDLE} h-7 shrink-0`}
+                className={m === mood ? PILL : PILL_IDLE}
               >
                 {m}
               </button>
@@ -93,7 +97,7 @@ function SyncPage() {
               <Input
                 value={bpmMax}
                 onChange={(e) => setBpmMax(e.target.value.replace(/\D/g, "").slice(0, 3))}
-                className="h-7 w-20 border-white/10 bg-white/[0.04] text-white"
+                className="h-9 w-20 border-white/10 bg-white/[0.04] text-white"
               />
             </div>
             <div>
@@ -101,14 +105,14 @@ function SyncPage() {
               <Input
                 value={durationMax}
                 onChange={(e) => setDurationMax(e.target.value.replace(/\D/g, "").slice(0, 2))}
-                className="h-7 w-20 border-white/10 bg-white/[0.04] text-white"
+                className="h-9 w-20 border-white/10 bg-white/[0.04] text-white"
               />
             </div>
             <button
               type="button"
               onClick={() => setStemsOnly((v) => !v)}
               aria-pressed={stemsOnly}
-              className={stemsOnly ? `${PILL} h-7` : `${PILL_IDLE} h-7`}
+              className={stemsOnly ? PILL : PILL_IDLE}
             >
               Stems
             </button>
@@ -134,7 +138,11 @@ function SyncPage() {
                   </span>
                 ) : null}
               </span>
-              <button type="button" className={`${PILL} h-8`} onClick={() => setQuoteFor(b)}>
+              <button
+                type="button"
+                className={`${PILL} w-full sm:w-auto`}
+                onClick={() => setQuoteFor(b)}
+              >
                 <Send className="h-3.5 w-3.5" /> Request Sync Quote
               </button>
             </li>

@@ -5,7 +5,9 @@ import {
   ArrowLeft,
   BookOpen,
   Check,
+  ChevronDown,
   ChevronRight,
+  ChevronUp,
   Copy,
   DollarSign,
   FileMusic,
@@ -15,6 +17,7 @@ import {
   Loader2,
   Lock,
   Mail,
+  Menu,
   Music,
   Pencil,
   Plus,
@@ -27,6 +30,12 @@ import {
   Users,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
@@ -155,6 +164,8 @@ import { PAYOUT_STATE } from "@/lib/payouts";
 import type { PayoutSummary } from "@/lib/payouts.server";
 
 const field = "mt-1 w-full rounded-md border border-border bg-background px-3 py-2 text-sm";
+/** Where a folded entry header remembers itself, the same way the sticker bar does. */
+const HEADER_FOLD_KEY = "cta.entryHeader";
 const card = "rounded-2xl border border-border bg-card p-4 sm:p-5";
 
 type Hub = "journal" | "deals" | "beats";
@@ -406,6 +417,7 @@ export function Journal({
     return (
       <SongSheet
         page={page}
+        bookTheme={cover.book.theme}
         onBack={() => {
           setPage(null);
           setSongId(null);
@@ -430,12 +442,15 @@ export function Journal({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap gap-2">
+      {/* The studio's four rooms are one even grid on a phone (founder, 2026-12-10): two columns of equal pills, and the
+          longest label takes the full width instead of squeezing its neighbours. */}
+      <div className="space-y-2">
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
           <Button
             size="sm"
             variant={hub === "journal" ? "default" : "outline"}
             onClick={() => setHub("journal")}
+            className="w-full justify-center whitespace-nowrap sm:w-auto"
           >
             <BookOpen className="h-4 w-4" /> Journal
           </Button>
@@ -443,6 +458,7 @@ export function Journal({
             size="sm"
             variant={hub === "deals" ? "default" : "outline"}
             onClick={() => setHub("deals")}
+            className="w-full justify-center whitespace-nowrap sm:w-auto"
           >
             <Headphones className="h-4 w-4" /> Producer deals
           </Button>
@@ -450,12 +466,18 @@ export function Journal({
             size="sm"
             variant={hub === "beats" ? "default" : "outline"}
             onClick={() => setHub("beats")}
+            className="col-span-2 w-full justify-center whitespace-nowrap sm:col-auto sm:w-auto"
           >
             <Music className="h-4 w-4" /> Pick a Beat
           </Button>
           {/* The bank-account pill sits beside Pick a Beat (founder, 2026-12-09), and its dialog links to Stripe's own
               setup guide, so a producer who is stuck knows where to read before starting. */}
-          <Button size="sm" variant="outline" onClick={() => setPayoutHelpOpen(true)}>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => setPayoutHelpOpen(true)}
+            className="col-span-2 w-full justify-center whitespace-nowrap sm:col-auto sm:w-auto"
+          >
             <DollarSign className="h-4 w-4" /> Connect a bank account
           </Button>
         </div>
@@ -1135,6 +1157,7 @@ function StatusPill({ status }: { status: string }) {
 
 function SongSheet({
   page,
+  bookTheme,
   onBack,
   onRefresh,
   onUpgrade,
@@ -1142,6 +1165,8 @@ function SongSheet({
   onOpenDeals,
 }: {
   page: SongPage;
+  /** The journal's own cover preset, so the entry header wears the book it belongs to. */
+  bookTheme: string;
   onBack: () => void;
   onRefresh: () => Promise<void>;
   onUpgrade: () => void;
@@ -1149,7 +1174,21 @@ function SongSheet({
   onOpenDeals: () => void;
 }) {
   const song = page.song;
-  const theme = journalTheme(song.theme);
+  // The entry header wears the member's own journal (founder, 2026-12-10): the book's cover preset, or the colour they
+  // picked, so a page opens in the same paper, ink and stitching as its cover.
+  const [coverHex, setCoverHex] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void supabase.auth.getUser().then(({ data }) => {
+      if (!alive) return;
+      const meta = (data.user?.user_metadata ?? {}) as Record<string, unknown>;
+      setCoverHex(normalizeCoverHex(meta["journal_cover_custom"]));
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+  const theme = coverHex ? journalCoverFromHex(coverHex) : journalTheme(bookTheme);
   const [title, setTitle] = useState(song.title);
   const [status, setStatus] = useState(song.status);
   const [keyName, setKeyName] = useState<RootNote>(() =>
@@ -1168,6 +1207,19 @@ function SongSheet({
   const [typewriter, setTypewriter] = useState(false);
   const [saving, setSaving] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  // The entry header folds to its title row (founder, 2026-12-10), and the fold is remembered like the sticker bar's.
+  const [headerFolded, setHeaderFolded] = useState(false);
+  useEffect(() => {
+    setHeaderFolded(window.localStorage.getItem(HEADER_FOLD_KEY) === "folded");
+  }, []);
+  const foldHeader = (folded: boolean) => {
+    setHeaderFolded(folded);
+    try {
+      window.localStorage.setItem(HEADER_FOLD_KEY, folded ? "folded" : "open");
+    } catch {
+      // A browser that refuses storage just forgets the fold.
+    }
+  };
   const [inviteOpen, setInviteOpen] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
   const [scratchOpen, setScratchOpen] = useState(false);
@@ -1399,32 +1451,44 @@ function SongSheet({
         <Button size="sm" variant="ghost" onClick={onBack}>
           <ArrowLeft className="h-4 w-4" /> The index
         </Button>
-        <div className="flex flex-wrap gap-2">
-          <Button size="sm" variant="outline" onClick={() => setHistoryOpen(true)}>
-            <History className="h-4 w-4" /> Version history
-          </Button>
-          <Button size="sm" variant="outline" onClick={() => setRemindOpen(true)}>
-            <Sparkles className="h-4 w-4" /> Revisit & polish
-          </Button>
-          {page.isOwner ? (
-            <Button size="sm" variant="outline" onClick={() => setInviteOpen(true)}>
-              <Users className="h-4 w-4" /> Invite co-writer
+        {/* The page's own actions live under one hamburger (founder, 2026-12-10), so the entry opens on its words. */}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button size="sm" variant="outline" aria-label="Page actions">
+              <Menu className="h-4 w-4" /> Menu
             </Button>
-          ) : null}
-          <Button size="sm" variant="outline" onClick={onOpenDeals}>
-            <Headphones className="h-4 w-4" /> Deals
-          </Button>
-        </div>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-52">
+            <DropdownMenuItem onSelect={() => setHistoryOpen(true)}>
+              <History className="h-4 w-4" /> Version history
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => setRemindOpen(true)}>
+              <Sparkles className="h-4 w-4" /> Revisit & polish
+            </DropdownMenuItem>
+            {page.isOwner ? (
+              <DropdownMenuItem onSelect={() => setInviteOpen(true)}>
+                <Users className="h-4 w-4" /> Invite co-writer
+              </DropdownMenuItem>
+            ) : null}
+            <DropdownMenuItem onSelect={onOpenDeals}>
+              <Headphones className="h-4 w-4" /> Deals
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
 
-      {/* The compact page header (founder, 2026-12-09): three short rows in about 110px, in #141414 ink with #141414 at
-          55% placeholders. The old "Page header · You own this page · N collaborators" line and the day-tracker hint are
-          gone; the ownership answer lives with Invite co-writer. */}
+      {/* The page header (founder, 2026-12-09, restyled 2026-12-10): it wears the member's own journal — the cover's
+          paper, ink and stitching, with the same ruled inner line — and it folds to its title row. The old "Page header ·
+          You own this page · N collaborators" line and the day-tracker hint are gone; ownership lives with the menu. */}
       <div
-        className="rounded-2xl border-2 px-3 py-2.5"
-        style={{ background: theme.paper, color: HEADER_INK, borderColor: theme.stitch }}
+        className="relative overflow-hidden rounded-2xl border-2 px-3 py-2.5"
+        style={{ background: theme.paper, color: theme.ink, borderColor: theme.stitch }}
       >
-        <div className="flex items-center gap-2">
+        <div
+          className="pointer-events-none absolute inset-1.5 rounded-xl border border-dashed opacity-50"
+          style={{ borderColor: theme.stitch }}
+        />
+        <div className="relative flex items-center gap-2">
           <Input
             value={title}
             onChange={(e) => setTitle(e.target.value)}
@@ -1432,20 +1496,28 @@ function SongSheet({
             placeholder="Untitled"
             maxLength={120}
             aria-label="Song title"
-            className="h-9 min-w-0 flex-1 border-0 bg-transparent px-0 text-xl font-black shadow-none placeholder:text-[#141414]/55 focus-visible:ring-0"
-            style={{ color: HEADER_INK }}
+            className="h-9 min-w-0 flex-1 border-0 bg-transparent px-0 text-xl font-black shadow-none placeholder:text-current placeholder:opacity-60 focus-visible:ring-0"
+            style={{ color: theme.ink }}
           />
           {page.canEdit ? (
             <button
               type="button"
               onClick={() => void save()}
               disabled={saving}
-              className={`${PILL} h-8 shrink-0`}
+              className={PILL}
             >
-              {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} Save page
+              {saving ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Check className="h-4 w-4" />
+              )}{" "}
+              Save page
             </button>
           ) : (
-            <span className="shrink-0 rounded-md border px-2 py-1 text-[11px]" style={{ borderColor: theme.stitch }}>
+            <span
+              className="shrink-0 rounded-md border px-2 py-1 text-[11px]"
+              style={{ borderColor: theme.stitch }}
+            >
               Read-only
             </span>
           )}
@@ -1454,7 +1526,7 @@ function SongSheet({
               type="button"
               aria-label="Delete this page"
               className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border"
-              style={{ borderColor: theme.stitch, color: HEADER_INK }}
+              style={{ borderColor: theme.stitch, color: theme.ink }}
               onClick={() => {
                 if (window.confirm("Remove this page and its version history?"))
                   void fnDeleteSong({ data: { songId: song.id } }).then(onDeleted);
@@ -1463,165 +1535,103 @@ function SongSheet({
               <Trash2 className="h-4 w-4" />
             </button>
           ) : null}
+          <button
+            type="button"
+            aria-label={headerFolded ? "Show the page details" : "Hide the page details"}
+            aria-expanded={!headerFolded}
+            title={headerFolded ? "Show the page details" : "Hide the page details"}
+            onClick={() => foldHeader(!headerFolded)}
+            className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border"
+            style={{ borderColor: theme.stitch, color: theme.ink }}
+          >
+            {headerFolded ? <ChevronDown className="h-4 w-4" /> : <ChevronUp className="h-4 w-4" />}
+          </button>
         </div>
-        <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
-          <select
-            value={status}
-            onChange={(e) => setStatus(e.target.value)}
-            disabled={!page.canEdit}
-            aria-label="Song type"
-            className="h-7 rounded-md border px-1.5 text-xs"
-            style={{ borderColor: theme.stitch, background: "transparent", color: HEADER_INK }}
-          >
-            {SONG_STATUSES.map((s) => (
-              <option key={s.id} value={s.id} className="text-black">
-                {s.label}
-              </option>
-            ))}
-          </select>
-          <Input
-            type="date"
-            value={dateStamp}
-            onChange={(e) => setDateStamp(e.target.value)}
-            disabled={!page.canEdit}
-            aria-label="Date"
-            className="h-7 w-32 text-xs"
-            style={{ color: HEADER_INK }}
-          />
-          <select
-            value={keyName}
-            onChange={(e) => setKeyName(normalizeRoot(e.target.value))}
-            disabled={!page.canEdit}
-            aria-label="Key"
-            className="h-7 rounded-md border px-1.5 text-xs"
-            style={{ borderColor: theme.stitch, background: "transparent", color: HEADER_INK }}
-          >
-            {ROOT_NOTES.map((n) => (
-              <option key={n} value={n} className="text-black">
-                {n}
-              </option>
-            ))}
-          </select>
-          <select
-            value={mode}
-            onChange={(e) => setMode(e.target.value as ScaleMode)}
-            disabled={!page.canEdit}
-            aria-label="Scale"
-            className="h-7 rounded-md border px-1.5 text-xs"
-            style={{ borderColor: theme.stitch, background: "transparent", color: HEADER_INK }}
-          >
-            {SCALE_MODES.map((m) => (
-              <option key={m} value={m} className="text-black">
-                {m}
-              </option>
-            ))}
-          </select>
-          <Input
-            value={bpm}
-            onChange={(e) => setBpm(e.target.value.replace(/\D/g, "").slice(0, 3))}
-            placeholder="TEMPO"
-            disabled={!page.canEdit}
-            aria-label="Tempo"
-            className="h-7 w-20 text-xs placeholder:text-[#141414]/55"
-            style={{ color: HEADER_INK }}
-          />
-        </div>
-        <div className="mt-1.5 flex items-center gap-1" aria-label="Day tracker">
-          {WEEKDAY_CIRCLES.map((letter, index) => (
-            <button
-              key={WEEKDAY_NAMES[index]}
-              type="button"
+        <div hidden={headerFolded}>
+          <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
+            <select
+              value={status}
+              onChange={(e) => setStatus(e.target.value)}
               disabled={!page.canEdit}
-              aria-label={WEEKDAY_NAMES[index]}
-              aria-pressed={day === index}
-              onClick={() => setDay((current) => (current === index ? null : index))}
-              className="flex h-7 w-7 items-center justify-center rounded-full border text-[11px] font-bold transition"
-              style={{
-                borderColor: day === index ? theme.accent : theme.stitch,
-                color: HEADER_INK,
-                boxShadow: day === index ? `inset 0 0 0 2px ${theme.accent}` : undefined,
-              }}
+              aria-label="Song type"
+              className="h-7 rounded-md border px-1.5 text-xs"
+              style={{ borderColor: theme.stitch, background: "transparent", color: theme.ink }}
             >
-              {letter}
-            </button>
-          ))}
+              {SONG_STATUSES.map((s) => (
+                <option key={s.id} value={s.id} className="text-black">
+                  {s.label}
+                </option>
+              ))}
+            </select>
+            <Input
+              type="date"
+              value={dateStamp}
+              onChange={(e) => setDateStamp(e.target.value)}
+              disabled={!page.canEdit}
+              aria-label="Date"
+              className="h-7 w-32 text-xs"
+              style={{ color: theme.ink }}
+            />
+            <select
+              value={keyName}
+              onChange={(e) => setKeyName(normalizeRoot(e.target.value))}
+              disabled={!page.canEdit}
+              aria-label="Key"
+              className="h-7 rounded-md border px-1.5 text-xs"
+              style={{ borderColor: theme.stitch, background: "transparent", color: theme.ink }}
+            >
+              {ROOT_NOTES.map((n) => (
+                <option key={n} value={n} className="text-black">
+                  {n}
+                </option>
+              ))}
+            </select>
+            <select
+              value={mode}
+              onChange={(e) => setMode(e.target.value as ScaleMode)}
+              disabled={!page.canEdit}
+              aria-label="Scale"
+              className="h-7 rounded-md border px-1.5 text-xs"
+              style={{ borderColor: theme.stitch, background: "transparent", color: theme.ink }}
+            >
+              {SCALE_MODES.map((m) => (
+                <option key={m} value={m} className="text-black">
+                  {m}
+                </option>
+              ))}
+            </select>
+            <Input
+              value={bpm}
+              onChange={(e) => setBpm(e.target.value.replace(/\D/g, "").slice(0, 3))}
+              placeholder="TEMPO"
+              disabled={!page.canEdit}
+              aria-label="Tempo"
+              className="h-7 w-20 text-xs placeholder:text-current placeholder:opacity-60"
+              style={{ color: theme.ink }}
+            />
+          </div>
+          <div className="mt-1.5 flex items-center gap-1" aria-label="Day tracker">
+            {WEEKDAY_CIRCLES.map((letter, index) => (
+              <button
+                key={WEEKDAY_NAMES[index]}
+                type="button"
+                disabled={!page.canEdit}
+                aria-label={WEEKDAY_NAMES[index]}
+                aria-pressed={day === index}
+                onClick={() => setDay((current) => (current === index ? null : index))}
+                className="flex h-7 w-7 items-center justify-center rounded-full border text-[11px] font-bold transition"
+                style={{
+                  borderColor: day === index ? theme.accent : theme.stitch,
+                  color: theme.ink,
+                  boxShadow: day === index ? `inset 0 0 0 2px ${theme.accent}` : undefined,
+                }}
+              >
+                {letter}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
-
-      {/* A slim memo strip above the piano (founder, 2026-12-07: the recorder was too large to live in the sidebar). */}
-      <JournalRecorder
-        songId={song.id}
-        memos={page.memos}
-        canEdit={page.canEdit}
-        onChanged={() => void onRefresh()}
-      />
-
-      <div className="relative z-20 -mx-1 rounded-2xl border border-border bg-background/95 p-2 shadow-lg backdrop-blur sm:sticky sm:top-0">
-        <JournalPiano
-          root={root}
-          mode={mode}
-          genre={genre}
-          ideas={pianoIdeas}
-          canEdit={page.canEdit}
-          onRootChange={(n) => {
-            setKeyName(n);
-          }}
-          onModeChange={setMode}
-          onGenreChange={setGenre}
-          onSaveIdea={(idea) => changePianoIdeas([...pianoIdeas, idea])}
-          onDeleteIdea={(id) => changePianoIdeas(pianoIdeas.filter((idea) => idea.id !== id))}
-        />
-      </div>
-
-      <JournalDemo
-        songId={song.id}
-        songTitle={song.title}
-        demo={page.demo}
-        ideas={pianoIdeas}
-        canEdit={page.canEdit}
-        onPersist={changeDemo}
-        onPickBeat={() => setBeatStoreOpen(true)}
-        onPickKeyTempo={(key, bpm) => {
-          // The beat's own key and tempo fill the page header, and the writer can still change both (founder, 2026-12-09).
-          if (key) setKeyName(normalizeRoot(key));
-          if (bpm) setBpm(String(bpm));
-        }}
-        onLicenseStatus={(status) => {
-          // The demo has the beat in front of it, so it writes the license onto the page, with the demo exactly as it is
-          // (founder, 2026-12-09): the Journal's own copy follows on the next save, and a licensed beat is never written
-          // back as a draft.
-          if (page.demo.bed?.kind !== "beat" || page.demo.songLicenseStatus === status) return;
-          void fnSave({
-            data: {
-              id: song.id,
-              title,
-              musicalKey: `${keyName} ${mode}`,
-              bpm: bpm ? Number(bpm) : null,
-              status,
-              dateStamp,
-              dateCircleDay: day === null ? null : String(day),
-              lyrics: {
-                ...lyrics,
-                demo: {
-                  ...page.demo,
-                  bed: { ...page.demo.bed, licenseStatus: status },
-                },
-              },
-              scratchpad,
-            },
-          }).catch(() => toast.error("Couldn't record this beat's license on the page."));
-        }}
-      />
-      {/* BEAT STORE (founder, 2026-12-09): the Beat Hub catalog over the demo. Record locks a beat as the reference lane. */}
-      {beatStoreOpen ? (
-        <BeatStoreOverlay
-          onClose={() => setBeatStoreOpen(false)}
-          onRecord={(beat) => {
-            setBeatStoreOpen(false);
-            void pickStoreBeat(beat);
-          }}
-        />
-      ) : null}
 
       <div className="grid gap-4 lg:grid-cols-[1fr_280px]">
         {/* min-w-0 on both columns: a truncated collaborator email is white-space:nowrap, whose min-content otherwise
@@ -1850,6 +1860,81 @@ function SongSheet({
           ) : null}
         </aside>
       </div>
+
+      {/* A slim memo strip above the piano (founder, 2026-12-07: the recorder was too large to live in the sidebar). */}
+      <JournalRecorder
+        songId={song.id}
+        memos={page.memos}
+        canEdit={page.canEdit}
+        onChanged={() => void onRefresh()}
+      />
+
+      <div className="relative z-20 -mx-1 rounded-2xl border border-border bg-background/95 p-2 shadow-lg backdrop-blur sm:sticky sm:top-0">
+        <JournalPiano
+          root={root}
+          mode={mode}
+          genre={genre}
+          ideas={pianoIdeas}
+          canEdit={page.canEdit}
+          onRootChange={(n) => {
+            setKeyName(n);
+          }}
+          onModeChange={setMode}
+          onGenreChange={setGenre}
+          onSaveIdea={(idea) => changePianoIdeas([...pianoIdeas, idea])}
+          onDeleteIdea={(id) => changePianoIdeas(pianoIdeas.filter((idea) => idea.id !== id))}
+        />
+      </div>
+
+      <JournalDemo
+        songId={song.id}
+        songTitle={song.title}
+        demo={page.demo}
+        ideas={pianoIdeas}
+        canEdit={page.canEdit}
+        onPersist={changeDemo}
+        onPickBeat={() => setBeatStoreOpen(true)}
+        onPickKeyTempo={(key, bpm) => {
+          // The beat's own key and tempo fill the page header, and the writer can still change both (founder, 2026-12-09).
+          if (key) setKeyName(normalizeRoot(key));
+          if (bpm) setBpm(String(bpm));
+        }}
+        onLicenseStatus={(status) => {
+          // The demo has the beat in front of it, so it writes the license onto the page, with the demo exactly as it is
+          // (founder, 2026-12-09): the Journal's own copy follows on the next save, and a licensed beat is never written
+          // back as a draft.
+          if (page.demo.bed?.kind !== "beat" || page.demo.songLicenseStatus === status) return;
+          void fnSave({
+            data: {
+              id: song.id,
+              title,
+              musicalKey: `${keyName} ${mode}`,
+              bpm: bpm ? Number(bpm) : null,
+              status,
+              dateStamp,
+              dateCircleDay: day === null ? null : String(day),
+              lyrics: {
+                ...lyrics,
+                demo: {
+                  ...page.demo,
+                  bed: { ...page.demo.bed, licenseStatus: status },
+                },
+              },
+              scratchpad,
+            },
+          }).catch(() => toast.error("Couldn't record this beat's license on the page."));
+        }}
+      />
+      {/* BEAT STORE (founder, 2026-12-09): the Beat Hub catalog over the demo. Record locks a beat as the reference lane. */}
+      {beatStoreOpen ? (
+        <BeatStoreOverlay
+          onClose={() => setBeatStoreOpen(false)}
+          onRecord={(beat) => {
+            setBeatStoreOpen(false);
+            void pickStoreBeat(beat);
+          }}
+        />
+      ) : null}
 
       <VersionHistory open={historyOpen} onOpenChange={setHistoryOpen} versions={page.versions} />
       <ReminderDialog open={remindOpen} onOpenChange={setRemindOpen} onPick={remind} />
@@ -2954,9 +3039,6 @@ function DealRoom({
 
 // ------------------------------------------------------------------ beat store
 
-/** The page header's ink and its placeholder (founder, 2026-12-09): #141414, and #141414 at 55% for a placeholder. */
-const HEADER_INK = "#141414";
-
 /**
  * BEAT STORE, over the demo (founder, 2026-12-09): the same Beat Hub catalog as compact rows with a genre search. A
  * beat's Record button makes it the demo's reference lane; nothing here buys a license.
@@ -3217,15 +3299,19 @@ function BeatHub({ userId, focusBeatId }: { userId: string; focusBeatId?: string
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <a href="/store/cta" className={`${PILL} h-8`}>
+          <a href="/store/cta" className={PILL}>
             CTA Official Label Store
           </a>
-          <a href="/sync" className={`${PILL_IDLE} h-8`}>
+          <a href="/sync" className={PILL_IDLE}>
             Sync licensing
+          </a>
+          {/* The producer's way into the sync submission (founder, 2026-12-10). */}
+          <a href="/sync/submit" className={PILL_IDLE}>
+            Submit for sync
           </a>
           <button
             type="button"
-            className={`${PILL} h-8`}
+            className={PILL}
             onClick={() => (hasPass ? setListing(true) : setPassOpen(true))}
           >
             <Plus className="h-4 w-4" /> List a beat

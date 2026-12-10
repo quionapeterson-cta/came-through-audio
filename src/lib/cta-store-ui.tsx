@@ -41,17 +41,26 @@ export function beatRowClass(state: BeatRowState): string {
 export const ROW_HOVER =
   "hover:bg-white/[0.07] hover:border-[#4D8CFF]/35 hover:shadow-[0_0_14px_rgba(77,140,255,0.14)]";
 
+/**
+ * One pill, one size (founder, 2026-12-10): every pill on the store, Beat Hub and CTA Studio has the same padding and
+ * never wraps its label, so a row of them lines up instead of stepping up and down. On a phone it is 44px tall, because
+ * the thumb-target rule already makes every `<button>` 44px and a link beside it stayed 36px; on a wider screen it is 36.
+ * A pill that is a link and a pill that is a button now measure the same.
+ */
+const PILL_BASE = `inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap ${CONTAINER} h-11 px-3.5 sm:h-9`;
+
 /** "License", "Pick a Beat", "Save page", "+ List a beat" and an active pill: a white fill with cobalt text. */
-export const PILL = `inline-flex items-center justify-center gap-1.5 ${CONTAINER} bg-white px-3.5 text-[#004AAD] text-sm font-bold shadow-[0_0_12px_rgba(77,140,255,0.18)] hover:bg-white/90 disabled:opacity-50 disabled:shadow-none`;
+export const PILL = `${PILL_BASE} bg-white text-[#004AAD] text-sm font-bold shadow-[0_0_12px_rgba(77,140,255,0.18)] hover:bg-white/90 disabled:opacity-50 disabled:shadow-none`;
 
 /** "Record": white text inside a cobalt hairline, never a cobalt fill. */
-export const RECORD = `inline-flex items-center justify-center gap-1.5 ${CONTAINER} bg-transparent px-3.5 text-sm font-bold text-white border border-[#4D8CFF]/45 hover:bg-white/5`;
+export const RECORD = `${PILL_BASE} bg-transparent text-sm font-bold text-white border border-[#4D8CFF]/45 hover:bg-white/5 disabled:opacity-50`;
 
-/** An unselected filter pill: white text on a faint white wash. */
-export const PILL_IDLE = `inline-flex items-center justify-center ${CONTAINER} px-3 py-1 text-xs font-semibold text-white/75 border border-white/10 bg-white/[0.04] hover:bg-white/[0.07] hover:border-[#4D8CFF]/35`;
+/** An unselected filter pill: white text on a faint white wash, at the same size as the active pill beside it. */
+export const PILL_IDLE = `${PILL_BASE} text-sm font-semibold text-white/75 border border-white/10 bg-white/[0.04] hover:bg-white/[0.07] hover:border-[#4D8CFF]/35`;
 
 /** The sticky player bar and the license drawer: smoked glass with a cobalt top edge. */
-export const GLASS = "border border-white/[0.14] shadow-[inset_0_1px_0_rgba(77,140,255,0.22)] backdrop-blur-[16px]";
+export const GLASS =
+  "border border-white/[0.14] shadow-[inset_0_1px_0_rgba(77,140,255,0.22)] backdrop-blur-[16px]";
 export const GLASS_STYLE = { backgroundColor: CTA.glass } as const;
 
 /** The "CTA Official" pill: a white fill with cobalt text, as the brief specifies. */

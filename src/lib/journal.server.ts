@@ -14,7 +14,7 @@ import type {
 import { beatShareUrl, beatSlugFrom } from "./beat-links";
 import { stickerCoverArt } from "./beat-cover";
 import { beatLicensePath, beatLicenseToken } from "./beat-license";
-import { LABEL_STORE_SEGMENT, producerSlug } from "./beat-store";
+import { LABEL_STORE_SEGMENT, isSignedProducer, producerSlug } from "./beat-store";
 
 /** The bucket a producer's own beat files sit in: the preview is the one file the demo may stream. */
 const PRODUCER_BEAT_BUCKET = "producer-beats";
@@ -1584,7 +1584,9 @@ export async function publicBeat(db: Db, slug: string) {
 /**
  * Every beat one shelf can show (founder, 2026-12-07): only rows a producer has both published and made public, newest
  * first. Covers point at our own `/beat/<slug>/cover` route rather than a signed link, so a store page never leaves an
- * expired picture behind, and no preview audio or storage key is handed to a signed-out browser.
+ * expired picture behind. The preview does the same (founder, 2026-12-10): `/beat/<slug>/audio` checks the beat is both
+ * published and public, then answers with a short-lived link, so still no storage key or signed link reaches a
+ * signed-out store — but the rows can play, which is what a store is for.
  */
 export async function listPublicBeats(db: Db, limit = 400) {
   const { data } = await db
@@ -1616,6 +1618,7 @@ export async function listPublicBeats(db: Db, limit = 400) {
     bpm: number | null;
     genre: string;
     coverUrl: string | null;
+    previewUrl: string | null;
     /** A sticker cover's art path, when the producer chose a sticker instead of uploading a picture. */
     coverArt?: string | null;
     nonExclusiveCents: number;
@@ -1633,16 +1636,26 @@ export async function listPublicBeats(db: Db, limit = 400) {
   for (const row of rows) {
     const slug = row.public_slug?.trim();
     if (!slug) continue;
-    const ownerType = typeOf.get(row.producer_id) ?? row.store_owner_type ?? "independent";
+    const producerName = await displayName(db, row.producer_id);
+    // Three facts can put a beat in the label store (founder, 2026-12-10): the producer's own store row, the beat's own
+    // type, or the signed roster. Any one is enough, so a label beat never falls out of the CTA Official Label Store just
+    // because the account had no `producer_stores` row when it was listed.
+    const ownerType: "cta_label" | "independent" =
+      typeOf.get(row.producer_id) === "cta_label" ||
+      row.store_owner_type === "cta_label" ||
+      isSignedProducer(producerName)
+        ? "cta_label"
+        : "independent";
     out.push({
       id: row.id,
       slug,
       title: row.title,
-      producerName: await displayName(db, row.producer_id),
+      producerName,
       musicalKey: row.musical_key,
       bpm: row.bpm,
       genre: row.genre,
       coverUrl: row.cover_r2_key ? `/beat/${encodeURIComponent(slug)}/cover` : null,
+      previewUrl: storedFile(row.preview_r2_key) ? `/beat/${encodeURIComponent(slug)}/audio` : null,
       coverArt: row.cover_r2_key ? stickerCoverArt(row.cover_r2_key) : null,
       nonExclusiveCents: row.non_exclusive_price_cents,
       trackoutCents: row.trackout_price_cents,

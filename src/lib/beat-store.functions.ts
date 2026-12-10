@@ -104,6 +104,7 @@ export const getProducerStorefront = createServerFn({ method: "GET" })
       bpm: number | null;
       genre: string;
       cover_r2_key: string | null;
+      preview_r2_key: string | null;
       non_exclusive_price_cents: number;
       trackout_price_cents: number;
       exclusive_price_cents: number;
@@ -129,6 +130,8 @@ export const getProducerStorefront = createServerFn({ method: "GET" })
         bpm: row.bpm,
         genre: row.genre,
         coverUrl: row.cover_r2_key ? `/beat/${encodeURIComponent(beatSlug)}/cover` : null,
+        // The preview plays from our own route, which checks the beat is public before it signs a link (2026-12-10).
+        previewUrl: row.preview_r2_key ? `/beat/${encodeURIComponent(beatSlug)}/audio` : null,
         // A sticker cover is drawn from its own art path beside the card (founder, 2026-12-09).
         coverArt: row.cover_r2_key ? stickerCoverArt(row.cover_r2_key) : null,
         nonExclusiveCents: row.non_exclusive_price_cents,
@@ -199,6 +202,7 @@ export const getPublicStoreBeat = createServerFn({ method: "GET" })
         bpm: (row["bpm"] as number | null) ?? null,
         genre: (row["genre"] as string) ?? "",
         coverUrl: row["cover_r2_key"] ? `/beat/${encodeURIComponent(slug)}/cover` : null,
+        previewUrl: row["preview_r2_key"] ? `/beat/${encodeURIComponent(slug)}/audio` : null,
         coverArt: row["cover_r2_key"] ? stickerCoverArt(row["cover_r2_key"] as string) : null,
         nonExclusiveCents: (row["non_exclusive_price_cents"] as number) ?? 0,
         trackoutCents: (row["trackout_price_cents"] as number) ?? 0,

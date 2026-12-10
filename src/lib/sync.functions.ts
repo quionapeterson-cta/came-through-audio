@@ -3,7 +3,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { requireStaffAccess } from "./staff-access.server";
 import { listPublicBeats, type Db } from "./journal.server";
-import { canActivateSync, canMoveSync, submissionProblems, syncCatalog } from "./sync-licensing";
+import { canActivateSync, canMoveSync, submissionProblems, syncCatalog, syncLive } from "./sync-licensing";
 
 /**
  * B2B sync licensing (founder, 2026-12-09): the /sync catalog, a quote request, an outside producer's submission, the
@@ -42,12 +42,27 @@ export const requestSyncQuote = createServerFn({ method: "POST" })
     const client = await db();
     const { data: beat } = await client
       .from("producer_beats")
-      .select("id, producer_id, sync_status")
+      .select("id, producer_id, sync_status, store_owner_type, trackout_zip_key, is_exclusive_sold")
       .eq("id", data.beatId)
       .maybeSingle();
-    const row = beat as { id: string; producer_id: string; sync_status: string } | null;
-    if (!row || row.sync_status !== "active_in_sync")
-      throw new Error("That beat isn't open for sync quotes right now.");
+    const row = beat as {
+      id: string;
+      producer_id: string;
+      sync_status: string;
+      store_owner_type: string | null;
+      trackout_zip_key: string | null;
+      is_exclusive_sold: boolean | null;
+    } | null;
+    // The same rule the catalog reads (founder, 2026-12-10): a label beat with its stems is open without a review.
+    const open =
+      !!row &&
+      syncLive({
+        storeOwnerType: row.store_owner_type ?? "independent",
+        syncStatus: row.sync_status,
+        availableFiles: { trackout: !!row.trackout_zip_key },
+        isExclusiveSold: !!row.is_exclusive_sold,
+      });
+    if (!row || !open) throw new Error("That beat isn't open for sync quotes right now.");
     const { error } = await client.from("sync_inquiries" as never).insert({
       beat_id: row.id,
       producer_id: row.producer_id,

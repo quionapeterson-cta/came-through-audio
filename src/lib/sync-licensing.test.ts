@@ -41,6 +41,17 @@ describe("the sync catalog", () => {
     expect(out.map((b) => b.id)).toEqual(["live"]);
   });
 
+  it("puts a label beat in as soon as it has its trackout files", () => {
+    const out = syncCatalog(
+      [
+        beat({ id: "label-stems", storeOwnerType: "cta_label", syncStatus: "none", availableFiles: { trackout: true } }),
+        beat({ id: "outside-stems", storeOwnerType: "independent", syncStatus: "none", availableFiles: { trackout: true } }),
+      ],
+      { stemsOnly: true },
+    );
+    expect(out.map((b) => b.id)).toEqual(["label-stems"]);
+  });
+
   it("filters by mood, BPM, duration and stems", () => {
     const beats = [
       beat({ id: "a", storeOwnerType: "cta_label", syncStatus: "active_in_sync", mood: "Dark", bpm: 90, durationSec: 120, availableFiles: { trackout: true } }),
@@ -85,6 +96,8 @@ describe("the sync gate", () => {
 
   it("marks One-Stop Ready only on a live label beat", () => {
     expect(oneStopReady({ storeOwnerType: "cta_label", syncStatus: "active_in_sync" })).toBe(true);
+    expect(oneStopReady({ storeOwnerType: "cta_label", syncStatus: "none", availableFiles: { trackout: true } })).toBe(true);
+    expect(oneStopReady({ storeOwnerType: "cta_label", syncStatus: "none", availableFiles: {} })).toBe(false);
     expect(oneStopReady({ storeOwnerType: "independent", syncStatus: "active_in_sync" })).toBe(false);
   });
 });

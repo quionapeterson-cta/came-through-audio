@@ -50,9 +50,9 @@ function LabelStorePage() {
   return (
     <main className="min-h-screen bg-[#0B0B0B] px-3 py-4 text-white sm:px-6 sm:py-6">
       <div className="mx-auto w-full max-w-6xl">
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <BrandLogo />
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Link to="/" className={PILL_IDLE}>
               Home
             </Link>
@@ -62,7 +62,7 @@ function LabelStorePage() {
           </div>
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#FFD700]/40 px-2.5 py-0.5 text-[10px] font-bold text-[#FFD700]">
+          <span className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#FFD700]/40 px-3 text-xs font-bold text-[#FFD700]">
             <BadgeCheck className="h-3 w-3" /> CTA Official Label Store
           </span>
           <button type="button" className={PILL} onClick={() => void copyLink()}>

@@ -1562,6 +1562,12 @@ export const confirmBeatOrder = createServerFn({ method: "POST" })
 function payoutError(error: unknown): Error {
   if (error instanceof Error && /is not configured/.test(error.message))
     return new Error("Payouts aren't switched on yet. Please try again shortly.");
+  // Stripe refuses a new account until the platform itself has signed up for Connect (founder, 2026-12-10). Say where
+  // that is done, instead of showing the producer the raw Stripe sentence about a dashboard they cannot open.
+  if (error instanceof Error && /signed up for Connect/i.test(error.message))
+    return new Error(
+      "Bank setup is not open yet: the store owner must finish the Stripe Connect signup at dashboard.stripe.com/connect. Then try again.",
+    );
   return error instanceof Error ? error : new Error("Couldn't reach payouts. Try again.");
 }
 

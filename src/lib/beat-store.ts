@@ -103,6 +103,12 @@ export type StoreBeat = {
   genre: string;
   /** Our own address for the cover, never a signed storage link that expires and leaves a broken card. */
   coverUrl: string | null;
+  /**
+   * Our own address for the preview, `/beat/<slug>/audio` (founder, 2026-12-10). The store itself never carries a signed
+   * storage link: that route checks the beat is both published and public, then hands the player a short-lived link. A
+   * signed-out store was silent before this, so nobody could hear a beat before licensing it.
+   */
+  previewUrl?: string | null;
   /** A sticker cover's art path, when the producer chose a sticker instead of uploading a picture. */
   coverArt?: string | null;
   nonExclusiveCents: number;

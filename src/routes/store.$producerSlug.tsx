@@ -70,9 +70,9 @@ function ProducerStorePage() {
   return (
     <main className="min-h-screen bg-[#0B0B0B] px-3 py-4 text-white sm:px-6 sm:py-6">
       <div className="mx-auto w-full max-w-6xl">
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <BrandLogo />
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Link to="/store" className={PILL_IDLE}>
               All stores
             </Link>
@@ -108,7 +108,7 @@ function ProducerStorePage() {
               ) : null}
             </p>
           </div>
-          <button type="button" className={`${PILL} h-8 shrink-0`} onClick={() => void copyShareLink()}>
+          <button type="button" className={PILL} onClick={() => void copyShareLink()}>
             <Copy className="h-3.5 w-3.5" /> {copied ? "Copied" : "Share"}
           </button>
         </header>
@@ -119,7 +119,7 @@ function ProducerStorePage() {
             title={`${producer.name} Beats`}
             subtitle={`${beats.length} beat${beats.length === 1 ? "" : "s"} on this shelf.`}
             recordToStudio
-            emptyNote="A beat appears here the moment the producer publishes it and switches it public."
+            emptyNote="A signed producer's beat appears here the moment they publish it and switch it public."
           />
         </div>
       </div>

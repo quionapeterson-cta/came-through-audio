@@ -348,7 +348,12 @@ export function BeatRow({
             ) : (
               <span className="truncate text-sm font-bold text-white">{beat.title || "Untitled beat"}</span>
             )}
-            {beat.storeOwnerType === "cta_label" ? <OfficialPill /> : null}
+            {/* On a phone the title needs the room; the store header already says the beat is CTA Official. */}
+            {beat.storeOwnerType === "cta_label" ? (
+              <span className="hidden sm:inline-flex">
+                <OfficialPill />
+              </span>
+            ) : null}
             {locked ? (
               <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[#FFD700]/45 px-1.5 py-0.5 text-[10px] font-bold text-[#FFD700]">
                 <Lock className="h-3 w-3" /> Sold
@@ -369,22 +374,36 @@ export function BeatRow({
             {price !== null ? `From ${formatCents(price)}` : "—"}
           </span>
           {onRecord ? (
-            <button type="button" className={`${RECORD} h-8`} onClick={() => onRecord(beat)} disabled={locked}>
+            <button
+              type="button"
+              className={RECORD}
+              onClick={() => onRecord(beat)}
+              disabled={locked}
+            >
               Record
             </button>
           ) : recordHref ? (
             // A public store row (founder, 2026-12-09): Record opens the Studio's demo with this beat on its
             // reference lane, so a visitor hears a beat and records on it without finding the tab first.
-            <Link to={recordHref} className={`${RECORD} h-8`} aria-disabled={locked}>
+            <Link
+              to={recordHref}
+              className={RECORD}
+              aria-disabled={locked}
+            >
               Record
             </Link>
           ) : null}
           {onLicense ? (
-            <button type="button" className={`${PILL} h-8`} onClick={() => onLicense(beat)} disabled={locked}>
+            <button
+              type="button"
+              className={PILL}
+              onClick={() => onLicense(beat)}
+              disabled={locked}
+            >
               License
             </button>
           ) : href ? (
-            <Link to={href} className={`${PILL} h-8`}>
+            <Link to={href} className={PILL}>
               License
             </Link>
           ) : null}
@@ -501,7 +520,7 @@ function LicenseDrawer({
               Continue to checkout{chosen?.available ? ` · ${formatCents(chosen.cents!)}` : ""}
             </Button>
           ) : (
-            <Link to="/login" className={`${PILL} h-10 w-full`}>
+            <Link to="/login" className={`${PILL} w-full`}>
               Sign in to license
             </Link>
           )}
@@ -536,7 +555,7 @@ export function LicenseGate({
           the beat stay on the page either way.
         </p>
         <div className="mt-3 flex flex-wrap gap-2">
-          <button type="button" className={`${PILL} h-8`} onClick={onBuyLater}>
+          <button type="button" className={PILL} onClick={onBuyLater}>
             Save and buy later
           </button>
           <button type="button" className={`${RECORD} h-8`} onClick={onClose}>
@@ -606,7 +625,7 @@ export function BeatStoreSurface({
             {subtitle ? <p className="text-xs text-white/55">{subtitle}</p> : null}
           </div>
           {bare ? null : (
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <Link to="/sync" className={PILL_IDLE}>
                 Sync licensing
               </Link>
@@ -635,7 +654,7 @@ export function BeatStoreSurface({
                   key={g}
                   type="button"
                   onClick={() => setGenre(g)}
-                  className={g === genre ? `${PILL} h-7 shrink-0` : `${PILL_IDLE} h-7 shrink-0`}
+                  className={g === genre ? PILL : PILL_IDLE}
                 >
                   {g}
                 </button>

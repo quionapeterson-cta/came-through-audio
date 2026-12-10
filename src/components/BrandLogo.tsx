@@ -25,7 +25,7 @@ export function BrandLogo({
 }) {
   const light = tone === "light";
   return (
-    <Link to="/" aria-label="Came Through Audio home" className="flex items-center gap-3">
+    <Link to="/" aria-label="Came Through Audio home" className="flex shrink-0 items-center gap-3">
       {showMark && (
         <img
           src={light ? "/cta-logo-dark.png" : "/cta-logo-light.png"}
@@ -35,7 +35,7 @@ export function BrandLogo({
       )}
       {showName && (
         <span
-          className={`flex items-center text-base font-bold tracking-tight sm:text-lg ${light ? "text-foreground" : ""}`}
+          className={`flex items-center whitespace-nowrap text-base font-bold tracking-tight sm:text-lg ${light ? "text-foreground" : ""}`}
         >
           <img
             src={light ? "/cta-mark-dark.png" : "/cta-mark-light.png"}
