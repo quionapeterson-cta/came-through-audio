@@ -3,7 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 type PickerReply = { action: string; docs?: { id: string; name: string; mimeType: string }[] };
 
 let reply: PickerReply;
-let tokenSettings: { scope: string; callback: (r: { access_token: string; expires_in: number }) => void };
+let tokenSettings: {
+  scope: string;
+  callback: (r: { access_token: string; expires_in: number }) => void;
+  error_callback?: (e: { type?: string }) => void;
+};
+let tokenMode: "ok" | "closed" | "denied" = "ok";
 let builder: {
   setAppId: ReturnType<typeof vi.fn>;
   setOrigin: ReturnType<typeof vi.fn>;
@@ -14,6 +19,7 @@ beforeEach(() => {
   vi.resetModules();
   vi.stubEnv("VITE_GOOGLE_API_KEY", "");
   vi.stubEnv("VITE_GOOGLE_CLIENT_ID", "");
+  tokenMode = "ok";
   reply = { action: "picked", docs: [{ id: "audio-id", name: "My Song.mp3", mimeType: "audio/mpeg" }] };
   class View {
     setIncludeFolders() { return this; }
@@ -36,7 +42,11 @@ beforeEach(() => {
   vi.stubGlobal("google", {
     accounts: { oauth2: { initTokenClient: (settings: typeof tokenSettings) => {
       tokenSettings = settings;
-      return { requestAccessToken: () => settings.callback({ access_token: "test-token", expires_in: 3600 }) };
+      return { requestAccessToken: () => {
+        if (tokenMode === "closed") settings.error_callback?.({ type: "popup_closed" });
+        else if (tokenMode === "denied") settings.callback({ access_token: "", expires_in: 0, error: "access_denied" } as never);
+        else settings.callback({ access_token: "test-token", expires_in: 3600 });
+      } };
     } } },
     picker: {
       DocsView: View, PickerBuilder: Builder, ViewId: { DOCS: "docs" },
@@ -75,6 +85,21 @@ describe("Google Drive audio selection", () => {
     expect(builder.setOrigin).toHaveBeenCalledWith(window.location.origin);
     expect(builder.enableFeature).not.toHaveBeenCalled();
     expect(files[0]?.name).toBe("My Song.mp3");
+  });
+
+  it("names the site's exact address when Google closes its window before sign-in", async () => {
+    const drive = await configured();
+    tokenMode = "closed";
+    const error = await drive.pickFromDrive("audio/mpeg").catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(drive.DriveSetupError);
+    expect((error as Error).message).toContain(window.location.origin);
+    expect((error as Error).message).toContain("Authorized JavaScript origins");
+  });
+
+  it("keeps the plain refusal when the person declines access", async () => {
+    const drive = await configured();
+    tokenMode = "denied";
+    await expect(drive.pickFromDrive("audio/mpeg")).rejects.toThrow("Google Drive access was not given.");
   });
 
   it("returns no files when the visitor closes the picker", async () => {

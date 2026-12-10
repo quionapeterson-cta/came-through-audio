@@ -16,6 +16,16 @@
 
 export const GOOGLE_DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";
 
+/**
+ * Google closed its window without a sign-in. The usual cause is that the site's address is not on the OAuth client's
+ * allowed list, so the message names the exact address to add (founder, 2026-12-10).
+ */
+export class DriveSetupError extends Error {}
+
+export function driveOriginPrompt(origin: string): string {
+  return `Google closed the Drive window before sign-in finished. If the window said "Access blocked", this address is not on the allowed list: ${origin}. Add it in Google Cloud Console: Credentials, your OAuth client, Authorized JavaScript origins. Add the same address to the API key's allowed websites.`;
+}
+
 /** The largest file Drive will hand us in one read is far above these, so the app's own limits are the rule. */
 export const DRIVE_DOWNLOAD_CHUNK_BYTES = 8 * 1024 * 1024;
 
@@ -120,10 +130,15 @@ async function driveToken(clientId: string): Promise<string> {
       scope: GOOGLE_DRIVE_SCOPE,
       prompt: "",
       callback: (r: { access_token?: string; expires_in?: number; error?: string }) => {
-        if (r.error || !r.access_token) reject(new Error("Google Drive access was not given."));
+        if (r.error === "access_denied") reject(new Error("Google Drive access was not given."));
+        else if (r.error || !r.access_token) reject(new DriveSetupError(driveOriginPrompt(window.location.origin)));
         else resolve({ token: r.access_token, expiresIn: r.expires_in ?? 3600 });
       },
-      error_callback: () => reject(new Error("Google Drive access was not given.")),
+      error_callback: (e: { type?: string }) => {
+        reject(e?.type === "popup_failed_to_open"
+          ? new Error("Your browser blocked Google's window. Allow pop-ups for this site and try again.")
+          : new DriveSetupError(driveOriginPrompt(window.location.origin)));
+      },
     });
     client.requestAccessToken();
   });

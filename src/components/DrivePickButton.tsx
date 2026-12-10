@@ -3,7 +3,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { FolderOpen, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { configureDrivePicker, downloadDriveFile, drivePickerReady, pickFromDrive, prepareDrivePicker } from "@/lib/google-drive";
+import { configureDrivePicker, downloadDriveFile, DriveSetupError, drivePickerReady, pickFromDrive, prepareDrivePicker } from "@/lib/google-drive";
 import { getGoogleDriveConfig } from "@/lib/google-drive.functions";
 
 /** Drive's own types for the files this app takes: MP3, WAV and a ZIP of the trackout stems. */
@@ -32,6 +32,7 @@ export function DrivePickButton({
 }) {
   const [busy, setBusy] = useState(false);
   const [ready, setReady] = useState(false);
+  const [setup, setSetup] = useState<string | null>(null);
   const getConfig = useServerFn(getGoogleDriveConfig);
   useEffect(() => {
     let active = true;
@@ -47,6 +48,7 @@ export function DrivePickButton({
   if (!ready) return null;
   const pick = async () => {
     setBusy(true);
+    setSetup(null);
     try {
       const picked = await pickFromDrive(mimes, "Choose audio from Google Drive", multiple);
       if (!picked.length) return;
@@ -56,21 +58,30 @@ export function DrivePickButton({
       }
       await onFiles(files);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Google Drive didn't finish that file.");
+      // Google's setup problem stays on the page, with the exact address to add, instead of a toast that fades.
+      if (error instanceof DriveSetupError) setSetup(error.message);
+      else toast.error(error instanceof Error ? error.message : "Google Drive didn't finish that file.");
     } finally {
       setBusy(false);
     }
   };
   return (
-    <Button
-      type="button"
-      size={size}
-      variant="outline"
-      disabled={disabled || busy}
-      onClick={() => void pick()}
-    >
-      {busy ? <Loader2 className="animate-spin" /> : <FolderOpen />}
-      {label}
-    </Button>
+    <div className="flex flex-col items-start gap-1">
+      <Button
+        type="button"
+        size={size}
+        variant="outline"
+        disabled={disabled || busy}
+        onClick={() => void pick()}
+      >
+        {busy ? <Loader2 className="animate-spin" /> : <FolderOpen />}
+        {label}
+      </Button>
+      {setup && (
+        <p role="status" className="max-w-xs text-xs leading-snug text-muted-foreground">
+          {setup}
+        </p>
+      )}
+    </div>
   );
 }
