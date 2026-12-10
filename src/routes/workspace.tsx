@@ -1747,18 +1747,43 @@ function Health({
   return (
     <div className="mt-6 space-y-6">
       <div className="flex flex-wrap items-center justify-center gap-3">
-        <div className="inline-flex flex-wrap justify-center gap-1 rounded-lg bg-muted p-1">
-          {views.map(([id, label, Icon]) => (
-            <Button
-              key={id}
-              size="sm"
-              variant={view === id ? "default" : "ghost"}
-              onClick={() => setView(id)}
-            >
-              <Icon className="h-4 w-4" />
-              {label}
-            </Button>
-          ))}
+        {/* One even row on a phone (founder, 2026-12-10): "Royalties and Registrations" used to wrap onto a line of its
+            own and leave "The Financial Lab" alone under it. All three now share the width evenly, each on one line. */}
+        <div
+          aria-label="Royalties and Registrations tools"
+          className="inline-flex flex-wrap justify-center gap-1 rounded-lg bg-muted p-1 max-sm:flex max-sm:w-full max-sm:flex-nowrap max-sm:justify-between max-sm:gap-0"
+        >
+          {views.map(([id, label, Icon]) => {
+            if (id === "check") {
+              // One label, two ways to write it: the phone shows "Royalties" so all three fit on one even row, the wider
+              // screens keep the tab's full name (founder, 2026-12-10).
+              return (
+                <Button
+                  key={id}
+                  size="sm"
+                  variant={view === id ? "default" : "ghost"}
+                  onClick={() => setView(id)}
+                  className="max-sm:h-auto max-sm:min-w-0 max-sm:flex-1 max-sm:justify-center max-sm:gap-1 max-sm:whitespace-nowrap max-sm:px-1 max-sm:text-[11px] max-sm:[&>svg]:!h-3 max-sm:[&>svg]:!w-3"
+                >
+                  <Icon className="h-4 w-4 shrink-0 max-sm:!h-3.5 max-sm:!w-3.5" />
+                  <span className="sm:hidden">Royalties</span>
+                  <span className="max-sm:hidden">{label}</span>
+                </Button>
+              );
+            }
+            return (
+              <Button
+                key={id}
+                size="sm"
+                variant={view === id ? "default" : "ghost"}
+                onClick={() => setView(id)}
+                className="max-sm:h-auto max-sm:min-w-0 max-sm:flex-1 max-sm:justify-center max-sm:gap-1 max-sm:whitespace-nowrap max-sm:px-1 max-sm:text-[11px] max-sm:[&>svg]:!h-3 max-sm:[&>svg]:!w-3"
+              >
+                <Icon className="h-4 w-4 shrink-0 max-sm:!h-3.5 max-sm:!w-3.5" />
+                {label}
+              </Button>
+            );
+          })}
         </div>
       </div>
       {view === "check" && (
