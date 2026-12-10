@@ -689,8 +689,9 @@ function Workspace() {
     };
     window.addEventListener(TOUR_EVENT, onTour);
     return () => window.removeEventListener(TOUR_EVENT, onTour);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.id]);
+    // The event calls this render's `startTour`, which closes over that render's `tour`: an old listener would close an
+    // older value. Re-listening on each render keeps the one handler that is live (founder, 2026-12-10).
+  });
   const tourClosed = (how: "done" | "skip") => {
     const mode = tour?.mode === "full" || tour?.mode === "quick" ? tour.mode : null;
     setTour(null);
