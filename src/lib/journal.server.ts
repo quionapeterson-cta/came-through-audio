@@ -1402,6 +1402,11 @@ export async function recordStems(db: Db, userId: string, dealId: string, keys: 
 
 // ------------------------------------------------------------------ beat store
 
+/** A key with letters in it is a stored file; "" and null are not (matches the database's available_files trigger). */
+function storedFile(key: string | null | undefined): boolean {
+  return typeof key === "string" && key.trim().length > 0;
+}
+
 async function beatView(db: Db, userId: string, row: ProducerBeat): Promise<BeatView> {
   return {
     id: row.id,
@@ -1429,9 +1434,11 @@ async function beatView(db: Db, userId: string, row: ProducerBeat): Promise<Beat
       ? stickerCoverArt(row.cover_r2_key)
       : null,
     isPublic: !!row.is_public,
-    hasMp3: !!row.master_mp3_key,
-    hasWav: !!row.master_wav_key,
-    hasTrackout: !!row.trackout_zip_key,
+    // An empty key is not a file (founder, 2026-12-09): a beat saved without a master stores "", which `!!` read as
+    // "included". The database's own available_files trigger already treats "" as missing, so these must match it.
+    hasMp3: storedFile(row.master_mp3_key) || storedFile(row.preview_r2_key),
+    hasWav: storedFile(row.master_wav_key),
+    hasTrackout: storedFile(row.trackout_zip_key),
   };
 }
 

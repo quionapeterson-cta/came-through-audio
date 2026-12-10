@@ -791,18 +791,22 @@ export function AIProtectionHub({
               </div>
               <div className="flex flex-col gap-3 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between">
                 <p className="text-sm text-muted-foreground">
-                  {picked.length
-                    ? `${picked.length} song${picked.length === 1 ? "" : "s"} selected`
-                    : needsSong
-                      ? "Select at least one song"
-                      : "Add song details after checkout"}{" "}
-                  ·{" "}
-                  {pkg === "Single"
-                    ? `${Math.max(1, picked.length)} × Single`
-                    : PACKAGES.find((p) => p.id === pkg)!.label.split(" · ")[0]}
-                  {pkg === "Single" && picked.length === 3
-                    ? " · a 4th song switches to the EP ($9.99 for up to 6)"
-                    : ""}
+                  {picked.length ? (
+                    <>
+                      {`${picked.length} song${picked.length === 1 ? "" : "s"} selected`}{" "}
+                      ·{" "}
+                      {pkg === "Single"
+                        ? `${picked.length} × Single`
+                        : PACKAGES.find((p) => p.id === pkg)!.label.split(" · ")[0]}
+                      {pkg === "Single" && picked.length === 3
+                        ? " · a 4th song switches to the EP ($9.99 for up to 6)"
+                        : ""}
+                    </>
+                  ) : (
+                    // With no song picked there is no order to describe (founder, 2026-12-09): the line used to say
+                    // "1 × Single", a quantity nobody chose.
+                    (needsSong ? "Select at least one song" : "Add song details after checkout")
+                  )}
                 </p>
                 <Button size="lg" className="font-bold" disabled={needsSong} onClick={checkout}>
                   <Lock className="h-4 w-4" />
