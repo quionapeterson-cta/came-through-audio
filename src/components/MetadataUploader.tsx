@@ -1652,6 +1652,24 @@ export function MetadataUploader({
                   3000x3000px recommended (streaming standard). JPEG or PNG; any standard album size
                   works.
                 </p>
+                {/* Cover art that already lives in Drive (founder, 2026-12-10): picked there, then added as if chosen, so
+                    Embed Metadata can take its artwork from Drive as well as its master. */}
+                <DrivePickButton
+                  size="sm"
+                  label="From Google Drive"
+                  mimes="image/jpeg,image/png"
+                  disabled={busy}
+                  onFiles={(files) => {
+                    const file = files[0];
+                    if (!file) return;
+                    putArtwork(file);
+                    setResult(undefined);
+                    setError("");
+                    void makeThumb(file)
+                      .then((t) => setMetadata((m) => ({ ...m, coverThumb: t })))
+                      .catch(() => {});
+                  }}
+                />
                 {artwork && (
                   <Button
                     type="button"
