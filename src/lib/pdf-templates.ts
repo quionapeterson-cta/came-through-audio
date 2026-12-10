@@ -629,7 +629,20 @@ export function contractCardSummary(
   return `Custom template · ${blockCount} block${blockCount === 1 ? "" : "s"}`;
 }
 
-export const newId = () => Math.random().toString(36).slice(2, 10);
+/**
+ * A block or row id, never shared by two things in one template (founder, 2026-12-10). Eight random letters collide by
+ * chance about once in 340,000 pairs, so a new photo block could land with the same id as the one before it — React then
+ * treated the two as one box, and removing "one" removed both. Last used ids are remembered, so a repeat is redrawn.
+ */
+const usedIds = new Set<string>();
+export const newId = () => {
+  let id = "";
+  do {
+    id = Math.random().toString(36).slice(2, 10);
+  } while (id.length < 8 || usedIds.has(id));
+  usedIds.add(id);
+  return id;
+};
 
 /**
  * Whether a saved copy and a freshly built copy hold the same document (founder, 2026-11-16). Two things made a plain

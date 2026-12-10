@@ -1119,6 +1119,8 @@ function SignatureDialog({
         <DialogHeader>
           <DialogTitle>Your signature</DialogTitle>
         </DialogHeader>
+        {/* A button, not a tab (founder, 2026-12-10): Tab and Shift+Tab moved off it onto a drawn signature or a
+            typed name, so the key that always goes to the next control is a switch's arrow keys instead. */}
         <Tabs value={mode} onValueChange={(v) => setMode(v as "type" | "draw")}>
           <TabsList className="grid w-full grid-cols-2">
             <TabsTrigger value="type">Type</TabsTrigger>

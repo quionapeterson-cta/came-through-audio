@@ -1,6 +1,6 @@
 import { PDFDocument, StandardFonts } from "pdf-lib";
 import { describe, expect, it } from "vitest";
-import { starterPresets } from "./pdf-templates";
+import { newId, starterPresets } from "./pdf-templates";
 import { fieldAnswer, templateToPdfBytes, wrapText } from "./pdf-template-pdf";
 
 describe("templateToPdfBytes", () => {
@@ -71,6 +71,23 @@ describe("fieldAnswer", () => {
   it("prints a day it cannot read instead of hiding it", () => {
     expect(fieldAnswer({ type: "date" }, "Nov 16")).toBe("Nov 16");
     expect(fieldAnswer({ type: "date" }, undefined)).toBe("");
+  });
+});
+
+describe("photo blocks", () => {
+  // A picture that cannot be fetched prints its caption alone, so the test keeps the network out of it.
+  it("adds one picture block at a time, and each block is its own", async () => {
+    const one = { id: newId(), kind: "photo" as const, url: "", caption: "Logo", size: "half" as const };
+    const two = { id: newId(), kind: "photo" as const, url: "", caption: "Headshot", size: "small" as const };
+    expect(one.id).not.toBe(two.id);
+    const ids = Array.from({ length: 500 }, () => newId());
+    expect(new Set(ids).size).toBe(ids.length);
+    const bytes = await templateToPdfBytes({
+      name: "Two photos",
+      tier: "standard",
+      blocks: [one, two],
+    });
+    expect((await PDFDocument.load(bytes)).getPageCount()).toBe(1);
   });
 });
 

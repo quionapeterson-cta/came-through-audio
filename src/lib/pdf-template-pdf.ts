@@ -180,6 +180,8 @@ export async function templateToPdfBytes(
   /** Reserves height for a block, moving to a new page when the current one is full. */
   const ensure = (height: number) => {
     if (y - height < BOTTOM) newPage();
+    // A block taller than a whole page starts at the top, so its top never runs into the header above it.
+    if (height > PAGE.height - MARGIN - BOTTOM) y = PAGE.height - MARGIN;
   };
 
   for (const block of blocks) {
@@ -365,10 +367,13 @@ export async function templateToPdfBytes(
       const caption = block.caption.trim() ? wrapText(text(block.caption), regular, 8.5, contentWidth) : [];
       if (picture) {
         const box = block.size === "small" ? contentWidth * 0.3 : block.size === "half" ? contentWidth * 0.5 : contentWidth;
-        const scale = Math.min(box / picture.width, 320 / picture.height);
+        // A tall picture at half width used to keep a 320pt cap, so it was far taller than the page and the page break
+        // below only ran after it was drawn (founder, 2026-12-10). The cap is what the page has left, so a picture never
+        // runs off the bottom, and the break is made before the picture is placed.
+        const scale = Math.min(box / picture.width, (y - BOTTOM - 20) / picture.height);
         const width = picture.width * scale;
         const height = picture.height * scale;
-        ensure(height + 14 + caption.length * 12);
+        ensure(height + 6 + caption.length * 12);
         page.drawImage(picture.image, { x: MARGIN, y: y - height, width, height });
         y -= height + 6;
       }
