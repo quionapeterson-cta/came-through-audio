@@ -47,11 +47,13 @@ describe("App routing", () => {
     expect(router.matchRoutes("/admin/staff").at(-1)?.routeId).toBe("/admin_/staff");
   });
 
-  it("keeps the workspace and admin pages behind the private-preview gate", async () => {
+  it("keeps the admin pages behind the private-preview gate", async () => {
     const beforeLoad = RootRoute.options.beforeLoad as unknown as (
       ctx: unknown,
     ) => Promise<unknown>;
-    for (const path of ["/admin", "/admin/staff", "/workspace", "/profile"]) {
+    // The workspace and the profile stay open for a signed-in member (founder, 2026-12-11): they send a visitor with no
+    // session to /login themselves, and the passcode was stopping the founder from ever reaching CTA Studio.
+    for (const path of ["/admin", "/admin/staff"]) {
       const err = await beforeLoad({ location: { pathname: path, href: path } }).catch(
         (e: unknown) => e,
       );
@@ -71,18 +73,18 @@ describe("App routing", () => {
     expect(gateStatus).not.toHaveBeenCalled();
   });
 
-  it("opens the sign-in page to a visitor with no passcode, and nothing behind it", async () => {
+  it("opens the sign-in page and the workspace it leads to without a passcode", async () => {
     const beforeLoad = RootRoute.options.beforeLoad as unknown as (
       ctx: unknown,
     ) => Promise<unknown>;
-    // The sign-in form is reachable while the gate is on: its own page opens, and the workspace it leads to does not.
+    // The sign-in form opens while the gate is on, and so does the workspace behind it: the workspace itself sends a
+    // visitor with no session to /login (founder, 2026-12-11).
     await expect(beforeLoad({ location: { pathname: "/login", href: "/login" } })).resolves.toEqual({
       siteLocked: false,
     });
-    const workspace = await beforeLoad({ location: { pathname: "/workspace", href: "/workspace" } }).catch(
-      (e: unknown) => e,
-    );
-    expect(isRedirect(workspace)).toBe(true);
+    await expect(beforeLoad({ location: { pathname: "/workspace", href: "/workspace" } })).resolves.toEqual({
+      siteLocked: false,
+    });
   });
 
   it("opens only the pages a payment provider reviews, with signup still locked", async () => {
