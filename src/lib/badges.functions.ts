@@ -1,8 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { BADGES, badgeById, badgesAwarded, founderBadgeForReport } from "@/lib/badges";
-import { activeSubTier, highestTier, serverTier } from "@/lib/plans";
+import { BADGES, badgeById, founderBadgeForReport } from "@/lib/badges";
 import { badgeMetrics, evaluateBadges, type BadgeData } from "@/lib/badge-rules";
 import { fromCatalogRow } from "@/lib/catalog";
 import { getPaymentsEnvironment } from "@/lib/payments-env";
@@ -30,8 +29,6 @@ export type BadgeCheck = {
   /** Founder-replaced art, by badge id. */ art: Record<string, string>;
   /** A super admin sees the founder's own badges; nobody else does. */
   founder: boolean;
-  /** Badges are awarded from Catalog Plus up (founder, 2026-12-09); a Free account reads this as false. */
-  awarded: boolean;
 };
 
 const validZone = (tz: string) => {
@@ -61,26 +58,9 @@ export const checkBadges = createServerFn({ method: "POST" })
       throw new Error(`Couldn't check badges (${what}).`);
     };
     // The founder's own badges are hidden from every other shelf. Read the role once here, so the client never decides.
-    // The tier comes from the database's own answer (`user_tier`), so a live trial and a paying plan count and a Free
-    // account does not — the browser never says which badges to award (founder, 2026-12-09).
-    const [{ data: isFounder }, { data: tierAnswer }, { data: subs }] = await Promise.all([
-      context.supabase.rpc(
-        "has_role" as never,
-        { _user_id: uid, _role: "super_admin" } as never,
-      ),
-      context.supabase.rpc("user_tier" as never, { _uid: uid } as never),
-      // `user_tier` leaves a trial out, and a trial member is on Catalog & Collaborate from the day they sign up, so
-      // their own live subscription rows are read too (founder, 2026-12-09).
-      context.supabase
-        .from("subscriptions")
-        .select("price_id, status, current_period_end")
-        .eq("user_id", uid),
-    ]);
-    const awarded = badgesAwarded(
-      highestTier(
-        serverTier(tierAnswer),
-        activeSubTier(subs as { price_id: string; status: string; current_period_end: string | null }[] | null),
-      ),
+    const { data: isFounder } = await context.supabase.rpc(
+      "has_role" as never,
+      { _user_id: uid, _role: "super_admin" } as never,
     );
 
     const [
@@ -288,9 +268,7 @@ export const checkBadges = createServerFn({ method: "POST" })
     const metrics = badgeMetrics(input);
     const mine = new Map(((held.data ?? []) as HeldRow[]).map((r) => [r.badge_id, r]));
     const now = new Date().toISOString();
-    // A Free account is not awarded anything, and keeps what it already earned. The setup still saves, so signing up
-    // works the same on every plan; the badges arrive when the account reaches Catalog Plus.
-    const changes = (awarded ? evaluateBadges(metrics, new Set(disabled)) : [])
+    const changes = evaluateBadges(metrics, new Set(disabled))
       .filter((s) => s.earned && s.times > (mine.get(s.badge.id)?.times ?? 0))
       .map((s): HeldRow & { user_id: string } => {
         const had = mine.get(s.badge.id);
@@ -334,7 +312,7 @@ export const checkBadges = createServerFn({ method: "POST" })
     const art = Object.fromEntries(
       ((artRows.data ?? []) as { badge_id: string; src: string }[]).map((r) => [r.badge_id, r.src]),
     ) as Record<string, string>;
-    return { earned, metrics, disabled, art, founder: !!isFounder, awarded };
+    return { earned, metrics, disabled, art, founder: !!isFounder };
   });
 
 /**

@@ -15,7 +15,6 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { BrandLogo } from "@/components/BrandLogo";
 import { SignupCard } from "@/components/SignupCard";
-import { FirstRunSetup } from "@/components/FirstRunSetup";
 import { StarSky } from "@/components/StarSky";
 import { BadgeWatcher } from "@/components/Badges";
 import { SIGNATURE_CSS } from "@/lib/signature-font";
@@ -186,32 +185,6 @@ function ContractView({
         </Button>
       </div>
 
-      {/* The files sent with the agreement: the approved artwork, the press kit, the finished video (founder, 2026-12-10). */}
-      {invite.attachments?.length ? (
-        <section className="rounded-2xl border border-border p-4">
-          <h2 className="text-sm font-bold uppercase tracking-widest text-primary">
-            Sent with your agreement
-          </h2>
-          <ul className="mt-2 divide-y divide-border">
-            {invite.attachments.map((f) => (
-              <li key={f.id} className="flex items-center justify-between gap-3 py-2">
-                <span className="min-w-0 break-words text-sm font-semibold">{f.name}</span>
-                {f.url ? (
-                  <Button size="sm" variant="outline" asChild={false} onClick={() => window.open(f.url, "_blank", "noopener")}>
-                    <Download className="h-4 w-4" /> Open
-                  </Button>
-                ) : (
-                  <span className="text-xs text-muted-foreground">Link expired</span>
-                )}
-              </li>
-            ))}
-          </ul>
-          <p className="mt-2 text-xs text-muted-foreground">
-            These files are for you. They are not part of the agreement's words, and signing only signs the words above.
-          </p>
-        </section>
-      ) : null}
-
       <div className="overflow-hidden rounded-2xl border border-border">
         {invite.parties.map((p, i) => (
           <div
@@ -228,12 +201,7 @@ function ContractView({
               <span className="text-sm text-muted-foreground">{p.role}</span>
             </span>
             <span className="text-sm text-muted-foreground">
-              {p.signed_at
-                ? `Signed ${new Date(p.signed_at).toLocaleDateString()}`
-                : p.is_owner
-                  ? // A company line left unsignable here never holds the agreement back (founder, 2026-12-11).
-                    "Not required"
-                  : "Waiting"}
+              {p.signed_at ? `Signed ${new Date(p.signed_at).toLocaleDateString()}` : "Waiting"}
             </span>
           </div>
         ))}
@@ -637,8 +605,6 @@ function AccountSigning() {
         />
       )}
       {user && <BadgeWatcher userId={user.id} />}
-      {/* A signer who just created an account stays on this page, so the setup walkthrough opens here. */}
-      <FirstRunSetup userId={user?.id} />
       {loading ? (
         <Loader2 className="mx-auto h-6 w-6 animate-spin text-primary" />
       ) : !user ? (

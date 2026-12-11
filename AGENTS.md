@@ -117,11 +117,6 @@ Script"`), `SIGNATURE_CSS` for the screen, `SIGNATURE_FILE` for the `.ttf` a PDF
   Journal" in `ensureBook`, and a member's own rename is never overwritten again. Never put it behind a tier — it is a Free
   feature in the plan chart (`PLAN_FEATURES`) and opens for a Free account like any other tab. Deep links that still
   say `?tab=learn&journal=…` open the Journal tab, and the Journal's own addresses use `?tab=journal`.
-- **The profile setup opens for every plan, Free first** (founder, 2026-12-09): the walkthrough in the workspace is no
-  longer gated on `hasTier(tier, "plus")`, because the Genesis Crown is claimed on its last step and a Free account that
-  never saw it held no badge at all. It opens on the first visit with no saved setup, before `FreeStartChooser`, which
-  waits (`!onboard?.done`) instead of stacking over it. Its last button says "Save & finish setup" where the plan cannot
-  embed (`canEmbed`).
 - **A free member picks their first door** (founder, 2026-12-07): the first time a Free account opens the workspace,
   `FreeStartChooser` names what is actually free — the Journal (with "Write a new song"), a Royalty Health Check and
   signing a split sheet — and nothing moves until they click their choice. The choice is remembered per account in that
@@ -271,14 +266,6 @@ Script"`), `SIGNATURE_CSS` for the screen, `SIGNATURE_FILE` for the `.ttf` a PDF
   staging passcode's open list** (`__root.tsx`, beside `/share/`): a stranger pasting that link has no passcode, so
   leaving it out dead-ends the one page built to be shared. The gate is `/beat/<slug>` alone — the server read still
   returns `null` for anything not both published and public, so opening the path shares nothing else.
-- **A beat's cover can be a sticker, and the producer still chooses** (founder, 2026-12-09): the cover in "List a
-  beat" stays optional. The producer uploads their own picture, picks any journal sticker (`BeatCoverPicker`), or leaves
-  the beat with no cover, and an edit can remove the one it had. A sticker choice is stored as `~sticker:<art>~` in
-  `cover_r2_key` (`stickerCoverValue` in `src/lib/beat-cover.ts`), never as a bucket key, because the database checks
-  that a cover sits under the owner's own folder; only a path in the sticker set is read back (`stickerCoverArt`). The
-  beat page, the store cards and the form draw it through `ArtImage`, and `/beat/<slug>/cover` redirects to the
-  sticker's own art so a link preview still shows a picture. Never make a sticker cover a badge, a count or a paid
-  feature.
 - **A beat link previews as the beat** (founder, 2026-12-07): the page's `loader` reads the beat before render, so
   `head` (`src/lib/beat-preview.ts`) writes its own `<title>`, `og:`/`twitter:` title, description and cover image —
   a crawler never runs the page's JavaScript. The preview picture is `/beat/<slug>/cover`, a server route that streams
@@ -381,23 +368,6 @@ Script"`), `SIGNATURE_CSS` for the screen, `SIGNATURE_FILE` for the `.ttf` a PDF
   its test. Marking the art uploaded in R2 is still the founder's alone, because the upload is: nothing uploads itself.
   Until the founder seat is claimed the first super admin may decide, so a fresh environment is never locked out. Never
   let the submitter approve their own idea.
-- **Every badge picture is drawn through `artUrl()`** (founder, 2026-12-09): the profile-image choices, the welcome
-  badge, the header avatar and the staff shelf in `MyRecognition` rendered their literal `/icons/...png` paths, so with
-  `VITE_ART_BASE` set they asked the site for files the build prunes and drew as broken images. A badge saved as an
-  avatar is stored as the literal path and becomes a URL only in `artUrl()` — never render one raw.
-- **A share card never comes out without its badge** (founder, 2026-12-09): the share card loaded the badge into a
-  canvas, and the bucket only answers the site's and the founder's address, so on a preview the picture was refused and
-  every card was drawn blank — for any plan. Two rules now stop it. First, art is drawn with `<ArtImage>`, never a raw
-  `<img>` and never a finished URL: it asks every address the picture has (`artCandidates`) — the preview's copy, the
-  bucket, then the repo's originals — so the right art shows whatever the account and whatever the page. Saving a
-  badge as an avatar keeps the address it was drawn from, and `artFor`/`shelfArt`/`rotationArt` return that path, not a
-  `artUrl()` result. Second, on a chat preview `artUrl()` points at the page's own `/art-cdn/...` (`preview-art-proxy`,
-  a server route that fetches the bucket's file), and `loadArt` asks in CORS mode — an image drawn without it taints the
-  canvas and `toBlob` throws. The panel redraws once the badge has loaded and says so plainly if it could not. Never
-  put a bucket address into a share-card image or draw one before it loads.
-- **A picture that cannot load shows a clean plaque** (founder, 2026-12-09): `installArtFallback` tries the local copies,
-  then swaps in a soft grey SVG plaque (`data:image/svg+xml`), so a missing upload never shows the browser's
-  broken-picture mark. A badge's art still belongs in the bucket; the plaque is the safety net, not the fix.
 - **Every badge upload has a transparent background** (founder, 2026-11-05): no white box, no solid plate, no baked
   shadow or gradient behind the art, and no cropping the glyph to fill the canvas. A badge sits on the app's dark
   surface, so anything opaque reads as a square behind it. The same rule covers badge art on the homepage and in emails.
@@ -687,23 +657,6 @@ The security scanner raised signature mail and split-sheet invite mail as risky.
 raise, remove or route around one of those limits to move a release along: changing a limit means changing that file in
 the same commit, and any new number needs founder approval first. Neither kind of mail may be reused for a list, an
 announcement or anything a named recipient did not ask for.
-
-## A Terms Update Reaches Every Member (always follow)
-
-- **Every Terms of Service change is emailed, not just posted** (founder, 2026-12-10): after launch, each update to the
-  Terms sends one email to every member with a confirmed address. The email carries the updated wording and a link to
-  `/terms-of-service`, where the new text and its date already show. Posting the new text alone is not an update.
-- **The page's own date is the version** (founder, 2026-12-10): the update is the newest `updated_at` in
-  `legal_overrides` for `doc: "terms"` (`src/lib/legal-overrides.ts`), or `TERMS.updated` in `src/lib/legal-docs.tsx`
-  when the built-in text changed. Build the idempotency key from that date with `mailKey("terms-update", …)` and send
-  through `sendMail` in `src/lib/mailer.ts` from the `legal` mailbox, so a retry or a double click never sends the same
-  update twice.
-- **The founder approves the wording first** (founder, 2026-12-10): the summary of what changed and the subject line are
-  approved before the send. No notice period, acceptance deadline or "by continuing you agree" line goes in until the
-  founder approves that exact value.
-- **A legal notice is its own kind of mail** (founder, 2026-12-10): it is not a marketing list and not a reuse of
-  signature or invite mail. It goes to members who signed up, never to a bought or imported address, and it carries no
-  promotion.
 
 ## Account Help & Holiday Cover (always follow)
 

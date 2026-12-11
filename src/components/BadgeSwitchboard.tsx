@@ -22,7 +22,7 @@ import {
   TIER_LABEL,
   type BadgeDef,
 } from "@/lib/badges";
-import { ArtImage } from "@/components/ArtImage";
+import { artUrl } from "@/lib/art-url";
 import {
   listBadgeSettings,
   logBadgeDrop,
@@ -160,8 +160,8 @@ function PeekDialog({ peek, onClose }: { peek: BadgePeek | null; onClose: () => 
         {peek && (
           <figure className="space-y-2">
             <div className="flex items-center justify-center rounded-xl border border-border bg-[radial-gradient(circle_at_50%_40%,#141a2b_0%,#0b0b0b_100%)] p-6">
-              <ArtImage
-                src={peek.src ?? peek.badge.src}
+              <img
+                src={artUrl(peek.src ?? peek.badge.src)}
                 alt={peek.badge.title}
                 className="h-72 w-72 object-contain drop-shadow-xl"
               />
@@ -209,8 +209,8 @@ function Thumb({
       title={`See ${badge.title} full size`}
       className={`${size} shrink-0 cursor-zoom-in rounded-lg transition hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring`}
     >
-      <ArtImage
-        src={src ?? badge.src}
+      <img
+        src={artUrl(src ?? badge.src)}
         alt={badge.title}
         loading="lazy"
         className="h-full w-full object-contain"

@@ -35,7 +35,7 @@ import {
   type BadgeTab,
   type CollectionId,
 } from "@/lib/badges";
-import { ArtImage } from "@/components/ArtImage";
+import { artUrl } from "@/lib/art-url";
 import { markBadgesSeen } from "@/lib/badge-events";
 import { pickBadgeArt, resetMyBadges, type EarnedBadge } from "@/lib/badges.functions";
 import { confirmAction } from "@/components/ConfirmHost";
@@ -66,22 +66,15 @@ export function useBadgeStates(userId: string | undefined) {
       art: art[badge.id],
     }));
   }, [query.data]);
-  return {
-    ...query,
-    states,
-    // undefined while the check is in flight, so a Free member never sees the upgrade note flash on a paid account.
-    awarded: query.data?.awarded,
-    unseen: states.filter((s) => s.earned && !s.earned.seenAt),
-  };
+  return { ...query, states, unseen: states.filter((s) => s.earned && !s.earned.seenAt) };
 }
 
-/**
- * A badge's art path: the user's pick where it offers choices, else its rotation art for how many times it's been earned.
- * It stays a path (or the address it was saved as), so every surface can ask every address it has through ArtImage
- * (founder, 2026-12-09): returning a finished URL here is what left the share card with no badge in a preview.
- */
+/** The art for one earning: the user's pick for badges with choices, otherwise the badge's own art. */
+/** A badge's art: the user's pick where it offers choices, else its rotation art for how many times it's been earned. */
 const artFor = (badge: BadgeDef, pick?: string | null, times = 1, override?: string) =>
-  override ?? (pick && badge.choices?.includes(pick) ? pick : rotationArt(badge, times));
+  override
+    ? artUrl(override)
+    : artUrl(pick && badge.choices?.includes(pick) ? pick : rotationArt(badge, times));
 /** The art the shelf shows: the latest pick, or the badge's own art. */
 /** Earned (or earned again) in the last 7 days. */
 const isNew = (s: BadgeState) => {
@@ -124,7 +117,7 @@ export function BadgeWatcher({
   artist?: string | undefined;
   eagle?: boolean | undefined;
 }) {
-  const { unseen: waiting, isFetched, awarded } = useBadgeStates(userId);
+  const { unseen: waiting, isFetched } = useBadgeStates(userId);
   const arrived = useRef(false);
   const [queue, setQueue] = useState<BadgeState[]>([]);
   const [summary, setSummary] = useState<BadgeState[]>([]);
@@ -181,9 +174,6 @@ export function BadgeWatcher({
     setSummary([]);
   }
 
-  // Free accounts are not awarded badges (founder, 2026-12-09), so there is nothing to celebrate.
-  if (awarded === false) return null;
-
   const current = queue[0];
   return (
     <>
@@ -214,7 +204,7 @@ export function BadgeWatcher({
           <ul className="grid grid-cols-3 gap-4 sm:grid-cols-4">
             {summary.map((s) => (
               <li key={s.badge.id} className="flex flex-col items-center gap-2 text-center">
-                <ArtImage
+                <img
                   src={artFor(s.badge, undefined, s.earned?.times ?? 1, s.art)}
                   alt=""
                   className="aspect-square w-full object-contain drop-shadow-lg"
@@ -311,8 +301,8 @@ function UnlockPopup({
                       .replace(/\.\w+$/, "")}`}
                     className="w-full rounded-2xl border border-white/20 p-2 transition hover:border-[#4d8cff] hover:bg-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
                   >
-                    <ArtImage
-                      src={c}
+                    <img
+                      src={artUrl(c)}
                       alt=""
                       className="aspect-square w-full object-contain drop-shadow-xl"
                       style={{ animation: "badge-pop 0.6s ease-out" }}
@@ -399,10 +389,9 @@ export function NextBadgeHint({
   collections: CollectionId[];
   className?: string;
 }) {
-  const { states, awarded } = useBadgeStates(userId);
+  const { states } = useBadgeStates(userId);
   const prefs = badgePrefs(loadOnboarding(userId));
-  // A Free account earns no badges, so a next-badge bar would point at nothing (founder, 2026-12-09).
-  if (!prefs.hints || awarded === false) return null;
+  if (!prefs.hints) return null;
   const next = states
     .filter(
       (s) =>
@@ -424,7 +413,7 @@ export function NextBadgeHint({
             aria-label={`Next badge: ${next.badge.title}. ${next.badge.milestone}. ${pct}% there.`}
             className={`flex w-full items-center gap-2.5 rounded-lg border border-border bg-card px-2.5 py-2 text-left transition hover:border-primary sm:w-56 ${className}`}
           >
-            <ArtImage
+            <img
               src={shelfArt(next)}
               alt=""
               className="h-8 w-8 shrink-0 object-contain opacity-60 grayscale"
@@ -485,27 +474,12 @@ export function BadgeShelf({
   /** Sets an earned founder badge as the profile picture, right from its shelf group. */
   onUsePicture?: ((src: string) => void) | undefined;
 }) {
-  const { states, isLoading, isError, awarded } = useBadgeStates(userId);
+  const { states, isLoading, isError } = useBadgeStates(userId);
   const prefs = badgePrefs(loadOnboarding(userId));
   if (isLoading) return <p className="text-sm text-muted-foreground">Loading your badges…</p>;
   if (isError)
     return (
       <p className="text-sm text-destructive">Couldn't load your badges. Refresh to try again.</p>
-    );
-  // Free accounts are not awarded badges, but they can still wear one as their picture (founder, 2026-12-09). Say so
-  // here instead of showing dozens of locked tiles that will never open on this plan.
-  if (awarded === false && !states.some((s) => s.earned))
-    return (
-      <div className="space-y-3 rounded-xl border border-border bg-muted/40 p-5">
-        <p className="text-sm font-semibold">Badges start on Catalog Plus</p>
-        <p className="text-sm text-muted-foreground">
-          A Free account can still use a badge as its profile picture — pick one in Edit profile. Earned
-          awards begin with Catalog Plus, and a badge you earn is never taken away.
-        </p>
-        <Button asChild size="sm">
-          <Link to="/plans">See the plans</Link>
-        </Button>
-      </div>
     );
   // The founder's own four get their own group first (founder, 2026-11-28). Left in the "Your account" group they sat
   // among dozens of milestones and looked missing after a claim.
@@ -576,7 +550,7 @@ export function BadgeShelf({
                   className={`group flex w-full flex-col items-center gap-2 rounded-xl ${pad} text-center transition hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring`}
                 >
                   <span className="relative flex aspect-square w-full items-center justify-center">
-                    <ArtImage
+                    <img
                       src={shelfArt(s)}
                       alt=""
                       loading="lazy"
@@ -695,7 +669,7 @@ export function BadgeDetail({
                 <ChevronLeft className="h-7 w-7" />
               </Button>
             )}
-            <ArtImage
+            <img
               src={shelfArt(s)}
               alt=""
               className={`cta-badge-float mx-auto max-h-[60svh] w-full min-w-0 object-contain sm:max-h-[68svh] ${s.earned ? "drop-shadow-2xl" : "opacity-40 grayscale"}`}
@@ -837,7 +811,7 @@ function Earnings({ state }: { state: BadgeState }) {
       <ol className="grid grid-cols-4 gap-4 sm:grid-cols-6">
         {items.map((e, i) => (
           <li key={i} className="flex flex-col items-center gap-1 text-center">
-            <ArtImage
+            <img
               src={artFor(badge, e?.pick, i + 1, state.art)}
               alt=""
               loading="lazy"

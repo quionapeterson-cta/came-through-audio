@@ -13,7 +13,6 @@ import { useServerFn } from "@tanstack/react-start";
 import { grantCollaboratorTrial } from "@/lib/collab-trial.functions";
 import { getPaymentsEnvironment } from "@/lib/checkout";
 import { clearReturn, rememberReturn } from "@/lib/password";
-import { FirstRunSetup } from "@/components/FirstRunSetup";
 
 export const Route = createFileRoute("/sign/$rowId")({
   head: () => ({
@@ -98,8 +97,6 @@ function SignPage() {
 
   return (
     <div className="min-h-screen bg-background text-foreground">
-      {/* A new collaborator stays on this page, so the setup walkthrough opens here instead of in the workspace. */}
-      <FirstRunSetup userId={user?.id} />
       <header className="bg-ink text-ink-foreground">
         <div className="mx-auto flex max-w-5xl items-center justify-between px-6 py-4">
           <BrandLogo />

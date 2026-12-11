@@ -205,24 +205,6 @@ bindings (13 secrets, read from the API). Laptop-only scripts (`scripts/*.mjs`: 
 | `MLC_API_KEY` (or `MLC_CLIENT_ID` + `MLC_CLIENT_SECRET`) | **missing** | `composition.server.ts` | optional: the registration check stays inert and says so in the UI |
 | `MLC_API_BASE` | **missing** | `composition.server.ts` | optional: defaults to `https://public-api.themlc.com` |
 
-**The Beat Store's keys, one name per mode (founder, 2026-12-11)**
-
-Both modes stay set at the same time. Each name is read only in its own mode, so a test run can never charge live and a live sale never reads a test key.
-
-| Purpose | Name | Read by |
-| --- | --- | --- |
-| Beat Store test secret key (`sk_test_…`) | `STRIPE_BEAT_STORE_SANDBOX_SECRET_KEY` | `beatStoreSecretKey` (`stripe.server.ts`), sandbox only |
-| Beat Store live secret key (`sk_live_…`) | `STRIPE_BEAT_STORE_SECRET_KEY` (live name the founder uses; `STRIPE_BEAT_STORE_LIVE_SECRET_KEY` also wins if set) | `beatStoreSecretKey`, live only |
-| Beat Store test webhook secret | `BEAT_STORE_SANDBOX_WEBHOOK_SECRET` | `webhookSecretNames`, `?env=` default (sandbox) |
-| Beat Store live webhook secret | `BEAT_STORE_LIVE_WEBHOOK_SECRET` | `webhookSecretNames`, `?env=live` |
-| Beat Store test publishable key | `VITE_BEAT_STORE_CLIENT_TOKEN_SANDBOX` | `getBeatStoreClientToken` (`stripe.ts`), test build — build-time var, not used by a beat sale (see below) |
-| Beat Store live publishable key | `VITE_BEAT_STORE_CLIENT_TOKEN` | `getBeatStoreClientToken`, live build — build-time var, not used by a beat sale |
-
-- A **beat sale never loads a publishable key in the browser.** `buyProducerBeat` answers a Stripe Checkout URL and the buyer goes to Stripe's own page, so the beat sale is charged with the Beat Store's secret key on the server alone. `VITE_BEAT_STORE_CLIENT_TOKEN`/`_SANDBOX` are baked into the bundle and kept for a later in-page beat form, but nothing reads them for a sale today.
-- `VITE_PAYMENTS_CLIENT_TOKEN` stays the membership store's key in both modes: it prints the plans, seats, branding kit and AI packages. It also decides the build's mode by its `pk_test_`/`pk_live_` prefix.
-
-Before 2026-12-11 the beat sale read only `STRIPE_BEAT_STORE_SECRET_KEY` in both modes, so a test beat sale would have used the live key and been refused by Stripe.
-
 **Misnamed or dead**
 
 - `STRIPE_SECRET_KEY` is set on the Worker but **no code reads it** — it is the Lovable-era name and is what makes "the Stripe keys are in" look true while the read names are absent. The names the code actually reads are `STRIPE_SANDBOX_SECRET_KEY` / `STRIPE_LIVE_SECRET_KEY` (and `STRIPE_LIVE_API_KEY` for the gateway).

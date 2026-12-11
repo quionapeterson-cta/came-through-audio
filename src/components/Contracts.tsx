@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { confirmAction } from "@/components/ConfirmHost";
 import { FollowUpReminderButton } from "@/components/FollowUpReminderButton";
 import { trackFeatureAction } from "@/lib/platform-activity";
@@ -31,7 +31,6 @@ import {
   StickyNote,
   Trash2,
   Unlock,
-  Upload,
   Vault,
 } from "lucide-react";
 import { useServerFn } from "@tanstack/react-start";
@@ -155,12 +154,6 @@ import {
 import { claimDefaultsSky } from "@/lib/celebrate";
 import {
   approveContract,
-  contractFilesProblem,
-  listContractFiles,
-  removeContractFile,
-  uploadContractFile,
-  MAX_CONTRACT_FILES_BYTES,
-  type ContractFile,
   contractLink,
   deleteContract,
   emptyParty,
@@ -176,7 +169,6 @@ import {
   saveContract,
   sendContract,
   signContract,
-  isCompanyOwnerLine,
   submitForApproval,
   type Contract,
   type ContractParty,
@@ -240,25 +232,6 @@ export function Contracts({
   const [tracks, setTracks] = useState<CatalogTrack[]>([]);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState<Contract | null>(null);
-  /** A reminder's Open link names its contract: the list shows it and opens it once it has loaded (founder, 2026-12-11). */
-  const focusContractId =
-    typeof window === "undefined"
-      ? null
-      : new URLSearchParams(window.location.search).get("contractId");
-  useEffect(() => {
-    if (!focusContractId || editing || loading) return;
-    // listContracts leaves out the other kind: a company agreement opens from the company list, not this one.
-    const target = contracts.find((c) => c.id === focusContractId);
-    if (target) {
-      setEditing(target);
-      return;
-    }
-    void getContract(focusContractId)
-      .then((one) => {
-        if (one) setEditing(one);
-      })
-      .catch(() => {});
-  }, [focusContractId, contracts, editing, loading]);
   const [templates, setTemplates] = useState<Record<string, string>>({});
   /** Company templates with any wording a super admin saved in place of the original. */
   // After launch (site passcode removed) the pre-launch confidentiality section drops out of every company template.
@@ -350,7 +323,7 @@ export function Contracts({
         ...emptyParty(role, i === 0),
         legalName: draft?.parties[role] ?? (company && i === 0 ? COMPANY_SIGNER_NAME : ""),
       })),
-      ...(company && { isCompany: true as const, needsOwnerSignature: false }),
+      ...(company && { isCompany: true }),
     });
   };
 
@@ -378,7 +351,7 @@ export function Contracts({
         { ...emptyParty("Company", true), legalName: company ? COMPANY_SIGNER_NAME : "" },
         emptyParty("Recipient"),
       ],
-      ...(company && { isCompany: true as const, needsOwnerSignature: false }),
+      ...(company && { isCompany: true }),
       // A company agreement always has a line for the company to sign on, even when the template only drew one for
       // the participant (founder, 2026-12-01).
       blocks: company
@@ -454,7 +427,7 @@ export function Contracts({
                 size="sm"
                 // A two-column board on a phone cannot hold "Drafts & out for signature" on one line: the nowrap label
                 // widened its column past the board, so the right edge of that tab was cut off (founder, 2026-12-07).
-                className="max-sm:h-auto max-sm:w-full max-sm:min-w-0 max-sm:py-2 max-sm:leading-tight"
+                className="max-sm:h-auto max-sm:w-full max-sm:min-w-0 max-sm:whitespace-normal max-sm:break-words max-sm:py-2 max-sm:text-center max-sm:leading-tight"
                 variant={view === id ? "default" : "ghost"}
                 onClick={() => {
                   setFocusGuide(undefined);
@@ -593,10 +566,6 @@ export function Contracts({
                   contracts={open}
                   onOpen={setEditing}
                   workbench={company ? undefined : workbench}
-                  onChanged={() => {
-                    void load();
-                    setEditing(null);
-                  }}
                 />
               )}
             </section>
@@ -626,10 +595,6 @@ export function Contracts({
                     contracts={signed}
                     onOpen={setEditing}
                     workbench={company ? undefined : workbench}
-                    onChanged={() => {
-                      void load();
-                      setEditing(null);
-                    }}
                   />
                 )}
               </section>
@@ -731,8 +696,7 @@ function Blueprints({ unlocked, onUse }: { unlocked: boolean; onUse: (bp: Bluepr
         aria-label="Search contracts"
         value={query}
         onChange={(e) => setQuery(e.target.value)}
-        // The examples ran past the box on a phone, so the phone keeps only what it can show (founder, 2026-12-10).
-        placeholder={`Search ${BLUEPRINTS.length} contracts, e.g. "producer"`}
+        placeholder={`Search ${BLUEPRINTS.length} contracts, e.g. "producer", "photo", "DJ"`}
       />
       {CATEGORIES.map((cat) => {
         const list = BLUEPRINTS.filter((bp) => bp.category === cat && matches(bp));
@@ -744,16 +708,14 @@ function Blueprints({ unlocked, onUse }: { unlocked: boolean; onUse: (bp: Bluepr
               type="button"
               aria-expanded={open}
               onClick={() => toggle(cat)}
-              className="flex w-full items-center gap-2 p-4 pr-12 text-left"
+              className="flex w-full items-center gap-2 p-4 text-left"
             >
-              <span className="min-w-0 truncate text-lg font-bold">{cat}</span>
-              {/* One line per category with the count always whole (founder, 2026-12-10): the name shortens when the row
-                  is narrow, never the count, and the chevron keeps its own place at the right edge. */}
-              <span className="shrink-0 whitespace-nowrap text-sm text-muted-foreground">
+              <span className="text-lg font-bold">{cat}</span>
+              <span className="truncate text-sm text-muted-foreground">
                 · {list.length} {list.length === 1 ? "contract" : "contracts"}
               </span>
               <ChevronDown
-                className={`absolute right-4 top-1/2 h-5 w-5 -translate-y-1/2 shrink-0 transition ${open ? "rotate-180" : ""}`}
+                className={`ml-auto h-5 w-5 shrink-0 transition ${open ? "rotate-180" : ""}`}
               />
             </button>
             {open && (
@@ -2229,12 +2191,10 @@ function ContractList({
   contracts,
   onOpen,
   workbench,
-  onChanged,
 }: {
   contracts: Contract[];
   onOpen: (c: Contract) => void;
   /** Members only: Save to Working On. */ workbench?: Workbench | undefined;
-  /** A contract was deleted: reload the list and anything open. */ onChanged?: (() => void) | undefined;
 }) {
   const [q, setQ] = useState("");
   const [type, setType] = useState("all");
@@ -2317,7 +2277,6 @@ function ContractList({
                   contract={c}
                   onOpen={() => onOpen(c)}
                   workbench={workbench}
-                  onChanged={onChanged}
                 />
               ))}
             </ul>
@@ -2332,47 +2291,12 @@ function ContractRow({
   contract: c,
   onOpen,
   workbench,
-  onChanged,
 }: {
   contract: Contract;
   onOpen: () => void;
   workbench?: Workbench | undefined;
-  onChanged?: (() => void) | undefined;
 }) {
   const done = c.parties.filter((p) => p.signedAt).length;
-  const [deleting, setDeleting] = useState(false);
-  /**
-   * A contract out for signature can go too (founder, 2026-12-10). The dialog says what happens to the signers, so no
-   * working link or signed copy is removed by a stray click.
-   */
-  const remove = async () => {
-    if (!c.id) return;
-    const signed = c.parties.some((p) => p.signedAt);
-    const ok = await confirmAction({
-      title: `Delete "${c.title}"?`,
-      text:
-        c.status === "draft"
-          ? "The draft is deleted. This cannot be undone."
-          : signed
-            ? "This contract has a signature. It is deleted from every list, and its signing links stop working. This cannot be undone."
-            : c.status === "sent"
-              ? "It is out for signature. It is deleted from every list, and the signing links stop working, so nobody can sign it. This cannot be undone."
-              : "It is deleted with its files. This cannot be undone.",
-      action: "Delete",
-      tone: "destructive",
-    });
-    if (!ok) return;
-    setDeleting(true);
-    try {
-      await deleteContract(c.id);
-      toast.success("Contract deleted.");
-      onChanged?.();
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not delete the contract.");
-    } finally {
-      setDeleting(false);
-    }
-  };
   const pinned = !!c.id && !!workbench?.get("contract", c.id).pinned;
   return (
     <li
@@ -2403,11 +2327,6 @@ function ContractRow({
         <Badge variant="outline" className={STATUS[c.status].className}>
           {STATUS[c.status].label}
         </Badge>
-        {c.isCompany && (
-          <Badge variant="outline" title="You chose this when you sent it">
-            {c.needsOwnerSignature ? "Needs my signature" : "Recipients only"}
-          </Badge>
-        )}
         {workbench && c.id && (
           <Button
             size="sm"
@@ -2424,17 +2343,6 @@ function ContractRow({
         )}
         <Button size="sm" variant="outline" onClick={onOpen}>
           {c.status === "draft" ? "Edit" : "Open"}
-        </Button>
-        <Button
-          size="sm"
-          variant="ghost"
-          className="text-destructive hover:text-destructive"
-          disabled={deleting}
-          aria-label={`Delete ${c.title}`}
-          title="Delete"
-          onClick={() => void remove()}
-        >
-          {deleting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
         </Button>
       </div>
     </li>
@@ -2472,11 +2380,7 @@ function ContractEditor({
           fields: [],
           body: "",
         }
-      : // Company agreements come from the company list, which this list leaves out.
-        ((initial.isCompany ? COMPANY_BLUEPRINTS : BLUEPRINTS).find(
-          (b: Blueprint) => b.id === initial.blueprint,
-        ) ??
-        blueprintById(initial.blueprint) ?? {
+      : (blueprintById(initial.blueprint) ?? {
           // A generated contract has no blueprint: its own words are the whole document, and its parties are the ones
           // the draft named (founder, 2026-12-04). The empty body makes the editor treat its text as customized.
           id: initial.blueprint,
@@ -2606,24 +2510,10 @@ function ContractEditor({
   /**
    * You sign in the app with your login email. On a company agreement sent from another (department) address, the
    * owner signs from the private link emailed there instead, like every other company signer.
-   * Otherwise a company line is signed by email from the link sent to that address (founder, 2026-12-11: a line with
-   * no address at all left the Sign button with nothing to sign, and only the wording locked).
    */
-  // A company line with no address is yours until the app fills the login email in, and that email is yours too.
   const signsHere =
-    !!owner &&
-    (!c.isCompany ||
-      !owner.email.trim() ||
-      !account.email ||
-      owner.email.trim().toLowerCase() === account.email.toLowerCase());
+    !!owner && (!c.isCompany || owner.email.trim().toLowerCase() === account.email.toLowerCase());
   const others = c.parties.filter((p) => !p.isOwner || !signsHere);
-  /**
-   * Your line is signed on this company agreement only when you said so (founder, 2026-12-11: "needs my signature" or
-   * "recipients only", chosen on each one). "Recipients only" locks and sends in one click and leaves your line open,
-   * which the agreement never waits on. An old agreement with no choice keeps today's behaviour.
-   */
-  const needsMine = !!c.isCompany && !!c.needsOwnerSignature;
-  const signsMine = !!c.isCompany && signsHere && needsMine;
   /** What still holds back signing: required details, and each party's legal name and email. Shown only when signing. */
   const missing: Missing[] = draft
     ? [
@@ -2672,12 +2562,6 @@ function ContractEditor({
     text: true,
   });
   const [showMissing, setShowMissing] = useState(false);
-  /**
-   * What a finished signing did. The toast lives under a phone's on-screen keyboard, and the accordion it sat in can stay
-   * open, so the failure was a flash nobody could read and a success looked like nothing happened (founder, 2026-12-11).
-   * It stays on the page, above the Sign button, until the next click clears it.
-   */
-  const [signNote, setSignNote] = useState<{ ok: boolean; text: string } | null>(null);
   const goTo = (m: Missing) => {
     setShowMissing(false);
     setSections((x) => ({ ...x, [m.section]: true }));
@@ -2766,220 +2650,59 @@ function ContractEditor({
     if (fresh) setC(fresh);
   };
 
-  /*
-   * Files sent with the agreement (founder, 2026-12-10): a testimonial signer gets the approved artwork, the press kit or
-   * the finished video beside the request, so the materials match the words they sign. They are not part of the wording
-   * and are never hashed with it.
-   */
-  const [files, setFiles] = useState<ContractFile[]>([]);
-  const [uploading, setUploading] = useState(false);
-  const fileInput = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (!c.id) {
-      setFiles([]);
-      return;
-    }
-    let live = true;
-    listContractFiles(c.id)
-      .then((list) => {
-        if (live) setFiles(list);
-      })
-      .catch(() => {
-        if (live) setFiles([]);
-      });
-    return () => {
-      live = false;
-    };
-  }, [c.id]);
-  /** A draft must exist before a file can stay with it: the first file saves the agreement quietly. */
-  const addFiles = async (chosen: File[]) => {
-    if (!chosen.length) return;
-    const total = files.reduce((n, f) => n + f.bytes, 0) + chosen.reduce((n, f) => n + f.size, 0);
-    const problem =
-      contractFilesProblem(chosen, files.length) ??
-      (total > MAX_CONTRACT_FILES_BYTES
-        ? `These files would make ${Math.round(total / 1024 / 1024)} MB. Keep one agreement's files under 40 MB.`
-        : null);
-    if (problem) {
-      toast.error(problem);
-      return;
-    }
-    setUploading(true);
-    try {
-      let id = c.id;
-      if (!id) {
-        const saved = await saveContract({ ...c, body });
-        if (!saved?.id) return;
-        setC(saved);
-        id = saved.id;
-      }
-      for (const file of chosen) await uploadContractFile(id, file);
-      setFiles(await listContractFiles(id));
-      toast.success(chosen.length === 1 ? `${chosen[0]!.name} added.` : `${chosen.length} files added.`);
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not add that file.");
-    } finally {
-      setUploading(false);
-    }
-  };
-  const dropFile = async (file: ContractFile) => {
-    try {
-      await removeContractFile(file);
-      setFiles((list) => list.filter((f) => f.id !== file.id));
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not remove that file.");
-    }
-  };
-
   /**
    * Signing happens at the bottom, after reading: it locks the text (frozen, with its SHA-256) and records your
    * signature. Sending to the others is a separate click afterwards, so nothing goes out by accident.
    */
-  /**
-   * A super admin approving a waiting agreement signs the company's line with the name typed in the signing box. The
-   * name is checked first, so a mistyped one never locks the wording without the signature that was meant for it
-   * (founder, 2026-12-10: approving used to sign the founder's name while the typed box was thrown away).
-   */
-  // Empty when the box is empty: the agreement is then locked and sent with no company signature, which is allowed.
-  const ownerSignature = (): string | undefined => {
-    const name = typed.trim();
-    if (name && owner && name.toLowerCase() !== owner.legalName.trim().toLowerCase()) {
-      toast.error(`Type your legal name exactly as listed: ${owner.legalName}`);
-      return undefined;
-    }
-    return name || undefined;
-  };
   const signAndLock = async () => {
     if (missing.length) {
       setShowMissing(true);
       return;
     }
-    // A person signing here types their own name. The approver's name is asked for in this same box and kept below.
-    // On a company agreement that needs only the recipients, your line is not signed, so the box is not asked for.
-    const typedHere = needsMine || !c.isCompany ? typed.trim() : "";
-    if (
-      typedHere &&
-      typedHere.toLowerCase() !== owner?.legalName.trim().toLowerCase()
-    ) {
-      toast.error(
-        `Type your legal name exactly as listed: ${owner?.legalName ?? typedHere}`,
-      );
+    if (signsHere && typed.trim().toLowerCase() !== owner!.legalName.trim().toLowerCase()) {
+      toast.error(`Type your legal name exactly as listed: ${owner.legalName}`);
       return;
     }
     const saved = await save(true);
     if (!saved?.id) return;
     setBusy(true);
-    setSignNote(null);
     try {
-      // The approver's own click: the wording as it stands is what gets hashed and sent (founder, 2026-11-16). A Super
-      // Admin's own company draft takes this path too: the database sends their agreements directly, never for approval
-      // by them (founder, 2026-12-11 — the Sign button called the lead's submit step and was refused).
-      if ((canApprove && saved.isCompany) || (saved.status === "pending_approval" && canApprove)) {
-        // The saved row says whether this agreement needs your signature; it may have come from the database, not here.
-        const mine = !!saved.isCompany && !!saved.needsOwnerSignature;
-        if (mine && !typed.trim()) {
-          setSignNote({ ok: false, text: "This agreement needs your signature. Type your legal name, then press Sign." });
-          return;
-        }
-        const typedNow = mine ? ownerSignature() : undefined;
-        if (typedNow === undefined && typed.trim()) return;
-        await approveContract(saved.id, "", typedNow);
+      // The approver's own click: the wording as it stands is what gets hashed and sent (founder, 2026-11-16).
+      if (saved.status === "pending_approval" && canApprove) {
+        await approveContract(saved.id, "");
         remember(c.fields);
         setTyped("");
         const fresh = await getContract(saved.id);
         if (fresh) setC(fresh);
-        setSignNote({
-          ok: true,
-          text: typedNow
-            ? "Locked and signed. Signing is open for the recipients, and they can be emailed."
-            : "Locked and sent. Signing is open for the recipients; this agreement does not need your signature.",
-        });
-        return;
-      }
-      // Read from the saved row: a company agreement opened from a reminder link can arrive before the editor's props
-      // are applied, and then a Super Admin was sent down a lead's path (founder, 2026-12-11).
-      const amApprover = canApprove || (await supabase.rpc("has_role" as never, { _user_id: userId, _role: "super_admin" } as never)).data === true;
-      if (amApprover && saved.isCompany) {
-        const mine = !!saved.needsOwnerSignature;
-        if (mine && !typed.trim()) {
-          setSignNote({ ok: false, text: "This agreement needs your signature. Type your legal name, then press Sign." });
-          return;
-        }
-        const typedNow = mine ? ownerSignature() : undefined;
-        if (typedNow === undefined && typed.trim()) return;
-        await approveContract(saved.id, "", typedNow);
-        remember(c.fields);
-        setTyped("");
-        const fresh = await getContract(saved.id);
-        if (fresh) setC(fresh);
-        setSignNote({
-          ok: true,
-          text: typedNow
-            ? "Locked and signed. Signing is open for the recipients, and they can be emailed."
-            : "Locked and sent. Signing is open for the recipients; this agreement does not need your signature.",
-        });
+        toast.success("Approved. Signing is open and the signers can be emailed.");
         return;
       }
       // A lead's company agreement stops at the approver: locking and signing happen there, not here (founder, 2026-11-16).
-      if (saved.isCompany && !amApprover) {
+      if (saved.isCompany && !canApprove) {
         await submitForApproval(saved.id);
         remember(c.fields);
         setTyped("");
         const fresh = await getContract(saved.id);
         if (fresh) setC(fresh);
-        setSignNote({
-          ok: true,
-          text: "Submitted for Super Admin approval. Signing unlocks once it is approved.",
-        });
-        return;
-      }
-      // The name is compared before anything is locked, so a wrong name never leaves a locked agreement behind
-      // (founder, 2026-12-11). The company's line can be signed here too: the database lets the founder sign it.
-      // A company agreement chooses whether your line is signed at all (founder, 2026-12-11).
-      const me =
-        saved.status === "draft" && signsHere && (saved.isCompany ? needsMine : true)
-          ? saved.parties.find((p) => p.isOwner)
-          : undefined;
-      if (me?.id && typed.trim().toLowerCase() !== (me.legalName ?? "").trim().toLowerCase()) {
-        setSignNote({
-          ok: false,
-          text: `Nothing was sent. Type your legal name exactly as listed on your line (${me.legalName || "add it in Parties"}), then press Sign.`,
-        });
+        toast.success("Submitted for Super Admin approval. Signing unlocks once it is approved.");
         return;
       }
       await sendContract(saved.id);
-      if (me?.id) {
-        // A fresh draft has no line ids yet: the save above made them, so this reads them back from the database.
-        if (!saved.parties.every((x) => x.id)) {
-          const reread = await getContract(saved.id);
-          if (reread) setC(reread);
-        }
-        await signContract(me.id, typed);
-        remember(c.fields);
-        setTyped("");
-        const fresh = await getContract(saved.id);
-        if (fresh) setC(fresh);
-        setSignNote({ ok: true, text: "Signed. Now send it to the others." });
-      } else {
-        remember(c.fields);
-        setTyped("");
-        const fresh = await getContract(saved.id);
-        if (fresh) setC(fresh);
-        setSignNote({
-          ok: true,
-          text: owner
+      const me = signsHere ? saved.parties.find((p) => p.isOwner) : undefined;
+      if (me?.id) await signContract(me.id, typed);
+      remember(c.fields);
+      setTyped("");
+      const fresh = await getContract(saved.id);
+      if (fresh) setC(fresh);
+      toast.success(
+        me
+          ? "Signed. Now send it to the others."
+          : owner
             ? `Locked. Send it, then sign from the email sent to ${owner.email}.`
             : "Locked. Now send it for signature.",
-        });
-        return;
-      }
+      );
     } catch (e) {
-      // The database's own words say what to fix; a thrown object says nothing, so it is logged for the console.
-      const said = e instanceof Error ? e.message : typeof e === "object" && e ? String((e as { message?: string }).message ?? "") : String(e);
-      if (!said) console.error("Sign failed", e);
-      const text = said || "Could not sign the contract.";
-      setSignNote({ ok: false, text });
-      toast.error(text);
+      toast.error(e instanceof Error ? e.message : "Could not sign the contract.");
       await refresh();
     } finally {
       setBusy(false);
@@ -3542,60 +3265,6 @@ function ContractEditor({
                   Add party
                 </Button>
               </div>
-              {/* Company agreements: the founder chooses, on each one, whether her line is signed (founder, 2026-12-11). */}
-              {c.isCompany && needsMine !== null && !!owner && (
-                <fieldset
-                  id="company-choice"
-                  className="mt-4 rounded-xl border border-border p-4"
-                  disabled={!draft && !(c.status === "pending_approval" && canApprove)}
-                >
-                  <legend className="px-1 text-sm font-semibold">My signature</legend>
-                  <p className="mb-3 text-xs text-muted-foreground">
-                    Your line stays on the agreement either way. Choose whether it is signed.
-                  </p>
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    <label
-                      className={`flex cursor-pointer items-start gap-2 rounded-lg border p-3 text-sm ${!needsMine ? "border-primary bg-primary/5" : "border-border"}`}
-                    >
-                      <input
-                        type="radio"
-                        name="owner-signature"
-                        className="mt-1 accent-[var(--primary)]"
-                        checked={!needsMine}
-                        onChange={() => setC({ ...c, needsOwnerSignature: false })}
-                      />
-                      <span>
-                        <span className="block font-semibold">Recipients only</span>
-                        <span className="block text-xs text-muted-foreground">
-                          You lock and send in one click. Your line is never required.
-                        </span>
-                      </span>
-                    </label>
-                    <label
-                      className={`flex cursor-pointer items-start gap-2 rounded-lg border p-3 text-sm ${needsMine ? "border-primary bg-primary/5" : "border-border"}`}
-                    >
-                      <input
-                        type="radio"
-                        name="owner-signature"
-                        className="mt-1 accent-[var(--primary)]"
-                        checked={needsMine}
-                        onChange={() => setC({ ...c, needsOwnerSignature: true })}
-                      />
-                      <span>
-                        <span className="block font-semibold">Needs my signature</span>
-                        <span className="block text-xs text-muted-foreground">
-                          You lock and sign in one click. Your name is asked for before it sends.
-                        </span>
-                      </span>
-                    </label>
-                  </div>
-                  {!draft && !(c.status === "pending_approval" && canApprove) && (
-                    <p className="mt-2 text-xs text-muted-foreground">
-                      The choice is made on a draft. Once it is sent, it is part of the agreement.
-                    </p>
-                  )}
-                </fieldset>
-              )}
             </Step>
 
             {/* Step 4 is the signature (founder, 2026-11-07): it sits after Who's signing, the last step before it goes out. */}
@@ -3613,11 +3282,6 @@ function ContractEditor({
                     {owner.email || "your department address"}
                   </span>{" "}
                   once it's locked and sent.
-                </p>
-              ) : owner && c.isCompany && canApprove && !needsMine ? (
-                <p className="text-sm text-muted-foreground">
-                  <span className="font-semibold text-foreground">Recipients only.</span> Your line stays open
-                  and is not required. Sign locks the wording and sends it to the recipients in one click.
                 </p>
               ) : owner ? (
                 c.isCompany ? (
@@ -3667,14 +3331,6 @@ function ContractEditor({
                   You're not signing this one. Lock it, then send it to everyone who signs.
                 </p>
               )}
-              {signNote && (
-                <p
-                  role={signNote.ok ? "status" : "alert"}
-                  className={`mt-3 rounded-xl border p-3 text-sm ${signNote.ok ? "border-emerald-600/40 bg-emerald-600/5" : "border-destructive bg-destructive/10 font-semibold text-destructive"}`}
-                >
-                  {signNote.text}
-                </p>
-              )}
               <div className="mt-4 flex flex-wrap gap-3">
                 <Button disabled={busy} onClick={() => void signAndLock()}>
                   {busy ? (
@@ -3686,13 +3342,11 @@ function ContractEditor({
                     <FileSignature className="h-4 w-4" />
                   )}
                   {c.status === "pending_approval" && canApprove
-                    ? needsMine
-                      ? "Approve & sign"
-                      : "Approve & send"
-                    : signsHere
-                      ? "Sign"
-                      : c.isCompany && !canApprove
-                        ? "Submit for approval"
+                    ? "Approve & send"
+                    : c.isCompany && !canApprove
+                      ? "Submit for approval"
+                      : signsHere
+                        ? "Sign"
                         : "Lock"}
                 </Button>
                 {(draft || (c.status === "pending_approval" && canApprove)) && (
@@ -3707,7 +3361,7 @@ function ContractEditor({
                     className="ml-auto"
                     disabled={busy}
                     onClick={async () => {
-                      if (await confirmAction({ title: "Delete this contract?" }))
+                      if (await confirmAction({ title: "Delete this draft?" }))
                         void deleteContract(c.id!).then(onClose);
                     }}
                   >
@@ -3719,11 +3373,7 @@ function ContractEditor({
               <p className="mt-2 text-xs text-muted-foreground">
                 {c.isCompany && !canApprove
                   ? "A Super Admin approves this before anyone is asked to sign. Nothing is emailed to the signers until then; approving is what locks the wording and records its fingerprint."
-                  : c.isCompany && canApprove
-                    ? needsMine
-                      ? "Sign locks the wording, records your signature and opens it for the recipients, in one click. The fingerprint is recorded, so nobody can change it after that."
-                      : "Sign locks the wording, records its fingerprint and opens it for the recipients, in one click. Your line is not required on this agreement."
-                    : "Signing locks the wording and records its fingerprint, so nobody can change it after you sign. You'll send it to the others next."}
+                  : "Signing locks the wording and records its fingerprint, so nobody can change it after you sign. You'll send it to the others next."}
               </p>
             </Step>
           </>
@@ -3731,96 +3381,6 @@ function ContractEditor({
 
         {!draft && (
           <Step title="Signatures">
-            {/* A contract that is out for signature can be deleted from here too (founder, 2026-12-10). */}
-            {c.id && (
-              <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border p-4">
-                <p className="text-xs text-muted-foreground">
-                  Deleting this contract removes it from every list and stops its signing links. It cannot be undone.
-                </p>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="text-destructive hover:text-destructive"
-                  disabled={busy}
-                  onClick={async () => {
-                    const ok = await confirmAction({
-                      title: `Delete "${c.title}"?`,
-                      text: "The contract is deleted from every list, and the signing links stop working. This cannot be undone.",
-                      action: "Delete",
-                      tone: "destructive",
-                    });
-                    if (!ok) return;
-                    setBusy(true);
-                    try {
-                      await deleteContract(c.id!);
-                      toast.success("Contract deleted.");
-                      onClose();
-                    } catch (e) {
-                      toast.error(e instanceof Error ? e.message : "Could not delete the contract.");
-                      setBusy(false);
-                    }
-                  }}
-                >
-                  <Trash2 className="h-4 w-4" />
-                  Delete contract
-                </Button>
-              </div>
-            )}
-            {/* The files sent with the agreement (founder, 2026-12-10): approved artwork, a press kit, a finished video. */}
-            <div className="mb-4 rounded-xl border border-border p-4">
-              <p className="text-sm font-semibold">Sent with the request</p>
-              <p className="mt-1 text-xs text-muted-foreground">
-                Add the approved photos, documents or video for this signer. They travel in the request email and stay
-                on the signing page. They are not part of the agreement's words.
-              </p>
-              {files.length > 0 && (
-                <ul className="mt-3 divide-y divide-border">
-                  {files.map((f) => (
-                    <li key={f.id} className="flex items-center justify-between gap-3 py-2">
-                      <span className="min-w-0 break-words text-sm">{f.name}</span>
-                      <span className="flex items-center gap-2">
-                        <span className="text-xs text-muted-foreground">
-                          {(f.bytes / 1024 / 1024).toFixed(1)} MB
-                        </span>
-                        <Button
-                          size="icon"
-                          variant="ghost"
-                          aria-label={`Remove ${f.name}`}
-                          onClick={() => void dropFile(f)}
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <div className="mt-3 flex flex-wrap items-center gap-2">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={uploading}
-                  onClick={() => fileInput.current?.click()}
-                >
-                  {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
-                  Add photos or documents
-                </Button>
-                <span className="text-xs text-muted-foreground">
-                  PDF, Word, Excel, image, audio or video. Up to 25 MB each, 40 MB in all.
-                </span>
-              </div>
-              <input
-                ref={fileInput}
-                type="file"
-                multiple
-                className="sr-only"
-                aria-label="Files to send with the agreement"
-                onChange={(e) => {
-                  void addFiles([...(e.target.files ?? [])]);
-                  e.target.value = "";
-                }}
-              />
-            </div>
             {c.status === "sent" && awaiting.length > 0 && (
               <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary bg-primary/5 p-4">
                 <p className="text-sm">
