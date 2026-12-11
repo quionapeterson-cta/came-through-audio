@@ -103,12 +103,16 @@ function clearStaleAuth(storage: Pick<Storage, "length" | "key" | "removeItem"> 
 }
 
 /**
- * An answer that means the key this page holds is no longer the project's: the retired-key wording, or a bare 401 that
- * says the session itself is no longer accepted. A wrong password is 400 `invalid_credentials`, so it never matches.
+ * An answer that means this browser's session is no longer accepted: a key Supabase does not know, or a session, refresh
+ * token or JWT it has retired. The refresh call answers **400** with `Invalid Refresh Token` (2026-12-11: a real stale
+ * session came back 400 and only 401 was checked, so the reset never fired), so the wording is what decides it, not the
+ * status. A wrong password is also 400 but says `invalid_credentials`, and must never match.
  */
 export function isDeadKeyFailure(status: number | undefined, text: string): boolean {
-  if (/invalid api key|unregistered api key|no api key found|invalid jwt/i.test(text)) return true;
-  return status === 401 && /token|expired|revoked|session/i.test(text);
+  if (/invalid api key|unregistered api key|no api key found/i.test(text)) return true;
+  if (/invalid jwt|jwt expired|invalid refresh token|refresh token not found|refresh_token_not_found/i.test(text))
+    return true;
+  return status === 401 && /token|expired|revoked|session/i.test(text) && !/invalid_credentials/i.test(text);
 }
 
 /** Marks "this has run", so the reload below happens once per page load rather than on every failed request. */
@@ -193,8 +197,9 @@ function createSupabaseClient() {
   if (typeof window !== "undefined") {
     // A key this build no longer holds, or a refresh token Supabase has already rotated away, arrives as a failed request:
     // the session is dropped and the member signs in again rather than meeting a form that can never work.
+    // Every failed answer is read, a 400 included: the refresh call that hands back a retired token answers 400.
     sessionGuard = async (response) => {
-      if (!response.ok && response.status !== 400) {
+      if (!response.ok) {
         const text = await response
           .clone()
           .text()

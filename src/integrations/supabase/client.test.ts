@@ -36,7 +36,9 @@ describe("stale session recovery", () => {
     expect(isDeadKeyFailure(401, '{"message":"Invalid API key"}')).toBe(true);
     expect(isDeadKeyFailure(401, '{"code":"401","msg":"Unregistered API key"}')).toBe(true);
     expect(isDeadKeyFailure(401, '{"message":"Invalid JWT"}')).toBe(true);
-    expect(isDeadKeyFailure(401, '{"error":"invalid_grant","error_description":"Invalid Refresh Token: Refresh Token Not Found"}')).toBe(true);
+    // The live answer for a stale token: 400, not 401. A real one only stops the reset when this is not matched.
+    expect(isDeadKeyFailure(400, '{"code":400,"error_code":"refresh_token_not_found","msg":"Invalid Refresh Token: Refresh Token Not Found"}')).toBe(true);
+    expect(isDeadKeyFailure(400, '{"error":"invalid_grant","error_description":"Invalid Refresh Token"}')).toBe(true);
   });
 
   it("never treats a wrong password as a dead key, or a sign-in typo would reset the session", () => {
