@@ -23,6 +23,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { takeReturn } from "@/lib/password";
 import { redirect } from "@tanstack/react-router";
 import { getGateStatus } from "@/lib/gate.functions";
+import { isAccountPage } from "@/lib/gate-pages";
 import { isPageLoadError, readGateWithRetry } from "@/lib/page-load";
 import { Button } from "@/components/ui/button";
 // Listens for the browser's one-time install prompt from the first page, for "Install the app" in the workspace.
@@ -130,6 +131,9 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       // opened by anyone the passcode was never given to, and the unlock page dropped the way back. This page only
       // offers the sign-in form; the workspace behind it still needs a passcode or an account.
       location.pathname === "/login" ||
+      // The member's own pages stay open too (founder, 2026-12-11): with only the passcode open, a signed-in
+      // founder was sent back to /unlock instead of the workspace, so CTA Studio and the beat store never showed.
+      isAccountPage(location.pathname) ||
       location.pathname === "/auth/verify" ||
       location.pathname === "/invites/stop" ||
       location.pathname.startsWith("/share/") ||

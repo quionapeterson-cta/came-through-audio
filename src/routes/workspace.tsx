@@ -1269,7 +1269,10 @@ function Workspace() {
               </Button>
             </div>
           )}
-          {/* The tab panel holds the tour, so the tour's card takes the panel's own light or dark colours. */}
+          {/* The tab panel holds the tour, so the tour's card takes the panel's own light or dark colours. The frame is
+              a column that may shrink: without it the tab strip's min-content width (1485px) spread to the column, the
+              strip was never narrower than its own content on a phone and so never scrolled (founder, 2026-12-11). */}
+          <div className="min-w-0">
           <TourFrame>
             <Tabs value={tab} onValueChange={setTab}>
               {/* Records which product tab this account opened, for Admin → Platform Insights. Silent on failure. */}
@@ -1281,7 +1284,7 @@ function Workspace() {
               {/* One line, left to right, that scrolls sideways on every width (founder, 2026-12-10: the second row hid
               tabs, so the strip is a single row again and the tabs off screen are reached by a swipe; CTA Studio is the
               fourth of nine). */}
-              <TabsList className="h-auto w-full justify-start gap-1 overflow-x-auto bg-muted p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden max-md:flex-nowrap max-md:snap-x max-md:snap-mandatory max-md:scroll-px-1">
+              <TabsList className="flex h-auto w-full flex-nowrap justify-start gap-1 overflow-x-auto overflow-y-hidden bg-muted p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden max-md:snap-x max-md:snap-mandatory max-md:scroll-px-1">
                 {tabs.map(({ id, label, icon: Icon }, i) => (
                   <TabsTrigger
                     key={id}
@@ -1518,6 +1521,7 @@ function Workspace() {
               </TabsContent>
             </Tabs>
           </TourFrame>
+          </div>
         </main>
       </div>
     </WorkspaceRemindersProvider>
