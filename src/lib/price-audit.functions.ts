@@ -10,6 +10,8 @@ import { beatStoreHealthRows, healthProblems, type BeatStoreHealth } from "@/lib
 import { payoutState } from "@/lib/payouts";
 import { STORE_FAILURE_ACTION } from "@/lib/store-failure.server";
 import {
+  beatStoreSecretKey,
+  beatStoreSecretKeyNames,
   createBeatStoreStripeClient,
   createStripeClient,
   getStripeErrorMessage,
@@ -152,12 +154,15 @@ async function readBeatStoreHealth(app: "sandbox" | "live"): Promise<BeatStoreHe
       names.set(p.id, p.artist_name || p.display_name || "unnamed producer");
     }
   }
-  const beatStoreKey = !!process.env["STRIPE_BEAT_STORE_SECRET_KEY"]?.trim();
+  const beatStoreKeyNames = beatStoreSecretKeyNames(app);
+  const beatStoreKeyName = beatStoreKeyNames[0] ?? "STRIPE_BEAT_STORE_SECRET_KEY";
+  const beatStoreKey = !!beatStoreSecretKey(app);
   const platformAccount = !!process.env["STRIPE_PLATFORM_ACCOUNT_ID"]?.trim();
   const rows = beatStoreHealthRows({
     buildsIn: app,
     counted: counted.read ? counted.env : null,
     countedReadFailed: !counted.read,
+    beatStoreKeyName,
     beatStoreKey,
     platformAccount,
     producers: ids.map((id) => {
