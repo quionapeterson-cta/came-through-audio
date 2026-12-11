@@ -37,6 +37,14 @@ dist-ssr
 # The project uses Bun (bun.lock); npm lockfiles from local installs stay out
 package-lock.json
 
+# Supabase keys and hosts live in each host's own settings, never in a pushed file (founder, 2026-12-11).
+.env
+.env.*
+!.env.example
+.env.production.local
+.env.development.local
+.env.local
+
 # Local preview screenshots, downloaded PDFs and dev-server PIDs (never committed)
 artifacts/
 

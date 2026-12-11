@@ -3,6 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { PRODUCER_BEAT_BUCKET } from "@/lib/journal";
 import { resolveArt } from "@/lib/art-url";
 import { stickerCoverArt } from "@/lib/beat-cover";
+import { supabaseServiceKey } from "@/integrations/supabase/service-key.server";
 
 /** The art bucket's public address, as the build set it. Empty means the app's own public/ copies. */
 const ART_BASE = ((import.meta as { env?: Record<string, string | undefined> }).env?.["VITE_ART_BASE"] ?? "")
@@ -24,7 +25,7 @@ export const Route = createFileRoute("/beat/$slug/cover")({
         const url = new URL(request.url);
         const slug = decodeURIComponent(url.pathname.split("/")[2] ?? "").trim();
         const supabaseUrl = process.env["SUPABASE_URL"];
-        const serviceKey = process.env["SUPABASE_SERVICE_ROLE_KEY"];
+        const serviceKey = supabaseServiceKey();
         if (!slug || !supabaseUrl || !serviceKey) return new Response("Not found", { status: 404 });
 
         const db = createClient(supabaseUrl, serviceKey, {

@@ -8,12 +8,14 @@
  * will find them, and refuses a dead key only when the browser would actually get it.
  *
  * The order a build resolves a key in:
- *   1. `VITE_SUPABASE_PUBLISHABLE_KEY` from the build environment (Cloudflare → Settings → Build). It wins over
- *      every file in Vite, so a dead one is the only case that stops the build.
- *   2. `SUPABASE_PUBLISHABLE_KEY` from the build environment, written into the gitignored override as the browser
- *      key, so one Cloudflare setting drives both the bundle and the server.
+ *   1. `VITE_SUPABASE_PUBLISHABLE_KEY` (or its older name `VITE_SUPABASE_ANON_KEY`) from the build environment
+ *      (Cloudflare → Settings → Build). It wins over every file in Vite, so a dead one is the only case that stops
+ *      the build.
+ *   2. `SUPABASE_PUBLISHABLE_KEY` (or `SUPABASE_ANON_KEY`) from the build environment, written into the gitignored
+ *      override as the browser key, so one Cloudflare setting drives both the bundle and the server.
  *   3. A live key from the env files Vite layers (`.env` … `.env.production.local`), which is Lovable's copy.
- *   4. `EXPECTED_PUBLISHABLE_KEY` below, the last resort for a build with no network and no Cloudflare value.
+ *   4. `EXPECTED_PUBLISHABLE_KEY` below, the last resort for a build with no network and no Cloudflare value, and for
+ *      the build guard's comparison only: the browser client reads its key from the environment and holds no literal.
  *
  * A live key always wins over a dead one, whatever the source order, so a stale Cloudflare value cannot block a
  * deploy that has a working key elsewhere — and a working Cloudflare value cannot be overridden by Lovable's
@@ -34,6 +36,12 @@ export const CLIENT_KEY_VAR = "VITE_SUPABASE_PUBLISHABLE_KEY";
 
 /** The variable server-side rendering reads. */
 export const SERVER_KEY_VAR = "SUPABASE_PUBLISHABLE_KEY";
+
+/** The older name of the same public key, accepted from the build environment and from a file. */
+export const ANON_KEY_VAR = "VITE_SUPABASE_ANON_KEY";
+
+/** The server's older name for the same public key. */
+export const SERVER_ANON_KEY_VAR = "SUPABASE_ANON_KEY";
 
 /**
  * The project's live publishable key, as a last resort for a build that has no Cloudflare value and cannot reach
@@ -171,10 +179,10 @@ export function keySources(
     return key ? { name, key, from: files[name] ?? ".env" } : undefined;
   };
   return {
-    envClient: fromEnvironment(CLIENT_KEY_VAR),
-    envServer: fromEnvironment(SERVER_KEY_VAR),
-    fileClient: fromFile(CLIENT_KEY_VAR),
-    fileServer: fromFile(SERVER_KEY_VAR),
+    envClient: fromEnvironment(CLIENT_KEY_VAR) ?? fromEnvironment(ANON_KEY_VAR),
+    envServer: fromEnvironment(SERVER_KEY_VAR) ?? fromEnvironment(SERVER_ANON_KEY_VAR),
+    fileClient: fromFile(CLIENT_KEY_VAR) ?? fromFile(ANON_KEY_VAR),
+    fileServer: fromFile(SERVER_KEY_VAR) ?? fromFile(SERVER_ANON_KEY_VAR),
   };
 }
 

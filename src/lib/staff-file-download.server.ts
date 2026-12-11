@@ -180,7 +180,8 @@ export async function serveStaffFile(
 /** Verifies the bearer session before parsing a file request or touching any private record. */
 async function authenticate(request: Request): Promise<{ caller: Caller } | { refusal: Response }> {
   const url = process.env["SUPABASE_URL"];
-  const publishable = process.env["SUPABASE_PUBLISHABLE_KEY"];
+  const publishable =
+    process.env["SUPABASE_PUBLISHABLE_KEY"]?.trim() || process.env["SUPABASE_ANON_KEY"]?.trim();
   if (!url || !publishable) return { refusal: fail("File downloads aren't configured right now.", 503) };
   const header = request.headers.get("authorization") ?? "";
   const token = header.startsWith("Bearer ") ? header.slice(7) : "";
