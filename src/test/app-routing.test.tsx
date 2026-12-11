@@ -71,6 +71,20 @@ describe("App routing", () => {
     expect(gateStatus).not.toHaveBeenCalled();
   });
 
+  it("opens the sign-in page to a visitor with no passcode, and nothing behind it", async () => {
+    const beforeLoad = RootRoute.options.beforeLoad as unknown as (
+      ctx: unknown,
+    ) => Promise<unknown>;
+    // The sign-in form is reachable while the gate is on: its own page opens, and the workspace it leads to does not.
+    await expect(beforeLoad({ location: { pathname: "/login", href: "/login" } })).resolves.toEqual({
+      siteLocked: false,
+    });
+    const workspace = await beforeLoad({ location: { pathname: "/workspace", href: "/workspace" } }).catch(
+      (e: unknown) => e,
+    );
+    expect(isRedirect(workspace)).toBe(true);
+  });
+
   it("opens only the pages a payment provider reviews, with signup still locked", async () => {
     const beforeLoad = RootRoute.options.beforeLoad as unknown as (
       ctx: unknown,

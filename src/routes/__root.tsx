@@ -126,6 +126,10 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       companyLink ||
       location.pathname === "/unlock" ||
       location.pathname === "/reset-password" ||
+      // Sign-in stays reachable while the gate is on (founder, 2026-12-11): behind the passcode, `/login` could not be
+      // opened by anyone the passcode was never given to, and the unlock page dropped the way back. This page only
+      // offers the sign-in form; the workspace behind it still needs a passcode or an account.
+      location.pathname === "/login" ||
       location.pathname === "/auth/verify" ||
       location.pathname === "/invites/stop" ||
       location.pathname.startsWith("/share/") ||
