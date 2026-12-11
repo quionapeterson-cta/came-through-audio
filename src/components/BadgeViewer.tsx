@@ -1,7 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { CelebrationStage, SharePanel, type ShareInfo } from "@/components/BadgeCelebration";
-import { ArtImage } from "@/components/ArtImage";
 
 /** Full-screen close-up of a badge or avatar on a transparent stage. With `share`, the badge rains and a share panel appears. */
 /** What a badge is and how often it was earned, shown under it on the share screen (founder, 2026-10-27). */
@@ -76,7 +75,7 @@ export function BadgeViewer({
           ) : (
             <figure className="flex flex-col items-center gap-6">
               {src && (
-                <ArtImage
+                <img
                   src={src}
                   alt={name ?? "Badge"}
                   className={
@@ -132,7 +131,7 @@ function CoinStack({ src, times }: { src: string; times: number }) {
     <div className="flex items-center justify-center gap-3" aria-label={`Earned ${times} times`}>
       <span className="relative h-12" style={{ width: 48 + (coins - 1) * 12 }} aria-hidden>
         {Array.from({ length: coins }, (_, i) => (
-          <ArtImage
+          <img
             key={i}
             src={src}
             alt=""

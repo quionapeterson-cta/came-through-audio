@@ -58,19 +58,6 @@ prices names a price held the wrong way.
 
 **Renew now** has no product of its own: it charges the member's existing plan price, one year early.
 
-## 6. Beat Store access passes
-
-A producer lists a beat for sale with one of these (founder, 2026-12-08). Monthly and Yearly are **recurring** (month and
-year); Lifetime is **one-time**. Each is bought by its lookup key through the Beat Store's own Stripe client, so the keys
-must match exactly. Every beat sale is a direct charge on the producer's connected account: Came Through Audio takes 0%
-of it, and the producer covers the card processing fee on their own account.
-
-| Lookup key | Product name | Price | Description |
-|---|---|---|---|
-| `beat_store_monthly` | Beat Store pass · Monthly | $4.99 / month (recurring) | List beats for sale in your own Came Through Audio storefront, with previews, licence prices and direct payouts to you. |
-| `beat_store_yearly` | Beat Store pass · Yearly | $39.99 / year (recurring) | A year of listing beats for sale in your own Came Through Audio storefront, with direct payouts to you. |
-| `beat_store_lifetime` | Beat Store pass · Lifetime | $99.99 (one-time) | List beats for sale in your own Came Through Audio storefront for good, with direct payouts to you. |
-
 ---
 
 ## 6. The card statement descriptor

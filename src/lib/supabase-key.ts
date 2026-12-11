@@ -179,6 +179,20 @@ export function keySources(
 }
 
 /**
+ * Whether a retired key should stop the build. Only Cloudflare's own browser key can: Vite's environment beats every
+ * file, so no file, override or pinned key can replace it. A key read from a file or a Worker variable only
+ * decides which key is *chosen*, and a choice that is not blocked always ships a live one — which is why a build
+ * must never exit non-zero over a retired key anywhere else (fixing that on 2026-12-11: a dead copy in a file
+ * stopped the deploy that carried a working key, so the site kept serving the old build).
+ */
+export function keyRunBlocked(
+  envClientKey: string | undefined | null,
+  shippedKey: string | undefined | null,
+): boolean {
+  return !!envClientKey && envClientKey === shippedKey;
+}
+
+/**
  * The key this build should carry.
  *
  * Cloudflare's browser key comes first and is absolute: Vite's environment beats every file, so a dead one is

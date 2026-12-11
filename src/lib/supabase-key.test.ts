@@ -6,6 +6,7 @@ import {
   EXPECTED_PUBLISHABLE_KEY,
   foreignKeys,
   keySources,
+  keyRunBlocked,
   keyVerdict,
   keyWrites,
   layerEnvFiles,
@@ -22,6 +23,16 @@ import {
   type KeySource,
   type KeyVerdict,
 } from "./supabase-key";
+
+describe("a build with a retired Supabase key", () => {
+  it("stops only when Cloudflare's own browser key is the dead one", () => {
+    // The build stopped before had a dead key in a file, not in Cloudflare's own variable: that is a warning.
+    expect(keyRunBlocked("sb_publishable_retiredKey000000000000000000", "sb_publishable_qfJc0jgjIItQC3CdARakNQ_hb_eLkgD")).toBe(false);
+    // Cloudflare's own browser key is the dead one, and it beats every file, so this build cannot ship a working one.
+    expect(keyRunBlocked("sb_publishable_retiredKey000000000000000000", "sb_publishable_retiredKey000000000000000000")).toBe(true);
+    expect(keyRunBlocked(undefined, "")).toBe(false);
+  });
+});
 
 const LIVE = "sb_publishable_liveExampleKey000000000000000000";
 const OTHER_LIVE = "sb_publishable_otherLiveKey000000000000000000";

@@ -4,17 +4,7 @@
  * Voice (BRANDING.md §4): lead with "Came Through"; crowns only now and then; no gendered words or fixed names.
  */
 
-import { hasTier, type Tier as PlanTier } from "@/lib/plans";
-
-/**
- * Badges are awarded from Catalog Plus up (founder, 2026-12-09). A Free account may still wear a badge as its profile
- * picture, and it keeps every badge it earned on a paid plan; it just is not awarded a new one while it is Free.
- */
-export const BADGE_MIN_TIER: PlanTier = "plus";
-
-/** Is this tier awarded badges? Read by the server check and by the shelf that explains the rule. */
-export const badgesAwarded = (tier: PlanTier | null | undefined) =>
-  hasTier(tier ?? "free", BADGE_MIN_TIER);
+import { artUrl } from "@/lib/art-url";
 
 export type Tier = "standard" | "instant" | "mega" | "ultimate";
 export const TIER_LABEL: Record<Tier, string> = {
@@ -2387,24 +2377,21 @@ export const ordinal = (n: number) => {
   return `${n}${e}`;
 };
 
-/**
- * The art a task badge shows for its Nth earning: its own art for 1–10, then each rotation badge's art for 10 more.
- * It returns the path, never a finished URL, so every surface asks every address through ArtImage.
- */
+/** The art a task badge shows for its Nth earning: its own art for 1–10, then each rotation badge's art for 10 more. */
 /** A rotation entry is another badge's id, or a picture's own path (the registration badge's two pictures). */
 const rotationSrc = (entry: string, fallback: string) =>
   entry.startsWith("/") ? entry : (ROTATION_ART[entry] ?? badgeById(entry)?.src ?? fallback);
 
 export function rotationArt(badge: BadgeDef, times: number): string {
-  if (!badge.rotation?.length) return badge.src;
+  if (!badge.rotation?.length) return artUrl(badge.src);
   // A badge marked `alternate` swaps its picture on every earning, starting with its own art (founder, 2026-11-08).
   if (badge.alternate) {
     const all = [badge.src, ...badge.rotation.map((entry) => rotationSrc(entry, badge.src))];
-    return all[(Math.max(1, times) - 1) % all.length]!;
+    return artUrl(all[(Math.max(1, times) - 1) % all.length]!);
   }
-  if (times <= 10) return badge.src;
+  if (times <= 10) return artUrl(badge.src);
   const entry = badge.rotation[(Math.floor((times - 1) / 10) - 1) % badge.rotation.length]!;
-  return rotationSrc(entry, badge.src);
+  return artUrl(rotationSrc(entry, badge.src));
 }
 /** Rotation art that isn't another badge's (drawn for the every-time set). */
 const ROTATION_ART: Record<string, string> = {
@@ -2451,16 +2438,9 @@ export const isBadgeImage = (src?: string) => {
   }
 };
 
-/**
- * The badge a piece of art belongs to (a profile picture that's a badge), for its description on the share screen.
- * A saved picture can hold the bucket's absolute address of that art, so the path is compared too (founder, 2026-12-09).
- */
-export const badgeForArt = (src?: string) => {
-  if (!src) return undefined;
-  const path = src.replace(/^[a-z]+:\/\/[^/]+/i, "").replace(/\.webp$/i, ".png");
-  const of = (s: string) => s === src || s === path || s.replace(/\.webp$/i, ".png") === path;
-  return ALL_BADGES.find((b) => of(b.src) || b.choices?.some(of));
-};
+/** The badge a piece of art belongs to (a profile picture that's a badge), for its description on the share screen. */
+export const badgeForArt = (src?: string) =>
+  src ? ALL_BADGES.find((b) => b.src === src || b.choices?.includes(src)) : undefined;
 
 /** Retired badge art, mapped to its replacement so saved avatars keep working without rewriting profile data. */
 const RETIRED_BADGES: Record<string, string> = {

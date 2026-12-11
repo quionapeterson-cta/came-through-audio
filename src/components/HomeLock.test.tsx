@@ -3,10 +3,9 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 
 /**
- * The locked homepage's promises (founder, 2026-12-03; the app download made the main offer 2026-12-10): the app
- * download is the main focus, a visitor also meets the closed pre-launch card, the log-in link opens the sign-in form,
- * the tester passkey stays reachable, and a signed-in tester who locked the view gets the way back. The guard is the
- * only thing mocked; the card itself is the real component.
+ * The locked homepage's four promises (founder, 2026-12-03): a visitor meets the closed pre-launch card, the log-in
+ * link opens the sign-in form, the tester passkey stays reachable, and a signed-in tester who locked the view gets the
+ * way back. The guard is the only thing mocked; the card itself is the real component.
  */
 const guard = vi.hoisted(() => ({
   isPrelaunch: true,
@@ -50,11 +49,9 @@ beforeEach(() => {
 });
 
 describe("the locked homepage", () => {
-  it("leads with the app download, then the closed pre-launch card, not a sign-in form", () => {
+  it("opens on the closed pre-launch card, not a sign-in form", () => {
     render(<HomeLock />);
 
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/take came through with you/i);
-    expect(screen.getAllByRole("button", { name: "Download the app" }).length).toBeGreaterThan(0);
     expect(screen.getByText("Sign-ups open at launch")).toBeInTheDocument();
     expect(screen.queryByLabelText("Email")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Password")).not.toBeInTheDocument();
@@ -71,15 +68,6 @@ describe("the locked homepage", () => {
     expect(screen.getByRole("button", { name: "Sign in" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: LOG_IN })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Tester access" })).toBeInTheDocument();
-  });
-
-  it("opens the install steps from the download button", () => {
-    render(<HomeLock />);
-    const [first] = screen.getAllByRole("button", { name: "Download the app" });
-    fireEvent.click(first!);
-
-    expect(screen.getByRole("dialog")).toBeInTheDocument();
-    expect(screen.getByText("Install Came Through Audio")).toBeInTheDocument();
   });
 
   it("opens the tester passkey from the tester access link", () => {

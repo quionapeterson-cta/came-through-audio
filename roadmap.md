@@ -1,5 +1,4 @@
 # Tasks
-- [x] Enable the existing Google Drive audio buttons with public runtime configuration and selected-file permission; test selection, cancellation and audio download.
 - [ ] Selected billing lookup guard (blocked: database migration approval was declined); the other five selected findings are fixed and marked.
 - [x] Selected security fixes: verified live pause/founder guards and expired seat links.
 - [ ] Packet-mail findings: preserve HR sending; recipient restrictions require founder approval.
