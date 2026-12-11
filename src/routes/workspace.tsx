@@ -100,6 +100,7 @@ import {
   TIER_LABEL,
   hasTier,
   planIntentFromSearch,
+  showsProfilePicture,
   rememberPlanIntent,
   takePlanIntent,
   upgradeNote,
@@ -120,6 +121,8 @@ import { rememberReturn } from "@/lib/password";
 import { BadgeViewer } from "@/components/BadgeViewer";
 import type { ShareInfo } from "@/components/BadgeCelebration";
 import { isBadgeImage, badgeForArt, type BadgeTab } from "@/lib/badges";
+import { FREE_PROFILE_PICTURE } from "@/components/ArtistOnboarding";
+import { adoptCrownAvatar } from "@/lib/artist-profile";
 import { UpgradeLock } from "@/components/UpgradeLock";
 import { EagleStatusBadge } from "@/components/EagleStatusBadge";
 import { eagleStatus } from "@/lib/eagle-status";
@@ -651,6 +654,20 @@ function Workspace() {
     if (billingLoaded && onboardSynced && onboard !== undefined && !onboard?.done)
       setProfileOpen(true);
   }, [billingLoaded, onboardSynced, onboard]);
+  // A Free account wears the Genesis Crown (founder, 2026-12-11): every screen that draws its picture shows the crown,
+  // and the saved record is given the crown once the page settles, so the choice is the account's from then on. It waits
+  // for a saved record (a new account gets the crown as it saves its setup) and for the billing read, so a paid member is
+  // never overwritten while their plan is still loading.
+  const crownAdopted = useRef(false);
+  useEffect(() => {
+    if (!user || !billingLoaded || !onboardSynced || crownAdopted.current) return;
+    if (showsProfilePicture(realTier, false) || !onboard) return;
+    crownAdopted.current = true;
+    if (!onboard.avatar) adoptCrownAvatar(user.id, FREE_PROFILE_PICTURE);
+  }, [user, billingLoaded, onboardSynced, realTier, onboard]);
+  /** The picture every avatar in the workspace draws: a Free account's crown, or the member's own choice. */
+  const pictureFor = (saved: string | undefined) =>
+    showsProfilePicture(realTier, false) ? saved : saved || FREE_PROFILE_PICTURE;
   const upgrade = () => document.getElementById("plans-trigger")?.click();
   const openQuickCheck = () => {
     setTab("health");
@@ -978,7 +995,7 @@ function Workspace() {
                   className="h-auto shrink-0 rounded-full p-1 hover:bg-ink-border sm:hidden"
                   aria-label="Account menu"
                 >
-                  <ArtistAvatar src={onboard?.avatar} className="h-9 w-9" />
+                  <ArtistAvatar src={pictureFor(onboard?.avatar)} className="h-9 w-9" />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-56">
@@ -1105,7 +1122,7 @@ function Workspace() {
                 className="gap-2 text-ink-foreground hover:bg-ink-border hover:text-ink-foreground"
                 onClick={() => navigate({ to: "/profile" })}
               >
-                <ArtistAvatar src={onboard?.avatar} className="h-7 w-7" />
+                <ArtistAvatar src={pictureFor(onboard?.avatar)} className="h-7 w-7" />
                 Profile
               </Button>
               <Button
@@ -1164,6 +1181,7 @@ function Workspace() {
           welcome={seatWelcome}
           canAddArtist={realTier !== "free"}
           canEmbed={canCatalog}
+          canPickPicture={showsProfilePicture(realTier, !!actingAs)}
           onSaved={(o) => {
             setOnboard(o);
             setSeatWelcome(false);
@@ -1178,6 +1196,8 @@ function Workspace() {
             seatArtist={{ name: seatDefaultsFor.name }}
             open
             firstRun={false}
+            /* A seat artist's picture belongs to the owner's paid seat, so it is still theirs to pick. */
+            canPickPicture
             onOpenChange={(o) => {
               if (!o) setSeatDefaultsFor(null);
             }}
@@ -1297,7 +1317,10 @@ function Workspace() {
                         onClick={() => setViewAvatar(true)}
                         className="shrink-0 rounded-full transition hover:ring-2 hover:ring-primary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       >
-                        <ArtistAvatar src={onboard?.avatar} className="h-[1.3em] w-[1.3em]" />
+                        <ArtistAvatar
+                          src={pictureFor(onboard?.avatar)}
+                          className="h-[1.3em] w-[1.3em]"
+                        />
                       </button>
                       <span className="min-w-0 break-words">{name}</span>
                     </h1>
@@ -1319,11 +1342,11 @@ function Workspace() {
                 />
               )}
               <BadgeViewer
-                src={viewAvatar ? onboard?.avatar : undefined}
-                round={!isBadgeImage(onboard?.avatar)}
+                src={viewAvatar ? pictureFor(onboard?.avatar) : undefined}
+                round={!isBadgeImage(pictureFor(onboard?.avatar))}
                 onClose={() => setViewAvatar(false)}
                 about={(() => {
-                  const b = badgeForArt(onboard?.avatar);
+                  const b = badgeForArt(pictureFor(onboard?.avatar));
                   return b ? { description: b.description, times: 1 } : undefined;
                 })()}
                 share={{ ...share, artist: share.artist || names.artist || name }}

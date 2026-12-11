@@ -65,6 +65,11 @@ import type { GlossaryKey } from "@/lib/glossary";
 
 // Placeholder founder badge until the custom opening-message badge is supplied.
 const FIRST_BADGE = "/icons/serious/came_genesis_gold.png";
+/**
+ * A Free account's picture (founder, 2026-12-11): the Genesis Crown it is given, never a choice. It is held here as the
+ * same badge picture the setup walkthrough shows, so the crown the member is congratulated with is the one they keep.
+ */
+export const FREE_PROFILE_PICTURE = FIRST_BADGE;
 const AVATAR_BADGES = [
   { src: "/icons/playful/bedazzled_mic.png", label: "Recording artist" },
   { src: "/icons/playful/bedazzled_note.png", label: "Songwriter" },
@@ -165,6 +170,7 @@ export function ArtistOnboarding({
   seatArtist,
   canAddArtist = false,
   canEmbed = true,
+  canPickPicture = true,
 }: {
   userId: string;
   open: boolean;
@@ -182,9 +188,16 @@ export function ArtistOnboarding({
   canAddArtist?: boolean;
   /** A plan that can embed, so the last step may promise embedding; a Free account is told it saves its setup. */
   canEmbed?: boolean;
+  /**
+   * Paid plans and artists on a paid seat pick their own picture; a Free account wears the Genesis Crown
+   * (`FREE_PROFILE_PICTURE`) and is never shown the picker (founder, 2026-12-11).
+   */
+  canPickPicture?: boolean;
 }) {
   // Another account's defaults: no name-change limit (that rule is the artist's own) and no write to their name columns.
   const other = seatArtist?.name ?? "";
+  // A free account never sees the "choose your picture" step: it opens on the welcome and continues to Embed Defaults.
+  const pictureStepShown = canPickPicture;
   const [step, setStep] = useState(firstRun ? 0 : 1);
   const [ob, setOb] = useState<Onboarding>({
     done: false,
@@ -273,7 +286,14 @@ export function ArtistOnboarding({
       return;
     }
     const stage = newName();
-    const final: Onboarding = { ...ob, stageName: stage, done: true, welcomed: true };
+    // A free account's picture is always the crown, however the record was reached (founder, 2026-12-11).
+    const final: Onboarding = {
+      ...ob,
+      stageName: stage,
+      done: true,
+      welcomed: true,
+      avatar: canPickPicture ? ob.avatar : FREE_PROFILE_PICTURE,
+    };
     // Artist name changes are limited (see artist_name_status); the database has the final say.
     if (!other && nameChanges()) {
       const { error } = await supabase
@@ -451,6 +471,8 @@ export function ArtistOnboarding({
         <ol className="flex flex-wrap gap-2 text-xs" aria-label="Setup steps">
           {STEPS.map((s, i) => {
             if (i === 0 && !firstRun && !welcome) return null;
+            // The picture step is paid-only, so the numbered walkthrough skips the place it would have taken.
+            if (i === 2 && !pictureStepShown) return null;
             const look = `inline-block rounded-full px-3 py-1 font-semibold ${i === step ? "bg-primary text-primary-foreground" : i < step ? "bg-accent text-accent-foreground" : "bg-muted text-muted-foreground"}`;
             // When editing an existing profile, every section opens on its own.
             return (
@@ -530,7 +552,12 @@ export function ArtistOnboarding({
             <Button
               className="w-full"
               onClick={() => {
-                setOb((o) => ({ ...o, welcomed: true }));
+                // The crown is already the picture: a free account keeps it from the first click.
+                setOb((o) => ({
+                  ...o,
+                  welcomed: true,
+                  avatar: canPickPicture ? o.avatar : FREE_PROFILE_PICTURE,
+                }));
                 setStep(1);
               }}
             >
@@ -632,7 +659,7 @@ export function ArtistOnboarding({
           </div>
         )}
 
-        {step === 2 && (
+        {step === 2 && canPickPicture && (
           <div className="space-y-5">
             <DialogHeader>
               <DialogTitle className="text-2xl">Choose your profile image</DialogTitle>
@@ -694,9 +721,7 @@ export function ArtistOnboarding({
             <Nav
               onBack={() => setStep(1)}
               onNext={() => setStep(3)}
-              nextLabel={
-                !firstRun ? "Change and Continue" : ob.avatar ? "Continue" : "Skip for now"
-              }
+              nextLabel={"Continue"}
               onSave={firstRun ? undefined : finish}
             />
           </div>

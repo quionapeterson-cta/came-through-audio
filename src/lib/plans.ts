@@ -38,6 +38,15 @@ export function highestTier(...tiers: Tier[]): Tier {
   return tiers.reduce<Tier>((best, t) => (TIER_RANK[t] > TIER_RANK[best] ? t : best), "free");
 }
 
+/**
+ * Who may pick their own profile picture (founder, 2026-12-11). A paid plan, or an artist on a paid seat, keeps the
+ * choice. A Free account wears the Genesis Crown instead, so the crown is the picture every free account starts with and
+ * has no picker at all.
+ */
+export function showsProfilePicture(tier: Tier, seatLayer: boolean): boolean {
+  return hasTier(tier, "plus") || seatLayer;
+}
+
 /** Most seats one purchase can add at once (founder, 2026-11-04: owners add several artists in one go). */
 export const SEAT_MAX = 10;
 
