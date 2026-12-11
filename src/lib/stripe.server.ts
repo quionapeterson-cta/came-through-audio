@@ -80,14 +80,35 @@ export function createBillingStripeClient(env: StripeEnv): Stripe {
 }
 
 /**
+ * The Beat Store's own secret key for one mode (founder, 2026-12-11). Both keys stay set, so a test run and a live sale
+ * each read their own name: sandbox reads `STRIPE_BEAT_STORE_SANDBOX_SECRET_KEY`, live reads
+ * `STRIPE_BEAT_STORE_LIVE_SECRET_KEY` and then `STRIPE_BEAT_STORE_SECRET_KEY` (the founder's live name).
+ */
+export function beatStoreSecretKeyNames(env: StripeEnv): string[] {
+  return env === "sandbox"
+    ? ["STRIPE_BEAT_STORE_SANDBOX_SECRET_KEY"]
+    : ["STRIPE_BEAT_STORE_LIVE_SECRET_KEY", "STRIPE_BEAT_STORE_SECRET_KEY"];
+}
+
+/** The Beat Store's own secret key for this mode, or undefined when none is set. */
+export function beatStoreSecretKey(env: StripeEnv): string | undefined {
+  for (const name of beatStoreSecretKeyNames(env)) {
+    const value = process.env[name]?.trim();
+    if (value) return value;
+  }
+  return undefined;
+}
+
+/**
  * The Beat Store's own Stripe client (founder, 2026-12-08). A beat sale is a direct charge on the producer's connected
- * account, so it uses its own key (`STRIPE_BEAT_STORE_SECRET_KEY`) and never touches the membership keys
+ * account, so it uses its own key (`beatStoreSecretKey`) and never touches the membership keys
  * (`VITE_PAYMENTS_CLIENT_TOKEN`, `STRIPE_LIVE_SECRET_KEY` are only a fallback for local dev). It calls Stripe directly
  * at api.stripe.com rather than through the connector gateway, because a destination charge is tied to the account.
  */
 export function createBeatStoreStripeClient(env: StripeEnv): Stripe {
-  const key = process.env["STRIPE_BEAT_STORE_SECRET_KEY"] || directSecretKey(env);
-  if (!key) throw new Error("STRIPE_BEAT_STORE_SECRET_KEY is not configured");
+  const key = beatStoreSecretKey(env) || directSecretKey(env);
+  if (!key)
+    throw new Error(`${beatStoreSecretKeyNames(env).join(" or ")} is not configured`);
   return new Stripe(key, {
     apiVersion: API_VERSION,
     httpClient: Stripe.createFetchHttpClient(),
@@ -141,6 +162,8 @@ export function webhookSecretName(env: StripeEnv): string {
  * 2026-12-09). A live secret is never accepted on sandbox, so a replayed live event cannot be counted as a test one.
  */
 function webhookSecretNames(env: StripeEnv): string[] {
+  // The Beat Store's own webhook secret is read for its own mode, like its secret key: the sandbox account signs with
+  // `BEAT_STORE_SANDBOX_WEBHOOK_SECRET` and the live one with `BEAT_STORE_LIVE_WEBHOOK_SECRET` (founder, 2026-12-11).
   return env === "live"
     ? [webhookSecretName(env), "BEAT_STORE_LIVE_WEBHOOK_SECRET"]
     : [webhookSecretName(env), "BEAT_STORE_SANDBOX_WEBHOOK_SECRET"];

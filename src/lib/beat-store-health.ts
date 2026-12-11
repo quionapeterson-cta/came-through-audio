@@ -33,7 +33,9 @@ export function beatStoreHealthRows(input: {
   buildsIn: "sandbox" | "live";
   counted: "sandbox" | "live" | null;
   countedReadFailed: boolean;
-  /** `STRIPE_BEAT_STORE_SECRET_KEY` is set, in the build's own mode. */
+  /** The Beat Store's own secret key name for the build's mode, for example `STRIPE_BEAT_STORE_SANDBOX_SECRET_KEY`. */
+  beatStoreKeyName: string;
+  /** That key is set for the build's own mode. */
   beatStoreKey: boolean;
   /** `STRIPE_PLATFORM_ACCOUNT_ID` is set: CTA's own account for the house owner's sale. */
   platformAccount: boolean;
@@ -51,12 +53,12 @@ export function beatStoreHealthRows(input: {
   // 1. The key the beat checkout reads.
   rows.push({
     item: "Beat Store secret key",
-    must: "STRIPE_BEAT_STORE_SECRET_KEY is set for this build's mode",
+    must: `${input.beatStoreKeyName} is set for this build's mode`,
     found: input.beatStoreKey
       ? "set"
       : "not set (the checkout falls back to the membership secret key)",
     effect:
-      "Without it a beat checkout falls back to the membership key. A signed producer's sale is a destination charge, which that key can only make after Connect is set up on the membership account.",
+      `Without it a beat checkout falls back to the membership key. A signed producer's sale is a destination charge, which that key can only make after Connect is set up on the membership account. Set ${input.beatStoreKeyName} in Stripe's ${input.buildsIn} mode.`,
     problem: !input.beatStoreKey,
   });
 
