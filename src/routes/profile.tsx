@@ -41,7 +41,8 @@ import {
   type BadgeState,
 } from "@/components/Badges";
 import { creditName, writerRole, type Contributor } from "@/lib/metadata";
-import { TIER_LABEL, type Tier } from "@/lib/plans";
+import { TIER_LABEL, showsProfilePicture, type Tier } from "@/lib/plans";
+import { FREE_PROFILE_PICTURE } from "@/components/ArtistOnboarding";
 import { openBilling } from "@/lib/checkout";
 import { passwordValid } from "@/lib/password";
 import { requestEmailChange } from "@/lib/auth-emails.functions";
@@ -68,6 +69,10 @@ function ProfilePage() {
   const navigate = useNavigate();
   const { tier, paidTier, founding, plan, sub, pauses, lapse, reload } = useBilling(user?.id);
   const [ob, setOb] = useState<Onboarding | null>(null);
+  // A Free account wears the Genesis Crown and has no picture picker (founder, 2026-12-11). An artist on one of this
+  // account's seats is on a paid seat, so their picture stays theirs to pick.
+  const ownPicture = showsProfilePicture(tier, false);
+  const picture = ownPicture ? (ob?.avatar ?? "") : ob?.avatar || FREE_PROFILE_PICTURE;
   const names = useArtistName(user, ob?.stageName);
   const [profile, setProfile] = useState<ArtistProfile | null>(null);
   const [editing, setEditing] = useState(false);
@@ -188,19 +193,19 @@ function ProfilePage() {
           <button
             type="button"
             aria-label="View your profile picture"
-            disabled={!ob?.avatar}
+            disabled={!picture}
             onClick={() =>
-              ob?.avatar &&
+              picture &&
               setViewing({
-                src: ob.avatar,
+                src: picture,
                 name,
-                round: !isBadgeImage(ob.avatar),
+                round: !isBadgeImage(picture),
                 share: { ctx: "profile", artist: names.artist, genre: profile?.primaryGenre },
               })
             }
             className="shrink-0 rounded-full transition enabled:hover:ring-2 enabled:hover:ring-primary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <ArtistAvatar src={ob?.avatar} className="h-32 w-32 sm:h-36 sm:w-36" />
+            <ArtistAvatar src={picture} className="h-32 w-32 sm:h-36 sm:w-36" />
           </button>
           <div className="min-w-0 flex-1 space-y-2">
             {/* The full status disc sits with the name; it turns into its grayed-out locked form off Catalog Management. */}
@@ -539,6 +544,7 @@ function ProfilePage() {
           }
         }}
         firstRun={false}
+        canPickPicture={editTarget ? true : ownPicture}
         onSaved={(o) => {
           if (editTarget) {
             setEditTarget(null);

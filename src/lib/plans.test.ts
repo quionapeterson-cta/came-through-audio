@@ -7,6 +7,7 @@ import {
   convertShare,
   hasTier,
   refundDaysLeft,
+  showsProfilePicture,
   tierFromPrice,
   upgradeNote,
 } from "./plans";
@@ -44,6 +45,15 @@ describe("plans", () => {
     expect(tierFromPrice("catalog_collaborate_yearly")).toBe("collaborate");
     expect(hasTier("plus", "collaborate")).toBe(false);
     expect(hasTier("management", "collaborate")).toBe(true);
+  });
+  // The Genesis Crown is every Free account's picture; the picker is paid (founder, 2026-12-11).
+  it("locks the profile picture to a paid plan or a paid seat", () => {
+    expect(showsProfilePicture("free", false)).toBe(false);
+    expect(showsProfilePicture("plus", false)).toBe(true);
+    expect(showsProfilePicture("collaborate", false)).toBe(true);
+    expect(showsProfilePicture("management", false)).toBe(true);
+    // An artist on a paid seat picks their picture even when the account itself reads Free.
+    expect(showsProfilePicture("free", true)).toBe(true);
   });
 
   // A free 30-day trial is a live subscription, so it holds the plan from the day they sign up (founder, 2026-12-09).

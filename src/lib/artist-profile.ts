@@ -234,6 +234,28 @@ const withCurrentBadge = (o: Onboarding): Onboarding => ({
   avatar: currentBadge(o.avatar) ?? "",
 });
 
+/**
+ * The picture a member was not allowed to pick, written where the page reads it (founder, 2026-12-11). A Free account
+ * was shown the Genesis Crown, so its saved record has to name the crown; otherwise every screen drawing the saved
+ * picture still reads the old empty value. This writes the crown only while no picture is saved, so a paid member is
+ * never overwritten. It touches storage and the account row, never the record's time: call it once the gesture that
+ * showed the crown has finished (a sign-in redirect, a page settling), never on every storage event.
+ */
+export function adoptCrownAvatar(userId: string, crown: string) {
+  if (!userId || !crown) return;
+  try {
+    const raw = localStorage.getItem(onboardKey(userId));
+    if (!raw) return;
+    const saved = JSON.parse(raw) as Onboarding;
+    if (saved.avatar) return;
+    const next = { ...saved, avatar: crown };
+    localStorage.setItem(onboardKey(userId), JSON.stringify(next));
+    pushCloud(userId, { onboarding: next });
+  } catch {
+    /* storage blocked: the pages that show the crown draw it themselves */
+  }
+}
+
 export function saveOnboarding(userId: string, o: Onboarding) {
   localStorage.setItem(onboardKey(userId), JSON.stringify(o));
   pushCloud(userId, { onboarding: o });
