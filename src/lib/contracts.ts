@@ -414,6 +414,23 @@ export async function getContractInvite(partyId: string): Promise<ContractInvite
   return data as unknown as ContractInvite | null;
 }
 
+/**
+ * Whether this party is the company's own line, which is signed when the agreement is approved, never from the sign
+ * button (founder, 2026-12-11). This is the database's own test, written once here so the button never calls a signature
+ * the database will refuse.
+ */
+export function isCompanyOwnerLine(
+  contract: { isCompany?: boolean },
+  party: Pick<ContractParty, "isOwner" | "role"> & { position?: number },
+): boolean {
+  if (!party.isOwner) return false;
+  return (
+    !!contract.isCompany ||
+    /company|came through audio|representative/i.test(party.role ?? "") ||
+    party.position === 0
+  );
+}
+
 /** Typed e-signature. The database writes the time stamp and SHA-256 hash, so neither can be forged from the browser. */
 export async function signContract(partyId: string, typedName: string) {
   const { error } = await supabase.rpc(

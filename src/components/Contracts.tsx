@@ -176,6 +176,7 @@ import {
   saveContract,
   sendContract,
   signContract,
+  isCompanyOwnerLine,
   submitForApproval,
   type Contract,
   type ContractParty,
@@ -2852,10 +2853,15 @@ function ContractEditor({
         return;
       }
       await sendContract(saved.id);
-      // Only a draft locks and signs in one click. A sent agreement is signed from its own line in Parties, where the
-      // typed-name check runs first (founder, 2026-12-11): sending again is a no-op that returns, and signing the company
-      // line from here was refused by the database with "The company signs this agreement when it is approved."
-      const me = saved.status === "draft" && signsHere ? saved.parties.find((p) => p.isOwner) : undefined;
+      // Only a draft locks and signs in one click, and a company agreement's own line is never signed here: it is the
+      // approver's, and the database answers "The company signs this agreement when it is approved." (founder,
+      // 2026-12-11). The check here and in the database are the same test.
+      const me =
+        saved.status === "draft" &&
+        signsHere &&
+        !isCompanyOwnerLine(saved, saved.parties.find((p) => p.isOwner)!)
+          ? saved.parties.find((p) => p.isOwner)
+          : undefined;
       if (me?.id) {
         if (typed.trim().toLowerCase() !== (me.legalName ?? "").trim().toLowerCase()) {
           setSignNote({
@@ -2955,6 +2961,15 @@ function ContractEditor({
 
   const signAsOwner = async (p: ContractParty) => {
     if (!p.id) return;
+    // The company's line is signed at the approval, so the database would refuse this after a round trip (2026-12-11).
+    if (isCompanyOwnerLine(c, p)) {
+      toast.error(
+        c.isCompany && !canApprove
+          ? "A Super Admin signs the company's line when they approve this agreement."
+          : "The company's line is signed when the agreement is approved.",
+      );
+      return;
+    }
     if (typed.trim().toLowerCase() !== p.legalName.trim().toLowerCase()) {
       toast.error("Type your legal name exactly as listed.");
       return;
