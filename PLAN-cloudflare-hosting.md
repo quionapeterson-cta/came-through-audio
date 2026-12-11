@@ -368,6 +368,38 @@ A new secret becomes a new Worker version, so the next `wrangler deploy` carries
 a commit, a command line, a log or this document. A missing secret shows the member's message only; the variable name
 is in the Worker log under `[Supabase] Missing server environment variable(s): …`.
 
+## Deploy notes: a rotated sending key goes on the Worker too (2026-12-11)
+
+**Every key in `.env.local` is only the copy this machine uses. The live site reads its own copy from the Worker.** A
+new key works in a local test and still fails on the site until the same value is saved as a Worker secret. Resend was
+rotated on 2026-12-11 and this step was missed for it.
+
+**What happened:** the Worker kept the old `RESEND_API_KEY`. A reset email did arrive, so the old key was still live. The
+new key was saved on the Worker on 2026-12-11 at 23:57 UTC, deployed at once (version `869eefbe`) after a test send
+from this machine returned 200 (Resend id `01a2678a`) to one real address. A reset email that never arrives is the
+first sign the Worker is still on an old key.
+
+`RESEND_API_KEY` sends every email the app writes (reset, invite, receipt, split sheet, reminders). A new Resend key made
+with **Sending access** cannot read `/domains` (answers 401 "restricted to only send emails"), so a 401 there does not
+mean the key is bad. Test it with one real send instead:
+
+```sh
+# The key goes in from stdin, so it stays out of the shell history, the process list and this document.
+node node_modules/wrangler/bin/wrangler.js secret put RESEND_API_KEY --name came-through-audio < /path/to/key-file
+```
+
+Then run one send from the app (Profile → forgot password) and check the inbox. Delete the key file after the upload.
+
+**When any key is rotated, do all three:**
+1. Put the new value in `.env.local` (or your own tool) for local work.
+2. Save the same value on the Worker with `wrangler secret put <NAME> --name came-through-audio`. The names are in the
+   table under "What you'll need" above; the mailbox secrets and the Stripe keys all work this way.
+3. Check the name is listed with `wrangler secret list --name came-through-audio`. `secret put` uploads a new version
+   and puts it live at once (`wrangler deployments list --name came-through-audio` shows it at 100%), so no deploy is
+   needed for a secret alone. Then send one real email from the live site and check the inbox.
+
+Cloudflare never shows a secret value again after it is saved, so keep each rotated value in your own password manager.
+
 ## Steps
 1. **Create the Worker.** Cloudflare dashboard (free account) → Workers & Pages → Create → **Import a repository** → GitHub → `came-through-audio`.
    - Build command: `npm run build` · Deploy command: `npx wrangler deploy` · Root directory: `/`.
