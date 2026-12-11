@@ -194,7 +194,7 @@ export async function listContracts({ company = false } = {}): Promise<Contract[
     .from("contracts" as never)
     .select("*, contract_parties(*)")
     .order("updated_at", { ascending: false });
-  if (error) throw error;
+  if (error) throw callError(error);
   return ((data ?? []) as unknown as ContractRow[])
     .map(fromRow)
     .filter((c) => !!c.isCompany === company);
@@ -207,7 +207,7 @@ export async function getContract(id: string): Promise<Contract | null> {
     .select("*, contract_parties(*)")
     .eq("id", id)
     .maybeSingle();
-  if (error) throw error;
+  if (error) throw callError(error);
   return data ? fromRow(data as unknown as ContractRow) : null;
 }
 
@@ -231,7 +231,7 @@ export async function saveContract(c: Contract): Promise<Contract> {
       .from("contracts" as never)
       .update({ ...row, updated_at: new Date().toISOString() } as never)
       .eq("id", id);
-    if (error) throw error;
+    if (error) throw callError(error);
   } else {
     const { data, error } = await supabase
       .from("contracts" as never)
@@ -260,7 +260,7 @@ export async function saveContract(c: Contract): Promise<Contract> {
       .from("contract_parties" as never)
       .delete()
       .in("id", remove);
-    if (error) throw error;
+    if (error) throw callError(error);
   }
   for (const [position, p] of c.parties.entries()) {
     const fields = {
@@ -277,14 +277,14 @@ export async function saveContract(c: Contract): Promise<Contract> {
       : await supabase
           .from("contract_parties" as never)
           .insert({ ...fields, contract_id: id, is_owner: p.isOwner } as never);
-    if (error) throw error;
+    if (error) throw callError(error);
   }
   const { data, error } = await supabase
     .from("contracts" as never)
     .select("*, contract_parties(*)")
     .eq("id", id)
     .single();
-  if (error) throw error;
+  if (error) throw callError(error);
   requestBadgeCheck();
   return fromRow(data as unknown as ContractRow);
 }
@@ -292,7 +292,7 @@ export async function saveContract(c: Contract): Promise<Contract> {
 /** Locks the text (the database stores its SHA-256) and opens signing. */
 export async function sendContract(id: string) {
   const { error } = await supabase.rpc("send_contract" as never, { _contract_id: id } as never);
-  if (error) throw error;
+  if (error) throw callError(error);
   // Counted for Admin → Platform Insights; a failed log never fails the send.
   trackFeatureAction("Contracts & Blueprints", "contract_sent");
   requestBadgeCheck();
@@ -307,14 +307,24 @@ export async function submitForApproval(id: string) {
     "submit_contract_for_approval" as never,
     { _contract_id: id } as never,
   );
-  if (error) throw error;
+  if (error) throw callError(error);
+}
+
+/** The database's own words for a refused call. A plain `PostgrestError` has no `message` on its prototype, and
+ *  `throw error` then reached the screen as "Could not sign the contract." with no reason (founder, 2026-12-11). */
+export function callError(e: unknown): Error {
+  if (e instanceof Error) return e;
+  const m = (e as { message?: string } | null)?.message;
+  return new Error(m && m.trim() ? m : "Could not sign the contract.");
 }
 
 /**
  * The approver signs off: the text is locked and signing opens. The note stays internal. The owner's typed name, when
  * given, signs the company's line at the same moment, so "Approve & send" never records the founder's signature for
- * them while the box they typed in is thrown away (founder, 2026-12-10).
+ * them while the box they typed in is thrown away (founder, 2026-12-10). A Super Admin's own company draft comes here
+ * too, so Sign sends it in one click instead of being refused for approval by them (founder, 2026-12-11).
  */
+
 export async function approveContract(id: string, note?: string, ownerSignature?: string) {
   const { error } = await supabase.rpc(
     "approve_contract" as never,
@@ -324,7 +334,7 @@ export async function approveContract(id: string, note?: string, ownerSignature?
       _owner_signature: ownerSignature?.trim() || null,
     } as never,
   );
-  if (error) throw error;
+  if (error) throw callError(error);
   requestBadgeCheck();
 }
 
@@ -334,7 +344,7 @@ export async function requestContractChanges(id: string, note: string) {
     "request_contract_changes" as never,
     { _contract_id: id, _note: note } as never,
   );
-  if (error) throw error;
+  if (error) throw callError(error);
 }
 
 /** The lead picks the returned draft back up; it becomes editable again. */
@@ -343,12 +353,12 @@ export async function resumeChangedContract(id: string) {
     "resume_changed_contract" as never,
     { _contract_id: id } as never,
   );
-  if (error) throw error;
+  if (error) throw callError(error);
 }
 
 export async function reopenContract(id: string) {
   const { error } = await supabase.rpc("reopen_contract" as never, { _contract_id: id } as never);
-  if (error) throw error;
+  if (error) throw callError(error);
 }
 
 /**
@@ -410,7 +420,7 @@ export async function getContractInvite(partyId: string): Promise<ContractInvite
     "get_contract_invite" as never,
     { _party_id: partyId } as never,
   );
-  if (error) throw error;
+  if (error) throw callError(error);
   return data as unknown as ContractInvite | null;
 }
 
@@ -437,7 +447,7 @@ export async function signContract(partyId: string, typedName: string) {
     "sign_contract" as never,
     { _party_id: partyId, _signature_name: typedName } as never,
   );
-  if (error) throw error;
+  if (error) throw callError(error);
   // Counted for Admin → Platform Insights; a failed log never turns a signed agreement into an error.
   trackFeatureAction("Contracts & Blueprints", "contract_signed");
   requestBadgeCheck();
@@ -456,7 +466,7 @@ export type ReceivedContract = {
 /** Contracts other people sent to this user, for their vault. */
 export async function listReceivedContracts(): Promise<ReceivedContract[]> {
   const { data, error } = await supabase.rpc("my_contract_invites" as never);
-  if (error) throw error;
+  if (error) throw callError(error);
   return (data ?? []) as unknown as ReceivedContract[];
 }
 
@@ -470,7 +480,7 @@ export async function listContractFiles(contractId: string): Promise<ContractFil
     .select("id, name, path, bytes, type")
     .eq("contract_id", contractId)
     .order("created_at");
-  if (error) throw error;
+  if (error) throw callError(error);
   const rows = (data ?? []) as unknown as ContractFile[];
   return Promise.all(
     rows.map(async (f) => {
@@ -509,7 +519,7 @@ export async function removeContractFile(file: ContractFile) {
     .from("contract_files" as never)
     .delete()
     .eq("id", file.id);
-  if (error) throw error;
+  if (error) throw callError(error);
   await supabase.storage.from(CONTRACT_FILES_BUCKET).remove([file.path]);
 }
 

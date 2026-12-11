@@ -181,15 +181,30 @@ export function useReminderSpotlight(active = true) {
       node.classList.add(HIGHLIGHT_CLASS);
       timers.push(setTimeout(() => node.classList.remove(HIGHLIGHT_CLASS), 5000));
     };
-    const find = (attempt: number) => {
-      if (cancelled) return;
+    // The card can open long after the first seconds (a reminder whose contract is still loading), so the page is watched
+    // until it appears instead of only retried (founder, 2026-12-11: a contract reminder opened nothing).
+    const lightOnce = () => {
       const node = document.getElementById(id);
-      if (node) return light(node);
+      if (!node) return false;
+      observer?.disconnect();
+      light(node);
+      return true;
+    };
+    const observer =
+      typeof MutationObserver === "undefined"
+        ? null
+        : new MutationObserver(() => {
+            if (!cancelled) lightOnce();
+          });
+    observer?.observe(document.body, { childList: true, subtree: true });
+    const find = (attempt: number) => {
+      if (cancelled || lightOnce()) return;
       if (attempt < 30) timers.push(setTimeout(() => find(attempt + 1), 150));
     };
     timers.push(setTimeout(() => find(0), 200));
     return () => {
       cancelled = true;
+      observer?.disconnect();
       for (const t of timers) clearTimeout(t);
       document.getElementById(id)?.classList.remove(HIGHLIGHT_CLASS);
     };

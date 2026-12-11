@@ -240,6 +240,25 @@ export function Contracts({
   const [tracks, setTracks] = useState<CatalogTrack[]>([]);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState<Contract | null>(null);
+  /** A reminder's Open link names its contract: the list shows it and opens it once it has loaded (founder, 2026-12-11). */
+  const focusContractId =
+    typeof window === "undefined"
+      ? null
+      : new URLSearchParams(window.location.search).get("contractId");
+  useEffect(() => {
+    if (!focusContractId || editing || loading) return;
+    // listContracts leaves out the other kind: a company agreement opens from the company list, not this one.
+    const target = contracts.find((c) => c.id === focusContractId);
+    if (target) {
+      setEditing(target);
+      return;
+    }
+    void getContract(focusContractId)
+      .then((one) => {
+        if (one) setEditing(one);
+      })
+      .catch(() => {});
+  }, [focusContractId, contracts, editing, loading]);
   const [templates, setTemplates] = useState<Record<string, string>>({});
   /** Company templates with any wording a super admin saved in place of the original. */
   // After launch (site passcode removed) the pre-launch confidentiality section drops out of every company template.
@@ -2448,7 +2467,11 @@ function ContractEditor({
           fields: [],
           body: "",
         }
-      : (blueprintById(initial.blueprint) ?? {
+      : // Company agreements come from the company list, which this list leaves out.
+        ((initial.isCompany ? COMPANY_BLUEPRINTS : BLUEPRINTS).find(
+          (b: Blueprint) => b.id === initial.blueprint,
+        ) ??
+        blueprintById(initial.blueprint) ?? {
           // A generated contract has no blueprint: its own words are the whole document, and its parties are the ones
           // the draft named (founder, 2026-12-04). The empty body makes the editor treat its text as customized.
           id: initial.blueprint,
@@ -2578,9 +2601,16 @@ function ContractEditor({
   /**
    * You sign in the app with your login email. On a company agreement sent from another (department) address, the
    * owner signs from the private link emailed there instead, like every other company signer.
+   * Otherwise a company line is signed by email from the link sent to that address (founder, 2026-12-11: a line with
+   * no address at all left the Sign button with nothing to sign, and only the wording locked).
    */
+  // A company line with no address is yours until the app fills the login email in, and that email is yours too.
   const signsHere =
-    !!owner && (!c.isCompany || owner.email.trim().toLowerCase() === account.email.toLowerCase());
+    !!owner &&
+    (!c.isCompany ||
+      !owner.email.trim() ||
+      !account.email ||
+      owner.email.trim().toLowerCase() === account.email.toLowerCase());
   const others = c.parties.filter((p) => !p.isOwner || !signsHere);
   /** What still holds back signing: required details, and each party's legal name and email. Shown only when signing. */
   const missing: Missing[] = draft
@@ -2798,13 +2828,14 @@ function ContractEditor({
    * name is checked first, so a mistyped one never locks the wording without the signature that was meant for it
    * (founder, 2026-12-10: approving used to sign the founder's name while the typed box was thrown away).
    */
+  // Empty when the box is empty: the agreement is then locked and sent with no company signature, which is allowed.
   const ownerSignature = (): string | undefined => {
     const name = typed.trim();
     if (name && owner && name.toLowerCase() !== owner.legalName.trim().toLowerCase()) {
       toast.error(`Type your legal name exactly as listed: ${owner.legalName}`);
       return undefined;
     }
-    return typed;
+    return name || undefined;
   };
   const signAndLock = async () => {
     if (missing.length) {
@@ -2827,8 +2858,10 @@ function ContractEditor({
     setBusy(true);
     setSignNote(null);
     try {
-      // The approver's own click: the wording as it stands is what gets hashed and sent (founder, 2026-11-16).
-      if (saved.status === "pending_approval" && canApprove) {
+      // The approver's own click: the wording as it stands is what gets hashed and sent (founder, 2026-11-16). A Super
+      // Admin's own company draft takes this path too: the database sends their agreements directly, never for approval
+      // by them (founder, 2026-12-11 — the Sign button called the lead's submit step and was refused).
+      if ((canApprove && saved.isCompany) || (saved.status === "pending_approval" && canApprove)) {
         const typedNow = ownerSignature();
         if (typedNow === undefined && typed.trim()) return;
         await approveContract(saved.id, "", typedNow);
@@ -2836,11 +2869,35 @@ function ContractEditor({
         setTyped("");
         const fresh = await getContract(saved.id);
         if (fresh) setC(fresh);
-        setSignNote({ ok: true, text: "Approved. Signing is open and the signers can be emailed." });
+        setSignNote({
+          ok: true,
+          text: typedNow
+            ? "Approved and signed. Signing is open and the signers can be emailed."
+            : "Approved and locked. Signing is open. The signers can be emailed; the company line stays open until it signs.",
+        });
+        return;
+      }
+      // Read from the saved row: a company agreement opened from a reminder link can arrive before the editor's props
+      // are applied, and then a Super Admin was sent down a lead's path (founder, 2026-12-11).
+      const amApprover = canApprove || (await supabase.rpc("has_role" as never, { _user_id: userId, _role: "super_admin" } as never)).data === true;
+      if (amApprover && saved.isCompany) {
+        const typedNow = ownerSignature();
+        if (typedNow === undefined && typed.trim()) return;
+        await approveContract(saved.id, "", typedNow);
+        remember(c.fields);
+        setTyped("");
+        const fresh = await getContract(saved.id);
+        if (fresh) setC(fresh);
+        setSignNote({
+          ok: true,
+          text: typedNow
+            ? "Approved and signed. Signing is open and the signers can be emailed."
+            : "Approved and locked. Signing is open. The signers can be emailed; the company line stays open until it signs.",
+        });
         return;
       }
       // A lead's company agreement stops at the approver: locking and signing happen there, not here (founder, 2026-11-16).
-      if (saved.isCompany && !canApprove) {
+      if (saved.isCompany && !amApprover) {
         await submitForApproval(saved.id);
         remember(c.fields);
         setTyped("");
@@ -2852,31 +2909,30 @@ function ContractEditor({
         });
         return;
       }
-      await sendContract(saved.id);
-      // Only a draft locks and signs in one click, and a company agreement's own line is never signed here: it is the
-      // approver's, and the database answers "The company signs this agreement when it is approved." (founder,
-      // 2026-12-11). The check here and in the database are the same test.
+      // The name is compared before anything is locked, so a wrong name never leaves a locked agreement behind
+      // (founder, 2026-12-11). The company's line can be signed here too: the database lets the founder sign it.
       const me =
-        saved.status === "draft" &&
-        signsHere &&
-        !isCompanyOwnerLine(saved, saved.parties.find((p) => p.isOwner)!)
-          ? saved.parties.find((p) => p.isOwner)
-          : undefined;
+        saved.status === "draft" && signsHere ? saved.parties.find((p) => p.isOwner) : undefined;
+      if (me?.id && typed.trim().toLowerCase() !== (me.legalName ?? "").trim().toLowerCase()) {
+        setSignNote({
+          ok: false,
+          text: `Nothing was sent. Type your legal name exactly as listed on your line (${me.legalName || "add it in Parties"}), then press Sign.`,
+        });
+        return;
+      }
+      await sendContract(saved.id);
       if (me?.id) {
-        if (typed.trim().toLowerCase() !== (me.legalName ?? "").trim().toLowerCase()) {
-          setSignNote({
-            ok: false,
-            text: `Locked. Type your legal name exactly as listed on your line (${me.legalName || "add it in Parties"}), then press Sign.`,
-          });
-        } else {
-          await signContract(me.id, typed);
-          remember(c.fields);
-          setTyped("");
-          const fresh = await getContract(saved.id);
-          if (fresh) setC(fresh);
-          setSignNote({ ok: true, text: "Signed. Now send it to the others." });
-          return;
+        // A fresh draft has no line ids yet: the save above made them, so this reads them back from the database.
+        if (!saved.parties.every((x) => x.id)) {
+          const reread = await getContract(saved.id);
+          if (reread) setC(reread);
         }
+        await signContract(me.id, typed);
+        remember(c.fields);
+        setTyped("");
+        const fresh = await getContract(saved.id);
+        if (fresh) setC(fresh);
+        setSignNote({ ok: true, text: "Signed. Now send it to the others." });
       } else {
         remember(c.fields);
         setTyped("");
@@ -2891,8 +2947,12 @@ function ContractEditor({
         return;
       }
     } catch (e) {
-      setSignNote({ ok: false, text: e instanceof Error ? e.message : "Could not sign the contract." });
-      toast.error(e instanceof Error ? e.message : "Could not sign the contract.");
+      // The database's own words say what to fix; a thrown object says nothing, so it is logged for the console.
+      const said = e instanceof Error ? e.message : typeof e === "object" && e ? String((e as { message?: string }).message ?? "") : String(e);
+      if (!said) console.error("Sign failed", e);
+      const text = said || "Could not sign the contract.";
+      setSignNote({ ok: false, text });
+      toast.error(text);
       await refresh();
     } finally {
       setBusy(false);
@@ -2961,15 +3021,6 @@ function ContractEditor({
 
   const signAsOwner = async (p: ContractParty) => {
     if (!p.id) return;
-    // The company's line is signed at the approval, so the database would refuse this after a round trip (2026-12-11).
-    if (isCompanyOwnerLine(c, p)) {
-      toast.error(
-        c.isCompany && !canApprove
-          ? "A Super Admin signs the company's line when they approve this agreement."
-          : "The company's line is signed when the agreement is approved.",
-      );
-      return;
-    }
     if (typed.trim().toLowerCase() !== p.legalName.trim().toLowerCase()) {
       toast.error("Type your legal name exactly as listed.");
       return;
@@ -3550,10 +3601,10 @@ function ContractEditor({
                   )}
                   {c.status === "pending_approval" && canApprove
                     ? "Approve & send"
-                    : c.isCompany && !canApprove
-                      ? "Submit for approval"
-                      : signsHere
-                        ? "Sign"
+                    : signsHere
+                      ? "Sign"
+                      : c.isCompany && !canApprove
+                        ? "Submit for approval"
                         : "Lock"}
                 </Button>
                 {(draft || (c.status === "pending_approval" && canApprove)) && (
