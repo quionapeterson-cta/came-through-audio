@@ -11,6 +11,14 @@
 
 <!-- LOVABLE:END -->
 
+## Push and Commit Means Main (always follow)
+
+- **"Push and commit" lands on `main`** (founder, 2026-12-11). Commit, push, open a pull request from the working branch to
+  `main`, merge it, and confirm the commit is in `origin/main`. The working branch alone is not the answer: a commit that
+  stopped there left `main` serving older builds. Say “on main at `<short sha>`” when it lands, or why it did not.
+- **Another branch only when the founder names it first.** Then say which branch you used.
+- **Never rewrite pushed history**: no force push, no reset of `main`.
+
 ## Change Only What Was Asked (always follow)
 
 - **A message is a brief, not a rewrite** (founder, 2026-12-08): change the files the request names and the few that
