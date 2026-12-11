@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
+import { supabaseServiceKey } from "@/integrations/supabase/service-key.server";
 import { ADMIN_EMAIL } from "@/lib/email-layout";
 import {
   dropFilesProblem,
@@ -34,7 +35,7 @@ import {
 let _sb: ReturnType<typeof createClient> | null;
 function db() {
   if (!_sb) {
-    _sb = createClient(process.env["SUPABASE_URL"]!, process.env["SUPABASE_SERVICE_ROLE_KEY"]!);
+    _sb = createClient(process.env["SUPABASE_URL"]!, supabaseServiceKey()!);
   }
   return _sb;
 }
@@ -67,7 +68,7 @@ const fail = (message: string, status = 400) =>
  */
 async function staffCaller(request: Request): Promise<{ userId: string } | Response> {
   const url = process.env["SUPABASE_URL"]!;
-  const publishable = process.env["SUPABASE_PUBLISHABLE_KEY"]!;
+  const publishable = process.env["SUPABASE_PUBLISHABLE_KEY"]?.trim() || process.env["SUPABASE_ANON_KEY"] || "";
   const header = request.headers.get("authorization") ?? "";
   const token = header.startsWith("Bearer ") ? header.slice(7) : "";
   if (!token || token.split(".").length !== 3) return fail("Sign in to file a file.", 401);
@@ -103,8 +104,8 @@ export const Route = createFileRoute("/api/inbox/file")({
       POST: async ({ request }) => {
         if (
           !process.env["SUPABASE_URL"] ||
-          !process.env["SUPABASE_PUBLISHABLE_KEY"] ||
-          !process.env["SUPABASE_SERVICE_ROLE_KEY"]
+          !(process.env["SUPABASE_PUBLISHABLE_KEY"] || process.env["SUPABASE_ANON_KEY"]) ||
+          !supabaseServiceKey()
         ) {
           console.error("Send us a file: Supabase is not configured, so nothing can be stored.");
           return fail(

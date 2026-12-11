@@ -115,8 +115,10 @@ async function probe(url, key) {
 }
 
 const {
+  ANON_KEY_VAR,
   CLIENT_KEY_VAR,
   EXPECTED_PUBLISHABLE_KEY,
+  SERVER_ANON_KEY_VAR,
   legacyServiceKeys,
   SERVER_KEY_VAR,
   SERVICE_KEY_VAR,
@@ -173,8 +175,11 @@ if (!VERIFY_BUILD) {
 // The key Vite will bake in: its environment, then the highest-precedence file (which is where step 3 writes).
 const bundleKeyFrom = () =>
   env[CLIENT_KEY_VAR]?.trim() ||
+  env[ANON_KEY_VAR]?.trim() ||
   layered.values[CLIENT_KEY_VAR]?.trim() ||
+  layered.values[ANON_KEY_VAR]?.trim() ||
   env[SERVER_KEY_VAR]?.trim() ||
+  env[SERVER_ANON_KEY_VAR]?.trim() ||
   EXPECTED_PUBLISHABLE_KEY;
 
 if (VERIFY_BUILD) {
