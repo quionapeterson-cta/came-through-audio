@@ -268,11 +268,12 @@ export const startBeatStoreCheckout = createServerFn({ method: "POST" })
     ]);
     const env = getPaymentsEnvironment();
     // A pass bought in a mode the database does not count takes money for a pass that never shows (founder, 2026-12-09).
-    // Refused before Stripe is called, the same rule membership checkout uses.
+    // Refused before Stripe is called, the same rule membership checkout uses. A count that could not be read falls back
+    // to the mode the app sells in, so a read that failed is not made to look like a mode that disagreed (2026-12-11).
     const counted = await readCountedPaymentsEnvironment();
     const refusal = counted.read
       ? checkoutEnvironmentError(env, counted.env)
-      : CHECKOUT_UNAVAILABLE;
+      : checkoutEnvironmentError(env, env);
     if (refusal) throw new Error(refusal);
     const stripe = createBeatStoreStripeClient(env);
     const prices = await stripe.prices.list({

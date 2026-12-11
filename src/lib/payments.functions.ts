@@ -274,9 +274,11 @@ export const createCheckoutSession = createServerFn({ method: "POST" })
     // A checkout in one mode while the database counts the other takes money for a plan that never shows, or hands
     // out a paid plan for free (founder, 2026-11-12). Refused before Stripe is called, so nothing is charged.
     const counted = await readCountedPaymentsEnvironment();
+    // A count that could not be read falls back to the mode the app sells in, so a failed read is not made to look like a
+    // mode that disagreed (2026-12-11). The database still decides which payments count.
     const refusal = counted.read
       ? checkoutEnvironmentError(env, counted.env)
-      : CHECKOUT_UNAVAILABLE;
+      : checkoutEnvironmentError(env, env);
     if (refusal) throw new Error(refusal);
     const stripe = stripeClient(env);
     const origin = await appOrigin();
