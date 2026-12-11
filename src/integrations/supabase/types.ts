@@ -1477,6 +1477,88 @@ export type Database = {
         }
         Relationships: []
       }
+      contract_deletions: {
+        Row: {
+          contract_id: string
+          deleted_at: string
+          deleted_by: string
+          deleted_by_email: string | null
+          files: string[]
+          id: string
+          parties: NonNullable<Json>
+          sent_at: string | null
+          status: string
+          title: string
+        }
+        ComputedFields: never
+        Insert: {
+          contract_id: string
+          deleted_at?: string
+          deleted_by?: string
+          deleted_by_email?: string | null
+          files?: string[]
+          id?: string
+          parties?: NonNullable<Json>
+          sent_at?: string | null
+          status: string
+          title: string
+        }
+        Update: {
+          contract_id?: string
+          deleted_at?: string
+          deleted_by?: string
+          deleted_by_email?: string | null
+          files?: string[]
+          id?: string
+          parties?: NonNullable<Json>
+          sent_at?: string | null
+          status?: string
+          title?: string
+        }
+        Relationships: []
+      }
+      contract_files: {
+        Row: {
+          bytes: number
+          contract_id: string
+          created_at: string
+          id: string
+          name: string
+          path: string
+          type: string
+          uploaded_by: string
+        }
+        ComputedFields: never
+        Insert: {
+          bytes: number
+          contract_id: string
+          created_at?: string
+          id?: string
+          name: string
+          path: string
+          type?: string
+          uploaded_by?: string
+        }
+        Update: {
+          bytes?: number
+          contract_id?: string
+          created_at?: string
+          id?: string
+          name?: string
+          path?: string
+          type?: string
+          uploaded_by?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "contract_files_contract_id_fkey"
+            columns: ["contract_id"]
+            isOneToOne: false
+            referencedRelation: "contracts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       contract_generations: {
         Row: {
           blueprint_id: string | null
@@ -1623,6 +1705,7 @@ export type Database = {
           fields: NonNullable<Json>
           id: string
           is_company: boolean
+          needs_owner_signature: boolean
           paid_purchase_id: string | null
           reviewer_note: string | null
           sent_at: string | null
@@ -1650,6 +1733,7 @@ export type Database = {
           fields?: NonNullable<Json>
           id?: string
           is_company?: boolean
+          needs_owner_signature?: boolean
           paid_purchase_id?: string | null
           reviewer_note?: string | null
           sent_at?: string | null
@@ -1676,6 +1760,7 @@ export type Database = {
           fields?: NonNullable<Json>
           id?: string
           is_company?: boolean
+          needs_owner_signature?: boolean
           paid_purchase_id?: string | null
           reviewer_note?: string | null
           sent_at?: string | null
@@ -5011,7 +5096,11 @@ export type Database = {
         Returns: undefined
       }
       approve_contract: {
-        Args: { _contract_id: string; _note?: string }
+        Args: {
+          _contract_id: string
+          _note?: string
+          _owner_signature?: string
+        }
         Returns: string
       }
       artist_name_status: { Args: { uid?: string }; Returns: Json }
@@ -5027,7 +5116,15 @@ export type Database = {
       can_issue_ai_certificate: { Args: { _user_id: string }; Returns: boolean }
       can_manage_badges: { Args: { _user_id: string }; Returns: boolean }
       can_manage_staff: { Args: { _user_id: string }; Returns: boolean }
+      can_read_contract_file: {
+        Args: { _contract_id: string }
+        Returns: boolean
+      }
       can_see_billing: { Args: { _user_id: string }; Returns: boolean }
+      can_send_contract_file: {
+        Args: { _contract_id: string }
+        Returns: boolean
+      }
       catalog_lapse_candidates: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -5035,7 +5132,9 @@ export type Database = {
           user_id: string
         }[]
       }
+      contract_is_complete: { Args: { _contract_id: string }; Returns: boolean }
       deal_party: { Args: { deal: string; member: string }; Returns: boolean }
+      delete_contract: { Args: { _contract_id: string }; Returns: undefined }
       fix_contract_party_email: {
         Args: { _email: string; _party_id: string }
         Returns: Json
