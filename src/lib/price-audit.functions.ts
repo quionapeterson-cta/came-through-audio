@@ -6,6 +6,9 @@ import { readCountedPaymentsEnvironment } from "@/lib/payments-env.server";
 import { soldPrices } from "@/lib/price-list";
 import { auditLivePrices, type AuditedPrice, type StripePriceLike } from "@/lib/price-audit";
 import { accountProblem, beatStoreSoldPrices } from "@/lib/beat-store-audit";
+import { beatStoreHealthRows, healthProblems, type BeatStoreHealth } from "@/lib/beat-store-health";
+import { payoutState } from "@/lib/payouts";
+import { STORE_FAILURE_ACTION } from "@/lib/store-failure.server";
 import {
   createBeatStoreStripeClient,
   createStripeClient,
@@ -81,7 +84,118 @@ export type BeatStorePriceAuditResult = {
   checkedAt: string;
   /** Set when the Beat Store's Stripe account itself couldn't be read. */
   error: string | null;
+  /** Whether a beat itself can be bought: the keys, the mode and every producer's account (founder, 2026-12-10). */
+  health: BeatStoreHealth;
+  /** The last refusals the store wrote down, newest first, so a failure is readable after Stripe stops answering. */
+  recentFailures: StoreFailureRow[];
 };
+
+export type StoreFailureRow = {
+  at: string;
+  where: string;
+  code: string;
+  message: string;
+};
+
+/**
+ * The beat side of the check: what the build has, the payment mode the database counts, and each selling producer's
+ * account. Read from settings and rows only, so this part answers even when Stripe itself cannot be reached.
+ */
+async function readBeatStoreHealth(app: "sandbox" | "live"): Promise<BeatStoreHealth> {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const counted = await readCountedPaymentsEnvironment();
+  const { data: beats } = await supabaseAdmin
+    .from("producer_beats" as never)
+    .select("producer_id")
+    .eq("is_published", true)
+    .eq("is_public", true);
+  const tiers = new Map<string, number>();
+  for (const row of (beats ?? []) as { producer_id: string }[]) {
+    tiers.set(row.producer_id, (tiers.get(row.producer_id) ?? 0) + 1);
+  }
+  const ids = [...tiers.keys()];
+  const stores = new Map<string, { type: string; house: boolean }>();
+  const accounts = new Map<string, { state: ReturnType<typeof payoutState>; charges: boolean }>();
+  const names = new Map<string, string>();
+  if (ids.length) {
+    const { data: storeRows } = await supabaseAdmin
+      .from("producer_stores" as never)
+      .select("user_id, producer_type, is_house_owner")
+      .in("user_id", ids);
+    for (const s of (storeRows ?? []) as { user_id: string; producer_type: string; is_house_owner: boolean }[]) {
+      stores.set(s.user_id, { type: s.producer_type, house: !!s.is_house_owner });
+    }
+    const { data: accountRows } = await supabaseAdmin
+      .from("producer_payout_accounts" as never)
+      .select("user_id, details_submitted, payouts_enabled, charges_enabled")
+      .in("user_id", ids);
+    for (const a of (accountRows ?? []) as {
+      user_id: string;
+      details_submitted: boolean;
+      payouts_enabled: boolean;
+      charges_enabled: boolean;
+    }[]) {
+      accounts.set(a.user_id, {
+        state: payoutState(a),
+        charges: !!a.charges_enabled,
+      });
+    }
+    const { data: profileRows } = await supabaseAdmin
+      .from("profiles" as never)
+      .select("id, artist_name, display_name")
+      .in("id", ids);
+    for (const p of (profileRows ?? []) as {
+      id: string;
+      artist_name: string | null;
+      display_name: string | null;
+    }[]) {
+      names.set(p.id, p.artist_name || p.display_name || "unnamed producer");
+    }
+  }
+  const beatStoreKey = !!process.env["STRIPE_BEAT_STORE_SECRET_KEY"]?.trim();
+  const platformAccount = !!process.env["STRIPE_PLATFORM_ACCOUNT_ID"]?.trim();
+  const rows = beatStoreHealthRows({
+    buildsIn: app,
+    counted: counted.read ? counted.env : null,
+    countedReadFailed: !counted.read,
+    beatStoreKey,
+    platformAccount,
+    producers: ids.map((id) => {
+      const account = accounts.get(id);
+      return {
+        name: names.get(id) ?? id,
+        status: stores.get(id)?.type === "label_signed" ? "signed" : "independent",
+        state: account?.state ?? "not_connected",
+        chargesEnabled: account?.charges ?? false,
+        soldTiers: tiers.get(id) ?? 0,
+      };
+    }),
+  });
+  return {
+    rows,
+    problems: healthProblems(rows),
+    checkedAt: new Date().toISOString(),
+    error: null,
+  };
+}
+
+/** The last refusals the store wrote down, newest first. A read that fails says so instead of claiming no failure. */
+async function readStoreFailures(): Promise<StoreFailureRow[]> {
+  try {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data } = await supabaseAdmin
+      .from("billing_actions" as never)
+      .select("created_at, target, reason, error")
+      .eq("action", STORE_FAILURE_ACTION)
+      .order("created_at", { ascending: false })
+      .limit(5);
+    return ((data ?? []) as { created_at: string; target: string; reason: string; error: string | null }[]).map(
+      (r) => ({ at: r.created_at, where: r.target, code: r.reason, message: r.error ?? "" }),
+    );
+  } catch {
+    return [];
+  }
+}
 
 /**
  * The Beat Store's three access passes, checked the way the membership prices are (founder, 2026-12-09): read back with
@@ -95,6 +209,8 @@ export const beatStorePriceAudit = createServerFn({ method: "GET" })
     const app = getPaymentsEnvironment();
     const checkedAt = new Date().toISOString();
     const sold = beatStoreSoldPrices();
+    const health = await readBeatStoreHealth(app);
+    const recentFailures = await readStoreFailures();
     let beatStoreAccount: string | null = null;
     let membershipAccount: string | null = null;
     const notes: string[] = [];
@@ -133,6 +249,8 @@ export const beatStorePriceAudit = createServerFn({ method: "GET" })
         ok: problems.length === 0,
         checkedAt,
         error: null,
+        health,
+        recentFailures,
       };
     } catch (e) {
       const reason = getStripeErrorMessage(e);
@@ -149,6 +267,8 @@ export const beatStorePriceAudit = createServerFn({ method: "GET" })
         ok: false,
         checkedAt,
         error: reason,
+        health,
+        recentFailures,
       };
     }
   });

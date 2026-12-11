@@ -70,6 +70,8 @@ const clean = (value: string) =>
 const PAGE = { width: 612, height: 792 };
 const MARGIN = 48;
 const BOTTOM = 56;
+/** The top of the text area on every page: the brand header sits above it, so a block never starts higher. */
+const TOP = 128;
 
 const ink = (hex: string) => {
   const value = hex.replace("#", "");
@@ -367,13 +369,18 @@ export async function templateToPdfBytes(
       const caption = block.caption.trim() ? wrapText(text(block.caption), regular, 8.5, contentWidth) : [];
       if (picture) {
         const box = block.size === "small" ? contentWidth * 0.3 : block.size === "half" ? contentWidth * 0.5 : contentWidth;
-        // A tall picture at half width used to keep a 320pt cap, so it was far taller than the page and the page break
-        // below only ran after it was drawn (founder, 2026-12-10). The cap is what the page has left, so a picture never
-        // runs off the bottom, and the break is made before the picture is placed.
-        const scale = Math.min(box / picture.width, (y - BOTTOM - 20) / picture.height);
+        // The owner's rule (2026-12-10): a picture is never shrunk to a sliver to fit the room left. It keeps a sensible
+        // minimum height and moves to the next page instead. The minimum is half the room on a full page for a large
+        // picture, and 120pt for half or small ones; the picture is then capped by the full page, never by the gap.
+        const fullRoom = PAGE.height - TOP - BOTTOM - 20;
+        const minimum = Math.min(box === contentWidth ? fullRoom * 0.5 : 120, fullRoom);
+        const scale = Math.min(box / picture.width, fullRoom / picture.height);
         const width = picture.width * scale;
         const height = picture.height * scale;
-        ensure(height + 6 + caption.length * 12);
+        // A picture at or above the minimum moves whole to the next page when the room left is short. A smaller one is
+        // fitted into the room left, because it is short enough to read there.
+        if (height >= minimum && y - height < BOTTOM + 20) newPage();
+        else ensure(height + 6 + caption.length * 12);
         page.drawImage(picture.image, { x: MARGIN, y: y - height, width, height });
         y -= height + 6;
       }

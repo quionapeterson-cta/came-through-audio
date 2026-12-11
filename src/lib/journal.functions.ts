@@ -1136,12 +1136,17 @@ async function beatCheckout(input: {
       status === "success" ? "&session_id={CHECKOUT_SESSION_ID}" : ""
     }`;
   // Which Stripe account takes the charge (founder, 2026-12-10). The house owner's own sale settles to CTA, so it is a
-  // platform charge with everything transferred to the house account. A signed producer's 25% is a destination charge:
+  // platform charge with everything transferred to the house account. A signed producer's sale is a destination charge:
   // the platform takes the card and the application fee, then sends the producer's net to their connected account.
-  // Independents, and the two non-exclusive tiers, stay a direct charge on the producer's own account with no fee.
+  // An independent's sale stays a direct charge on the producer's own account with no fee.
   const houseSale = routing.owner.is_house_owner && routing.split.chargeAccount !== "connect";
-  const destination = routing.split.payoutMode === "settled_connect_split" && routing.split.applicationFeeCents > 0;
+  // A signed producer's sale is always a destination charge, even at 0% (founder, 2026-12-10): its non-exclusive
+  // tiers used a charge on the producer's own account, which needs a secret key that can act for that account. One
+  // direction for every signed sale means one kind of key, and the account check in Admin can say if it is missing.
+  const destination = routing.split.payoutMode === "settled_connect_split";
   const platformCharge = houseSale || destination;
+  // A refusal is logged with its Stripe reason before it reaches the buyer, so Admin's Beat Store check can say why a
+  // purchase failed instead of leaving staff to guess (founder, 2026-12-10).
   const session = await stripe.checkout.sessions.create({
     mode: "payment",
     line_items: [
@@ -1190,7 +1195,11 @@ async function beatCheckout(input: {
           }
         : {}),
     },
-  }, platformCharge ? undefined : { stripeAccount: producerAccount.stripe_account_id });
+  }, platformCharge ? undefined : { stripeAccount: producerAccount.stripe_account_id }).catch(async (error: unknown) => {
+    const { logStoreFailure } = await import("@/lib/store-failure.server");
+    await logStoreFailure(client, error, "beat checkout session");
+    throw error;
+  });
   if (!session.url) throw new Error("Stripe didn't return a checkout link.");
   await client
     .from("beat_orders")

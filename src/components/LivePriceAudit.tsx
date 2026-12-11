@@ -1,7 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, CheckCircle2, RefreshCw, Receipt } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { beatStorePriceAudit, livePriceAudit } from "@/lib/price-audit.functions";
+import {
+  beatStorePriceAudit,
+  livePriceAudit,
+  type BeatStorePriceAuditResult,
+} from "@/lib/price-audit.functions";
 
 /** The one query both the Admin-wide alert and the Price List panel read, so opening the tab never re-checks Stripe. */
 const useLivePriceAudit = () =>
@@ -75,13 +79,15 @@ export function BeatStorePriceAudit() {
     <section className="rounded-2xl border border-border bg-card p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h3 className="text-lg font-bold">Beat Store pass prices</h3>
+          <h3 className="text-lg font-bold">Beat Store</h3>
           <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
-            The Monthly, Yearly and Lifetime access passes, read back with the Beat Store&apos;s own
-            Stripe key and matched against the published amount. Each one must exist, be active, be
-            in USD, be the billing type below, and charge exactly this amount. The key must also
-            read the same Stripe account as membership billing, or a pass subscription cannot be
-            recorded when it is paid.
+            Everything the store needs to take money (founder, 2026-12-10). The Monthly, Yearly and Lifetime
+            access passes are read back from Stripe and matched against the published amount: each
+            one must exist, be active, be in USD, be the billing type below, and charge exactly
+            this amount. The Beat Store&apos;s own key must also read the same Stripe account as
+            membership billing, or a pass subscription cannot be recorded when it is paid. Below
+            that, every key, the payment mode and every selling producer&apos;s account are checked,
+            because a beat sale needs all three.
           </p>
         </div>
         <Button
@@ -197,7 +203,106 @@ export function BeatStorePriceAudit() {
           account: <code>{d.membershipAccount ?? "not read"}</code>
         </p>
       )}
+
+      <BeatStoreHealthPanel health={d?.health} failures={d?.recentFailures} />
     </section>
+  );
+}
+
+/**
+ * The beat side of the store's check (founder, 2026-12-10): a pass is a key on the Beat Store account, but a beat is a
+ * charge that also needs the right key for this build, a payment mode the database counts, CTA's own account for the
+ * house owner, and a finished Stripe account for every producer on sale. Each row says what fails at Buy, so staff fix
+ * one row instead of reading a buyer's screenshot.
+ */
+function BeatStoreHealthPanel({
+  health,
+  failures,
+}: {
+  health: BeatStorePriceAuditResult["health"] | undefined;
+  failures: BeatStorePriceAuditResult["recentFailures"] | undefined;
+}) {
+  if (!health) return null;
+  return (
+    <div className="mt-6 border-t border-border pt-4">
+      <h4 className="font-bold">Can a beat be bought?</h4>
+      <p className="mt-1 max-w-3xl text-xs text-muted-foreground">
+        Each row must be right or the beat is refused at Buy. This part reads settings and rows
+        only, so it answers even when Stripe does not.
+      </p>
+      {health.problems.length === 0 ? (
+        <div className="mt-3 flex items-start gap-2 rounded-xl border border-emerald-600/40 bg-emerald-600/5 p-3 text-sm">
+          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+          <p>
+            <strong>Every beat on sale can be bought.</strong> The key, the payment mode, CTA&apos;s
+            account and each producer&apos;s account are right. Checked{" "}
+            {new Date(health.checkedAt).toLocaleString()}.
+          </p>
+        </div>
+      ) : (
+        <div
+          role="alert"
+          className="mt-3 rounded-xl border-2 border-destructive bg-destructive/10 p-4 text-sm"
+        >
+          <p className="flex items-center gap-2 font-bold text-destructive">
+            <AlertTriangle className="h-5 w-5" />
+            {health.problems.length} beat store {health.problems.length === 1 ? "problem" : "problems"}: the beat is
+            refused at Buy wherever one applies.
+          </p>
+          <ul className="mt-2 list-disc space-y-1 pl-6">
+            {health.problems.map((p) => (
+              <li key={p}>{p}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <div className="mt-4 overflow-x-auto rounded-xl border border-border">
+        <table className="w-full text-sm">
+          <thead className="bg-muted text-left">
+            <tr>
+              <th className="px-3 py-2 font-semibold">Item</th>
+              <th className="px-3 py-2 font-semibold">Must be</th>
+              <th className="px-3 py-2 font-semibold">Found</th>
+              <th className="px-3 py-2 font-semibold">If it is not</th>
+              <th className="px-3 py-2 font-semibold">Result</th>
+            </tr>
+          </thead>
+          <tbody>
+            {health.rows.map((row) => (
+              <tr key={row.item} className="border-t border-border align-top">
+                <td className="px-3 py-2 font-semibold">{row.item}</td>
+                <td className="px-3 py-2 text-muted-foreground">{row.must}</td>
+                <td className="px-3 py-2">{row.found}</td>
+                <td className="px-3 py-2 text-muted-foreground">{row.effect}</td>
+                <td
+                  className={`px-3 py-2 whitespace-nowrap ${row.problem ? "font-semibold text-destructive" : "text-emerald-600"}`}
+                >
+                  {row.problem ? "Fails at Buy" : "OK"}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <h4 className="mt-5 font-bold">Last refused purchases</h4>
+      {!failures?.length ? (
+        <p className="mt-1 text-xs text-muted-foreground">
+          None written down since this check was added. A refused beat payment writes its Stripe
+          code and message here.
+        </p>
+      ) : (
+        <ul className="mt-2 space-y-1 text-sm">
+          {failures.map((f) => (
+            <li key={`${f.at}-${f.where}`} className="rounded-lg border border-border p-2">
+              <span className="font-semibold text-destructive">{f.code}</span> at {f.where} ·{" "}
+              {new Date(f.at).toLocaleString()}
+              <br />
+              <span className="text-muted-foreground">{f.message}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 
