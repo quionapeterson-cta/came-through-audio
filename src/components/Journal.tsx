@@ -212,6 +212,8 @@ export function Journal({
     onHubChange?.(hub);
   }, [hub]); // eslint-disable-line react-hooks/exhaustive-deps
   const [loading, setLoading] = useState(true);
+  /** Why the book did not open, so the tab says it instead of leaving a blank space. */
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [songId, setSongId] = useState<string | null>(null);
   // A beat's own page deep-links into the store, so the CTA opens that beat rather than the top of the list.
   const [focusBeatId, setFocusBeatId] = useState<string | null>(null);
@@ -313,7 +315,21 @@ export function Journal({
   const loadCover = async () => {
     const next = await fnCover({ data: { artistName: artistName || undefined } });
     setCover(next);
+    setLoadError(null);
     return next;
+  };
+
+  /** The whole first read again, so a failed one can be tried without reloading the page. */
+  const load = async () => {
+    setLoading(true);
+    setLoadError(null);
+    try {
+      await loadCover();
+    } catch (error) {
+      setLoadError(error instanceof Error ? error.message : "Couldn't open the journal.");
+    } finally {
+      setLoading(false);
+    }
   };
 
   const openSong = async (id: string) => {
@@ -405,6 +421,7 @@ export function Journal({
           }
         }
       } catch (error) {
+        setLoadError(error instanceof Error ? error.message : "Couldn't load the journal.");
         toast.error(error instanceof Error ? error.message : "Couldn't load the journal.");
       } finally {
         setLoading(false);
@@ -412,14 +429,11 @@ export function Journal({
     })();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (loading && !cover) {
-    return (
-      <div className="flex min-h-[40vh] items-center justify-center text-muted-foreground">
-        <Loader2 className="mr-2 h-5 w-5 animate-spin" /> Opening the journal…
-      </div>
-    );
-  }
-  if (!cover) return null;
+  // A slow read says so, with the page's own shape underneath: the tab used to draw nothing but empty space while the
+  // book loaded, which looked exactly like a broken Studio (founder, 2026-12-11).
+  if (loading && !cover) return <StudioLoading what="Opening the journal…" />;
+  // A read that failed says so and offers the retry; it used to return nothing at all after one toast had faded.
+  if (!cover) return <StudioFailed message={loadError} onRetry={() => void load()} />;
 
   if (page) {
     return (
@@ -573,6 +587,54 @@ export function Journal({
       ) : (
         <BeatHub userId={userId} focusBeatId={focusBeatId} />
       )}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ loading
+
+/**
+ * The Studio while its book loads, or after the load failed: a named state with the tab's own shape, so a slow read is
+ * never mistaken for an empty or broken Studio (founder, 2026-12-11). A failure gets the words and one button to try again.
+ */
+function StudioLoading({ what }: { what: string }) {
+  return (
+    <div className="space-y-4" role="status" aria-live="polite">
+      <div className="flex flex-wrap gap-2">
+        {["Journal", "Producer deals", "Pick a Beat"].map((room) => (
+          <div
+            key={room}
+            className="h-8 w-28 animate-pulse rounded-md border border-border bg-muted"
+            aria-hidden
+          />
+        ))}
+      </div>
+      <div className="rounded-xl border border-border bg-card p-5">
+        <p className="flex items-center gap-2 text-sm font-semibold">
+          <Loader2 className="h-4 w-4 animate-spin" /> {what}
+        </p>
+        <p className="mt-1 text-xs text-muted-foreground">Your songs are safe. This can take a few seconds.</p>
+      </div>
+      <div className="space-y-2" aria-hidden>
+        {[0, 1, 2].map((row) => (
+          <div key={row} className="h-16 animate-pulse rounded-xl border border-border bg-muted/60" />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** The Studio when its first read failed: the reason, and the one action that can fix it. */
+function StudioFailed({ message, onRetry }: { message: string | null; onRetry: () => void }) {
+  return (
+    <div className="rounded-xl border border-border bg-card p-6 text-center" role="alert">
+      <h3 className="text-base font-bold">CTA Studio didn&rsquo;t open</h3>
+      <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">
+        {message || "Your songs are safe. The Studio could not read them just now."}
+      </p>
+      <Button size="sm" className="mt-3" onClick={onRetry}>
+        Try again
+      </Button>
     </div>
   );
 }

@@ -355,6 +355,9 @@ export async function ensureBook(
 
 type Access = "owner" | "edit" | "view" | "none";
 
+/** The most rows one book read asks for: every page of the book, not the database's own default page. */
+const PAGE_ROWS = 1000;
+
 async function accessTo(
   db: Db,
   songId: string,
@@ -438,11 +441,14 @@ function summary(
 export async function readCover(db: Db, userId: string, artistName?: string): Promise<CoverView> {
   const book = await ensureBook(db, userId, artistName);
   const ownerName = await displayName(db, userId);
+  // Every page the book holds. A read without a limit stops at the database's own page size (1000 rows, and a smaller
+  // default where it is set), so a full book would lose its oldest pages with no word (founder, 2026-12-11).
   const { data: ownedRows } = await db
     .from("journal_songs")
     .select("*")
     .eq("book_id", book.id)
-    .order("updated_at", { ascending: false });
+    .order("updated_at", { ascending: false })
+    .limit(PAGE_ROWS);
   const owned = (ownedRows ?? []) as JournalSong[];
 
   const { data: invites } = await db
@@ -480,7 +486,8 @@ export async function readCover(db: Db, userId: string, artistName?: string): Pr
     .from("journal_stickers")
     .select("*")
     .eq("book_id", book.id)
-    .order("created_at");
+    .order("created_at")
+    .limit(PAGE_ROWS);
   const stickers = ((stickerRows ?? []) as JournalStickerRow[]).map((s) => ({
     id: s.id,
     stickerAsset: s.sticker_asset,
