@@ -2629,6 +2629,12 @@ function ContractEditor({
     text: true,
   });
   const [showMissing, setShowMissing] = useState(false);
+  /**
+   * What a finished signing did. The toast lives under a phone's on-screen keyboard, and the accordion it sat in can stay
+   * open, so the failure was a flash nobody could read and a success looked like nothing happened (founder, 2026-12-11).
+   * It stays on the page, above the Sign button, until the next click clears it.
+   */
+  const [signNote, setSignNote] = useState<{ ok: boolean; text: string } | null>(null);
   const goTo = (m: Missing) => {
     setShowMissing(false);
     setSections((x) => ({ ...x, [m.section]: true }));
@@ -2818,6 +2824,7 @@ function ContractEditor({
     const saved = await save(true);
     if (!saved?.id) return;
     setBusy(true);
+    setSignNote(null);
     try {
       // The approver's own click: the wording as it stands is what gets hashed and sent (founder, 2026-11-16).
       if (saved.status === "pending_approval" && canApprove) {
@@ -2828,7 +2835,7 @@ function ContractEditor({
         setTyped("");
         const fresh = await getContract(saved.id);
         if (fresh) setC(fresh);
-        toast.success("Approved. Signing is open and the signers can be emailed.");
+        setSignNote({ ok: true, text: "Approved. Signing is open and the signers can be emailed." });
         return;
       }
       // A lead's company agreement stops at the approver: locking and signing happen there, not here (founder, 2026-11-16).
@@ -2838,24 +2845,47 @@ function ContractEditor({
         setTyped("");
         const fresh = await getContract(saved.id);
         if (fresh) setC(fresh);
-        toast.success("Submitted for Super Admin approval. Signing unlocks once it is approved.");
+        setSignNote({
+          ok: true,
+          text: "Submitted for Super Admin approval. Signing unlocks once it is approved.",
+        });
         return;
       }
       await sendContract(saved.id);
-      const me = signsHere ? saved.parties.find((p) => p.isOwner) : undefined;
-      if (me?.id) await signContract(me.id, typed);
-      remember(c.fields);
-      setTyped("");
-      const fresh = await getContract(saved.id);
-      if (fresh) setC(fresh);
-      toast.success(
-        me
-          ? "Signed. Now send it to the others."
-          : owner
+      // Only a draft locks and signs in one click. A sent agreement is signed from its own line in Parties, where the
+      // typed-name check runs first (founder, 2026-12-11): sending again is a no-op that returns, and signing the company
+      // line from here was refused by the database with "The company signs this agreement when it is approved."
+      const me = saved.status === "draft" && signsHere ? saved.parties.find((p) => p.isOwner) : undefined;
+      if (me?.id) {
+        if (typed.trim().toLowerCase() !== (me.legalName ?? "").trim().toLowerCase()) {
+          setSignNote({
+            ok: false,
+            text: `Locked. Type your legal name exactly as listed on your line (${me.legalName || "add it in Parties"}), then press Sign.`,
+          });
+        } else {
+          await signContract(me.id, typed);
+          remember(c.fields);
+          setTyped("");
+          const fresh = await getContract(saved.id);
+          if (fresh) setC(fresh);
+          setSignNote({ ok: true, text: "Signed. Now send it to the others." });
+          return;
+        }
+      } else {
+        remember(c.fields);
+        setTyped("");
+        const fresh = await getContract(saved.id);
+        if (fresh) setC(fresh);
+        setSignNote({
+          ok: true,
+          text: owner
             ? `Locked. Send it, then sign from the email sent to ${owner.email}.`
             : "Locked. Now send it for signature.",
-      );
+        });
+        return;
+      }
     } catch (e) {
+      setSignNote({ ok: false, text: e instanceof Error ? e.message : "Could not sign the contract." });
       toast.error(e instanceof Error ? e.message : "Could not sign the contract.");
       await refresh();
     } finally {
@@ -3483,6 +3513,14 @@ function ContractEditor({
               ) : (
                 <p className="text-sm text-muted-foreground">
                   You're not signing this one. Lock it, then send it to everyone who signs.
+                </p>
+              )}
+              {signNote && (
+                <p
+                  role={signNote.ok ? "status" : "alert"}
+                  className={`mt-3 rounded-xl border p-3 text-sm ${signNote.ok ? "border-emerald-600/40 bg-emerald-600/5" : "border-destructive bg-destructive/10 font-semibold text-destructive"}`}
+                >
+                  {signNote.text}
                 </p>
               )}
               <div className="mt-4 flex flex-wrap gap-3">
