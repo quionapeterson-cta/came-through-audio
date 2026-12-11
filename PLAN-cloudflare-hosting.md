@@ -338,6 +338,36 @@ JWT secret, not the anon key.
 **Note 1, SESSION_SECRET:** it signs the pre-launch gate, company signing links and invite opt-out links. A new value means everyone types the passcode again, and company signing links already sent stop working (just click Resend on those).
 **Note 2:** nothing else uses Lovable after the move. The AI draft-date scan was removed on 2026-10-23 (artists can type their draft dates as an optional note instead).
 
+## Deploy notes: set the Supabase secrets before the first deploy (2026-12-11)
+
+**`SUPABASE_PUBLISHABLE_KEY` and `SUPABASE_URL` must be Worker secrets before the app goes live.** The Worker's auth
+check reads both from its own runtime environment (`publicKey()` in `src/integrations/supabase/auth-middleware.ts`).
+Without them every signed-in page answers "Something went wrong on our end" and CTA Studio does not open. The build
+writes them into `.env.production.local`, but the build cannot read the Worker's secrets, so the two places must be set
+one after the other.
+
+**What happened on 2026-12-11:** the Worker had `SUPABASE_SERVICE_ROLE_KEY` and `SUPABASE_URL`, but not
+`SUPABASE_PUBLISHABLE_KEY`. CTA Studio failed to open with only that one error line. No build step reported it, because
+the build never sees it. Both secrets are set now (the publishable `sb_publishable_…` key and the project URL, the same
+values as `.env.production.local`).
+
+Before every deploy, run this and check the two names are listed:
+
+```sh
+npx wrangler secret list --name came-through-audio
+```
+
+If one is missing, add it. Wrangler reads the value from stdin, so this does not put the key in a file or in a log:
+
+```sh
+npx wrangler secret put SUPABASE_PUBLISHABLE_KEY --name came-through-audio
+npx wrangler secret put SUPABASE_URL --name came-through-audio
+```
+
+A new secret becomes a new Worker version, so the next `wrangler deploy` carries it. Never put the value of a secret in
+a commit, a command line, a log or this document. A missing secret shows the member's message only; the variable name
+is in the Worker log under `[Supabase] Missing server environment variable(s): …`.
+
 ## Steps
 1. **Create the Worker.** Cloudflare dashboard (free account) → Workers & Pages → Create → **Import a repository** → GitHub → `came-through-audio`.
    - Build command: `npm run build` · Deploy command: `npx wrangler deploy` · Root directory: `/`.

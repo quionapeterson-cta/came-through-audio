@@ -1199,6 +1199,14 @@ rules keep it consistent as features are added.
 - Downloads keep the `.pdf` name the member expects (`signedFileName`), and a document with no changes comes back byte
   for byte, so an untouched upload is never recompressed.
 
+## Deploy: The Supabase Secrets Come First (always follow)
+
+- **`SUPABASE_PUBLISHABLE_KEY` and `SUPABASE_URL` must be Worker secrets before a deploy goes live** (2026-12-11): the
+  auth middleware reads them from the Worker's runtime environment only, and the build cannot see the Worker's secrets.
+  With either one missing, every signed-in page says "Something went wrong on our end" and CTA Studio never opens. Run
+  `npx wrangler secret list --name came-through-audio` before the deploy and check both names. Full steps:
+  "Deploy notes" in `PLAN-cloudflare-hosting.md`. Never write a secret value into a commit, a command line or a log.
+
 ## Deploy Size & Old Deployments (always follow)
 
 - A build must not ship badge art. `scripts/prune-served-art.mjs` runs from `npm run build` and drops `icons/` from
