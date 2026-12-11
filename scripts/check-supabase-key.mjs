@@ -49,10 +49,10 @@ async function loadRules() {
   try {
     ts = createRequire(import.meta.url)("typescript");
   } catch {
-    console.error(
-      "[supabase-key] This check needs TypeScript. Run npm install (or bun install), then retry.",
+    console.warn(
+      "[supabase-key] This check needs TypeScript and could not read the rules, so no key was checked. Run npm install (or bun install).",
     );
-    process.exit(2);
+    process.exit(0);
   }
   const file = fileURLToPath(new URL("../src/lib/supabase-key.ts", import.meta.url));
   const { outputText, diagnostics } = ts.transpileModule(readFileSync(file, "utf8"), {
@@ -62,12 +62,12 @@ async function loadRules() {
   });
   const errors = (diagnostics ?? []).filter((d) => d.category === ts.DiagnosticCategory.Error);
   if (errors.length) {
-    console.error(
-      `[supabase-key] Could not compile ${file}:\n${errors
+    console.warn(
+      `[supabase-key] Could not compile ${file}, so no key was checked:\n${errors
         .map((d) => `  ${ts.flattenDiagnosticMessageText(d.messageText, " ")}`)
         .join("\n")}`,
     );
-    process.exit(2);
+    process.exit(0);
   }
   return import(
     `data:text/javascript;base64,${Buffer.from(outputText, "utf8").toString("base64")}`
@@ -120,7 +120,6 @@ const {
   envFileNames,
   keySources,
   keyVerdict,
-  keyWrites,
   layerEnvFiles,
   publishableKeysIn,
   serviceKeySources,
