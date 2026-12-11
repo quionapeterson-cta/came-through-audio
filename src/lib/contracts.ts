@@ -38,6 +38,11 @@ export type Contract = {
   parties: ContractParty[];
   /** Came Through Audio, LLC's own agreement (Admin → Company Contracts), kept out of the founder's personal vault. */
   isCompany?: boolean;
+  /**
+   * Company agreements only: true = the founder's own line is signed too; false = recipients only, and that line is
+   * never required (founder, 2026-12-11). Absent on old agreements, which stay as they were.
+   */
+  needsOwnerSignature?: boolean | null;
   /** A $3.99 generated contract: editable and sendable on any plan (set only by the payment webhook). */
   paid?: boolean;
   /** Which Branding Kit the contract uses; blank = the first kit. */
@@ -135,6 +140,7 @@ type ContractRow = {
   completed_at: string | null;
   updated_at: string;
   is_company?: boolean;
+  needs_owner_signature?: boolean | null;
   paid_purchase_id?: string | null;
   brand_kit_id?: string | null;
   submitted_at?: string | null;
@@ -162,6 +168,7 @@ function fromRow(r: ContractRow): Contract {
     completedAt: r.completed_at,
     updatedAt: r.updated_at,
     isCompany: !!r.is_company,
+    needsOwnerSignature: r.needs_owner_signature ?? null,
     paid: !!r.paid_purchase_id,
     brandKitId: r.brand_kit_id ?? null,
     submittedAt: r.submitted_at ?? null,
@@ -226,16 +233,18 @@ export async function saveContract(c: Contract): Promise<Contract> {
       : {}),
   };
   let id = c.id;
+  // The founder's choice on a company agreement goes with the draft. A database without the column still saves.
+  const choice = c.isCompany ? { needs_owner_signature: !!c.needsOwnerSignature } : {};
   if (id) {
     const { error } = await supabase
       .from("contracts" as never)
-      .update({ ...row, updated_at: new Date().toISOString() } as never)
+      .update({ ...row, ...choice, updated_at: new Date().toISOString() } as never)
       .eq("id", id);
     if (error) throw callError(error);
   } else {
     const { data, error } = await supabase
       .from("contracts" as never)
-      .insert((c.isCompany ? { ...row, is_company: true } : row) as never)
+      .insert((c.isCompany ? { ...row, ...choice, is_company: true } : row) as never)
       .select("id")
       .single();
     if (error)
@@ -326,6 +335,7 @@ export function callError(e: unknown): Error {
  */
 
 export async function approveContract(id: string, note?: string, ownerSignature?: string) {
+  // `needs_owner_signature` is read in the database (Sign refuses a needed signature that was not typed).
   const { error } = await supabase.rpc(
     "approve_contract" as never,
     {
@@ -422,6 +432,14 @@ export async function getContractInvite(partyId: string): Promise<ContractInvite
   );
   if (error) throw callError(error);
   return data as unknown as ContractInvite | null;
+}
+
+/**
+ * Whether the founder's line on a company agreement must be signed for the agreement to be finished (founder,
+ * 2026-12-11). "Recipients only" is the default, and an old agreement (no choice stored) keeps today's rule.
+ */
+export function ownerSignatureNeeded(c: { isCompany?: boolean; needsOwnerSignature?: boolean | null }): boolean {
+  return !!c.isCompany && !!c.needsOwnerSignature;
 }
 
 /**

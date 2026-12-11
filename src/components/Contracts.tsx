@@ -350,7 +350,7 @@ export function Contracts({
         ...emptyParty(role, i === 0),
         legalName: draft?.parties[role] ?? (company && i === 0 ? COMPANY_SIGNER_NAME : ""),
       })),
-      ...(company && { isCompany: true }),
+      ...(company && { isCompany: true as const, needsOwnerSignature: false }),
     });
   };
 
@@ -378,7 +378,7 @@ export function Contracts({
         { ...emptyParty("Company", true), legalName: company ? COMPANY_SIGNER_NAME : "" },
         emptyParty("Recipient"),
       ],
-      ...(company && { isCompany: true }),
+      ...(company && { isCompany: true as const, needsOwnerSignature: false }),
       // A company agreement always has a line for the company to sign on, even when the template only drew one for
       // the participant (founder, 2026-12-01).
       blocks: company
@@ -2403,6 +2403,11 @@ function ContractRow({
         <Badge variant="outline" className={STATUS[c.status].className}>
           {STATUS[c.status].label}
         </Badge>
+        {c.isCompany && (
+          <Badge variant="outline" title="You chose this when you sent it">
+            {c.needsOwnerSignature ? "Needs my signature" : "Recipients only"}
+          </Badge>
+        )}
         {workbench && c.id && (
           <Button
             size="sm"
@@ -2612,6 +2617,13 @@ function ContractEditor({
       !account.email ||
       owner.email.trim().toLowerCase() === account.email.toLowerCase());
   const others = c.parties.filter((p) => !p.isOwner || !signsHere);
+  /**
+   * Your line is signed on this company agreement only when you said so (founder, 2026-12-11: "needs my signature" or
+   * "recipients only", chosen on each one). "Recipients only" locks and sends in one click and leaves your line open,
+   * which the agreement never waits on. An old agreement with no choice keeps today's behaviour.
+   */
+  const needsMine = !!c.isCompany && !!c.needsOwnerSignature;
+  const signsMine = !!c.isCompany && signsHere && needsMine;
   /** What still holds back signing: required details, and each party's legal name and email. Shown only when signing. */
   const missing: Missing[] = draft
     ? [
@@ -2843,7 +2855,8 @@ function ContractEditor({
       return;
     }
     // A person signing here types their own name. The approver's name is asked for in this same box and kept below.
-    const typedHere = typed.trim();
+    // On a company agreement that needs only the recipients, your line is not signed, so the box is not asked for.
+    const typedHere = needsMine || !c.isCompany ? typed.trim() : "";
     if (
       typedHere &&
       typedHere.toLowerCase() !== owner?.legalName.trim().toLowerCase()
@@ -2862,7 +2875,13 @@ function ContractEditor({
       // Admin's own company draft takes this path too: the database sends their agreements directly, never for approval
       // by them (founder, 2026-12-11 — the Sign button called the lead's submit step and was refused).
       if ((canApprove && saved.isCompany) || (saved.status === "pending_approval" && canApprove)) {
-        const typedNow = ownerSignature();
+        // The saved row says whether this agreement needs your signature; it may have come from the database, not here.
+        const mine = !!saved.isCompany && !!saved.needsOwnerSignature;
+        if (mine && !typed.trim()) {
+          setSignNote({ ok: false, text: "This agreement needs your signature. Type your legal name, then press Sign." });
+          return;
+        }
+        const typedNow = mine ? ownerSignature() : undefined;
         if (typedNow === undefined && typed.trim()) return;
         await approveContract(saved.id, "", typedNow);
         remember(c.fields);
@@ -2872,8 +2891,8 @@ function ContractEditor({
         setSignNote({
           ok: true,
           text: typedNow
-            ? "Approved and signed. Signing is open and the signers can be emailed."
-            : "Approved and locked. Signing is open. The signers can be emailed; the company line stays open until it signs.",
+            ? "Locked and signed. Signing is open for the recipients, and they can be emailed."
+            : "Locked and sent. Signing is open for the recipients; this agreement does not need your signature.",
         });
         return;
       }
@@ -2881,7 +2900,12 @@ function ContractEditor({
       // are applied, and then a Super Admin was sent down a lead's path (founder, 2026-12-11).
       const amApprover = canApprove || (await supabase.rpc("has_role" as never, { _user_id: userId, _role: "super_admin" } as never)).data === true;
       if (amApprover && saved.isCompany) {
-        const typedNow = ownerSignature();
+        const mine = !!saved.needsOwnerSignature;
+        if (mine && !typed.trim()) {
+          setSignNote({ ok: false, text: "This agreement needs your signature. Type your legal name, then press Sign." });
+          return;
+        }
+        const typedNow = mine ? ownerSignature() : undefined;
         if (typedNow === undefined && typed.trim()) return;
         await approveContract(saved.id, "", typedNow);
         remember(c.fields);
@@ -2891,8 +2915,8 @@ function ContractEditor({
         setSignNote({
           ok: true,
           text: typedNow
-            ? "Approved and signed. Signing is open and the signers can be emailed."
-            : "Approved and locked. Signing is open. The signers can be emailed; the company line stays open until it signs.",
+            ? "Locked and signed. Signing is open for the recipients, and they can be emailed."
+            : "Locked and sent. Signing is open for the recipients; this agreement does not need your signature.",
         });
         return;
       }
@@ -2911,8 +2935,11 @@ function ContractEditor({
       }
       // The name is compared before anything is locked, so a wrong name never leaves a locked agreement behind
       // (founder, 2026-12-11). The company's line can be signed here too: the database lets the founder sign it.
+      // A company agreement chooses whether your line is signed at all (founder, 2026-12-11).
       const me =
-        saved.status === "draft" && signsHere ? saved.parties.find((p) => p.isOwner) : undefined;
+        saved.status === "draft" && signsHere && (saved.isCompany ? needsMine : true)
+          ? saved.parties.find((p) => p.isOwner)
+          : undefined;
       if (me?.id && typed.trim().toLowerCase() !== (me.legalName ?? "").trim().toLowerCase()) {
         setSignNote({
           ok: false,
@@ -3515,6 +3542,60 @@ function ContractEditor({
                   Add party
                 </Button>
               </div>
+              {/* Company agreements: the founder chooses, on each one, whether her line is signed (founder, 2026-12-11). */}
+              {c.isCompany && needsMine !== null && !!owner && (
+                <fieldset
+                  id="company-choice"
+                  className="mt-4 rounded-xl border border-border p-4"
+                  disabled={!draft && !(c.status === "pending_approval" && canApprove)}
+                >
+                  <legend className="px-1 text-sm font-semibold">My signature</legend>
+                  <p className="mb-3 text-xs text-muted-foreground">
+                    Your line stays on the agreement either way. Choose whether it is signed.
+                  </p>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <label
+                      className={`flex cursor-pointer items-start gap-2 rounded-lg border p-3 text-sm ${!needsMine ? "border-primary bg-primary/5" : "border-border"}`}
+                    >
+                      <input
+                        type="radio"
+                        name="owner-signature"
+                        className="mt-1 accent-[var(--primary)]"
+                        checked={!needsMine}
+                        onChange={() => setC({ ...c, needsOwnerSignature: false })}
+                      />
+                      <span>
+                        <span className="block font-semibold">Recipients only</span>
+                        <span className="block text-xs text-muted-foreground">
+                          You lock and send in one click. Your line is never required.
+                        </span>
+                      </span>
+                    </label>
+                    <label
+                      className={`flex cursor-pointer items-start gap-2 rounded-lg border p-3 text-sm ${needsMine ? "border-primary bg-primary/5" : "border-border"}`}
+                    >
+                      <input
+                        type="radio"
+                        name="owner-signature"
+                        className="mt-1 accent-[var(--primary)]"
+                        checked={needsMine}
+                        onChange={() => setC({ ...c, needsOwnerSignature: true })}
+                      />
+                      <span>
+                        <span className="block font-semibold">Needs my signature</span>
+                        <span className="block text-xs text-muted-foreground">
+                          You lock and sign in one click. Your name is asked for before it sends.
+                        </span>
+                      </span>
+                    </label>
+                  </div>
+                  {!draft && !(c.status === "pending_approval" && canApprove) && (
+                    <p className="mt-2 text-xs text-muted-foreground">
+                      The choice is made on a draft. Once it is sent, it is part of the agreement.
+                    </p>
+                  )}
+                </fieldset>
+              )}
             </Step>
 
             {/* Step 4 is the signature (founder, 2026-11-07): it sits after Who's signing, the last step before it goes out. */}
@@ -3532,6 +3613,11 @@ function ContractEditor({
                     {owner.email || "your department address"}
                   </span>{" "}
                   once it's locked and sent.
+                </p>
+              ) : owner && c.isCompany && canApprove && !needsMine ? (
+                <p className="text-sm text-muted-foreground">
+                  <span className="font-semibold text-foreground">Recipients only.</span> Your line stays open
+                  and is not required. Sign locks the wording and sends it to the recipients in one click.
                 </p>
               ) : owner ? (
                 c.isCompany ? (
@@ -3600,7 +3686,9 @@ function ContractEditor({
                     <FileSignature className="h-4 w-4" />
                   )}
                   {c.status === "pending_approval" && canApprove
-                    ? "Approve & send"
+                    ? needsMine
+                      ? "Approve & sign"
+                      : "Approve & send"
                     : signsHere
                       ? "Sign"
                       : c.isCompany && !canApprove
@@ -3631,7 +3719,11 @@ function ContractEditor({
               <p className="mt-2 text-xs text-muted-foreground">
                 {c.isCompany && !canApprove
                   ? "A Super Admin approves this before anyone is asked to sign. Nothing is emailed to the signers until then; approving is what locks the wording and records its fingerprint."
-                  : "Signing locks the wording and records its fingerprint, so nobody can change it after you sign. You'll send it to the others next."}
+                  : c.isCompany && canApprove
+                    ? needsMine
+                      ? "Sign locks the wording, records your signature and opens it for the recipients, in one click. The fingerprint is recorded, so nobody can change it after that."
+                      : "Sign locks the wording, records its fingerprint and opens it for the recipients, in one click. Your line is not required on this agreement."
+                    : "Signing locks the wording and records its fingerprint, so nobody can change it after you sign. You'll send it to the others next."}
               </p>
             </Step>
           </>

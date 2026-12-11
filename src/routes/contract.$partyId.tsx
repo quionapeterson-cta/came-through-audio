@@ -228,7 +228,12 @@ function ContractView({
               <span className="text-sm text-muted-foreground">{p.role}</span>
             </span>
             <span className="text-sm text-muted-foreground">
-              {p.signed_at ? `Signed ${new Date(p.signed_at).toLocaleDateString()}` : "Waiting"}
+              {p.signed_at
+                ? `Signed ${new Date(p.signed_at).toLocaleDateString()}`
+                : p.is_owner
+                  ? // A company line left unsignable here never holds the agreement back (founder, 2026-12-11).
+                    "Not required"
+                  : "Waiting"}
             </span>
           </div>
         ))}
