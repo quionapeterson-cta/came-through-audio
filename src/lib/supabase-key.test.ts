@@ -17,10 +17,14 @@ import {
   SERVER_KEY_VAR,
   SERVICE_KEY_VAR,
   serviceKeyKind,
+  serverWrites,
   serviceKeySources,
   settingsUrl,
+  sourceUrl,
+  URL_VAR,
   withEnvValue,
   type KeySource,
+  type KeySources,
   type KeyVerdict,
 } from "./supabase-key";
 
@@ -221,6 +225,7 @@ describe("keyWrites", () => {
     const choice = chooseShippedKey(sources, verdicts(answers));
     expect(keyWrites(sources, verdicts(answers), choice, override)).toEqual([
       { file: override, name: CLIENT_KEY_VAR, key: LIVE, kind: "override" },
+      { file: override, name: SERVER_KEY_VAR, key: LIVE, kind: "override" },
     ]);
   });
 
@@ -243,6 +248,7 @@ describe("keyWrites", () => {
     const choice = chooseShippedKey(sources, verdicts(answers));
     expect(keyWrites(sources, verdicts(answers), choice, override)).toEqual([
       { file: ".env", name: SERVER_KEY_VAR, key: LIVE, kind: "repair" },
+      { file: override, name: SERVER_KEY_VAR, key: LIVE, kind: "override" },
     ]);
   });
 
@@ -252,6 +258,7 @@ describe("keyWrites", () => {
     const choice = chooseShippedKey(sources, verdicts(answers));
     expect(keyWrites(sources, verdicts(answers), choice, override)).toEqual([
       { file: override, name: CLIENT_KEY_VAR, key: LIVE, kind: "override" },
+      { file: override, name: SERVER_KEY_VAR, key: LIVE, kind: "override" },
     ]);
   });
 
@@ -263,7 +270,23 @@ describe("keyWrites", () => {
     };
     const answers: Record<string, KeyVerdict> = { [LIVE]: "live" };
     const choice = chooseShippedKey(sources, verdicts(answers));
-    expect(keyWrites(sources, verdicts(answers), choice, override)).toEqual([]);
+    // With no Cloudflare server copy, the server line is still stated: a runtime setting is not one a build can see.
+    expect(keyWrites(sources, verdicts(answers), choice, override)).toEqual([
+      { file: override, name: SERVER_KEY_VAR, key: LIVE, kind: "override" },
+    ]);
+  });
+
+  it("states the server's key and URL for a build whose Cloudflare settings hold no server copy", () => {
+    // 2026-12-11: the browser carried a live key while the server found none, so signing in worked and the next page
+    // said "Missing Supabase environment variable(s)".
+    const sources: KeySources = { fileClient: fileClient(LIVE) };
+    const answers: Record<string, KeyVerdict> = { [LIVE]: "live" };
+    const choice = chooseShippedKey(sources, verdicts(answers));
+    expect(serverWrites(choice, sources.envServer, override, "https://example.supabase.co")).toEqual([
+      { file: override, name: SERVER_KEY_VAR, key: LIVE, kind: "override" },
+      { file: override, name: URL_VAR, key: "https://example.supabase.co", kind: "override" },
+    ]);
+    expect(sourceUrl("  ")).toBeUndefined();
   });
 
   it("does not override with a Cloudflare key Supabase could not confirm", () => {
@@ -271,7 +294,10 @@ describe("keyWrites", () => {
     const answers: Record<string, KeyVerdict> = { [LIVE]: "live", [OTHER_LIVE]: "unknown" };
     const choice = chooseShippedKey(sources, verdicts(answers));
     expect(choice).toEqual({ kind: "ship", key: OTHER_LIVE, from: "Cloudflare build environment" });
-    expect(keyWrites(sources, verdicts(answers), choice, override)).toEqual([]);
+    // Cloudflare's browser key still ships, so the server is told the same one; no file line is rewritten.
+    expect(keyWrites(sources, verdicts(answers), choice, override)).toEqual([
+      { file: override, name: SERVER_KEY_VAR, key: OTHER_LIVE, kind: "override" },
+    ]);
   });
 
   it("writes nothing for a blocked or empty build", () => {

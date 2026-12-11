@@ -243,6 +243,7 @@ export function keyWrites(
   verdictOf: VerdictOf,
   choice: KeyChoice,
   overrideFile: string,
+  sourceUrlValue?: string,
 ): KeyWrite[] {
   if (choice.kind !== "ship") return [];
   const writes: KeyWrite[] = [];
@@ -265,8 +266,46 @@ export function keyWrites(
     writes.push({ file: overrideFile, name: CLIENT_KEY_VAR, key: choice.key, kind: "override" });
   }
 
+  // Cloudflare → Settings → Variables and Secrets carries no Build variables, so the browser can hold a working key
+  // while the server reads none (2026-12-11: a tester saw "Missing Supabase environment variable(s):
+  // SUPABASE_PUBLISHABLE_KEY" with a good key shipped). The build writes the key it chose — and the project URL —
+  // into the gitignored `.env.<mode>.local`, which Vite reads last, so every server-side process this build makes
+  // reads the same key the browser has.
+  const url = sourceUrl(sourceUrlValue);
+  for (const write of serverWrites(choice, sources.envServer, overrideFile, url)) {
+    if (!writes.some((w) => w.file === write.file && w.name === write.name)) writes.push(write);
+  }
+
   return writes;
 }
+
+/** The project URL a server-side process reads when no `VITE_SUPABASE_URL` file value stands in for it. */
+export function sourceUrl(value: string | undefined | null): string | undefined {
+  const url = value?.trim();
+  return url || undefined;
+}
+
+/**
+ * The two lines that let a server-side read find Supabase at all: the key this build chose and the project URL. The
+ * server reads `process.env` (TanStack Start), and a Worker's runtime copy is not something a build can see, so the
+ * build states them where every process it makes will read them.
+ */
+export function serverWrites(
+  choice: KeyChoice,
+  envServer: KeySource | undefined,
+  overrideFile: string,
+  url: string | undefined,
+): KeyWrite[] {
+  if (choice.kind !== "ship") return [];
+  const writes: KeyWrite[] = [];
+  if (envServer?.key !== choice.key)
+    writes.push({ file: overrideFile, name: SERVER_KEY_VAR, key: choice.key, kind: "override" });
+  if (url) writes.push({ file: overrideFile, name: URL_VAR, key: url, kind: "override" });
+  return writes;
+}
+
+/** The project URL the browser bundle uses, and the one a server-side read falls back to. */
+export const URL_VAR = "SUPABASE_URL";
 
 /** The Worker's service-role variable: server-side reads only, never in the browser bundle. */
 export const SERVICE_KEY_VAR = "SUPABASE_SERVICE_ROLE_KEY";
