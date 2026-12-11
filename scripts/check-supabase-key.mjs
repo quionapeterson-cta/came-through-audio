@@ -317,7 +317,14 @@ if (sources.envServer && verdictOf(sources.envServer.key) === "retired") {
 // A retired value in a tracked env file is repaired in place, because that copy is the thing that is wrong. A live
 // one is never touched: Cloudflare's differing live key goes to the gitignored override file Vite reads last, so it
 // still wins the build while Lovable's `.env` stays as it is.
-const writes = keyWrites(sources, verdictOf, choice, overrideFileName(MODE));
+// The URL the build knows is written beside the key, so a server-side read has both (2026-12-11: the server could not
+// find the key because Cloudflare → Settings → Variables and Secrets never makes one).
+const buildUrl =
+  env.SUPABASE_URL?.trim() ||
+  env.VITE_SUPABASE_URL?.trim() ||
+  layered.values.SUPABASE_URL?.trim() ||
+  layered.values.VITE_SUPABASE_URL?.trim();
+const writes = keyWrites(sources, verdictOf, choice, overrideFileName(MODE), buildUrl);
 
 if (writes.length > 0) {
   const byFile = new Map();

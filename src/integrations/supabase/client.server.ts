@@ -41,9 +41,9 @@ function createSupabaseAdminClient() {
       ...(!SUPABASE_URL ? ["SUPABASE_URL"] : []),
       ...(!SUPABASE_SERVICE_ROLE_KEY ? ["SUPABASE_SERVICE_ROLE_KEY"] : []),
     ];
-    const message = `Missing Supabase environment variable(s): ${missing.join(", ")}. Connect Supabase in Lovable Cloud.`;
-    console.error(`[Supabase] ${message}`);
-    throw new Error(message);
+    // The names go to the log for an engineer; a visitor is never shown them (2026-12-11).
+    console.error(`[Supabase] Missing server environment variable(s): ${missing.join(", ")}.`);
+    throw new Error("Something went wrong on our end. Refresh the page and try again.");
   }
 
   return createClient<Database>(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {

@@ -41,9 +41,10 @@ export const requireSupabaseAuth = createMiddleware({ type: "function" }).server
         ...(!SUPABASE_URL ? ["SUPABASE_URL"] : []),
         ...(!SUPABASE_PUBLISHABLE_KEY ? ["SUPABASE_PUBLISHABLE_KEY"] : []),
       ];
-      const message = `Missing Supabase environment variable(s): ${missing.join(", ")}. Connect Supabase in Lovable Cloud.`;
-      console.error(`[Supabase] ${message}`);
-      throw new Error(message);
+      // An engineer gets the variable names in the log; a visitor never sees the list, so the screen keeps its own words
+      // (2026-12-11: a tester was shown "Missing Supabase environment variable(s): SUPABASE_PUBLISHABLE_KEY").
+      console.error(`[Supabase] Missing server environment variable(s): ${missing.join(", ")}.`);
+      throw new Error("Something went wrong on our end. Refresh the page and try again.");
     }
 
     const request = getRequest();
