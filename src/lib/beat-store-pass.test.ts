@@ -41,7 +41,7 @@ describe("the Beat Store access passes", () => {
     expect(BEAT_STORE_PASSES.map((p) => [p.lookupKey, p.amount, p.mode])).toEqual([
       ["beat_store_monthly", 4.99, "subscription"],
       ["beat_store_yearly", 39.99, "subscription"],
-      ["beat_store_lifetime", 99.99, "payment"],
+      ["beat_store_lifetime", 99.0, "payment"],
     ]);
     expect(BEAT_STORE_LOOKUP_KEYS).toEqual([
       "beat_store_monthly",
@@ -50,7 +50,7 @@ describe("the Beat Store access passes", () => {
     ]);
     expect(isBeatStorePassKey("beat_store_yearly")).toBe(true);
     expect(isBeatStorePassKey("catalog_plus_yearly")).toBe(false);
-    expect(beatStorePass("beat_store_lifetime")?.price).toBe("$99.99");
+    expect(beatStorePass("beat_store_lifetime")?.price).toBe("$99.00");
     expect(beatStorePass("nope")).toBeNull();
   });
 

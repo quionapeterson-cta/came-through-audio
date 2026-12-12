@@ -473,8 +473,10 @@ export const BEAT_STORE_PASSES = [
   {
     lookupKey: "beat_store_lifetime",
     label: "Lifetime",
-    price: "$99.99",
-    amount: 99.99,
+    // $99.00 since 2026-12-12 (founder). Stripe's price must be changed to 9900 before the next sale: checkout refuses an
+    // amount that differs from this one.
+    price: "$99.00",
+    amount: 99.0,
     cadence: "one time",
     mode: "payment",
   },

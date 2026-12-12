@@ -327,6 +327,10 @@ JWT secret, not the anon key.
 | `CRON_SECRET` | **Set 2026-12-01 as type Secret.** The value is whatever cron-job.org sends after "Bearer " (copy it from any one of the four jobs' `Authorization` header). A wrong value `401`s all four jobs, so if one ever fails, compare the job's header with the saved Secret before changing anything. If it is lost, make a new one and update all four jobs. |
 | `STRIPE_SANDBOX_SECRET_KEY` | Stripe (sandbox selected) → Developers → API keys → Secret key `sk_test_…` |
 | `STRIPE_LIVE_SECRET_KEY` | Stripe (live account) → Developers → API keys → Secret key `sk_live_…` (when you go live) |
+| `STRIPE_BEAT_STORE_SANDBOX_SECRET_KEY` | The Beat Store's Stripe account (sandbox) → Developers → API keys → Secret key `sk_test_…`. The Beat Store reads its own key, never the membership one: a beat sale is a direct charge on the producer's connected account |
+| `STRIPE_BEAT_STORE_SECRET_KEY` | The Beat Store's Stripe account (live) → Secret key `sk_live_…`. The live name the code reads. A new key saved under `STRIPE_BEAT_STORE_LIVE_SECRET_KEY` is read first if both are set |
+| `BEAT_STORE_SANDBOX_WEBHOOK_SECRET`, `BEAT_STORE_LIVE_WEBHOOK_SECRET` | The Beat Store account's two webhook endpoints (step 4), one per mode (`whsec_…`). The payments endpoint accepts them beside `PAYMENTS_…_WEBHOOK_SECRET` |
+| `STRIPE_PLATFORM_ACCOUNT_ID` | The membership Stripe account's id (`acct_…`). The order ledger reads it |
 | `PAYMENTS_SANDBOX_WEBHOOK_SECRET` | Made in step 4 (`whsec_…`) |
 | `PAYMENTS_LIVE_WEBHOOK_SECRET` | Made in step 4, on the live account |
 | `CLOUDFLARE_ACCOUNT_ID` | Contract Generator. Cloudflare → AI → Workers AI → **Use REST API** → copy the Account ID |
@@ -535,3 +539,39 @@ so a glance at Authentication → URL Configuration is still worthwhile).
   named above — a dashboard edit only, because nothing reads it.
 - **cron-job.org**: the four jobs are on the domain; turn on its failure email if that is not on yet.
 - `media.camethroughaudio.com` stays unbuilt — it belongs to the catalog-playback plan, not the launch.
+
+## Deploy notes: the Beat Store's Stripe keys on the Worker (2026-12-12)
+
+The live site reads every Stripe key from the Worker, the same way it reads `RESEND_API_KEY`. A new value in `.env.local`
+serves only that machine. The Worker holds these names, and the code reads each one by name:
+
+| Name | Who reads it | What it does |
+|---|---|---|
+| `STRIPE_LIVE_SECRET_KEY` | `createStripeClient("live")` | live plan, seat, add-on and expert charges, and the price check |
+| `STRIPE_SANDBOX_SECRET_KEY` | `createStripeClient("sandbox")` | the same charges in tester mode |
+| `STRIPE_BEAT_STORE_SECRET_KEY` (then `STRIPE_BEAT_STORE_LIVE_SECRET_KEY`) | `beatStoreSecretKey("live")` | live Beat Store pass and beat checkouts |
+| `STRIPE_BEAT_STORE_SANDBOX_SECRET_KEY` | `beatStoreSecretKey("sandbox")` | the same in tester mode |
+| `PAYMENTS_LIVE_WEBHOOK_SECRET`, `PAYMENTS_SANDBOX_WEBHOOK_SECRET` | `verifyWebhook` | checks the signature on membership events |
+| `BEAT_STORE_LIVE_WEBHOOK_SECRET`, `BEAT_STORE_SANDBOX_WEBHOOK_SECRET` | `verifyWebhook` | checks the signature on Beat Store events |
+| `STRIPE_PLATFORM_ACCOUNT_ID` | the order ledger | the membership account the ledger writes against |
+
+**A rotated Stripe key goes on the Worker the same day, exactly like the Resend key:**
+1. Put the new value in `.env.local` for local work.
+2. Save it on the Worker with `wrangler secret put <NAME> --name came-through-audio`, with the value on stdin, so it stays
+   out of the shell history and this document.
+3. Check the name is listed with `wrangler secret list --name came-through-audio`.
+4. Prove it with a read, not a guess. Admin → Price List → **Check live prices** names a key Stripe rejected, and its
+   Beat Store panel reads with the Beat Store key and compares the account with the membership account.
+   `Invalid API Key provided` is the first sign the Worker holds a retired key.
+
+A Stripe key cannot be read back, and a test on a machine proves nothing about the Worker. The only proof is a check run
+from the live site. **Measured 2026-12-12:** the membership price check read all 16 sold prices in live Stripe, so
+`STRIPE_LIVE_SECRET_KEY` works on the Worker. The Beat Store panel was not read that day, so open it once.
+
+**The Lifetime pass is $99.00, not $99.99 (founder, 2026-12-12).** Two places must agree:
+1. `BEAT_STORE_PASSES` in `src/lib/plans.ts` reads $99.00 as of 2026-12-12.
+2. The Beat Store account's price with lookup key `beat_store_lifetime` must charge **$99.00** in Stripe. `amountProblem`
+   refuses a checkout whose price differs from the published one, so a price left at $99.99 fails the pass with
+   `Stripe's price for beat_store_lifetime is $99.99, but the published price is $99.00`.
+
+If the price changes again, change both in the same change, then open the Beat Store panel.
