@@ -575,3 +575,19 @@ from the live site. **Measured 2026-12-12:** the membership price check read all
    `Stripe's price for beat_store_lifetime is $99.99, but the published price is $99.00`.
 
 If the price changes again, change both in the same change, then open the Beat Store panel.
+
+### The Beat Store's own key must read the membership account (measured 2026-12-12)
+
+**The two keys have to be made on the same Stripe account.** The live check on 2026-12-12 at 19:59 UTC named
+`acct_1UkBTVaQcahVZEIp` as the Beat Store key's account and `acct_1U2wc9LidQEF95Oj` as membership billing's. A
+monthly or yearly pass bought there is a subscription the payment webhook reads with the membership key, so it could
+not be recorded, and the panel refused the passes. The next step is the founder's: copy
+`STRIPE_BEAT_STORE_SECRET_KEY` from the membership account (or move the account), save it on the Worker with
+`wrangler secret put`, then open the panel again.
+
+**That same check named one producer `e82a0a17-826e-4a02-b973-5db26e04ddd5` as "not connected, card payments off",
+with 2 tiers on sale.** Every Buy of that producer's beats is refused with "this producer hasn't finished connecting
+their payout account". `beatCheckout` in `src/lib/journal.functions.ts` needs `charges_enabled` on the producer's
+account for every route, including a signed producer's, so that producer has to finish Connect setup with card
+payments on. The Admin check used to ask a signed producer for a payout account only, which hid this; it now asks for
+card payments on for every producer, the same as Buy (seen in the code on 2026-12-12, not yet seen on the site).
