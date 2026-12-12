@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { Send } from "lucide-react";
 import { toast } from "sonner";
@@ -12,6 +12,7 @@ import { listBeatStore } from "@/lib/journal.functions";
 import { submitBeatForSync } from "@/lib/sync.functions";
 import { PILL, PILL_IDLE } from "@/lib/cta-store-ui";
 import type { BeatView } from "@/lib/journal.functions";
+import { startingBeatId, submittable, unmatchedAsk } from "@/lib/sync-submit";
 
 /**
  * A producer's sync submission (founder, 2026-12-10): the one form that sends a beat to the sync review.
@@ -150,11 +151,6 @@ function SyncSubmitPage() {
   );
 }
 
-/** A beat the form can offer: published, public, and carrying its trackout ZIP. */
-function submittable(beat: BeatView): boolean {
-  return beat.isPublished && beat.isPublic && beat.hasTrackout;
-}
-
 function SubmitForm({ beats }: { beats: BeatView[] }) {
   const send = useServerFn(submitBeatForSync);
   const ready = beats.filter(submittable);
@@ -166,13 +162,17 @@ function SubmitForm({ beats }: { beats: BeatView[] }) {
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
 
-  // A `?beat=<id>` link from the producer's own listing opens on that beat.
+  // A `?beat=` link from Beat Hub's "Submit for Sync" opens on that beat (founder, 2026-12-12). The hub sends the
+  // beat's public slug, so the pick matches the id, the slug and the share link, not the id alone.
+  const asked = useMemo(
+    () => (typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("beat")),
+    [],
+  );
+  const missing = unmatchedAsk(ready, asked);
   useEffect(() => {
     if (beatId) return;
-    const asked = new URLSearchParams(window.location.search).get("beat") ?? "";
-    if (ready.some((b) => b.id === asked)) setBeatId(asked);
-    else if (ready[0]) setBeatId(ready[0].id);
-  }, [ready, beatId]);
+    setBeatId(startingBeatId(ready, asked));
+  }, [ready, asked, beatId]);
 
   if (sent) {
     return (
@@ -207,6 +207,12 @@ function SubmitForm({ beats }: { beats: BeatView[] }) {
   return (
     <section className="mt-4 space-y-3 rounded-2xl border border-white/10 bg-white/[0.04] p-4 sm:p-6">
       <h2 className="text-lg font-bold">The submission</h2>
+      {missing ? (
+        <p className="rounded-lg border border-[#FFD700]/45 bg-[#FFD700]/5 px-3 py-2 text-xs leading-relaxed text-[#FFD700]">
+          The beat you came from is not in the list below. It needs its trackout ZIP uploaded and its public page
+          switched on first. Pick another beat, or open Beat Hub and add the stems.
+        </p>
+      ) : null}
       <div>
         <Label className="text-white/70">The beat</Label>
         <select
