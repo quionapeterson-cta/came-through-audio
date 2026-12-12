@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
@@ -9,6 +9,7 @@ import {
   DollarSign,
   Loader2,
   Lock,
+  MoreVertical,
   Pause,
   Play,
   Search,
@@ -304,6 +305,9 @@ export function BeatRow({
   onRecord,
   recordToStudio = false,
   activeGenre,
+  onMore,
+  menu,
+  menuOpen = false,
 }: {
   beat: StoreRowBeat;
   player: Player;
@@ -315,6 +319,13 @@ export function BeatRow({
   recordToStudio?: boolean;
   /** The genre filter in force, so a matching row glows like a hover. */
   activeGenre?: string | null;
+  /**
+   * The producer's own row: one "⋮" in place of Record and License (founder, 2026-12-12), and the menu it opens drawn
+   * under the row.
+   */
+  onMore?: ((beat: StoreRowBeat) => void) | undefined;
+  menu?: ReactNode;
+  menuOpen?: boolean;
 }) {
   const playing = player.state.index === index && player.state.playing;
   const locked = !!beat.isExclusiveSold;
@@ -324,29 +335,31 @@ export function BeatRow({
   const href = beat.beatHref ?? (beat.ownerSlug ? storeBeatHref(beat.ownerSlug, beat.slug) : undefined);
   const recordHref = !recordToStudio || locked || !beat.slug ? undefined : `/workspace?tab=journal&record_beat=${encodeURIComponent(beat.slug)}`;
   return (
-    <li className={`${beatRowClass(state)} ${state === "resting" ? ROW_HOVER : ""} h-[76px]`}>
-      <div className="flex h-full items-center gap-3 px-2.5">
+    <li className={`${beatRowClass(state)} ${state === "resting" ? ROW_HOVER : ""} min-h-[76px]`}>
+      {/* A phone stacks the cover and the buttons beside the words in one 72px column each (founder, 2026-12-12): two 36px
+          pills stacked were taller than the row and the cover, which only had 52px of room, spilled over the title. */}
+      <div className="flex min-h-[76px] items-center gap-3 px-2.5 py-2">
         <button
           type="button"
           aria-label={playing ? `Pause ${beat.title}` : `Play ${beat.title}`}
           onClick={() => player.play(beats, index)}
-          className="relative h-[52px] w-[52px] shrink-0 overflow-hidden rounded-lg border border-white/10 bg-white/5"
+          className="relative grid h-[72px] w-[72px] shrink-0 place-items-center overflow-hidden rounded-lg border border-white/10 bg-white/5"
         >
           {beat.coverUrl ? (
-            <ArtImage src={beat.coverUrl} alt="" className="h-full w-full object-cover" />
+            <ArtImage src={beat.coverUrl} alt="" className="absolute inset-0 h-full w-full object-cover" />
           ) : null}
           <span className="absolute inset-0 grid place-items-center bg-black/35">
             {playing ? <Pause className="h-5 w-5 text-white" /> : <Play className="h-5 w-5 text-white" />}
           </span>
         </button>
         <div className="min-w-0 flex-1">
-          <div className="flex min-w-0 items-center gap-1.5">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
             {href ? (
-              <Link to={href} className="truncate text-sm font-bold text-white hover:underline">
+              <Link to={href} className="text-sm font-bold leading-tight text-white hover:underline">
                 {beat.title || "Untitled beat"}
               </Link>
             ) : (
-              <span className="truncate text-sm font-bold text-white">{beat.title || "Untitled beat"}</span>
+              <span className="text-sm font-bold leading-tight text-white">{beat.title || "Untitled beat"}</span>
             )}
             {/* Every label beat carries it, on a phone too (founder, 2026-12-12); the title truncates instead. */}
             {beat.storeOwnerType === "cta_label" ? (
@@ -360,7 +373,9 @@ export function BeatRow({
               </span>
             ) : null}
           </div>
-          <p className="truncate text-[11px] text-white/55">
+          {/* The facts wrap onto a second line rather than being cut at the right edge (founder, 2026-12-12): "A minor"
+              read as "A" on a phone. */}
+          <p className="text-[11px] leading-tight text-white/55 [overflow-wrap:anywhere]">
             {[beat.producerName, beatFacts(beat)].filter(Boolean).join(" · ")}
           </p>
           <div className="mt-1 flex items-center gap-1">
@@ -369,7 +384,18 @@ export function BeatRow({
             ))}
           </div>
         </div>
-        <div className="flex shrink-0 items-center gap-1.5">
+        {onMore ? (
+          <button
+            type="button"
+            aria-label={`Actions for ${beat.title || "this beat"}`}
+            aria-expanded={menuOpen}
+            onClick={() => onMore(beat)}
+            className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-white/15 bg-white/[0.04] text-white hover:bg-white/[0.08]"
+          >
+            <MoreVertical className="h-5 w-5" />
+          </button>
+        ) : (
+        <div className="flex shrink-0 flex-col items-stretch gap-1 sm:w-auto sm:flex-row sm:items-center sm:gap-1.5">
           <span className="hidden text-xs font-bold text-white sm:block">
             {price !== null ? `From ${formatCents(price)}` : "—"}
           </span>
@@ -408,7 +434,9 @@ export function BeatRow({
             </Link>
           ) : null}
         </div>
+        )}
       </div>
+      {onMore && menuOpen && menu ? menu : null}
     </li>
   );
 }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import {
@@ -15,10 +15,12 @@ import {
   Globe,
   Headphones,
   History,
+  Link2,
   Loader2,
   Lock,
   Mail,
   Menu,
+  MoreVertical,
   Music,
   Pencil,
   Plus,
@@ -161,9 +163,14 @@ import { BeatCoverPicker } from "@/components/BeatCoverPicker";
 import { DrivePickButton } from "@/components/DrivePickButton";
 import { BEAT_STORE_PASSES } from "@/lib/plans";
 import { beatStoreAccess, getPublicStoreBeat, startBeatStoreCheckout } from "@/lib/beat-store.functions";
-import { producerSlug } from "@/lib/beat-store";
+import { producerSlug, producerStorePath } from "@/lib/beat-store";
 import { PILL, PILL_IDLE } from "@/lib/cta-store-ui";
-import { BeatRow, BeatStoreSurface, type StoreRowBeat, useStorePlayer } from "@/components/BeatStore";
+import {
+  BeatRow,
+  BeatStoreSurface,
+  useStorePlayer,
+  type StoreRowBeat,
+} from "@/components/BeatStore";
 import { offerStatusLabel, type BeatOfferStatus } from "@/lib/beat-offers";
 import { PAYOUT_STATE } from "@/lib/payouts";
 import type { PayoutSummary } from "@/lib/payouts.server";
@@ -174,6 +181,15 @@ const HEADER_FOLD_KEY = "cta.entryHeader";
 const card = "rounded-2xl border border-border bg-card p-4 sm:p-5";
 
 type Hub = "journal" | "deals" | "beats";
+
+/**
+ * The Beat Hub's two roles (founder, 2026-12-12): "Browse & Create" shows the whole catalog with Record and License on
+ * every row, and "My Beat Store" shows the producer's own listings and their management. The toggle starts on Browse.
+ */
+type HubMode = "browse" | "mine";
+
+/** An unselected pill, at the same height as the white one beside it. */
+const PILL_IDLE_FILL = `${PILL_IDLE} bg-white/[0.04] text-white/70 border border-white/10`;
 
 /** One offer as the producer's inbox reads it: the row plus the beat title the list joins on. */
 type OfferRow = {
@@ -2694,12 +2710,19 @@ function PayoutHelpDialog({ open, onClose }: { open: boolean; onClose: () => voi
  * The producer's payout card (founder, 2026-12-07): one Stripe Express account, what is owed and what has been sent. It
  * only draws once the server has answered, so a member is never told "not set up" before the check has run.
  */
-function PayoutCard() {
+/**
+ * The producer's payout card (founder, 2026-12-07): one Stripe Express account, what is owed and what has been sent. It
+ * only draws once the server has answered, so a member is never told "not set up" before the check has run. In My Beat
+ * Store it is a slim bar that opens (founder, 2026-12-12): the balances show on the bar, the buttons wait inside.
+ */
+function PayoutCard({ collapsible = false }: { collapsible?: boolean }) {
+  return collapsible ? <PayoutBar /> : <PayoutBody collapsible={false} />;
+}
+
+function PayoutBar() {
   const fnStatus = useServerFn(getJournalPayoutStatus);
-  const fnStart = useServerFn(startJournalPayoutOnboarding);
-  const fnRefresh = useServerFn(refreshJournalPayoutStatus);
   const [summary, setSummary] = useState<PayoutSummary | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState(false);
   useEffect(() => {
     void fnStatus()
       .then(setSummary)
@@ -2707,6 +2730,49 @@ function PayoutCard() {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   if (!summary) return null;
   const meta = PAYOUT_STATE[summary.state];
+  return (
+    <div className="rounded-xl border border-white/10 bg-white/[0.03]">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        className="flex w-full flex-wrap items-center justify-between gap-x-2 gap-y-1 px-3 py-2 text-left"
+      >
+        <span className="flex items-center gap-2 text-sm font-semibold text-white">
+          <DollarSign className="h-4 w-4 text-white/60" /> Producer Payouts
+          <span className="whitespace-nowrap rounded-full border border-white/20 px-2 py-0.5 text-[10px] font-bold text-white/70">
+            {meta.label}
+          </span>
+        </span>
+        <span className="flex items-center gap-2 text-xs text-white/70">
+          <span>
+            Owed <b className="text-white">{formatCents(summary.pendingCents)}</b> · Paid out{" "}
+            <b className="text-white">{formatCents(summary.paidCents)}</b>
+          </span>
+          <ChevronDown className={`h-4 w-4 transition-transform ${open ? "rotate-180" : ""}`} />
+        </span>
+      </button>
+      {open ? (
+        <div className="space-y-2 border-t border-white/10 px-3 py-2">
+          <p className="text-xs text-muted-foreground">{meta.note}</p>
+          <PayoutButtons summary={summary} onSummary={setSummary} />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** The two Stripe buttons, shared by the bar and the full card so the Connect call lives in one place. */
+function PayoutButtons({
+  summary,
+  onSummary,
+}: {
+  summary: PayoutSummary;
+  onSummary: (s: PayoutSummary) => void;
+}) {
+  const fnStart = useServerFn(startJournalPayoutOnboarding);
+  const fnRefresh = useServerFn(refreshJournalPayoutStatus);
+  const [busy, setBusy] = useState(false);
   const connect = async () => {
     setBusy(true);
     try {
@@ -2720,7 +2786,7 @@ function PayoutCard() {
   const refresh = async () => {
     setBusy(true);
     try {
-      setSummary(await fnRefresh());
+      onSummary(await fnRefresh());
       toast.success("Payout status checked.");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Couldn't check the payout setup.");
@@ -2729,6 +2795,159 @@ function PayoutCard() {
     }
   };
   const needsSetup = summary.state !== "ready";
+  return (
+    <div className="flex flex-wrap gap-2">
+      {needsSetup ? (
+        <Button size="sm" disabled={busy} onClick={() => void connect()}>
+          {busy ? (
+            <Loader2 className="h-4 w-4 animate-spin" />
+          ) : (
+            <DollarSign className="h-4 w-4" />
+          )}{" "}
+          {summary.state === "onboarding" || summary.state === "restricted"
+            ? "Finish payout setup"
+            : "Connect a bank account"}
+        </Button>
+      ) : null}
+      {summary.detailsSubmitted ? (
+        <Button size="sm" variant="outline" disabled={busy} onClick={() => void refresh()}>
+          Refresh status
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * The action menu behind a listing's "⋮" (founder, 2026-12-12). It slides up from the bottom on a phone and sits under
+ * the row on a wider screen. It only collects taps; each one calls the handler the hub already used.
+ */
+function BeatHubActionMenu({
+  beat,
+  busy,
+  onEdit,
+  onTogglePublic,
+  onCopyLink,
+  onDelete,
+  onClose,
+}: {
+  beat: BeatView;
+  busy: boolean;
+  onEdit: () => void;
+  onTogglePublic: () => void;
+  onCopyLink: () => void;
+  onDelete: () => void;
+  /** Closes the menu itself, for a tap outside or Escape. */
+  onClose: () => void;
+}) {
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  // A tap anywhere outside the menu closes it (founder, 2026-12-12): on a desktop it sits over the next rows, and it used
+  // to stay open until its own "⋮" was tapped again.
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const onDown = (e: PointerEvent) => {
+      const el = menuRef.current;
+      const target = e.target as HTMLElement | null;
+      if (!el || !target) return;
+      if (el.contains(target) || target.closest('[aria-label^="Actions for"]')) return;
+      onClose();
+    };
+    // The phone's false sheet closes on its own too.
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    document.addEventListener("pointerdown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const row = (label: ReactNode, onClick: () => void, disabled = false) => (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={onClick}
+      className="block w-full rounded-lg px-3 py-2.5 text-left text-sm text-white/85 hover:bg-white/[0.07] disabled:opacity-50"
+    >
+      {label}
+    </button>
+  );
+  return (
+    <>
+      <div className="fixed inset-0 z-40 bg-black/60 sm:hidden" aria-hidden />
+      <div
+        ref={menuRef}
+        className="fixed inset-x-0 bottom-0 z-50 rounded-t-2xl border border-white/10 bg-[#111] p-2 pb-5 shadow-xl sm:static sm:z-auto sm:mb-2 sm:mt-1 sm:rounded-xl sm:pb-2">
+        <div className="mx-auto mb-2 h-1 w-10 rounded-full bg-white/25 sm:hidden" />
+        {row("Edit Beat & Files", onEdit)}
+        {row(`Public Page · ${beat.isPublic ? "On" : "Off"}`, onTogglePublic, busy)}
+        {row("Copy Direct Link", onCopyLink, !beat.shareUrl)}
+        {beat.shareUrl
+          ? row(
+              <a href={beat.shareUrl} target="_blank" rel="noreferrer">
+                Open Full Store Page
+              </a>,
+              () => {
+                window.open(beat.shareUrl, "_blank", "noreferrer");
+              },
+            )
+          : null}
+        {row(
+          "Submit for Sync",
+          () => {
+            window.location.assign(`/sync/submit?beat=${encodeURIComponent(beat.slug)}`);
+          },
+        )}
+        <div className="my-1 h-px bg-white/10" />
+        {row(
+          confirmDelete ? "Delete Beat · tap again to confirm" : "Delete Beat",
+          () => {
+            if (!confirmDelete) {
+              setConfirmDelete(true);
+              return;
+            }
+            onDelete();
+          },
+          busy,
+        )}
+      </div>
+    </>
+  );
+}
+
+/**
+ * The catalog by genre for Browse & Create (founder, 2026-12-12): the known genres in the listing's own order, then any
+ * other genre after them, and a beat with no genre last.
+ */
+function beatsByGenre(beats: BeatView[]): [string, BeatView[]][] {
+  const groups = new Map<string, BeatView[]>();
+  for (const b of beats) {
+    const genre = (b.genre ?? "").trim() || "Other";
+    const rows = groups.get(genre) ?? [];
+    rows.push(b);
+    groups.set(genre, rows);
+  }
+  const known: string[] = BEAT_GENRES.filter((g) => groups.has(g));
+  const knownSet = new Set<string>(BEAT_GENRES);
+  const rest = [...groups.keys()].filter((g) => g !== "Other" && !knownSet.has(g)).sort();
+  const order = [...known, ...rest, ...(groups.has("Other") ? ["Other"] : [])];
+  return order.map((g) => [g, groups.get(g) ?? []]);
+}
+
+/** The producer's own name, for the shelf link: the first listing says it. */
+function beatProducerName(beats: BeatView[]): string {
+  return beats.find((b) => b.isMine)?.producerName ?? "";
+}
+
+function PayoutBody({ collapsible }: { collapsible: boolean }) {
+  const fnStatus = useServerFn(getJournalPayoutStatus);
+  const [summary, setSummary] = useState<PayoutSummary | null>(null);
+  useEffect(() => {
+    void fnStatus()
+      .then(setSummary)
+      .catch(() => {});
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!summary) return null;
+  const meta = PAYOUT_STATE[summary.state];
   return (
     <div className={card}>
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -2746,24 +2965,8 @@ function PayoutCard() {
           Paid out: <b>{formatCents(summary.paidCents)}</b>
         </span>
       </div>
-      <div className="mt-3 flex flex-wrap gap-2">
-        {needsSetup ? (
-          <Button size="sm" disabled={busy} onClick={() => void connect()}>
-            {busy ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <DollarSign className="h-4 w-4" />
-            )}{" "}
-            {summary.state === "onboarding" || summary.state === "restricted"
-              ? "Finish payout setup"
-              : "Connect a bank account"}
-          </Button>
-        ) : null}
-        {summary.detailsSubmitted ? (
-          <Button size="sm" variant="outline" disabled={busy} onClick={() => void refresh()}>
-            Refresh status
-          </Button>
-        ) : null}
+      <div className="mt-3">
+        <PayoutButtons summary={summary} onSummary={setSummary} />
       </div>
     </div>
   );
@@ -3276,6 +3479,13 @@ function BeatHub({ userId, focusBeatId }: { userId: string; focusBeatId?: string
   const [orders, setOrders] = useState<OrderView[]>([]);
   const [buy, setBuy] = useState<BeatView | null>(null);
   const [listing, setListing] = useState(false);
+  // Artist or producer (founder, 2026-12-12): the hub opens as the artist's catalog, and the producer's own shelf is a
+  // tap away.
+  const [mode, setMode] = useState<HubMode>("browse");
+  // The "☰" menu replaces the stacked navigation buttons.
+  const [navOpen, setNavOpen] = useState(false);
+  // The one beat whose "⋮" menu is open.
+  const [menuBeatId, setMenuBeatId] = useState<string | null>(null);
   // Editing an existing listing reuses the same form, prefilled (founder, 2026-12-07).
   const [editing, setEditing] = useState<BeatView | null>(null);
   // Offers buyers made on the producer's beats (founder, 2026-12-07): the producer answers them here, and an accepted
@@ -3418,38 +3628,103 @@ function BeatHub({ userId, focusBeatId }: { userId: string; focusBeatId?: string
   };
   return (
     <div className="space-y-4">
-      {beats.some((b) => b.isMine) ? <PayoutCard /> : null}
-      {/* The Beat Hub's toolbar (founder, 2026-12-09): the label store's way in and "+ List a beat", both as the white
-          pill with cobalt text the store's own buttons use. */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h3 className="text-lg font-bold">Beat Hub</h3>
-          <p className="text-sm text-muted-foreground">
-            Every beat on the label and the producers on the store, grouped by genre. License one with your legal name,
-            PRO and IPI on the license.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <a href="/store/cta" className={PILL}>
-            Label Store
-          </a>
-          <a href="/sync" className={PILL_IDLE}>
-            Sync licensing
-          </a>
-          {/* The producer's way into the sync submission (founder, 2026-12-10). */}
-          <a href="/sync/submit" className={PILL_IDLE}>
-            Submit for sync
-          </a>
+      {/* Artist or producer first (founder, 2026-12-12): two pills, and Browse & Create is the one the hub opens on. */}
+      <div className="flex w-full gap-1 rounded-2xl border border-white/10 bg-white/[0.04] p-1 sm:w-fit">
+        {(
+          [
+            { id: "browse", label: "Browse & Create" },
+            { id: "mine", label: "My Beat Store" },
+          ] as const
+        ).map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            aria-pressed={mode === tab.id}
+            onClick={() => {
+              setMode(tab.id);
+              setNavOpen(false);
+              setMenuBeatId(null);
+            }}
+            className={`h-10 flex-1 whitespace-nowrap rounded-xl px-3.5 text-sm sm:flex-none ${
+              mode === tab.id
+                ? "bg-white font-bold text-[#004AAD]"
+                : "font-semibold text-white/60 hover:text-white"
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+      {/* One compact header row (founder, 2026-12-12): the "☰" menu on the left, a white "+ List a beat" on the right. */}
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2">
           <button
             type="button"
-            className={PILL}
-            onClick={() => (hasPass ? setListing(true) : setPassOpen(true))}
+            aria-label="Beat Hub menu"
+            aria-expanded={navOpen}
+            className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-white/10 bg-white/[0.04] text-white hover:bg-white/[0.07]"
+            onClick={() => setNavOpen((v) => !v)}
           >
-            <Plus className="h-4 w-4" /> List a beat
+            <Menu className="h-5 w-5" />
           </button>
+          <h3 className="truncate text-lg font-bold">{mode === "browse" ? "Beat Hub" : "My Beat Store"}</h3>
         </div>
+        <button
+          type="button"
+          className={PILL}
+          onClick={() => (hasPass ? setListing(true) : setPassOpen(true))}
+        >
+          <Plus className="h-4 w-4" /> List a beat
+        </button>
       </div>
-      {offers.length ? (
+      {navOpen ? (
+        <nav
+          aria-label="Beat Hub"
+          className="max-w-sm rounded-xl border border-white/10 bg-card p-1.5"
+        >
+          <p className="px-3 py-2 text-[10px] font-black uppercase tracking-[0.14em] text-white/45">Go to</p>
+          {(
+            [
+              { label: "All Beats (By Genre)", href: "" },
+              { label: "CTA Official Label Store", href: "/store/cta" },
+              { label: "Sync Licensing", href: "/sync" },
+            ] as const
+          ).map((row) =>
+            row.href ? (
+              <a
+                key={row.label}
+                href={row.href}
+                className="block rounded-lg px-3 py-2.5 text-sm text-white/80 hover:bg-white/[0.07]"
+              >
+                {row.label}
+              </a>
+            ) : (
+              <button
+                key={row.label}
+                type="button"
+                className="block w-full rounded-lg px-3 py-2.5 text-left text-sm font-semibold text-white hover:bg-white/[0.07]"
+                onClick={() => {
+                  setMode("browse");
+                  setNavOpen(false);
+                }}
+              >
+                {row.label}
+              </button>
+            ),
+          )}
+          <button
+            type="button"
+            className="block w-full rounded-lg px-3 py-2.5 text-left text-sm text-white/80 hover:bg-white/[0.07]"
+            onClick={() => {
+              setMode("mine");
+              setNavOpen(false);
+            }}
+          >
+            My Beat Store
+          </button>
+        </nav>
+      ) : null}
+      {offers.length && mode !== "browse" ? (
         <div className={card}>
           <h4 className="flex items-center gap-2 font-bold">
             <Mail className="h-4 w-4" /> Offers on your beats
@@ -3509,68 +3784,115 @@ function BeatHub({ userId, focusBeatId }: { userId: string; focusBeatId?: string
           </ul>
         </div>
       ) : null}
-      {beats.length === 0 ? (
+      {mode === "browse" ? (
+        <p className="text-sm leading-relaxed text-muted-foreground">
+          Every beat on the label and the producers on the store, grouped by genre. Record on a beat in the Studio, or
+          license it with your legal name, PRO and IPI.
+        </p>
+      ) : (
+        // The producer's shelf header (founder, 2026-12-12): the store link to copy, then the payouts bar.
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2">
+          <span className="min-w-0 break-all text-sm text-white/70">
+            camethroughaudio.com{producerStorePath(producerSlug(beatProducerName(beats)))}
+          </span>
+          <button
+            type="button"
+            className={PILL}
+            onClick={() =>
+              void copyShareLink(`https://camethroughaudio.com${producerStorePath(producerSlug(beatProducerName(beats)))}`)
+            }
+          >
+            <Link2 className="h-4 w-4" /> Copy Store Link
+          </button>
+        </div>
+      )}
+      {mode === "mine" ?
+        beats.some((b) => b.isMine) ? (
+          <PayoutCard collapsible />
+        ) : null
+      : null}
+      {mode === "mine" && beats.filter((b) => b.isMine).length === 0 ? (
+        <p className="rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
+          You have not listed a beat yet. Tap “+ List a beat” to start.
+        </p>
+      ) : null}
+      {mode === "browse" && beats.length === 0 ? (
         <p className="rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
           No beats listed yet.
         </p>
-      ) : (
-        // The compact rows (founder, 2026-12-09): no native audio bar, no Tagged pill, no price pills. A row is 76px, the
-        // sticky player below plays it, and the license drawer holds the four tiers. A producer's own listing keeps its
-        // Edit, public switch, share link and delete in a small line under its row.
-        <div className="space-y-2">
-          {beats.map((b) => (
-            <div key={b.id} id={`beat-${b.id}`}>
-              <ul>
-                <BeatRow
-                  beat={beatRowOf(b)}
-                  beats={beats.map(beatRowOf)}
-                  index={beats.indexOf(b)}
-                  player={hubPlayer}
-                  onLicense={b.isMine ? undefined : () => setBuy(b)}
-                />
+      ) : null}
+      {mode === "browse" ? (
+        // Browse & Create (founder, 2026-12-12): the whole catalog by genre, and one License button on every row,
+        // including the producer's own beats, so a producer records on their own beat as an artist.
+        <div className="space-y-3">
+          {beatsByGenre(beats).map(([genre, rows]) => (
+            <div key={genre} className="space-y-2">
+              <h4 className="text-sm font-bold text-white/80">{genre}</h4>
+              <ul className="space-y-2">
+                {rows.map((b) => (
+                  <li key={b.id} id={`beat-${b.id}`}>
+                    <ul>
+                      <BeatRow
+                        beat={beatRowOf(b)}
+                        beats={beats.map(beatRowOf)}
+                        index={beats.indexOf(b)}
+                        player={hubPlayer}
+                        onLicense={() => setBuy(b)}
+                        onRecord={() => {
+                          window.location.assign(
+                            `/workspace?tab=journal&record_beat=${encodeURIComponent(b.slug)}`,
+                          );
+                        }}
+                      />
+                    </ul>
+                  </li>
+                ))}
               </ul>
-              {b.isMine ? (
-                <div className="mt-1 flex flex-wrap items-center gap-2 pl-1">
-                  <span className="text-xs text-muted-foreground">
-                    Your listing{!b.isPublished ? " · hidden" : ""}
-                  </span>
-                  <Button size="sm" variant="outline" onClick={() => setEditing(b)}>
-                    <Pencil className="h-3 w-3" /> Edit
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant={b.isPublic ? "default" : "outline"}
-                    disabled={busyId === b.id}
-                    onClick={() => void togglePublic(b)}
-                  >
-                    <Globe className="h-3 w-3" /> {b.isPublic ? "Public page on" : "Make public"}
-                  </Button>
-                  {b.isPublic && b.shareUrl ? (
-                    <Button size="sm" variant="ghost" onClick={() => void copyShareLink(b.shareUrl)}>
-                      <Copy className="h-3 w-3" /> Copy link
-                    </Button>
-                  ) : null}
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => void fnDelete({ data: { id: b.id } }).then(load)}
-                  >
-                    <Trash2 className="h-3 w-3" />
-                  </Button>
-                  {b.isPublic && b.shareUrl ? (
-                    <a
-                      href={b.shareUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="truncate text-[11px] text-primary underline underline-offset-2"
-                    >
-                      Open the full store page
-                    </a>
-                  ) : null}
-                </div>
-              ) : null}
             </div>
           ))}
+        </div>
+      ) : (
+        // My Beat Store: the producer's own listings, each with its "⋮" menu.
+        <div className="space-y-2">
+          <ul className="space-y-2">
+            {beats.filter((b) => b.isMine).map((b) => (
+              <li key={b.id} id={`beat-${b.id}`}>
+                <ul>
+                  <BeatRow
+                    beat={beatRowOf(b)}
+                    beats={beats.map(beatRowOf)}
+                    index={beats.indexOf(b)}
+                    player={hubPlayer}
+                    onMore={() => setMenuBeatId((v) => (v === b.id ? null : b.id))}
+                    menuOpen={menuBeatId === b.id}
+                    menu={
+                      <BeatHubActionMenu
+                        beat={b}
+                        busy={busyId === b.id}
+                        onEdit={() => {
+                          setMenuBeatId(null);
+                          setEditing(b);
+                        }}
+                        onTogglePublic={() => {
+                          setMenuBeatId(null);
+                          void togglePublic(b);
+                        }}
+                        onCopyLink={() => {
+                          setMenuBeatId(null);
+                          void copyShareLink(b.shareUrl);
+                        }}
+                        onDelete={() => {
+                          setMenuBeatId(null);
+                          void fnDelete({ data: { id: b.id } }).then(load);
+                        }}
+                        onClose={() => setMenuBeatId(null)}
+                      />
+                    }
+                  />
+                </ul>
+              </li>
+            ))}
+          </ul>
         </div>
       )}
       {orders.length ? (
