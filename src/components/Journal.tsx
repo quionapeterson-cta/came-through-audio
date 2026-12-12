@@ -213,21 +213,34 @@ type OfferRow = {
  * the writing tools sit on that page, and the co-writer, producer-deal and beat-store loops hang off it without ever
  * leaving the book. Every write goes through a server function; this component never talks to a journal table directly.
  */
-export function Journal({
+function JournalInner({
   userId,
   onUpgrade,
   onHubChange,
+  hub,
+  onHub,
+  beatMode,
+  setBeatMode,
+  listTick,
+  onListed,
 }: {
   userId: string;
   onUpgrade: () => void;
   /** Which room of CTA Studio is open, so the workspace header steps aside for Beat Hub's own header. */
   onHubChange?: ((hub: "journal" | "deals" | "beats") => void) | undefined;
+  /** The open room and the Beat Hub's shelf. The header tab's menu holds them now (founder, 2026-12-12). */
+  hub: Hub;
+  onHub: (hub: Hub) => void;
+  beatMode: HubMode;
+  setBeatMode: (mode: HubMode) => void;
+  /** A count from "+ List a Beat" in the header tab's menu: the listing form opens on each new count. */
+  listTick?: number | undefined;
+  /** The listing form closed after a menu tap, so the count goes back to zero. */
+  onListed?: (() => void) | undefined;
 }) {
   const [cover, setCover] = useState<CoverView | null>(null);
   const [page, setPage] = useState<SongPage | null>(null);
-  const [hub, setHub] = useState<Hub>("journal");
-  // The Beat Hub's shelf, held here so the Studio menu can offer it (founder, 2026-12-12).
-  const [beatMode, setBeatMode] = useState<HubMode>("browse");
+
   useEffect(() => {
     onHubChange?.(hub);
   }, [hub]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -248,7 +261,14 @@ export function Journal({
   const fnPublicBeat = useServerFn(getPublicStoreBeat);
   const fnStore = useServerFn(listBeatStore);
   const [beatNotice, setBeatNotice] = useState<string | null>(null);
-  const [payoutHelpOpen, setPayoutHelpOpen] = useState(false);
+  // "+ List a Beat" in the header tab's menu (founder, 2026-12-12): the Beat Hub opens the listing form, or the pass picker
+  // first, the same gate the page's own button used.
+  const [listAsked, setListAsked] = useState(false);
+  useEffect(() => {
+    if (!listTick) return;
+    setBeatNotice("closed");
+    setListAsked(true);
+  }, [listTick]);
   // BEAT STORE opens from Pick a Beat, over the cover and the Beat Hub alike. It used to be drawn on the cover only, so
   // the button did nothing outside it (founder, 2026-12-10). The tab holds it now, around every room.
   const [beatStoreOpen, setBeatStoreOpen] = useState(false);
@@ -404,21 +424,21 @@ export function Journal({
         if (waitingDeal) {
           await fnAcceptDeal({ data: { token: waitingDeal } });
           sessionStorage.removeItem("cta.journal.deal");
-          setHub("deals");
+          onHub("deals");
         }
-        if (requestedHub === "deals") setHub("deals");
-        if (requestedHub === "beats") setHub("beats");
+        if (requestedHub === "deals") onHub("deals");
+        if (requestedHub === "beats") onHub("beats");
         if (beatId) {
-          setHub("beats");
+          onHub("beats");
           setFocusBeatId(beatId);
         }
         if (dealId && sessionId) {
-          setHub("deals");
+          onHub("deals");
           await fnConfirmDeal({ data: { dealId, sessionId } });
           toast.success("The escrow is funded. The producer can deliver the stems.");
         }
         if (orderId && sessionId) {
-          setHub("beats");
+          onHub("beats");
           await fnConfirmOrder({ data: { orderId, sessionId } });
           toast.success("Payment confirmed. Your license is on file.");
         }
@@ -430,7 +450,7 @@ export function Journal({
         }
         // Back from Stripe's payout setup: re-read the account so the card says ready, not "unfinished".
         if (params.get("payout")) {
-          setHub("deals");
+          onHub("deals");
           try {
             await fnRefreshPayout();
             toast.success("Payout setup checked with Stripe.");
@@ -476,7 +496,7 @@ export function Journal({
         onOpenDeals={() => {
           setPage(null);
           setSongId(null);
-          setHub("deals");
+          onHub("deals");
         }}
       />
     );
@@ -489,19 +509,8 @@ export function Journal({
       {beatStoreOpen ? (
         <BeatStoreOverlay onClose={() => setBeatStoreOpen(false)} onRecord={openNewSongWithBeat} />
       ) : null}
-      {/* One "☰" for the Studio's rooms (founder, 2026-12-12): Journal, Producer deals, Pick a Beat and Connect a bank
-          account sat as four stacked buttons and took the top of every visit. The menu names the open room, and the
-          bank setup opens the same dialog as before. */}
-      <StudioMenu
-        hub={hub}
-        onHub={setHub}
-        onConnectBank={() => setPayoutHelpOpen(true)}
-        showShop={hub === "beats"}
-        mode={beatMode}
-        onShop={() => setBeatMode("browse")}
-        onStore={() => setBeatMode("mine")}
-      />
-      <PayoutHelpDialog open={payoutHelpOpen} onClose={() => setPayoutHelpOpen(false)} />
+      {/* No room menu of its own (founder, 2026-12-12): the header tab's drop-down names the room, the Beat Hub's
+          shelves and the bank setup, so the Studio opens without a second strip on the page. */}
 
       {recordBeat && !beatNotice ? (
         // A public store row's Record link (founder, 2026-12-09): the beat it named is here, so the writer records on it
@@ -578,11 +587,29 @@ export function Journal({
           focusBeatId={focusBeatId}
           beatMode={beatMode}
           setBeatMode={setBeatMode}
+          listAsked={listAsked}
+          onListAsked={() => setListAsked(false)}
         />
       )}
     </div>
   );
 }
+
+/**
+ * The narrow cut of CTA Studio (founder, 2026-12-12). The header tab's CTA Studio drop-down owns the room, the shelf and
+ * "+ List a Beat", so the page draws only the open room, inside one element the workspace can keep mounted across
+ * rooms. Everything else — the reads, the demo, the beat store, the deals, the payouts — is the Journal's own.
+ */
+export function StudioRoom(props: JournalInnerProps) {
+  return (
+    <div className="contents">
+      <Journal {...props} />
+    </div>
+  );
+}
+
+type JournalInnerProps = Parameters<typeof JournalInner>[0];
+const Journal = JournalInner;
 
 // ------------------------------------------------------------------ loading
 
@@ -2636,246 +2663,6 @@ function StartDealDialog({
 /** Stripe's own guide to setting up a Connect account, opened from the bank-account dialog. */
 export const STRIPE_CONNECT_SETUP_URL = "https://docs.stripe.com/connect/express-accounts";
 
-/**
- * "Connect a bank account" (founder, 2026-12-09): the instructions, a link to Stripe's own setup guide, and the button
- * that opens Stripe's form for this account. Nothing here is charged; the bank details are typed on Stripe's page alone.
- */
-/**
- * The Studio's room menu (founder, 2026-12-12): one "☰" bar that names the open room, and a menu with the rooms, the Beat
- * Hub's shelves and the bank setup. It replaces the four stacked buttons, and it is the only menu on the row: the Beat Hub
- * header used to carry a second "☰" beside it. The rooms, their reads and the bank dialog are as they were.
- */
-function StudioMenu({
-  hub,
-  onHub,
-  onConnectBank,
-  showShop,
-  mode,
-  onShop,
-  onStore,
-}: {
-  hub: Hub;
-  onHub: (hub: Hub) => void;
-  onConnectBank: () => void;
-  /** The Beat Hub adds its shelves to this menu while it is the open room. */
-  showShop?: boolean | undefined;
-  mode?: HubMode | undefined;
-  onShop?: (() => void) | undefined;
-  onStore?: (() => void) | undefined;
-}) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement | null>(null);
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: PointerEvent) => {
-      if (ref.current && e.target instanceof Node && !ref.current.contains(e.target)) setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
-    document.addEventListener("pointerdown", onDown);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("pointerdown", onDown);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
-  // Pick a Beat stays outside the menu (founder, 2026-12-12): it is the room a producer comes for, so it is one tap beside
-  // the "☰" bar, and the menu carries the other two rooms and the bank setup.
-  const rooms = (
-    [
-      { id: "journal", label: "Journal", Icon: BookOpen },
-      { id: "deals", label: "Producer deals", Icon: Headphones },
-    ] as const
-  ).map((r) => ({ ...r }));
-  // Pick a Beat is not in the menu, so the bar names the open room: Pick a Beat, the deal room, or Journal.
-  const current =
-    hub === "beats"
-      ? { label: "Pick a Beat", Icon: Music }
-      : (rooms.find((r) => r.id === hub) ?? rooms[0]!);
-  return (
-    <div className="space-y-2">
-      {/* An open menu sits over the room it changes (founder, 2026-12-12), so it is not a static row on a phone. On a wide
-          screen it stays in place: the room below is not being read while the menu is open. */}
-      <div ref={ref} className={open ? "relative z-30" : "relative"}>
-        <div className="flex items-stretch gap-2">
-        <button
-          type="button"
-          aria-label="Studio menu"
-          aria-expanded={open}
-          onClick={() => setOpen((v) => !v)}
-          className={`flex h-11 min-w-0 flex-1 items-center justify-between gap-2 rounded-xl border px-3 text-left hover:bg-white/[0.07] sm:w-64 sm:flex-none ${
-            open ? "border-[#4D8CFF]/60 text-white" : "border-white/10 text-white"
-          } bg-white/[0.04]`}
-        >
-          <span className="flex min-w-0 items-center gap-2">
-            <Menu className="h-5 w-5 shrink-0" />
-            <current.Icon className="h-4 w-4 shrink-0 text-white/60" />
-            <span className="truncate text-sm font-bold">{current.label}</span>
-          </span>
-          <ChevronDown className={`h-4 w-4 shrink-0 text-white/60 transition-transform ${open ? "rotate-180" : ""}`} />
-        </button>
-        <button
-          type="button"
-          aria-pressed={hub === "beats"}
-          onClick={() => {
-            onHub("beats");
-            setOpen(false);
-          }}
-          className={`flex h-11 shrink-0 items-center gap-2 rounded-xl px-3.5 text-sm font-bold ${
-            hub === "beats"
-              ? "bg-white text-[#004AAD]"
-              : "border border-white/10 bg-white/[0.04] text-white hover:bg-white/[0.07]"
-          }`}
-        >
-          <Music className="h-4 w-4 shrink-0" /> Pick a Beat
-        </button>
-        </div>
-        {open ? (
-          <div className="mt-1 w-full rounded-xl border border-white/10 bg-card p-1.5 shadow-xl sm:absolute sm:left-0 sm:z-30 sm:w-64">
-            <p className="px-3 py-2 text-[10px] font-black uppercase tracking-[0.14em] text-white/45">Go to</p>
-            {rooms.map((r) => (
-              <button
-                key={r.id}
-                type="button"
-                aria-current={hub === r.id ? "page" : undefined}
-                onClick={() => {
-                  onHub(r.id);
-                  setOpen(false);
-                }}
-                className={`flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm ${
-                  hub === r.id ? "bg-white/[0.07] font-semibold text-white" : "text-white/80 hover:bg-white/[0.07]"
-                }`}
-              >
-                <r.Icon className="h-4 w-4 shrink-0 text-white/60" /> {r.label}
-                {hub === r.id ? <Check className="ml-auto h-4 w-4 shrink-0" /> : null}
-              </button>
-            ))}
-            {showShop ? (
-              <>
-                <div className="my-1 h-px bg-white/10" />
-                <p className="px-3 py-2 text-[10px] font-black uppercase tracking-[0.14em] text-white/45">
-                  Beats
-                </p>
-                {(
-                  [
-                    { label: "All Beats (By Genre)", link: true },
-                    { label: "My Beat Store", link: false },
-                  ] as const
-                ).map((row) => (
-                  <button
-                    key={row.label}
-                    type="button"
-                    aria-current={!row.link && mode === "mine" ? "page" : undefined}
-                    onClick={() => {
-                      if (row.link) onShop?.();
-                      else onStore?.();
-                      setOpen(false);
-                    }}
-                    className={`flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm hover:bg-white/[0.07] ${
-                      !row.link && mode === "mine" ? "bg-white/[0.07] font-semibold text-white" : "text-white/80"
-                    }`}
-                  >
-                    {row.link ? (
-                      <LayoutGrid className="h-4 w-4 shrink-0 text-white/60" />
-                    ) : (
-                      <Store className="h-4 w-4 shrink-0 text-white/60" />
-                    )}{" "}
-                    {row.label}
-                    {!row.link && mode === "mine" ? <Check className="ml-auto h-4 w-4 shrink-0" /> : null}
-                  </button>
-                ))}
-                <a
-                  href="/store/cta"
-                  className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm text-white/80 hover:bg-white/[0.07]"
-                >
-                  <Sparkles className="h-4 w-4 shrink-0 text-white/60" /> CTA Official Label Store
-                </a>
-                <a
-                  href="/sync"
-                  className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm text-white/80 hover:bg-white/[0.07]"
-                >
-                  <Globe className="h-4 w-4 shrink-0 text-white/60" /> Sync Licensing
-                </a>
-              </>
-            ) : null}
-            {/* Only a producer who sells beats needs the bank setup (founder, 2026-12-12): it sits in My Beat Store
-                beside it, not in the everyday menu. */}
-            {hub === "beats" && mode === "mine" ? (
-              <>
-                <div className="my-1 h-px bg-white/10" />
-                <button
-                  type="button"
-                  onClick={() => {
-                    onConnectBank();
-                    setOpen(false);
-                  }}
-                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm text-white/80 hover:bg-white/[0.07]"
-                >
-                  <DollarSign className="h-4 w-4 shrink-0 text-white/60" /> Connect a bank account
-                </button>
-              </>
-            ) : null}
-          </div>
-        ) : null}
-      </div>
-      <p className="text-xs text-muted-foreground">
-        Free for every member · 100% of your writing stays yours
-      </p>
-    </div>
-  );
-}
-
-function PayoutHelpDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const fnStart = useServerFn(startJournalPayoutOnboarding);
-  const [busy, setBusy] = useState(false);
-  const start = async () => {
-    setBusy(true);
-    try {
-      const { url } = await fnStart();
-      window.location.assign(url);
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Couldn't open the payout setup.");
-      setBusy(false);
-    }
-  };
-  return (
-    <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Connect a bank account</DialogTitle>
-          <DialogDescription>
-            Buyer payments go straight to you. Stripe keeps the bank details; CTA never sees them.
-          </DialogDescription>
-        </DialogHeader>
-        <ol className="list-decimal space-y-1.5 pl-5 text-sm text-muted-foreground">
-          <li>Tap “Open Stripe setup”. Stripe opens its own page for your account.</li>
-          <li>Type your name, address, date of birth and the bank account you want paid.</li>
-          <li>Come back here. The card says “Ready” when Stripe has checked it.</li>
-        </ol>
-        <a
-          href={STRIPE_CONNECT_SETUP_URL}
-          target="_blank"
-          rel="noreferrer noopener"
-          className="text-sm font-semibold text-primary underline underline-offset-2"
-        >
-          Read Stripe's setup guide
-        </a>
-        <Button className="w-full" disabled={busy} onClick={() => void start()}>
-          {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <DollarSign className="h-4 w-4" />} Open Stripe setup
-        </Button>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-/**
- * The producer's payout card (founder, 2026-12-07): one Stripe Express account, what is owed and what has been sent. It
- * only draws once the server has answered, so a member is never told "not set up" before the check has run.
- */
-/**
- * The producer's payout card (founder, 2026-12-07): one Stripe Express account, what is owed and what has been sent. It
- * only draws once the server has answered, so a member is never told "not set up" before the check has run. In My Beat
- * Store it is a slim bar that opens (founder, 2026-12-12): the balances show on the bar, the buttons wait inside.
- */
 function PayoutCard({ collapsible = false }: { collapsible?: boolean }) {
   return collapsible ? <PayoutBar /> : <PayoutBody collapsible={false} />;
 }
@@ -3636,11 +3423,16 @@ function BeatHub({
   focusBeatId,
   beatMode,
   setBeatMode,
+  listAsked,
+  onListAsked,
 }: {
   userId: string;
   focusBeatId?: string | null;
   beatMode: HubMode;
   setBeatMode: (mode: HubMode) => void;
+  /** "+ List a Beat" from the header tab's menu: the same gate the page's own button used to open. */
+  listAsked: boolean;
+  onListAsked: () => void;
 }) {
   const fn = useServerFn(listBeatStore);
   const fnDelete = useServerFn(deleteProducerBeat);
@@ -3689,6 +3481,14 @@ function BeatHub({
       toast.error(e instanceof Error ? e.message : "Couldn't load the store."),
     );
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // "+ List a Beat" (founder, 2026-12-12): the pass check runs once the store is read, so a member with a pass gets the
+  // form and one without gets the passes, exactly as the page's own button did.
+  useEffect(() => {
+    if (!listAsked) return;
+    onListAsked();
+    if (hasPass) setListing(true);
+    else setPassOpen(true);
+  }, [listAsked]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Coming back from a pass checkout (founder, 2026-12-09): the payment webhook can land a moment after the redirect, so
   // the page says what happened, clears its own parameter, and re-reads the pass until it shows. Without this the buyer
@@ -3798,46 +3598,8 @@ function BeatHub({
   };
   return (
     <div className="space-y-4">
-      {/* Artist or producer first (founder, 2026-12-12): two pills, and Browse & Create is the one the hub opens on. */}
-      <div className="flex w-full gap-1 rounded-2xl border border-white/10 bg-white/[0.04] p-1 sm:w-fit">
-        {(
-          [
-            { id: "browse", label: "Browse & Create" },
-            { id: "mine", label: "My Beat Store" },
-          ] as const
-        ).map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            aria-pressed={mode === tab.id}
-            onClick={() => {
-              setMode(tab.id);
-              setMenuBeatId(null);
-            }}
-            className={`h-10 flex-1 whitespace-nowrap rounded-xl px-3.5 text-sm sm:flex-none ${
-              mode === tab.id
-                ? "bg-white font-bold text-[#004AAD]"
-                : "font-semibold text-white/60 hover:text-white"
-            }`}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
-      {/* One header row (founder, 2026-12-12): the title on the left, a white "+ List a beat" on the right. The "☰" that
-          stood here is gone: the Studio menu above carries the shelves, so a phone never shows two menus on one row. */}
-      <div className="flex items-center justify-between gap-2">
-        <h3 className="min-w-0 truncate text-lg font-bold">
-          {mode === "browse" ? "Beat Hub" : "My Beat Store"}
-        </h3>
-        <button
-          type="button"
-          className={PILL}
-          onClick={() => (hasPass ? setListing(true) : setPassOpen(true))}
-        >
-          <Plus className="h-4 w-4" /> List a beat
-        </button>
-      </div>
+      {/* No shelf pills and no title row (founder, 2026-12-12): the header tab's CTA Studio menu picks the room, the
+          shelf and "+ List a Beat", so the store opens on its beats alone. */}
       {offers.length && mode !== "browse" ? (
         <div className={card}>
           <h4 className="flex items-center gap-2 font-bold">
@@ -3927,7 +3689,8 @@ function BeatHub({
       : null}
       {mode === "mine" && beats.filter((b) => b.isMine).length === 0 ? (
         <p className="rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
-          You have not listed a beat yet. Tap “+ List a beat” to start.
+          You have not listed a beat yet. Open the header&rsquo;s CTA Studio menu and tap “+ List a Beat”
+          to start.
         </p>
       ) : null}
       {mode === "browse" && beats.length === 0 ? (
