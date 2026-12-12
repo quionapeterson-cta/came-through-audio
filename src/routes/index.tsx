@@ -550,7 +550,8 @@ function Landing() {
               line as the banner, back to the way the header read before the signature moved out of it. */}
           <BrandLogo tone="light" />
           <nav className="flex items-center gap-4 whitespace-nowrap sm:gap-6">
-            {/* The label's own shelf, named Label Store (founder, 2026-12-12). */}
+            {/* The label's own shelf. The homepage calls it the Label Store because it sells merch too; the rest of the app still
+              calls the same page CTA Roster Beats (founder, 2026-12-12). */}
             <Link
               to="/store/cta"
               className="text-sm font-semibold text-muted-foreground hover:text-primary"

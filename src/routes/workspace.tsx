@@ -1466,7 +1466,7 @@ function Workspace() {
                           </DropdownMenuItem>
                           ))}
                           </DropdownMenuContent>
-                          /** The CTA Studio tab's menu: its rooms, then Pick a Beat with Label Store first. */
+                          /** The CTA Studio tab's menu: its rooms, then Pick a Beat with CTA Roster Beats first. */
                         ) : (
                         <DropdownMenuContent
                           align="start"
@@ -1508,7 +1508,7 @@ function Workspace() {
                         <DropdownMenuLabel className="flex items-center gap-2 text-xs font-bold text-white/70">
                         <Music className="h-3.5 w-3.5" /> Pick a Beat
                         </DropdownMenuLabel>
-                        {/* Label Store first (founder, 2026-12-12): the label's signed producers are the shelf a buyer
+                        {/* CTA Roster Beats first (founder, 2026-12-12): the label's signed producers are the shelf a buyer
                         should land on, and every other shelf sits under it. */}
                         <DropdownMenuItem
                         onSelect={() => {
@@ -1517,7 +1517,7 @@ function Workspace() {
                         }}
                           className={`gap-2 py-2 pl-8 ${studioRoom === "beats" && studioMode === "roster" && tab === "journal" ? "bg-[#004AAD] text-white focus:bg-[#004AAD] focus:text-white" : "focus:bg-white/10 focus:text-white"}`}
                         >
-                        <Star className="h-4 w-4 shrink-0 text-[#FFD700]" /> Label Store
+                        <Star className="h-4 w-4 shrink-0 text-[#FFD700]" /> CTA Roster Beats
                         </DropdownMenuItem>
                         {(
                         [

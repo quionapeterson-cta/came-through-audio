@@ -47,7 +47,7 @@ import {
 /**
  * The one compact beat row and the one sticky player (founder, 2026-12-09).
  *
- * Every store surface — Label Store, a producer's own shelf, Beat Hub and the Studio's BEAT STORE —
+ * Every store surface — CTA Roster Beats, a producer's own shelf, Beat Hub and the Studio's BEAT STORE —
  * draws the same 72–80px row. The row never grows: the four license tiers live in the slide-over License drawer, and
  * playback, scrubbing and the duration live in the sticky bar at the bottom of the page. No native <audio> element is
  * drawn anywhere.
@@ -633,7 +633,7 @@ export function BeatStoreSurface({
   subtitle?: string;
   labelOnly?: boolean;
   /**
-   * The store's own genre pills and search box (founder, 2026-12-12). Label Store and the sync page draw their own
+   * The store's own genre pills and search box (founder, 2026-12-12). CTA Roster Beats and the sync page draw their own
    * filters, so each leaves these off.
    */
   defaultGenres?: boolean;

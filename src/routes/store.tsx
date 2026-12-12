@@ -40,7 +40,7 @@ export const Route = createFileRoute("/store")({
  */
 function StorePage() {
   // `/store/cta` and `/store/<slug>` are children of this route, so it must hand the page to them (founder, 2026-12-12).
-  // Without this the parent's own giant-card page drew over Label Store and every producer shelf.
+  // Without this the parent's own giant-card page drew over CTA Roster Beats and every producer shelf.
   const childMatches = useChildMatches();
   if (childMatches.length) return <Outlet />;
   // The read answers `{ beats, producers }`; this page groups the beats itself, so it takes the list.
