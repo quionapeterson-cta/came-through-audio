@@ -485,51 +485,15 @@ export function Journal({
       {beatStoreOpen ? (
         <BeatStoreOverlay onClose={() => setBeatStoreOpen(false)} onRecord={openNewSongWithBeat} />
       ) : null}
-      {/* The studio's four rooms are one even grid on a phone (founder, 2026-12-10): two columns of equal pills, and the
-          longest label takes the full width instead of squeezing its neighbours. */}
-      <div className="space-y-2">
-        <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
-          <Button
-            size="sm"
-            variant={hub === "journal" ? "default" : "outline"}
-            onClick={() => setHub("journal")}
-            className="w-full justify-center whitespace-nowrap sm:w-auto"
-          >
-            <BookOpen className="h-4 w-4" /> Journal
-          </Button>
-          <Button
-            size="sm"
-            variant={hub === "deals" ? "default" : "outline"}
-            onClick={() => setHub("deals")}
-            className="w-full justify-center whitespace-nowrap sm:w-auto"
-          >
-            <Headphones className="h-4 w-4" /> Producer deals
-          </Button>
-          <Button
-            size="sm"
-            variant={hub === "beats" ? "default" : "outline"}
-            onClick={() => setHub("beats")}
-            className="col-span-2 w-full justify-center whitespace-nowrap sm:col-auto sm:w-auto"
-          >
-            <Music className="h-4 w-4" /> Pick a Beat
-          </Button>
-
-          {/* The bank-account pill sits beside Pick a Beat (founder, 2026-12-09), and its dialog links to Stripe's own
-              setup guide, so a producer who is stuck knows where to read before starting. */}
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => setPayoutHelpOpen(true)}
-            className="col-span-2 w-full justify-center whitespace-nowrap sm:col-auto sm:w-auto"
-          >
-            <DollarSign className="h-4 w-4" /> Connect a bank account
-          </Button>
-        </div>
-        <PayoutHelpDialog open={payoutHelpOpen} onClose={() => setPayoutHelpOpen(false)} />
-        <p className="text-xs text-muted-foreground">
-          Free for every member · 100% of your writing stays yours
-        </p>
-      </div>
+      {/* One "☰" for the Studio's rooms (founder, 2026-12-12): Journal, Producer deals, Pick a Beat and Connect a bank
+          account sat as four stacked buttons and took the top of every visit. The menu names the open room, and the
+          bank setup opens the same dialog as before. */}
+      <StudioMenu
+        hub={hub}
+        onHub={setHub}
+        onConnectBank={() => setPayoutHelpOpen(true)}
+      />
+      <PayoutHelpDialog open={payoutHelpOpen} onClose={() => setPayoutHelpOpen(false)} />
 
       {recordBeat && !beatNotice ? (
         // A public store row's Record link (founder, 2026-12-09): the beat it named is here, so the writer records on it
@@ -2663,6 +2627,124 @@ export const STRIPE_CONNECT_SETUP_URL = "https://docs.stripe.com/connect/express
  * "Connect a bank account" (founder, 2026-12-09): the instructions, a link to Stripe's own setup guide, and the button
  * that opens Stripe's form for this account. Nothing here is charged; the bank details are typed on Stripe's page alone.
  */
+/**
+ * The Studio's room menu (founder, 2026-12-12): one "☰" bar that names the open room, and a menu with the three rooms and
+ * the bank setup. It replaces the four stacked buttons. The rooms themselves, their reads and the bank dialog are as they
+ * were; the bar only calls `onHub` and `onConnectBank`.
+ */
+function StudioMenu({
+  hub,
+  onHub,
+  onConnectBank,
+}: {
+  hub: Hub;
+  onHub: (hub: Hub) => void;
+  onConnectBank: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: PointerEvent) => {
+      if (ref.current && e.target instanceof Node && !ref.current.contains(e.target)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("pointerdown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+  // Pick a Beat stays outside the menu (founder, 2026-12-12): it is the room a producer comes for, so it is one tap beside
+  // the "☰" bar, and the menu carries the other two rooms and the bank setup.
+  const rooms = (
+    [
+      { id: "journal", label: "Journal", Icon: BookOpen },
+      { id: "deals", label: "Producer deals", Icon: Headphones },
+    ] as const
+  ).map((r) => ({ ...r }));
+  // Pick a Beat is not in the menu, so the bar shows the room the menu can open: the open deal room, or Journal.
+  const current = rooms.find((r) => r.id === hub) ?? rooms[0]!;
+  return (
+    <div className="space-y-2">
+      {/* An open menu sits over the room it changes (founder, 2026-12-12), so it is not a static row on a phone. On a wide
+          screen it stays in place: the room below is not being read while the menu is open. */}
+      <div ref={ref} className={open ? "relative z-30" : "relative"}>
+        <div className="flex items-stretch gap-2">
+        <button
+          type="button"
+          aria-label="Studio menu"
+          aria-expanded={open}
+          onClick={() => setOpen((v) => !v)}
+          className={`flex h-11 min-w-0 flex-1 items-center justify-between gap-2 rounded-xl border px-3 text-left hover:bg-white/[0.07] sm:w-64 sm:flex-none ${
+            open ? "border-[#4D8CFF]/60 text-white" : "border-white/10 text-white"
+          } bg-white/[0.04]`}
+        >
+          <span className="flex min-w-0 items-center gap-2">
+            <Menu className="h-5 w-5 shrink-0" />
+            <current.Icon className="h-4 w-4 shrink-0 text-white/60" />
+            <span className="truncate text-sm font-bold">{current.label}</span>
+          </span>
+          <ChevronDown className={`h-4 w-4 shrink-0 text-white/60 transition-transform ${open ? "rotate-180" : ""}`} />
+        </button>
+        <button
+          type="button"
+          aria-pressed={hub === "beats"}
+          onClick={() => {
+            onHub("beats");
+            setOpen(false);
+          }}
+          className={`flex h-11 shrink-0 items-center gap-2 rounded-xl px-3.5 text-sm font-bold ${
+            hub === "beats"
+              ? "bg-white text-[#004AAD]"
+              : "border border-white/10 bg-white/[0.04] text-white hover:bg-white/[0.07]"
+          }`}
+        >
+          <Music className="h-4 w-4 shrink-0" /> Pick a Beat
+        </button>
+        </div>
+        {open ? (
+          <div className="mt-1 w-full rounded-xl border border-white/10 bg-card p-1.5 shadow-xl sm:absolute sm:left-0 sm:z-30 sm:w-64">
+            <p className="px-3 py-2 text-[10px] font-black uppercase tracking-[0.14em] text-white/45">Go to</p>
+            {rooms.map((r) => (
+              <button
+                key={r.id}
+                type="button"
+                aria-current={hub === r.id ? "page" : undefined}
+                onClick={() => {
+                  onHub(r.id);
+                  setOpen(false);
+                }}
+                className={`flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm ${
+                  hub === r.id ? "bg-white/[0.07] font-semibold text-white" : "text-white/80 hover:bg-white/[0.07]"
+                }`}
+              >
+                <r.Icon className="h-4 w-4 shrink-0 text-white/60" /> {r.label}
+                {hub === r.id ? <Check className="ml-auto h-4 w-4 shrink-0" /> : null}
+              </button>
+            ))}
+            <div className="my-1 h-px bg-white/10" />
+            <button
+              type="button"
+              onClick={() => {
+                onConnectBank();
+                setOpen(false);
+              }}
+              className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm text-white/80 hover:bg-white/[0.07]"
+            >
+              <DollarSign className="h-4 w-4 shrink-0 text-white/60" /> Connect a bank account
+            </button>
+          </div>
+        ) : null}
+      </div>
+      <p className="text-xs text-muted-foreground">
+        Free for every member · 100% of your writing stays yours
+      </p>
+    </div>
+  );
+}
+
 function PayoutHelpDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const fnStart = useServerFn(startJournalPayoutOnboarding);
   const [busy, setBusy] = useState(false);
