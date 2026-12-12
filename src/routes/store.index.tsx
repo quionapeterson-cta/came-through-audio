@@ -10,7 +10,7 @@ import { PILL, PILL_IDLE } from "@/lib/cta-store-ui";
 
 /**
  * Pick a Beat, the store's front door (founder, 2026-12-07; four tiers and compact rows 2026-12-09): the CTA Official
- * CTA Roster Beats first, then every producer's own shelf. The rows are the same compact rows every surface draws, and the
+ * Label Store first, then every producer's own shelf. The rows are the same compact rows every surface draws, and the
  * sticky player at the bottom plays them.
  *
  * This is the index route (`/store`). The label store is `/store/cta` and a producer's shelf is `/store/<slug>`; neither
@@ -69,7 +69,7 @@ function StorePage() {
 
         <header className="mt-3 flex flex-wrap items-center gap-2">
           <Link to="/store/cta" className={PILL}>
-            <BadgeCheck className="h-3.5 w-3.5" /> CTA Roster Beats
+            <BadgeCheck className="h-3.5 w-3.5" /> Label Store
           </Link>
           <button type="button" className={PILL_IDLE} onClick={() => void copyMaster()}>
             <Copy className="h-3.5 w-3.5" /> {copied ? "Copied" : "Copy store link"}

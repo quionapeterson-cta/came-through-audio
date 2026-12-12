@@ -24,8 +24,8 @@ export function HeaderFold({
   title: ReactNode;
   /** The badge capsule: folded away, and only drawn when the account has one. */
   capsule?: ReactNode;
-  /** The custom reminder and its drawer: folded away with the capsule. */
-  reminders: ReactNode;
+  /** The custom reminder and its drawer: folded away with the capsule. A header can leave it out. */
+  reminders?: ReactNode;
   /** The reminder strip under the header: folded away with them. */
   below?: ReactNode;
 }) {

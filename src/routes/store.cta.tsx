@@ -9,7 +9,7 @@ import { LABEL_STORE_NAME, STORE_CATEGORIES, labelStoreUrl, type StoreCategory }
 import { PILL, PILL_IDLE } from "@/lib/cta-store-ui";
 
 /**
- * CTA Roster Beats (founder, 2026-12-09; named Label Store 2026-12-12, then CTA Roster Beats): `/store/cta` is the
+ * Label Store (founder, 2026-12-09; named Label Store 2026-12-12, then Label Store): `/store/cta` is the
  * label's full shelf — every beat from the producers the label signs, and the merch and packs it sells beside them. The
  * category tabs (All, Beats, Merch) keep them on one page. Beats-only is CTA Studio's Pick a Beat, not this shelf
  * (founder, 2026-12-12). It is linked from the homepage, from Beat Hub and from the header's CTA Studio menu.
@@ -18,13 +18,13 @@ export const Route = createFileRoute("/store/cta")({
   loader: () => listStoreBeats(),
   head: () => ({
     meta: [
-      { title: `CTA Roster Beats — Came Through Audio` },
+      { title: `Label Store — Came Through Audio` },
       {
         name: "description",
         content:
-          "CTA Roster Beats. Get beats directly from Came Through Audio's signed producers. Hear a preview, compare the license tiers, and license a beat in your legal name.",
+          "Label Store. Get beats and merch directly from Came Through Audio's signed producers. Hear a preview, compare the license tiers, and license a beat in your legal name.",
       },
-      { property: "og:title", content: "CTA Roster Beats — Came Through Audio" },
+      { property: "og:title", content: "Label Store — Came Through Audio" },
       { property: "og:type", content: "website" },
       { name: "robots", content: "noindex" },
     ],
@@ -51,7 +51,7 @@ function LabelStorePage() {
     try {
       await navigator.clipboard.writeText(labelStoreUrl());
       setCopied(true);
-      toast.success("CTA Roster Beats link copied.");
+      toast.success("Label Store link copied.");
       window.setTimeout(() => setCopied(false), 2000);
     } catch {
       toast.error("Couldn't copy the link. Select it and copy by hand.");
@@ -83,7 +83,7 @@ function LabelStorePage() {
           </button>
         </div>
         {/* The category tabs (founder, 2026-12-12): the beats now, and the merch and physical drops beside them. */}
-        <div className="-mx-1 mt-3 flex gap-1.5 overflow-x-auto px-1 pb-1" role="tablist" aria-label="CTA Roster Beats categories">
+        <div className="-mx-1 mt-3 flex gap-1.5 overflow-x-auto px-1 pb-1" role="tablist" aria-label="Label Store categories">
           {STORE_CATEGORIES.map((tab) => (
             <button
               key={tab}

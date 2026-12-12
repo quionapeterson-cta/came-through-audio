@@ -7,13 +7,14 @@ import { SITE_URL } from "./email-layout";
  */
 export const STORE_PATH = "/store";
 
-/** The store's front door is Pick a Beat; the label's own shelf is CTA Roster Beats (founder, 2026-12-12). */
+/** The store's front door is Pick a Beat; the label's own shelf is the Label Store (founder, 2026-12-12). */
 export const STORE_NAME = "Pick a Beat";
 
-/** The label's own shelf, `/store/cta`, named "CTA Roster Beats" everywhere it is linked (founder, 2026-12-12). */
-export const LABEL_STORE_NAME = "CTA Roster Beats";
+/** The label's own shelf, `/store/cta`, named "Label Store" everywhere it is linked: it holds merch as well as beats
+ *  (founder, 2026-12-12). */
+export const LABEL_STORE_NAME = "Label Store";
 
-/** CTA Roster Beats' own address (founder, 2026-12-09): `/store/cta` holds every label-signed beat. */
+/** The Label Store's own address (founder, 2026-12-09): `/store/cta` holds every label-signed beat and merch row. */
 export const LABEL_STORE_SEGMENT = "cta";
 export const LABEL_STORE_PATH = `${STORE_PATH}/${LABEL_STORE_SEGMENT}`;
 

@@ -188,7 +188,7 @@ type Hub = "journal" | "deals" | "beats";
  * The Beat Hub's two roles (founder, 2026-12-12): "Browse & Create" shows the whole catalog with Record and License on
  * every row, and "My Beat Store" shows the producer's own listings and their management. The toggle starts on Browse.
  */
-/** CTA Studio's Beat Hub shelves (founder, 2026-12-12): CTA Roster Beats is the default landing view. */
+/** CTA Studio's Beat Hub shelves (founder, 2026-12-12): Label Store is the default landing view. */
 type HubMode = "roster" | "browse" | "mine";
 
 /** An unselected pill, at the same height as the white one beside it. */
@@ -546,11 +546,6 @@ function JournalInner({
         hub === "beats" ? <HeaderFold
           tab={`journal-beats-${userId}`}
           title={<ArtistTitle name={artistName} avatar={profileAvatar} />}
-          reminders={
-            <p className="text-xs text-muted-foreground">
-              Every beat on the label and the producers on the store.
-            </p>
-          }
         /> : null
       }
       {hub === "journal" ? (
@@ -3589,8 +3584,8 @@ function BeatHub({
     }
   };
 
-  /** CTA Roster Beats: the rows the label's signed producers listed (founder, 2026-12-12), beats only. */
-  /** CTA Roster Beats: the rows the label's signed producers listed (founder, 2026-12-12), beats only. */
+  /** Label Store: the rows the label's signed producers listed (founder, 2026-12-12), beats only. */
+  /** Label Store: the rows the label's signed producers listed (founder, 2026-12-12), beats only. */
   const rosterBeats = useMemo(() => beats.filter((b) => b.storeOwnerType === "cta_label"), [beats]);
   /** The same rows in the shelf's own shape, so the player's Next and Previous walk this shelf alone. */
   const rosterRows = useMemo(() => rosterBeats.map(beatRowOf), [rosterBeats]);
@@ -3667,14 +3662,13 @@ function BeatHub({
         </div>
       ) : null}
       {mode === "roster" ? (
-        // CTA Roster Beats, the landing view of Pick a Beat (founder, 2026-12-12): the label's signed producers only.
+        // Label Store, the landing view of Pick a Beat (founder, 2026-12-12): the label's signed producers only.
         <p className="text-sm leading-relaxed text-muted-foreground">
           Get beats directly from Came Through Audio&rsquo;s signed producers.
         </p>
       ) : mode === "browse" ? (
         <p className="text-sm leading-relaxed text-muted-foreground">
-          Every beat on the label and the producers on the store, grouped by genre. CTA Roster beats come first. Record
-          on a beat in the Studio, or license it with your legal name, PRO and IPI.
+          Grouped by genre. Label Store beats come first.
         </p>
       ) : (
         // The producer's shelf header (founder, 2026-12-12): the store link to copy, then the payouts bar.
@@ -3710,7 +3704,7 @@ function BeatHub({
         </p>
       ) : null}
       {mode === "roster" ? (
-        // CTA Roster Beats (founder, 2026-12-12): the label's signed producers' beats alone. One License button on every
+        // Label Store (founder, 2026-12-12): the label's signed producers' beats alone. One License button on every
         // row, and the same Record link the store uses, so a buyer can go straight into the Studio's demo.
         rosterBeats.length ? (
           <ul className="space-y-2">

@@ -77,7 +77,7 @@ function ProducerStorePage() {
               All stores
             </Link>
             <Link to="/store/cta" className={PILL_IDLE}>
-              CTA Roster Beats
+              Label Store
             </Link>
           </div>
         </div>
