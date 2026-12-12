@@ -254,6 +254,10 @@ function SignedNote({ invite }: { invite: ContractInvite }) {
   );
 }
 
+/** What a signer reads when the emailed link is wrong, whatever the check underneath would have said. */
+const LINK_PROBLEM =
+  "We couldn't open this signing link. Ask for a new link from the sender, or open the one in your email.";
+
 /** Company agreements: no account. The private link opens it; a code emailed to the invited address signs it. */
 function LinkSigning({ token }: { token: string }) {
   const { partyId } = Route.useParams();
@@ -272,13 +276,19 @@ function LinkSigning({ token }: { token: string }) {
   /** The last signature landed: "It's a done deal!" in the stars (founder, 2026-11-06). */
   const [sky, setSky] = useState(false);
 
+  // A link whose token is too short or badly formed never reaches the server's check: the message says the link is
+  // wrong instead of printing the check's own error (founder, 2026-12-12).
+  const BAD_LINK = LINK_PROBLEM;
   const load = () =>
-    open({ data: { partyId, token } })
+    (/^[0-9a-f]{16,64}$/i.test(token) ? open({ data: { partyId, token } }) : Promise.reject(new Error(BAD_LINK)))
       .then((i) => {
         setInvite(i);
         setValues({ ...(i.block_values ?? {}) });
       })
-      .catch((e) => setError(e instanceof Error ? e.message : "Could not open this agreement."));
+      .catch((e: unknown) => {
+        const message = e instanceof Error ? e.message : "";
+        setError(message && !/expected|too_small|too_big|invalid_|\[\{/.test(message) ? message : BAD_LINK);
+      });
   useEffect(() => {
     void load();
   }, [partyId, token]);

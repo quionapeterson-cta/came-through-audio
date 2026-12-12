@@ -1199,6 +1199,20 @@ rules keep it consistent as features are added.
 - Downloads keep the `.pdf` name the member expects (`signedFileName`), and a document with no changes comes back byte
   for byte, so an untouched upload is never recompressed.
 
+## Deploy: The Supabase Secrets Come First (always follow)
+
+- **`SUPABASE_PUBLISHABLE_KEY` and `SUPABASE_URL` must be Worker secrets before a deploy goes live** (2026-12-11): the
+  auth middleware reads them from the Worker's runtime environment only, and the build cannot see the Worker's secrets.
+  With either one missing, every signed-in page says "Something went wrong on our end" and CTA Studio never opens. Run
+  `npx wrangler secret list --name came-through-audio` before the deploy and check both names. Full steps:
+  "Deploy notes" in `PLAN-cloudflare-hosting.md`. Never write a secret value into a commit, a command line or a log.
+- **A rotated key goes on the Worker the same day** (2026-12-11): a new value in `.env.local` serves this machine only.
+  The live site reads its own copy of `RESEND_API_KEY`, the Stripe keys and every other secret from the Worker. Rotating
+  Resend and not running `wrangler secret put RESEND_API_KEY --name came-through-audio` left the live site on the old key
+  that Resend will switch off. After every rotation, save the value on the Worker, then send one real email. A Resend key
+  made with Sending access answers 401 to `/domains` by design, so test with a send, not with a read. Steps:
+  "Deploy notes: a rotated sending key goes on the Worker too" in `PLAN-cloudflare-hosting.md`.
+
 ## Deploy Size & Old Deployments (always follow)
 
 - A build must not ship badge art. `scripts/prune-served-art.mjs` runs from `npm run build` and drops `icons/` from

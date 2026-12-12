@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
@@ -9,6 +9,7 @@ import {
   DollarSign,
   Loader2,
   Lock,
+  MoreVertical,
   Pause,
   Play,
   Search,
@@ -46,7 +47,7 @@ import {
 /**
  * The one compact beat row and the one sticky player (founder, 2026-12-09).
  *
- * Every store surface — the CTA Official Label Store, a producer's own shelf, Beat Hub and the Studio's BEAT STORE —
+ * Every store surface — CTA Roster Beats, a producer's own shelf, Beat Hub and the Studio's BEAT STORE —
  * draws the same 72–80px row. The row never grows: the four license tiers live in the slide-over License drawer, and
  * playback, scrubbing and the duration live in the sticky bar at the bottom of the page. No native <audio> element is
  * drawn anywhere.
@@ -304,6 +305,9 @@ export function BeatRow({
   onRecord,
   recordToStudio = false,
   activeGenre,
+  onMore,
+  menu,
+  menuOpen = false,
 }: {
   beat: StoreRowBeat;
   player: Player;
@@ -315,6 +319,13 @@ export function BeatRow({
   recordToStudio?: boolean;
   /** The genre filter in force, so a matching row glows like a hover. */
   activeGenre?: string | null;
+  /**
+   * The producer's own row: one "⋮" in place of Record and License (founder, 2026-12-12), and the menu it opens drawn
+   * under the row.
+   */
+  onMore?: ((beat: StoreRowBeat) => void) | undefined;
+  menu?: ReactNode;
+  menuOpen?: boolean;
 }) {
   const playing = player.state.index === index && player.state.playing;
   const locked = !!beat.isExclusiveSold;
@@ -324,34 +335,37 @@ export function BeatRow({
   const href = beat.beatHref ?? (beat.ownerSlug ? storeBeatHref(beat.ownerSlug, beat.slug) : undefined);
   const recordHref = !recordToStudio || locked || !beat.slug ? undefined : `/workspace?tab=journal&record_beat=${encodeURIComponent(beat.slug)}`;
   return (
-    <li className={`${beatRowClass(state)} ${state === "resting" ? ROW_HOVER : ""} h-[76px]`}>
-      <div className="flex h-full items-center gap-3 px-2.5">
+    <li className={`${beatRowClass(state)} ${state === "resting" ? ROW_HOVER : ""} min-h-[76px]`}>
+      {/* A phone stacks the cover and the buttons beside the words in one 72px column each (founder, 2026-12-12): two 36px
+          pills stacked were taller than the row and the cover, which only had 52px of room, spilled over the title. */}
+      <div className="flex min-h-[76px] items-center gap-3 px-2.5 py-2">
         <button
           type="button"
           aria-label={playing ? `Pause ${beat.title}` : `Play ${beat.title}`}
           onClick={() => player.play(beats, index)}
-          className="relative h-[52px] w-[52px] shrink-0 overflow-hidden rounded-lg border border-white/10 bg-white/5"
+          className="relative grid h-[72px] w-[72px] shrink-0 place-items-center overflow-hidden rounded-lg border border-white/10 bg-white/5"
         >
           {beat.coverUrl ? (
-            <ArtImage src={beat.coverUrl} alt="" className="h-full w-full object-cover" />
+            <ArtImage src={beat.coverUrl} alt="" className="absolute inset-0 h-full w-full object-cover" />
           ) : null}
           <span className="absolute inset-0 grid place-items-center bg-black/35">
             {playing ? <Pause className="h-5 w-5 text-white" /> : <Play className="h-5 w-5 text-white" />}
           </span>
         </button>
         <div className="min-w-0 flex-1">
-          <div className="flex min-w-0 items-center gap-1.5">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
             {href ? (
-              <Link to={href} className="truncate text-sm font-bold text-white hover:underline">
+              <Link to={href} className="text-sm font-bold leading-tight text-white hover:underline">
                 {beat.title || "Untitled beat"}
               </Link>
             ) : (
-              <span className="truncate text-sm font-bold text-white">{beat.title || "Untitled beat"}</span>
+              <span className="text-sm font-bold leading-tight text-white">{beat.title || "Untitled beat"}</span>
             )}
-            {/* On a phone the title needs the room; the store header already says the beat is CTA Official. */}
+            {/* Every label beat carries the CTA Roster badge, on a phone too (founder, 2026-12-12); the title truncates
+                instead. All Beats pins these rows above the independent marketplace. */}
             {beat.storeOwnerType === "cta_label" ? (
-              <span className="hidden sm:inline-flex">
-                <OfficialPill />
+              <span className="inline-flex shrink-0">
+                <OfficialPill label="CTA Roster" />
               </span>
             ) : null}
             {locked ? (
@@ -360,7 +374,9 @@ export function BeatRow({
               </span>
             ) : null}
           </div>
-          <p className="truncate text-[11px] text-white/55">
+          {/* The facts wrap onto a second line rather than being cut at the right edge (founder, 2026-12-12): "A minor"
+              read as "A" on a phone. */}
+          <p className="text-[11px] leading-tight text-white/55 [overflow-wrap:anywhere]">
             {[beat.producerName, beatFacts(beat)].filter(Boolean).join(" · ")}
           </p>
           <div className="mt-1 flex items-center gap-1">
@@ -369,7 +385,18 @@ export function BeatRow({
             ))}
           </div>
         </div>
-        <div className="flex shrink-0 items-center gap-1.5">
+        {onMore ? (
+          <button
+            type="button"
+            aria-label={`Actions for ${beat.title || "this beat"}`}
+            aria-expanded={menuOpen}
+            onClick={() => onMore(beat)}
+            className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-white/15 bg-white/[0.04] text-white hover:bg-white/[0.08]"
+          >
+            <MoreVertical className="h-5 w-5" />
+          </button>
+        ) : (
+        <div className="flex shrink-0 flex-col items-stretch gap-1 sm:w-auto sm:flex-row sm:items-center sm:gap-1.5">
           <span className="hidden text-xs font-bold text-white sm:block">
             {price !== null ? `From ${formatCents(price)}` : "—"}
           </span>
@@ -408,7 +435,9 @@ export function BeatRow({
             </Link>
           ) : null}
         </div>
+        )}
       </div>
+      {onMore && menuOpen && menu ? menu : null}
     </li>
   );
 }
@@ -583,11 +612,19 @@ export function BeatStoreSurface({
   emptyNote,
   bare = false,
   recordToStudio = false,
+  defaultGenres = true,
+  defaultSearch = true,
 }: {
   beats: StoreRowBeat[];
   title: string;
   subtitle?: string;
   labelOnly?: boolean;
+  /**
+   * The store's own genre pills and search box (founder, 2026-12-12). CTA Roster Beats and the sync page draw their own
+   * filters, so each leaves these off.
+   */
+  defaultGenres?: boolean;
+  defaultSearch?: boolean;
   signedIn?: boolean;
   onRecord?: ((beat: StoreRowBeat) => void) | undefined;
   emptyNote?: string;
@@ -616,6 +653,17 @@ export function BeatStoreSurface({
     () => ["All", ...new Set((labelOnly ? beats.filter((b) => b.storeOwnerType === "cta_label") : beats).map((b) => b.genre).filter(Boolean))],
     [beats, labelOnly],
   );
+  // `?beat=<slug>` opens that beat's License drawer on arrival (founder, 2026-12-12): the share link a producer sends
+  // lands on the license, not on the top of the shelf. It is read once, so closing the drawer keeps it closed.
+  const deepLinked = useRef(false);
+  useEffect(() => {
+    if (deepLinked.current || !beats.length) return;
+    deepLinked.current = true;
+    const wanted = new URLSearchParams(window.location.search).get("beat");
+    if (!wanted) return;
+    const hit = beats.find((b) => b.slug === wanted);
+    if (hit) setLicensing(hit);
+  }, [beats]);
   return (
     <div className="pb-24">
       <header className="flex flex-col gap-2">
@@ -637,6 +685,7 @@ export function BeatStoreSurface({
         </div>
         {bare ? null : (
           <>
+            {defaultSearch ? (
             <div className="flex items-center gap-2">
               <div className="relative min-w-0 flex-1">
                 <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-white/40" />
@@ -648,6 +697,8 @@ export function BeatStoreSurface({
                 />
               </div>
             </div>
+            ) : null}
+            {defaultGenres ? (
             <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
               {genres.map((g) => (
                 <button
@@ -660,6 +711,7 @@ export function BeatStoreSurface({
                 </button>
               ))}
             </div>
+            ) : null}
           </>
         )}
       </header>

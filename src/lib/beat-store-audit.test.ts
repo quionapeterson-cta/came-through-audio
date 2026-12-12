@@ -31,7 +31,7 @@ describe("the Beat Store price check", () => {
     expect(beatStoreSoldPrices().map((r) => r.price)).toEqual([
       "$4.99 / month",
       "$39.99 / year",
-      "$99.99 one time",
+      "$99.00 one time",
     ]);
   });
 
@@ -49,7 +49,7 @@ describe("the Beat Store price check", () => {
     );
     expect(audit.ok).toBe(false);
     expect(audit.problems[0]).toContain("beat_store_lifetime");
-    expect(audit.problems[0]).toContain("$99.99");
+    expect(audit.problems[0]).toContain("$99.00");
   });
 
   it("catches the monthly pass held as a one-time charge, which would sell one month once", () => {

@@ -144,6 +144,7 @@ export const getProducerStorefront = createServerFn({ method: "GET" })
         ...(storeRow(row).available_files ? { availableFiles: storeRow(row).available_files! } : {}),
         storeOwnerType: storeRow(row).store_owner_type ?? "independent",
         ownerSlug: storeRow(row).store_owner_type === "cta_label" ? LABEL_STORE_SEGMENT : slug,
+        itemType: storeRow(row).item_type ?? "beat",
       });
     }
 
@@ -214,6 +215,7 @@ export const getPublicStoreBeat = createServerFn({ method: "GET" })
         ...(storeRow(row).available_files ? { availableFiles: storeRow(row).available_files! } : {}),
         storeOwnerType: ownerType,
         ownerSlug: ownerType === "cta_label" ? LABEL_STORE_SEGMENT : producerSlug(name),
+        itemType: storeRow(row).item_type ?? "beat",
         isExclusiveSold: !!row["is_exclusive_sold"],
       },
     };
@@ -227,6 +229,7 @@ function storeRow(row: unknown): {
   duration_sec?: number | null;
   available_files?: { mp3?: boolean; wav?: boolean; trackout?: boolean } | null;
   store_owner_type?: "cta_label" | "independent" | null;
+  item_type?: "beat" | "merch" | "pack" | null;
 } {
   return (row ?? {}) as {
     limited_non_exclusive_price_cents?: number | null;
@@ -235,6 +238,7 @@ function storeRow(row: unknown): {
     duration_sec?: number | null;
     available_files?: { mp3?: boolean; wav?: boolean; trackout?: boolean } | null;
     store_owner_type?: "cta_label" | "independent" | null;
+    item_type?: "beat" | "merch" | "pack" | null;
   };
 }
 

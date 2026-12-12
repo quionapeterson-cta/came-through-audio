@@ -7,10 +7,13 @@ import { SITE_URL } from "./email-layout";
  */
 export const STORE_PATH = "/store";
 
-/** The official label shop's name, Pick a Beat. It is the brand, not a producer's shelf. */
+/** The store's front door is Pick a Beat; the label's own shelf is CTA Roster Beats (founder, 2026-12-12). */
 export const STORE_NAME = "Pick a Beat";
 
-/** The CTA Official Label Store's own address (founder, 2026-12-09): `/store/cta` holds every label-signed beat. */
+/** The label's own shelf, `/store/cta`, named "CTA Roster Beats" everywhere it is linked (founder, 2026-12-12). */
+export const LABEL_STORE_NAME = "CTA Roster Beats";
+
+/** CTA Roster Beats' own address (founder, 2026-12-09): `/store/cta` holds every label-signed beat. */
 export const LABEL_STORE_SEGMENT = "cta";
 export const LABEL_STORE_PATH = `${STORE_PATH}/${LABEL_STORE_SEGMENT}`;
 
@@ -84,17 +87,37 @@ export function producerStoreUrl(slug: string, siteUrl: string = SITE_URL): stri
   return `${siteUrl.replace(/\/+$/, "")}${producerStorePath(slug)}`;
 }
 
+/**
+ * Roster beats first, then the rest (founder, 2026-12-12): All Beats pins every label-signed beat ahead of the independent
+ * marketplace, and each genre keeps that order. The sort is stable, so the newest beat still leads inside each group.
+ */
+export function rosterFirst<T extends { storeOwnerType?: "cta_label" | "independent" }>(beats: T[]): T[] {
+  return [...beats].sort((a, b) => Number(b.storeOwnerType === "cta_label") - Number(a.storeOwnerType === "cta_label"));
+}
+
 /** "[Stage Name] Beats", the name a producer's shelf carries. */
 export function producerStoreTitle(name: string | null | undefined): string {
   const trimmed = (name ?? "").trim();
   return trimmed ? `${trimmed} Beats` : "Pick a Beat";
 }
 
+/**
+ * What a row sells (founder, 2026-12-12). One catalog holds them all, so a label store can sell beats now and merch or
+ * packs later without a second upload; Beat Hub and Studio -> BEAT STORE read `beat` alone.
+ */
+export type StoreItemType = "beat" | "merch" | "pack";
+
+/** The label store's category tabs, in the order they draw. */
+export const STORE_CATEGORIES = ["All", "Beats", "Merch"] as const;
+export type StoreCategory = (typeof STORE_CATEGORIES)[number];
+
 /** What a store card needs — the same facts the beat's own page and its preview card carry. */
 export type StoreBeat = {
   id: string;
   slug: string;
   title: string;
+  /** What the row sells: a beat, merch, or a pack (founder, 2026-12-12). */
+  itemType?: StoreItemType;
   producerName: string;
   /** The producer's shelf segment, so a card can also open the shelf it came from. */
   producerSlug?: string;
