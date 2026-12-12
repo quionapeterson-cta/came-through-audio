@@ -348,9 +348,9 @@ export function BeatRow({
             ) : (
               <span className="truncate text-sm font-bold text-white">{beat.title || "Untitled beat"}</span>
             )}
-            {/* On a phone the title needs the room; the store header already says the beat is CTA Official. */}
+            {/* Every label beat carries it, on a phone too (founder, 2026-12-12); the title truncates instead. */}
             {beat.storeOwnerType === "cta_label" ? (
-              <span className="hidden sm:inline-flex">
+              <span className="inline-flex shrink-0">
                 <OfficialPill />
               </span>
             ) : null}
@@ -583,11 +583,19 @@ export function BeatStoreSurface({
   emptyNote,
   bare = false,
   recordToStudio = false,
+  defaultGenres = true,
+  defaultSearch = true,
 }: {
   beats: StoreRowBeat[];
   title: string;
   subtitle?: string;
   labelOnly?: boolean;
+  /**
+   * The store's own genre pills and search box (founder, 2026-12-12). The Label Store draws its own category tabs and
+   * the sync page draws its own filters, so each leaves these off.
+   */
+  defaultGenres?: boolean;
+  defaultSearch?: boolean;
   signedIn?: boolean;
   onRecord?: ((beat: StoreRowBeat) => void) | undefined;
   emptyNote?: string;
@@ -616,6 +624,17 @@ export function BeatStoreSurface({
     () => ["All", ...new Set((labelOnly ? beats.filter((b) => b.storeOwnerType === "cta_label") : beats).map((b) => b.genre).filter(Boolean))],
     [beats, labelOnly],
   );
+  // `?beat=<slug>` opens that beat's License drawer on arrival (founder, 2026-12-12): the share link a producer sends
+  // lands on the license, not on the top of the shelf. It is read once, so closing the drawer keeps it closed.
+  const deepLinked = useRef(false);
+  useEffect(() => {
+    if (deepLinked.current || !beats.length) return;
+    deepLinked.current = true;
+    const wanted = new URLSearchParams(window.location.search).get("beat");
+    if (!wanted) return;
+    const hit = beats.find((b) => b.slug === wanted);
+    if (hit) setLicensing(hit);
+  }, [beats]);
   return (
     <div className="pb-24">
       <header className="flex flex-col gap-2">
@@ -637,6 +656,7 @@ export function BeatStoreSurface({
         </div>
         {bare ? null : (
           <>
+            {defaultSearch ? (
             <div className="flex items-center gap-2">
               <div className="relative min-w-0 flex-1">
                 <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-white/40" />
@@ -648,6 +668,8 @@ export function BeatStoreSurface({
                 />
               </div>
             </div>
+            ) : null}
+            {defaultGenres ? (
             <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
               {genres.map((g) => (
                 <button
@@ -660,6 +682,7 @@ export function BeatStoreSurface({
                 </button>
               ))}
             </div>
+            ) : null}
           </>
         )}
       </header>

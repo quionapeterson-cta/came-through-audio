@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, Outlet, useChildMatches } from "@tanstack/react-router";
 import { useState } from "react";
 import { Copy, Headphones, Music } from "lucide-react";
 import { toast } from "sonner";
@@ -39,6 +39,10 @@ export const Route = createFileRoute("/store")({
  * listen and license, so a link already shared for that beat keeps working.
  */
 function StorePage() {
+  // `/store/cta` and `/store/<slug>` are children of this route, so it must hand the page to them (founder, 2026-12-12).
+  // Without this the parent's own giant-card page drew over the Label Store and every producer shelf.
+  const childMatches = useChildMatches();
+  if (childMatches.length) return <Outlet />;
   // The read answers `{ beats, producers }`; this page groups the beats itself, so it takes the list.
   const { beats } = Route.useLoaderData();
   const groups = groupByProducer(beats);

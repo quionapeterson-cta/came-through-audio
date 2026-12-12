@@ -550,6 +550,13 @@ function Landing() {
               line as the banner, back to the way the header read before the signature moved out of it. */}
           <BrandLogo tone="light" />
           <nav className="flex items-center gap-4 whitespace-nowrap sm:gap-6">
+            {/* The label's own shelf, named Label Store (founder, 2026-12-12). */}
+            <Link
+              to="/store/cta"
+              className="text-sm font-semibold text-muted-foreground hover:text-primary"
+            >
+              Label Store
+            </Link>
             <Link
               to="/plans"
               className="text-sm font-semibold text-muted-foreground hover:text-primary"

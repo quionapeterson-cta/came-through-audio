@@ -211,6 +211,8 @@ export type BeatView = {
   /** Which store it sits on: the label's shelf shows only `cta_label` beats, and a shelf link needs the slug. */
   ownerSlug: string;
   storeOwnerType: "cta_label" | "independent";
+  /** What the row sells (founder, 2026-12-12). Beat Hub and Studio -> BEAT STORE draw the `beat` rows alone. */
+  itemType: "beat" | "merch" | "pack";
   shareUrl: string;
   coverUrl: string | null;
   isPublic: boolean;
@@ -1435,6 +1437,7 @@ async function beatView(db: Db, userId: string, row: ProducerBeat): Promise<Beat
     slug: row.public_slug ?? "",
     ownerSlug: (row as { store_owner_type?: string | null }).store_owner_type === "cta_label" ? LABEL_STORE_SEGMENT : producerSlug(await displayName(db, row.producer_id)),
     storeOwnerType: (row as { store_owner_type?: string | null }).store_owner_type === "cta_label" ? "cta_label" : "independent",
+    itemType: (row as { item_type?: string | null }).item_type === "merch" ? "merch" : (row as { item_type?: string | null }).item_type === "pack" ? "pack" : "beat",
     shareUrl: row.public_slug ? beatShareUrl(row.public_slug) : "",
     // A sticker chosen as the cover is the sticker's own art path, drawn like any other cover (founder, 2026-12-09).
     coverUrl: row.cover_r2_key
@@ -1620,6 +1623,8 @@ export async function listPublicBeats(db: Db, limit = 400) {
     id: string;
     slug: string;
     title: string;
+    /** What the row sells (founder, 2026-12-12): a beat, merch, or a pack; one catalog holds them all. */
+    itemType: "beat" | "merch" | "pack";
     producerName: string;
     musicalKey: string;
     bpm: number | null;
@@ -1657,6 +1662,12 @@ export async function listPublicBeats(db: Db, limit = 400) {
       id: row.id,
       slug,
       title: row.title,
+      // A row written before `item_type` existed is a beat, so every existing listing stays in Beat Hub. The column is
+      // read through a cast because `ProducerBeat` predates it.
+      itemType: (() => {
+        const type = (row as { item_type?: string | null }).item_type;
+        return type === "merch" ? "merch" : type === "pack" ? "pack" : "beat";
+      })(),
       producerName,
       musicalKey: row.musical_key,
       bpm: row.bpm,

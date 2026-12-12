@@ -7,8 +7,11 @@ import { SITE_URL } from "./email-layout";
  */
 export const STORE_PATH = "/store";
 
-/** The official label shop's name, Pick a Beat. It is the brand, not a producer's shelf. */
+/** The store's front door is Pick a Beat; the label's own shelf is the Label Store (founder, 2026-12-12). */
 export const STORE_NAME = "Pick a Beat";
+
+/** The label's own shelf, `/store/cta`, named "Label Store" everywhere it is linked (founder, 2026-12-12). */
+export const LABEL_STORE_NAME = "Label Store";
 
 /** The CTA Official Label Store's own address (founder, 2026-12-09): `/store/cta` holds every label-signed beat. */
 export const LABEL_STORE_SEGMENT = "cta";
@@ -90,11 +93,23 @@ export function producerStoreTitle(name: string | null | undefined): string {
   return trimmed ? `${trimmed} Beats` : "Pick a Beat";
 }
 
+/**
+ * What a row sells (founder, 2026-12-12). One catalog holds them all, so a label store can sell beats now and merch or
+ * packs later without a second upload; Beat Hub and Studio -> BEAT STORE read `beat` alone.
+ */
+export type StoreItemType = "beat" | "merch" | "pack";
+
+/** The label store's category tabs, in the order they draw. */
+export const STORE_CATEGORIES = ["All", "Beats", "Merch"] as const;
+export type StoreCategory = (typeof STORE_CATEGORIES)[number];
+
 /** What a store card needs — the same facts the beat's own page and its preview card carry. */
 export type StoreBeat = {
   id: string;
   slug: string;
   title: string;
+  /** What the row sells: a beat, merch, or a pack (founder, 2026-12-12). */
+  itemType?: StoreItemType;
   producerName: string;
   /** The producer's shelf segment, so a card can also open the shelf it came from. */
   producerSlug?: string;

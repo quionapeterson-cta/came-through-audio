@@ -69,7 +69,7 @@ function StorePage() {
 
         <header className="mt-3 flex flex-wrap items-center gap-2">
           <Link to="/store/cta" className={PILL}>
-            <BadgeCheck className="h-3.5 w-3.5" /> CTA Official Label Store
+            <BadgeCheck className="h-3.5 w-3.5" /> Label Store
           </Link>
           <button type="button" className={PILL_IDLE} onClick={() => void copyMaster()}>
             <Copy className="h-3.5 w-3.5" /> {copied ? "Copied" : "Copy store link"}
@@ -104,7 +104,7 @@ function StorePage() {
 
         <div className="mt-3">
           <BeatStoreSurface
-            beats={beats}
+            beats={beats.filter((b) => (b.itemType ?? "beat") === "beat")}
             title={STORE_NAME}
             subtitle={`${beats.length} beat${beats.length === 1 ? "" : "s"} from the Came Through Audio roster and the producers on the label's store.`}
             emptyNote="A producer's beat appears here the moment they publish it and switch it public."
