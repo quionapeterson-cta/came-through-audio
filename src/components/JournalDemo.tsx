@@ -1096,17 +1096,8 @@ export function JournalDemo({
         boxShadow: "0 8px 32px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.08)",
       }}
     >
-      {/* Backlit studio glow, sitting behind the glass and never in the way of a control. */}
-      <span
-        aria-hidden
-        className="pointer-events-none absolute -right-12 -top-16 h-44 w-44 rounded-full blur-3xl"
-        style={{ background: "radial-gradient(circle, rgba(212,175,55,0.18), transparent 70%)" }}
-      />
-      <span
-        aria-hidden
-        className="pointer-events-none absolute -bottom-24 -left-16 h-56 w-56 rounded-full blur-3xl"
-        style={{ background: "radial-gradient(circle, rgba(77,140,255,0.14), transparent 70%)" }}
-      />
+      {/* No corner glows on the card edge (founder, 2026-12-12): the yellow and blue circles clipped over the card's
+          corners, so the glass is lit by its own inset highlight alone. */}
 
       <div className="relative flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-center gap-2.5">

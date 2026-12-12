@@ -20,7 +20,8 @@ export function StoreNotFound() {
             The producer&apos;s name may have changed, or the link is older than their store.
           </p>
           <Link to="/store" className="mt-6 inline-block">
-            <Button className="bg-[#004AAD] text-white hover:bg-[#004AAD]/90">
+            {/* A white fill with cobalt text: cobalt is never painted directly on the black canvas. */}
+            <Button className="bg-white text-[#004AAD] hover:bg-white/90">
               Open the official beat store
             </Button>
           </Link>

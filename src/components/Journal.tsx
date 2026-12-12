@@ -3180,7 +3180,10 @@ function BeatStoreOverlay({
   const [beats, setBeats] = useState<BeatView[]>([]);
   useEffect(() => {
     void fn()
-      .then((data) => setBeats(data.beats.filter((b) => b.isPublished)))
+      // Beats alone (founder, 2026-12-12): merch and packs are the Label Store's business, not the beat store's.
+      .then((data) =>
+        setBeats(data.beats.filter((b) => b.isPublished && (b.itemType ?? "beat") === "beat")),
+      )
       .catch(() => toast.error("Couldn't load the beat store."));
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
@@ -3213,6 +3216,7 @@ function beatRowOf(b: BeatView): StoreRowBeat {
     slug: b.slug,
     title: b.title,
     producerName: b.producerName,
+    itemType: b.itemType ?? "beat",
     musicalKey: b.musicalKey,
     bpm: b.bpm,
     genre: b.genre,
@@ -3290,7 +3294,8 @@ function BeatHub({ userId, focusBeatId }: { userId: string; focusBeatId?: string
   const hubPlayer = useStorePlayer();
   const load = async () => {
     const data = await fn();
-    setBeats(data.beats);
+    // Beat Hub is beats alone (founder, 2026-12-12): merch and packs live on the Label Store's own tabs.
+    setBeats(data.beats.filter((b) => (b.itemType ?? "beat") === "beat"));
     setOrders(data.orders);
     setOffers(await fnOffers());
     try {
@@ -3426,7 +3431,7 @@ function BeatHub({ userId, focusBeatId }: { userId: string; focusBeatId?: string
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <a href="/store/cta" className={PILL}>
-            CTA Official Label Store
+            Label Store
           </a>
           <a href="/sync" className={PILL_IDLE}>
             Sync licensing

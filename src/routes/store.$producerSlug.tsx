@@ -77,7 +77,7 @@ function ProducerStorePage() {
               All stores
             </Link>
             <Link to="/store/cta" className={PILL_IDLE}>
-              CTA Official
+              Label Store
             </Link>
           </div>
         </div>
@@ -115,7 +115,7 @@ function ProducerStorePage() {
 
         <div className="mt-3">
           <BeatStoreSurface
-            beats={beats}
+            beats={beats.filter((b) => (b.itemType ?? "beat") === "beat")}
             title={`${producer.name} Beats`}
             subtitle={`${beats.length} beat${beats.length === 1 ? "" : "s"} on this shelf.`}
             recordToStudio

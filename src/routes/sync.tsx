@@ -61,7 +61,7 @@ function SyncPage() {
               Pick a Beat
             </Link>
             <Link to="/store/cta" className={PILL_IDLE}>
-              CTA Official
+              Label Store
             </Link>
             {/* A producer's way in: send a beat to the sync review (founder, 2026-12-10). */}
             <Link to="/sync/submit" className={PILL}>
