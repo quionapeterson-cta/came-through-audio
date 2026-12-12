@@ -23,6 +23,14 @@ import {
   ChevronDown,
   Star,
   ArrowRight,
+  Music,
+  LayoutGrid,
+  Store,
+  BookOpen,
+  Headphones,
+  Plus,
+  Sparkles,
+  Globe,
 } from "lucide-react";
 import { IosInstallHelp, useInstallApp } from "@/components/InstallApp";
 import {
@@ -57,7 +65,7 @@ import { MetadataUploader, type CatalogFocus } from "@/components/MetadataUpload
 import { AIProtectionHub } from "@/components/AIProtectionHub";
 import { SplitSheets } from "@/components/SplitSheets";
 import { Contracts } from "@/components/Contracts";
-import { Journal } from "@/components/Journal";
+import { StudioRoom } from "@/components/Journal";
 import { FreeStartChooser, type FreeStartPick } from "@/components/FreeStartChooser";
 import { TourFrame, TourLauncher, WorkspaceTour } from "@/components/WorkspaceTour";
 import { TOUR_EVENT } from "@/components/HelpChat";
@@ -486,6 +494,8 @@ function Workspace() {
   const [healthStart, setHealthStart] = useState<HealthStart>();
   /** My Catalog's "Continue Expert Registration" opens Royalty Health → Expert Help. */
   const [openExpert, setOpenExpert] = useState(false);
+  /** The Royalties tab's menu picks one of its three tools (founder, 2026-12-12), so the pick lives here. */
+  const [healthView, setHealthView] = useState<"check" | "expert" | "utility">("check");
   // Used once: leaving the tab clears it, so coming back opens the Hub itself.
   useEffect(() => {
     if (tab !== "health") {
@@ -511,6 +521,18 @@ function Workspace() {
   const [seatArtists, setSeatArtists] = useState<
     { userId: string; name: string; tier: Exclude<Tier, "free"> }[]
   >([]);
+  // CTA Studio's room and shelf, and My Beat Store's "+ List a beat": the tab's menu holds them now (founder,
+  // 2026-12-12), so its dropdown can open any room, shelf or the listing form in one tap.
+  const [studioRoom, setStudioRoom] = useState<"journal" | "deals" | "beats">("journal");
+  const [studioMode, setStudioMode] = useState<"browse" | "mine">("browse");
+  const [listBeatTick, setListBeatTick] = useState(0);
+  /** Opens one room of CTA Studio and closes the header's menu. */
+  const goStudio = (hub: "journal" | "deals" | "beats", mode?: "browse" | "mine") => {
+    setStudioHub(hub);
+    setStudioRoom(hub);
+    if (mode) setStudioMode(mode);
+    setTab("journal");
+  };
   const [actingId, setActingId] = useState<string | null>(null);
   const seatPrompted = useRef(false);
   useEffect(() => {
@@ -1274,27 +1296,179 @@ function Workspace() {
               strip was never narrower than its own content on a phone and so never scrolled (founder, 2026-12-11). */}
           <div className="min-w-0">
           <TourFrame>
-            <Tabs value={tab} onValueChange={setTab}>
+            {/* The value carries CTA Studio's room and shelf too, so the menu's item and the tab's own strip always agree. */}
+            <Tabs
+              value={
+                tab === "journal"
+                  ? studioRoom === "beats"
+                    ? `journal-beats-${studioMode}`
+                    : `journal-${studioRoom}`
+                  : tab
+              }
+              onValueChange={(v) => {
+                const m = /^journal-(?:beats-(browse|mine)|journal|deals)$/.exec(v);
+                if (!m) {
+                  setTab(v);
+                  return;
+                }
+                if (v.startsWith("journal-beats-")) {
+                  goStudio("beats", m[1] === "mine" ? "mine" : "browse");
+                  return;
+                }
+                goStudio(v.endsWith("deals") ? "deals" : "journal");
+              }}
+            >
               {/* Records which product tab this account opened, for Admin → Platform Insights. Silent on failure. */}
               <TabViewTracker
                 module={tabs.find((t) => t.id === tab)?.label}
                 tier={realTier}
                 ready={billingLoaded}
               />
-              {/* One line, left to right, that scrolls sideways on every width (founder, 2026-12-10: the second row hid
-              tabs, so the strip is a single row again and the tabs off screen are reached by a swipe; CTA Studio is the
-              fourth of nine). */}
+              {/* One numbered row that scrolls sideways on every width (founder, 2026-12-12). Two of the tabs are
+              drop-downs: they open their own rooms under the tab and close, instead of drawing a second row of pills
+              on the page. The other tabs keep the same trigger and the same panel. */}
               <TabsList className="flex h-auto w-full flex-nowrap justify-start gap-1 overflow-x-auto overflow-y-hidden bg-muted p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden max-md:snap-x max-md:snap-mandatory max-md:scroll-px-1">
-                {tabs.map(({ id, label, icon: Icon }, i) => (
-                  <TabsTrigger
-                    key={id}
-                    value={id}
-                    className="shrink-0 gap-2 px-3 py-2.5 font-semibold data-[state=active]:bg-primary data-[state=active]:text-primary-foreground max-md:snap-start"
-                  >
-                    <span className="text-xs opacity-70">{i + 1}.</span>
-                    <Icon className="h-4 w-4" /> {label}
-                  </TabsTrigger>
-                ))}
+                {tabs.map(({ id, label, icon: Icon }, i) => {
+                  const menu = id === "health" || id === "journal";
+                  const trigger = (
+                    <TabsTrigger
+                      key={id}
+                      value={id}
+                      onClick={(e) => {
+                        if (!menu) return;
+                        e.preventDefault();
+                        if (tab !== id) setTab(id);
+                      }}
+                      aria-haspopup={menu ? "menu" : undefined}
+                      className="shrink-0 gap-1.5 px-3 py-2.5 font-semibold data-[state=active]:bg-primary data-[state=active]:text-primary-foreground max-md:snap-start"
+                    >
+                      <span className="text-xs opacity-70">{i + 1}.</span>
+                      <Icon className="h-4 w-4" /> {label}
+                      {menu ? <ChevronDown className="h-3.5 w-3.5 opacity-70" /> : null}
+                    </TabsTrigger>
+                  );
+                  if (id === "health") {
+                    return (
+                      <DropdownMenu key={id}>
+                        <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
+                        <DropdownMenuContent
+                          align="start"
+                          sideOffset={6}
+                          className="w-64 rounded-xl border-white/10 bg-[#0b0b0b] text-white"
+                        >
+                          <DropdownMenuLabel className="text-[10px] font-black uppercase tracking-[0.14em] text-white/45">
+                            Royalties and Registrations
+                          </DropdownMenuLabel>
+                          <DropdownMenuSeparator className="bg-white/10" />
+                          {(
+                            [
+                              { view: "check", label: "Royalties", detail: "Royalty Health Hub", Icon: Activity },
+                              { view: "expert", label: "Expert Help", detail: "Done-for-you registration", Icon: Users },
+                              { view: "utility", label: "The Financial Lab", detail: "Royalty, budget and merch tools", Icon: Calculator },
+                            ] as const
+                          ).map((row) => (
+                            <DropdownMenuItem
+                              key={row.view}
+                              onSelect={() => {
+                                setHealthView(row.view);
+                                setOpenExpert(row.view === "expert");
+                                setTab("health");
+                              }}
+                              className={`gap-3 py-2.5 ${healthView === row.view && tab === "health" ? "bg-[#004AAD] text-white focus:bg-[#004AAD] focus:text-white" : "focus:bg-white/10 focus:text-white"}`}
+                            >
+                              <row.Icon className="h-4 w-4 shrink-0 opacity-70" />
+                              <span className="min-w-0">
+                                <span className="block text-sm font-semibold">{row.label}</span>
+                                <span className="block text-[11px] opacity-60">{row.detail}</span>
+                              </span>
+                            </DropdownMenuItem>
+                          ))}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    );
+                  }
+                  if (id === "journal") {
+                    return (
+                      <DropdownMenu key={id}>
+                        <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
+                        <DropdownMenuContent
+                          align="start"
+                          sideOffset={6}
+                          className="w-72 rounded-xl border-white/10 bg-[#0b0b0b] text-white"
+                        >
+                          <DropdownMenuLabel className="text-[10px] font-black uppercase tracking-[0.14em] text-white/45">
+                            CTA Studio
+                          </DropdownMenuLabel>
+                          <DropdownMenuSeparator className="bg-white/10" />
+                          <DropdownMenuItem
+                            onSelect={() => goStudio("journal")}
+                            className={`gap-3 py-2.5 ${studioRoom === "journal" && tab === "journal" ? "bg-[#004AAD] text-white focus:bg-[#004AAD] focus:text-white" : "focus:bg-white/10 focus:text-white"}`}
+                          >
+                            <BookOpen className="h-4 w-4 shrink-0 opacity-70" />
+                            <span className="min-w-0">
+                              <span className="block text-sm font-semibold">Journal</span>
+                              <span className="block text-[11px] opacity-60">Songwriter&rsquo;s Journal</span>
+                            </span>
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onSelect={() => goStudio("deals")}
+                            className={`gap-3 py-2.5 ${studioRoom === "deals" && tab === "journal" ? "bg-[#004AAD] text-white focus:bg-[#004AAD] focus:text-white" : "focus:bg-white/10 focus:text-white"}`}
+                          >
+                            <Headphones className="h-4 w-4 shrink-0 opacity-70" />
+                            <span className="min-w-0">
+                              <span className="block text-sm font-semibold">Producer Deals</span>
+                              <span className="block text-[11px] opacity-60">Offers and deal rooms</span>
+                            </span>
+                          </DropdownMenuItem>
+                          {/* Pick a Beat, with its shelves under it, all inside this one menu. */}
+                          <DropdownMenuSeparator className="bg-white/10" />
+                          <DropdownMenuLabel className="flex items-center gap-2 text-xs font-bold text-white/70">
+                            <Music className="h-3.5 w-3.5" /> Pick a Beat
+                          </DropdownMenuLabel>
+                          {(
+                            [
+                              { mode: "browse" as const, label: "All Beats (By Genre)", Icon: LayoutGrid },
+                              { mode: "mine" as const, label: "My Beat Store", Icon: Store },
+                            ]
+                          ).map((row) => (
+                            <DropdownMenuItem
+                              key={row.mode}
+                              onSelect={() => goStudio("beats", row.mode)}
+                              className={`pl-8 gap-2 py-2 ${studioRoom === "beats" && studioMode === row.mode && tab === "journal" ? "bg-[#004AAD] text-white focus:bg-[#004AAD] focus:text-white" : "focus:bg-white/10 focus:text-white"}`}
+                            >
+                              <row.Icon className="h-4 w-4 shrink-0 opacity-70" /> {row.label}
+                            </DropdownMenuItem>
+                          ))}
+                          <DropdownMenuItem
+                            onSelect={() => {
+                              goStudio("beats", "browse");
+                              setListBeatTick((n) => n + 1);
+                            }}
+                            className="pl-8 gap-2 py-2 focus:bg-white/10 focus:text-white"
+                          >
+                            <Plus className="h-4 w-4 shrink-0 opacity-70" /> + List a Beat
+                          </DropdownMenuItem>
+                          {/* The Label Store keeps its own address, so the tab opens it in the workspace's browser. */}
+                          <DropdownMenuItem
+                            asChild
+                            className="py-2 pl-8"
+                          >
+                            <a href="/store/cta" className="flex items-center gap-2">
+                              <Sparkles className="h-4 w-4 shrink-0 opacity-70" /> CTA Official Label Store
+                            </a>
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onSelect={() => navigate({ to: "/sync" as never })}
+                            className="pl-8 gap-2 py-2 focus:bg-white/10 focus:text-white"
+                          >
+                            <Globe className="h-4 w-4 shrink-0 opacity-70" /> Sync Licensing
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    );
+                  }
+                  return trigger;
+                })}
               </TabsList>
 
               {/* Same row on every tab: the artist name centered, the tab's own badge capsule pinned top right
@@ -1456,8 +1630,12 @@ function Workspace() {
                   startView={
                     openExpert || search.view === "expert" || search.bought === "expert"
                       ? "expert"
-                      : "check"
+                      : healthView
                   }
+                  onExpertPicked={() => {
+                    setHealthView("expert");
+                    setOpenExpert(true);
+                  }}
                   justPaid={search.bought === "expert"}
                   canCatalog={canCatalog}
                   onFix={() => setTab("catalog")}
@@ -1482,8 +1660,20 @@ function Workspace() {
                   start={healthStart}
                 />
               </TabsContent>
-              <TabsContent value="journal">
-                <Journal userId={user.id} onUpgrade={upgrade} onHubChange={setStudioHub} />
+              {/* One mounted Studio, kept while the tab is on (founder, 2026-12-12): the header tab's menu moves it
+                  between rooms, shelves and "+ List a Beat", so a change of room never reloads the book. */}
+              <TabsContent value="journal-journal" forceMount className={tab === "journal" ? "" : "hidden"}>
+                <StudioRoom
+                  userId={user.id}
+                  onUpgrade={upgrade}
+                  onHubChange={setStudioHub}
+                  hub={studioRoom}
+                  onHub={goStudio}
+                  beatMode={studioMode}
+                  setBeatMode={setStudioMode}
+                  listTick={listBeatTick}
+                  onListed={() => setListBeatTick(0)}
+                />
               </TabsContent>
               <TabsContent value="learn">
                 <Learn
@@ -1736,8 +1926,11 @@ function Health({
   onSplitSheet,
   onReportReady,
   start,
+  onExpertPicked,
 }: {
-  startView: "check" | "expert";
+  startView: "check" | "expert" | "utility";
+  /** "Continue Expert Registration": the page moves to Expert Help, which the header tab's menu also offers. */
+  onExpertPicked: () => void;
   justPaid: boolean;
   canCatalog: boolean;
   userId: string;
@@ -1761,58 +1954,11 @@ function Health({
   onReportReady?: (() => void) | undefined;
   start?: HealthStart | undefined;
 }) {
-  // Three tools, one at a time, switched like Contracts & Blueprints.
-  const [view, setView] = useState<"check" | "expert" | "utility">(startView);
-  useEffect(() => {
-    if (start) setView("check");
-  }, [start?.nonce]); // eslint-disable-line react-hooks/exhaustive-deps
-  const views = [
-    ["check", "Royalties and Registrations", Activity],
-    ["expert", "Expert Help", Users],
-    ["utility", "The Financial Lab", Calculator],
-  ] as const;
+  // Three tools, one at a time. The header tab's own menu picks them now (founder, 2026-12-12), so the pill row that
+  // used to stand here is gone; the page only draws the tool it is on.
+  const view: "check" | "expert" | "utility" = start ? "check" : startView;
   return (
     <div className="mt-6 space-y-6">
-      <div className="flex flex-wrap items-center justify-center gap-3">
-        {/* One even row on a phone (founder, 2026-12-10): "Royalties and Registrations" used to wrap onto a line of its
-            own and leave "The Financial Lab" alone under it. All three now share the width evenly, each on one line. */}
-        <div
-          aria-label="Royalties and Registrations tools"
-          className="inline-flex flex-wrap justify-center gap-1 rounded-lg bg-muted p-1 max-sm:flex max-sm:w-full max-sm:flex-nowrap max-sm:justify-between max-sm:gap-0"
-        >
-          {views.map(([id, label, Icon]) => {
-            if (id === "check") {
-              // One label, two ways to write it: the phone shows "Royalties" so all three fit on one even row, the wider
-              // screens keep the tab's full name (founder, 2026-12-10).
-              return (
-                <Button
-                  key={id}
-                  size="sm"
-                  variant={view === id ? "default" : "ghost"}
-                  onClick={() => setView(id)}
-                  className="max-sm:h-auto max-sm:min-w-0 max-sm:flex-1 max-sm:justify-center max-sm:gap-1 max-sm:whitespace-nowrap max-sm:px-1 max-sm:text-[11px] max-sm:[&>svg]:!h-3 max-sm:[&>svg]:!w-3"
-                >
-                  <Icon className="h-4 w-4 shrink-0 max-sm:!h-3.5 max-sm:!w-3.5" />
-                  <span className="sm:hidden">Royalties</span>
-                  <span className="max-sm:hidden">{label}</span>
-                </Button>
-              );
-            }
-            return (
-              <Button
-                key={id}
-                size="sm"
-                variant={view === id ? "default" : "ghost"}
-                onClick={() => setView(id)}
-                className="max-sm:h-auto max-sm:min-w-0 max-sm:flex-1 max-sm:justify-center max-sm:gap-1 max-sm:whitespace-nowrap max-sm:px-1 max-sm:text-[11px] max-sm:[&>svg]:!h-3 max-sm:[&>svg]:!w-3"
-              >
-                <Icon className="h-4 w-4 shrink-0 max-sm:!h-3.5 max-sm:!w-3.5" />
-                {label}
-              </Button>
-            );
-          })}
-        </div>
-      </div>
       {view === "check" && (
         <RoyaltyHealthCheck
           userId={userId}
@@ -1827,8 +1973,8 @@ function Health({
           onSplitSheet={canCatalog ? onSplitSheet : undefined}
           {...(onReportReady ? { onReportReady } : {})}
           onExpert={() => {
-            setView("expert");
             window.scrollTo({ top: 0, behavior: "smooth" });
+            onExpertPicked();
           }}
           start={start}
         />
