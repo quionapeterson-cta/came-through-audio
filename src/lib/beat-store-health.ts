@@ -39,7 +39,6 @@ export function beatStoreHealthRows(input: {
   beatStoreKey: boolean;
   /** `STRIPE_PLATFORM_ACCOUNT_ID` is set: CTA's own account for the house owner's sale. */
   platformAccount: boolean;
-  /** Whether the key is a `pk_live_` build, i.e. the mode the key belongs to. */
   producers: {
     name: string;
     status: "signed" | "independent";
@@ -58,7 +57,7 @@ export function beatStoreHealthRows(input: {
       ? "set"
       : "not set (the checkout falls back to the membership secret key)",
     effect:
-      `Without it a beat checkout falls back to the membership key. A signed producer's sale is a destination charge, which that key can only make after Connect is set up on the membership account. Set ${input.beatStoreKeyName} in Stripe's ${input.buildsIn} mode.`,
+      `Without it a beat checkout falls back to the membership key, which may act on another account or read its prices. Every route in beatCheckout charges on the producer's account, and ${input.beatStoreKeyName} is the key that does it. Set it in Stripe's ${input.buildsIn} mode, and make both keys on the same Stripe account.`,
     problem: !input.beatStoreKey,
   });
 
@@ -95,20 +94,18 @@ export function beatStoreHealthRows(input: {
   }
   for (const p of input.producers) {
     const charging = p.state === "ready" && p.chargesEnabled;
-    // A signed producer's sale is a destination charge on the platform, so their account only needs to receive money.
-    // An independent's sale is a charge on their own account, so it needs card payments too.
-    const ok = p.status === "signed" ? p.state === "ready" : charging;
+    // Every route in `beatCheckout` charges on the producer's account, so every producer needs card payments too. A signed
+    // producer's Limited Exclusive and Exclusive are destination charges, which a destination account can only receive
+    // with card payments on; a signed producer's two non-exclusive tiers and an independent's sale are direct charges.
+    // Read from `beatCheckout`, not assumed (2026-12-12): a signed producer's last step is Connect setup with card
+    // payments, not a payout account alone.
+    const ok = charging;
     rows.push({
       item: `Producer: ${p.name}`,
-      must:
-        p.status === "signed"
-          ? "Stripe setup finished, so the sale can pay out to them"
-          : "Stripe setup finished with card payments on, so the sale can be charged on their account",
+      must: "Stripe setup finished with card payments on, so the sale can be charged on their account",
       found: `${p.state.replace(/_/g, " ")}${charging ? ", card payments on" : ", card payments off"} · ${p.soldTiers} tier${p.soldTiers === 1 ? "" : "s"} on sale`,
       effect:
-        p.status === "signed"
-          ? "Every Buy of this producer's beats is refused with \"this producer hasn't finished connecting their payout account\"."
-          : "Every Buy of this producer's beats is refused with \"this producer hasn't finished connecting their payout account\".",
+        "Every Buy of this producer's beats is refused with \"this producer hasn't finished connecting their payout account\".",
       problem: !ok,
     });
   }
