@@ -1225,6 +1225,17 @@ rules keep it consistent as features are added.
   production deployment plus the newest 40, and dry-runs unless `--delete` is passed. The Vercel connection available
   to the agent cannot delete deployments, so this always needs a founder-created token.
 
+## A Rotated Key Goes on the Worker, and the Beat Store Price Has Two Homes (always follow)
+
+- **A rotated key goes on the Worker the same day** (founder, 2026-12-11). A new value in `.env.local` serves only that
+  machine; the live site reads its own copy from the Worker secret. Resend was rotated and the Worker kept the old key,
+  so the site ran one switch-off away from no email. The names, the stdin `secret put` command and the checks are in
+  `PLAN-cloudflare-hosting.md` under "Deploy notes". A Stripe key cannot be read back, so prove it with a check run from
+  the live site (Admin → Price List), never with a test on a machine.
+- **The Beat Store Lifetime pass is $99.00** (founder, 2026-12-12). Its amount lives in `BEAT_STORE_PASSES`
+  (`src/lib/plans.ts`) and in the Stripe price with lookup key `beat_store_lifetime`; `amountProblem` refuses a checkout
+  when they differ. Change both in the same change, never one alone.
+
 ## Downloads: One Click, Our Branding (always follow)
 
 - **A download is the product, not a per-song chore** (founder, 2026-11-06): My Catalog offers one click for the whole
