@@ -295,6 +295,7 @@ function Workspace() {
     if (legacyJournal) return "journal";
     return asked;
   });
+
   /**
    * Opening a tab writes its name in the address, so a reload and the browser's Back open the same tab instead of the one
    * the address was left on (founder, 2026-12-10). The first render leaves the address alone, so a link is not rewritten
@@ -494,7 +495,8 @@ function Workspace() {
   const [healthStart, setHealthStart] = useState<HealthStart>();
   /** My Catalog's "Continue Expert Registration" opens Royalty Health → Expert Help. */
   const [openExpert, setOpenExpert] = useState(false);
-  /** The Royalties tab's menu picks one of its three tools (founder, 2026-12-12), so the pick lives here. */
+  /** The Royalties tab's menu picks one of its three tools (founder, 2026-12-12), so the pick lives here. The page says
+   * which tool it drew, so the menu's highlight follows a tap on the page as well as a tap in the menu. */
   const [healthView, setHealthView] = useState<"check" | "expert" | "utility">("check");
   // Used once: leaving the tab clears it, so coming back opens the Hub itself.
   useEffect(() => {
@@ -521,18 +523,56 @@ function Workspace() {
   const [seatArtists, setSeatArtists] = useState<
     { userId: string; name: string; tier: Exclude<Tier, "free"> }[]
   >([]);
-  // CTA Studio's room and shelf, and My Beat Store's "+ List a beat": the tab's menu holds them now (founder,
+  // The Studio's room and shelf, and My Beat Store's "+ List a beat": the tab's menu holds them now (founder,
   // 2026-12-12), so its dropdown can open any room, shelf or the listing form in one tap.
   const [studioRoom, setStudioRoom] = useState<"journal" | "deals" | "beats">("journal");
-  const [studioMode, setStudioMode] = useState<"browse" | "mine">("browse");
+  const [studioMode, setStudioMode] = useState<"roster" | "browse" | "mine">("roster");
   const [listBeatTick, setListBeatTick] = useState(0);
+  /** The chevron whose menu is open, or none. The menus are uncontrolled, so this only mirrors them for the swipe shut. */
+  const [openMenu, setOpenMenu] = useState<"health" | "journal" | null>(null);
   /** Opens one room of CTA Studio and closes the header's menu. */
-  const goStudio = (hub: "journal" | "deals" | "beats", mode?: "browse" | "mine") => {
+  const goStudio = (hub: "journal" | "deals" | "beats", mode?: "roster" | "browse" | "mine") => {
     setStudioHub(hub);
     setStudioRoom(hub);
     if (mode) setStudioMode(mode);
     setTab("journal");
+    setOpenMenu(null);
   };
+  /** Closes a tab menu when Radix closes it (outside tap, Escape, a picked item). The chevron closes itself, so a close
+   * that arrives without the menu being open changes nothing. */
+  function closeMenu(open: boolean, id: "health" | "journal") {
+    setOpenMenu(open ? id : null);
+  }
+
+  /** How far a finger may slide sideways and still count as a tap on a tab instead of a scroll of the strip. */
+  const SWIPE_GUARD = 8;
+  const swipeStart = useRef<{ x: number; y: number } | null>(null);
+  /** A tap that followed a sideways drag is dropped, so a scroll never opens a tab or a menu. */
+  const dragged = useRef(false);
+  const onStripTouchStart = (e: React.TouchEvent) => {
+    const t = e.touches[0];
+    swipeStart.current = t ? { x: t.clientX, y: t.clientY } : null;
+    dragged.current = false;
+  };
+  const onStripTouchMove = (e: React.TouchEvent) => {
+    const t = e.touches[0];
+    const start = swipeStart.current;
+    if (!t || !start) return;
+    if (Math.abs(t.clientX - start.x) > SWIPE_GUARD || Math.abs(t.clientY - start.y) > SWIPE_GUARD) {
+      dragged.current = true;
+      // Scrolling the strip shuts any menu it left open (founder, 2026-12-12).
+      if (openMenu) setOpenMenu(null);
+    }
+  };
+  const guardClick = (run: () => void) => (e: React.MouseEvent) => {
+    if (dragged.current) {
+      e.preventDefault();
+      dragged.current = false;
+      return;
+    }
+    run();
+  };
+
   const [actingId, setActingId] = useState<string | null>(null);
   const seatPrompted = useRef(false);
   useEffect(() => {
@@ -1327,149 +1367,204 @@ function Workspace() {
               {/* One numbered row that scrolls sideways on every width (founder, 2026-12-12). Two of the tabs are
               drop-downs: they open their own rooms under the tab and close, instead of drawing a second row of pills
               on the page. The other tabs keep the same trigger and the same panel. */}
-              <TabsList className="flex h-auto w-full flex-nowrap justify-start gap-1 overflow-x-auto overflow-y-hidden bg-muted p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden max-md:snap-x max-md:snap-mandatory max-md:scroll-px-1">
+              {/* A phone scrolls this strip sideways under the finger: the browser owns the pan (`touch-action: pan-x`),
+              momentum keeps it going (momentum-scrolling), and the bar is hidden. A drag never opens a tab (guardClick),
+              and it shuts a menu the strip left open. The menus are portalled, so this scroll cannot cut them. */}
+              <TabsList
+                onTouchStart={onStripTouchStart}
+                onTouchMove={onStripTouchMove}
+                onTouchEnd={() => {
+                  swipeStart.current = null;
+                }}
+                className="flex h-auto w-full flex-nowrap justify-start gap-1 overflow-x-auto overflow-y-hidden bg-muted p-1 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden [touch-action:pan-x] [webkit-overflow-scrolling:touch] overscroll-x-contain max-md:snap-x max-md:snap-mandatory max-md:scroll-px-1"
+              >
                 {tabs.map(({ id, label, icon: Icon }, i) => {
                   const menu = id === "health" || id === "journal";
+                  // A single tap on the tab's title or icon opens the tab's default view and nothing else (founder,
+                  // 2026-12-12). Only the chevron beside the title opens the menu.
                   const trigger = (
                     <TabsTrigger
                       key={id}
                       value={id}
-                      onClick={(e) => {
-                        if (!menu) return;
-                        e.preventDefault();
-                        if (tab !== id) setTab(id);
-                      }}
-                      aria-haspopup={menu ? "menu" : undefined}
-                      className="shrink-0 gap-1.5 px-3 py-2.5 font-semibold data-[state=active]:bg-primary data-[state=active]:text-primary-foreground max-md:snap-start"
+                      onClick={guardClick(() => setOpenMenu(null))}
+                      className={`shrink-0 gap-1.5 py-2.5 pl-3 font-semibold data-[state=active]:bg-primary data-[state=active]:text-primary-foreground max-md:snap-start ${menu ? "pr-1.5" : "pr-3"}`}
                     >
                       <span className="text-xs opacity-70">{i + 1}.</span>
                       <Icon className="h-4 w-4" /> {label}
-                      {menu ? <ChevronDown className="h-3.5 w-3.5 opacity-70" /> : null}
                     </TabsTrigger>
                   );
-                  if (id === "health") {
-                    return (
-                      <DropdownMenu key={id}>
-                        <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
-                        <DropdownMenuContent
-                          align="start"
-                          sideOffset={6}
-                          className="w-64 rounded-xl border-white/10 bg-[#0b0b0b] text-white"
-                        >
+                  // The arrow is its own 44px button beside the tab, inside the same pill: its tap never reaches the tab.
+                  const pill = menu ? (
+                    <div
+                      key={id}
+                      className={`flex shrink-0 items-center rounded-md ${tab === id ? "bg-primary text-primary-foreground" : ""}`}
+                    >
+                      {trigger}
+                      {/* An uncontrolled menu (founder, 2026-12-12): Radix opens and closes it from the chevron alone, and
+                          says so in `openMenu`, which the strip uses to shut it on a sideways swipe. */}
+                      <DropdownMenu modal={false} onOpenChange={(open) => closeMenu(open, id)}>
+                        <DropdownMenuTrigger asChild>
+                          <button
+                            type="button"
+                            aria-label={`${label} menu`}
+                            aria-haspopup="menu"
+                            aria-expanded={openMenu === id}
+                            onClick={(e) => {
+                              // The tab beside it must not also switch (founder, 2026-12-12). A tap that ended a sideways
+                              // drag never opens the menu.
+                              e.stopPropagation();
+                              if (dragged.current) {
+                                dragged.current = false;
+                                e.preventDefault();
+                              }
+                            }}
+                            className="grid h-11 w-9 shrink-0 place-items-center rounded-md pr-1.5 outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:text-[#FFD700]"
+                          >
+                            <ChevronDown className={`h-4 w-4 transition-transform ${openMenu === id ? "rotate-180" : ""}`} />
+                          </button>
+                        </DropdownMenuTrigger>
+                          {/* One menu, two shapes (founder, 2026-12-12): Royalties lists its three tools, CTA Studio lists
+                              its rooms and Pick a Beat items. Both sit inside this DropdownMenu, so the portal has its
+                              menu. */}
+                          {id === "health" ? (
+                          <DropdownMenuContent
+                            align="start"
+                            sideOffset={6}
+                            className="w-64 rounded-xl border-white/10 bg-[#0b0b0b] text-white"
+                          >
                           <DropdownMenuLabel className="text-[10px] font-black uppercase tracking-[0.14em] text-white/45">
-                            Royalties and Registrations
+                          Royalties and Registrations
                           </DropdownMenuLabel>
                           <DropdownMenuSeparator className="bg-white/10" />
                           {(
-                            [
-                              { view: "check", label: "Royalties", detail: "Royalty Health Hub", Icon: Activity },
-                              { view: "expert", label: "Expert Help", detail: "Done-for-you registration", Icon: Users },
-                              { view: "utility", label: "The Financial Lab", detail: "Royalty, budget and merch tools", Icon: Calculator },
-                            ] as const
+                          [
+                          { view: "check", label: "Royalties", detail: "Royalty Health Hub", Icon: Activity },
+                          { view: "expert", label: "Expert Help", detail: "Done-for-you registration", Icon: Users },
+                          { view: "utility", label: "The Financial Lab", detail: "Royalty, budget and merch tools", Icon: Calculator },
+                          ] as const
                           ).map((row) => (
-                            <DropdownMenuItem
-                              key={row.view}
-                              onSelect={() => {
-                                setHealthView(row.view);
-                                setOpenExpert(row.view === "expert");
-                                setTab("health");
-                              }}
-                              className={`gap-3 py-2.5 ${healthView === row.view && tab === "health" ? "bg-[#004AAD] text-white focus:bg-[#004AAD] focus:text-white" : "focus:bg-white/10 focus:text-white"}`}
-                            >
-                              <row.Icon className="h-4 w-4 shrink-0 opacity-70" />
-                              <span className="min-w-0">
-                                <span className="block text-sm font-semibold">{row.label}</span>
-                                <span className="block text-[11px] opacity-60">{row.detail}</span>
-                              </span>
-                            </DropdownMenuItem>
+                          <DropdownMenuItem
+                          key={row.view}
+                          onSelect={() => {
+                          setOpenMenu(null);
+                          setHealthView(row.view);
+                          setOpenExpert(row.view === "expert");
+                          setTab("health");
+                          }}
+                            className={`gap-3 py-2.5 ${healthView === row.view && tab === "health" ? "bg-[#004AAD] text-white focus:bg-[#004AAD] focus:text-white" : "focus:bg-white/10 focus:text-white"}`}
+                          >
+                          <row.Icon className="h-4 w-4 shrink-0 opacity-70" />
+                          <span className="min-w-0">
+                          <span className="block text-sm font-semibold">{row.label}</span>
+                          <span className="block text-[11px] opacity-60">{row.detail}</span>
+                          </span>
+                          </DropdownMenuItem>
                           ))}
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    );
-                  }
-                  if (id === "journal") {
-                    return (
-                      <DropdownMenu key={id}>
-                        <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
+                          </DropdownMenuContent>
+                          /** The CTA Studio tab's menu: its rooms, then Pick a Beat with CTA Roster Beats first. */
+                        ) : (
                         <DropdownMenuContent
                           align="start"
                           sideOffset={6}
                           className="w-72 rounded-xl border-white/10 bg-[#0b0b0b] text-white"
                         >
-                          <DropdownMenuLabel className="text-[10px] font-black uppercase tracking-[0.14em] text-white/45">
-                            CTA Studio
-                          </DropdownMenuLabel>
-                          <DropdownMenuSeparator className="bg-white/10" />
-                          <DropdownMenuItem
-                            onSelect={() => goStudio("journal")}
-                            className={`gap-3 py-2.5 ${studioRoom === "journal" && tab === "journal" ? "bg-[#004AAD] text-white focus:bg-[#004AAD] focus:text-white" : "focus:bg-white/10 focus:text-white"}`}
-                          >
-                            <BookOpen className="h-4 w-4 shrink-0 opacity-70" />
-                            <span className="min-w-0">
-                              <span className="block text-sm font-semibold">Journal</span>
-                              <span className="block text-[11px] opacity-60">Songwriter&rsquo;s Journal</span>
-                            </span>
-                          </DropdownMenuItem>
-                          <DropdownMenuItem
-                            onSelect={() => goStudio("deals")}
-                            className={`gap-3 py-2.5 ${studioRoom === "deals" && tab === "journal" ? "bg-[#004AAD] text-white focus:bg-[#004AAD] focus:text-white" : "focus:bg-white/10 focus:text-white"}`}
-                          >
-                            <Headphones className="h-4 w-4 shrink-0 opacity-70" />
-                            <span className="min-w-0">
-                              <span className="block text-sm font-semibold">Producer Deals</span>
-                              <span className="block text-[11px] opacity-60">Offers and deal rooms</span>
-                            </span>
-                          </DropdownMenuItem>
-                          {/* Pick a Beat, with its shelves under it, all inside this one menu. */}
-                          <DropdownMenuSeparator className="bg-white/10" />
-                          <DropdownMenuLabel className="flex items-center gap-2 text-xs font-bold text-white/70">
-                            <Music className="h-3.5 w-3.5" /> Pick a Beat
-                          </DropdownMenuLabel>
-                          {(
-                            [
-                              { mode: "browse" as const, label: "All Beats (By Genre)", Icon: LayoutGrid },
-                              { mode: "mine" as const, label: "My Beat Store", Icon: Store },
-                            ]
-                          ).map((row) => (
-                            <DropdownMenuItem
-                              key={row.mode}
-                              onSelect={() => goStudio("beats", row.mode)}
-                              className={`pl-8 gap-2 py-2 ${studioRoom === "beats" && studioMode === row.mode && tab === "journal" ? "bg-[#004AAD] text-white focus:bg-[#004AAD] focus:text-white" : "focus:bg-white/10 focus:text-white"}`}
-                            >
-                              <row.Icon className="h-4 w-4 shrink-0 opacity-70" /> {row.label}
-                            </DropdownMenuItem>
-                          ))}
-                          <DropdownMenuItem
-                            onSelect={() => {
-                              goStudio("beats", "browse");
-                              setListBeatTick((n) => n + 1);
-                            }}
-                            className="pl-8 gap-2 py-2 focus:bg-white/10 focus:text-white"
-                          >
-                            <Plus className="h-4 w-4 shrink-0 opacity-70" /> + List a Beat
-                          </DropdownMenuItem>
-                          {/* The Label Store keeps its own address, so the tab opens it in the workspace's browser. */}
-                          <DropdownMenuItem
-                            asChild
-                            className="py-2 pl-8"
-                          >
-                            <a href="/store/cta" className="flex items-center gap-2">
-                              <Sparkles className="h-4 w-4 shrink-0 opacity-70" /> CTA Official Label Store
-                            </a>
-                          </DropdownMenuItem>
-                          <DropdownMenuItem
-                            onSelect={() => navigate({ to: "/sync" as never })}
-                            className="pl-8 gap-2 py-2 focus:bg-white/10 focus:text-white"
-                          >
-                            <Globe className="h-4 w-4 shrink-0 opacity-70" /> Sync Licensing
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
+                        <DropdownMenuLabel className="text-[10px] font-black uppercase tracking-[0.14em] text-white/45">
+                        CTA Studio
+                        </DropdownMenuLabel>
+                        <DropdownMenuSeparator className="bg-white/10" />
+                        <DropdownMenuItem
+                        onSelect={() => {
+                        setOpenMenu(null);
+                        goStudio("journal");
+                        }}
+                          className={`gap-3 py-2.5 ${studioRoom === "journal" && tab === "journal" ? "bg-[#004AAD] text-white focus:bg-[#004AAD] focus:text-white" : "focus:bg-white/10 focus:text-white"}`}
+                        >
+                        <BookOpen className="h-4 w-4 shrink-0 opacity-70" />
+                        <span className="min-w-0">
+                        <span className="block text-sm font-semibold">Journal</span>
+                        <span className="block text-[11px] opacity-60">Songwriter&rsquo;s Journal</span>
+                        </span>
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                        onSelect={() => {
+                        setOpenMenu(null);
+                        goStudio("deals");
+                        }}
+                          className={`gap-3 py-2.5 ${studioRoom === "deals" && tab === "journal" ? "bg-[#004AAD] text-white focus:bg-[#004AAD] focus:text-white" : "focus:bg-white/10 focus:text-white"}`}
+                        >
+                        <Headphones className="h-4 w-4 shrink-0 opacity-70" />
+                        <span className="min-w-0">
+                        <span className="block text-sm font-semibold">Producer Deals</span>
+                        <span className="block text-[11px] opacity-60">Offers and deal rooms</span>
+                        </span>
+                        </DropdownMenuItem>
+                        {/* Pick a Beat, with its shelves under it, all inside this one menu. */}
+                        <DropdownMenuSeparator className="bg-white/10" />
+                        <DropdownMenuLabel className="flex items-center gap-2 text-xs font-bold text-white/70">
+                        <Music className="h-3.5 w-3.5" /> Pick a Beat
+                        </DropdownMenuLabel>
+                        {/* CTA Roster Beats first (founder, 2026-12-12): the label's signed producers are the shelf a buyer
+                        should land on, and every other shelf sits under it. */}
+                        <DropdownMenuItem
+                        onSelect={() => {
+                        setOpenMenu(null);
+                        goStudio("beats", "roster");
+                        }}
+                          className={`gap-2 py-2 pl-8 ${studioRoom === "beats" && studioMode === "roster" && tab === "journal" ? "bg-[#004AAD] text-white focus:bg-[#004AAD] focus:text-white" : "focus:bg-white/10 focus:text-white"}`}
+                        >
+                        <Star className="h-4 w-4 shrink-0 text-[#FFD700]" /> CTA Roster Beats
+                        </DropdownMenuItem>
+                        {(
+                        [
+                        { mode: "browse" as const, label: "All Beats (By Genre)", Icon: LayoutGrid },
+                        { mode: "mine" as const, label: "My Beat Store", Icon: Store },
+                        ]
+                        ).map((row) => (
+                        <DropdownMenuItem
+                        key={row.mode}
+                        onSelect={() => {
+                        setOpenMenu(null);
+                        goStudio("beats", row.mode);
+                        }}
+                          className={`pl-8 gap-2 py-2 ${studioRoom === "beats" && studioMode === row.mode && tab === "journal" ? "bg-[#004AAD] text-white focus:bg-[#004AAD] focus:text-white" : "focus:bg-white/10 focus:text-white"}`}
+                        >
+                        <row.Icon className="h-4 w-4 shrink-0 opacity-70" /> {row.label}
+                        </DropdownMenuItem>
+                        ))}
+                        {/* One plus, drawn once: the icon carries the sign, so the word does not repeat it. */}
+                        <DropdownMenuItem
+                        onSelect={() => {
+                        setOpenMenu(null);
+                        goStudio("beats", "browse");
+                        setListBeatTick((n) => n + 1);
+                        }}
+                          className="pl-8 gap-2 py-2 focus:bg-white/10 focus:text-white"
+                        >
+                        <Plus className="h-4 w-4 shrink-0 text-[#FFD700]" /> List a Beat
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                        onSelect={() => {
+                        setOpenMenu(null);
+                        navigate({ to: "/sync" as never });
+                        }}
+                          className="pl-8 gap-2 py-2 focus:bg-white/10 focus:text-white"
+                        >
+                        <Globe className="h-4 w-4 shrink-0 opacity-70" /> Sync Licensing
+                        </DropdownMenuItem>
+                          </DropdownMenuContent>
+                          )}
                       </DropdownMenu>
-                    );
-                  }
+                    </div>
+                  ) : (
+                    trigger
+                  );
+                  if (menu) return pill;
                   return trigger;
                 })}
               </TabsList>
+
+              {/* The two tab menus (founder, 2026-12-12). Each opens from the chevron beside its tab only, and the menu is
+              drawn in a portal over the page, so the tab strip's sideways scroll never cuts it off. */}
 
               {/* Same row on every tab: the artist name centered, the tab's own badge capsule pinned top right
               (founder, 2026-10-25: back to the card, not the round medal; 2026-11-21: the capsule walks this tab's

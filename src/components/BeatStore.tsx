@@ -47,7 +47,7 @@ import {
 /**
  * The one compact beat row and the one sticky player (founder, 2026-12-09).
  *
- * Every store surface — the CTA Official Label Store, a producer's own shelf, Beat Hub and the Studio's BEAT STORE —
+ * Every store surface — CTA Roster Beats, a producer's own shelf, Beat Hub and the Studio's BEAT STORE —
  * draws the same 72–80px row. The row never grows: the four license tiers live in the slide-over License drawer, and
  * playback, scrubbing and the duration live in the sticky bar at the bottom of the page. No native <audio> element is
  * drawn anywhere.
@@ -361,10 +361,11 @@ export function BeatRow({
             ) : (
               <span className="text-sm font-bold leading-tight text-white">{beat.title || "Untitled beat"}</span>
             )}
-            {/* Every label beat carries it, on a phone too (founder, 2026-12-12); the title truncates instead. */}
+            {/* Every label beat carries the CTA Roster badge, on a phone too (founder, 2026-12-12); the title truncates
+                instead. All Beats pins these rows above the independent marketplace. */}
             {beat.storeOwnerType === "cta_label" ? (
               <span className="inline-flex shrink-0">
-                <OfficialPill />
+                <OfficialPill label="CTA Roster" />
               </span>
             ) : null}
             {locked ? (
@@ -619,8 +620,8 @@ export function BeatStoreSurface({
   subtitle?: string;
   labelOnly?: boolean;
   /**
-   * The store's own genre pills and search box (founder, 2026-12-12). The Label Store draws its own category tabs and
-   * the sync page draws its own filters, so each leaves these off.
+   * The store's own genre pills and search box (founder, 2026-12-12). CTA Roster Beats and the sync page draw their own
+   * filters, so each leaves these off.
    */
   defaultGenres?: boolean;
   defaultSearch?: boolean;

@@ -165,7 +165,7 @@ import { BeatCoverPicker } from "@/components/BeatCoverPicker";
 import { DrivePickButton } from "@/components/DrivePickButton";
 import { BEAT_STORE_PASSES } from "@/lib/plans";
 import { beatStoreAccess, getPublicStoreBeat, startBeatStoreCheckout } from "@/lib/beat-store.functions";
-import { producerSlug, producerStorePath } from "@/lib/beat-store";
+import { producerSlug, producerStorePath, rosterFirst } from "@/lib/beat-store";
 import { PILL, PILL_IDLE } from "@/lib/cta-store-ui";
 import {
   BeatRow,
@@ -188,7 +188,8 @@ type Hub = "journal" | "deals" | "beats";
  * The Beat Hub's two roles (founder, 2026-12-12): "Browse & Create" shows the whole catalog with Record and License on
  * every row, and "My Beat Store" shows the producer's own listings and their management. The toggle starts on Browse.
  */
-type HubMode = "browse" | "mine";
+/** CTA Studio's Beat Hub shelves (founder, 2026-12-12): CTA Roster Beats is the default landing view. */
+type HubMode = "roster" | "browse" | "mine";
 
 /** An unselected pill, at the same height as the white one beside it. */
 const PILL_IDLE_FILL = `${PILL_IDLE} bg-white/[0.04] text-white/70 border border-white/10`;
@@ -547,7 +548,7 @@ function JournalInner({
           title={<ArtistTitle name={artistName} avatar={profileAvatar} />}
           reminders={
             <p className="text-xs text-muted-foreground">
-              Every beat on the label and the producer shelves.
+              Every beat on the label and the producers on the store.
             </p>
           }
         /> : null
@@ -3331,7 +3332,7 @@ function BeatStoreOverlay({
   const [beats, setBeats] = useState<BeatView[]>([]);
   useEffect(() => {
     void fn()
-      // Beats alone (founder, 2026-12-12): merch and packs are the Label Store's business, not the beat store's.
+      // Beats alone (founder, 2026-12-12): merch and packs are not the beat store's business.
       .then((data) =>
         setBeats(data.beats.filter((b) => b.isPublished && (b.itemType ?? "beat") === "beat")),
       )
@@ -3466,7 +3467,7 @@ function BeatHub({
   const hubPlayer = useStorePlayer();
   const load = async () => {
     const data = await fn();
-    // Beat Hub is beats alone (founder, 2026-12-12): merch and packs live on the Label Store's own tabs.
+    // Beat Hub is beats alone (founder, 2026-12-12): merch and packs never reach Beat Hub.
     setBeats(data.beats.filter((b) => (b.itemType ?? "beat") === "beat"));
     setOrders(data.orders);
     setOffers(await fnOffers());
@@ -3588,6 +3589,11 @@ function BeatHub({
     }
   };
 
+  /** CTA Roster Beats: the rows the label's signed producers listed (founder, 2026-12-12), beats only. */
+  /** CTA Roster Beats: the rows the label's signed producers listed (founder, 2026-12-12), beats only. */
+  const rosterBeats = useMemo(() => beats.filter((b) => b.storeOwnerType === "cta_label"), [beats]);
+  /** The same rows in the shelf's own shape, so the player's Next and Previous walk this shelf alone. */
+  const rosterRows = useMemo(() => rosterBeats.map(beatRowOf), [rosterBeats]);
   const copyShareLink = async (url: string) => {
     try {
       await navigator.clipboard.writeText(url);
@@ -3660,10 +3666,15 @@ function BeatHub({
           </ul>
         </div>
       ) : null}
-      {mode === "browse" ? (
+      {mode === "roster" ? (
+        // CTA Roster Beats, the landing view of Pick a Beat (founder, 2026-12-12): the label's signed producers only.
         <p className="text-sm leading-relaxed text-muted-foreground">
-          Every beat on the label and the producers on the store, grouped by genre. Record on a beat in the Studio, or
-          license it with your legal name, PRO and IPI.
+          Get beats directly from Came Through Audio&rsquo;s signed producers.
+        </p>
+      ) : mode === "browse" ? (
+        <p className="text-sm leading-relaxed text-muted-foreground">
+          Every beat on the label and the producers on the store, grouped by genre. CTA Roster beats come first. Record
+          on a beat in the Studio, or license it with your legal name, PRO and IPI.
         </p>
       ) : (
         // The producer's shelf header (founder, 2026-12-12): the store link to copy, then the payouts bar.
@@ -3693,16 +3704,45 @@ function BeatHub({
           to start.
         </p>
       ) : null}
-      {mode === "browse" && beats.length === 0 ? (
+      {mode === "roster" && rosterBeats.length === 0 ? null : mode === "browse" && beats.length === 0 ? (
         <p className="rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
           No beats listed yet.
         </p>
       ) : null}
-      {mode === "browse" ? (
+      {mode === "roster" ? (
+        // CTA Roster Beats (founder, 2026-12-12): the label's signed producers' beats alone. One License button on every
+        // row, and the same Record link the store uses, so a buyer can go straight into the Studio's demo.
+        rosterBeats.length ? (
+          <ul className="space-y-2">
+            {rosterBeats.map((b) => (
+              <li key={b.id} id={`beat-${b.id}`}>
+                <ul>
+                  <BeatRow
+                    beat={beatRowOf(b)}
+                    beats={rosterRows}
+                    index={rosterRows.findIndex((r) => r.id === b.id)}
+                    player={hubPlayer}
+                    onLicense={() => setBuy(b)}
+                    onRecord={() => {
+                      window.location.assign(
+                        `/workspace?tab=journal&record_beat=${encodeURIComponent(b.slug)}`,
+                      );
+                    }}
+                  />
+                </ul>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
+            The roster&rsquo;s first beats are on their way.
+          </p>
+        )
+      ) : mode === "browse" ? (
         // Browse & Create (founder, 2026-12-12): the whole catalog by genre, and one License button on every row,
         // including the producer's own beats, so a producer records on their own beat as an artist.
         <div className="space-y-3">
-          {beatsByGenre(beats).map(([genre, rows]) => (
+          {beatsByGenre(rosterFirst(beats)).map(([genre, rows]) => (
             <div key={genre} className="space-y-2">
               <h4 className="text-sm font-bold text-white/80">{genre}</h4>
               <ul className="space-y-2">

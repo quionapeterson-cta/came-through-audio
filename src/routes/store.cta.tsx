@@ -5,28 +5,26 @@ import { toast } from "sonner";
 import { BrandLogo } from "@/components/BrandLogo";
 import { BeatStoreSurface } from "@/components/BeatStore";
 import { listStoreBeats } from "@/lib/beat-store.functions";
-import { LABEL_STORE_NAME, STORE_CATEGORIES, labelStoreUrl, type StoreCategory } from "@/lib/beat-store";
+import { LABEL_STORE_NAME, labelStoreUrl } from "@/lib/beat-store";
 import { PILL, PILL_IDLE } from "@/lib/cta-store-ui";
 
 /**
- * The Label Store (founder, 2026-12-09; named Label Store 2026-12-12): `/store/cta` holds every item the label sells,
- * starting with Prod by Karma Came and taking in each producer the label signs later. It is the same catalog as Beat Hub,
- * filtered to the label, and it is linked from the homepage and from Beat Hub.
- *
- * Category tabs (All, Beats, Merch) are what let a future merch or physical drop sit beside the beats in one shelf. The
- * header stays compact — the label line and the tabs — so the first row is above the fold on a phone.
+ * CTA Roster Beats (founder, 2026-12-09; named Label Store 2026-12-12, then CTA Roster Beats): `/store/cta` holds the
+ * beats of the producers the label signs, starting with Prod by Karma Came. It is the same catalog as Beat Hub, filtered
+ * to the roster and to beats alone — no merch or packs. It is linked from the homepage, from Beat Hub and from the header's
+ * CTA Studio menu.
  */
 export const Route = createFileRoute("/store/cta")({
   loader: () => listStoreBeats(),
   head: () => ({
     meta: [
-      { title: `Label Store — Came Through Audio` },
+      { title: `CTA Roster Beats — Came Through Audio` },
       {
         name: "description",
         content:
-          "The Label Store. Every beat from the Came Through Audio label roster. Hear a preview, compare the four license tiers, and license a beat in your legal name.",
+          "CTA Roster Beats. Get beats directly from Came Through Audio's signed producers. Hear a preview, compare the license tiers, and license a beat in your legal name.",
       },
-      { property: "og:title", content: "Label Store — Came Through Audio" },
+      { property: "og:title", content: "CTA Roster Beats — Came Through Audio" },
       { property: "og:type", content: "website" },
       { name: "robots", content: "noindex" },
     ],
@@ -37,23 +35,18 @@ export const Route = createFileRoute("/store/cta")({
 function LabelStorePage() {
   const { beats } = Route.useLoaderData();
   const [copied, setCopied] = useState(false);
-  // The shelf opens on All, so nothing the label sells is ever hidden behind a tab nobody tapped.
-  const [category, setCategory] = useState<StoreCategory>("All");
-  // Everything the label sells, whatever it is; the category tab then narrows it to beats or merch.
-  const labelItems = useMemo(() => beats.filter((b) => b.storeOwnerType === "cta_label"), [beats]);
-  // Beats are beats; every other non-beat row (merch, and a pack) sits under Merch rather than vanishing.
-  const shown = useMemo(
-    () =>
-      labelItems.filter((b) =>
-        category === "All" ? true : category === "Beats" ? (b.itemType ?? "beat") === "beat" : b.itemType !== "beat",
-      ),
-    [labelItems, category],
+  // CTA Roster Beats is beats only (founder, 2026-12-12): the label-signed rows that sell a beat. Merch and packs stay
+  // out of this shelf altogether.
+  const labelBeats = useMemo(
+    () => beats.filter((b) => b.storeOwnerType === "cta_label" && (b.itemType ?? "beat") === "beat"),
+    [beats],
   );
+  const shown = labelBeats;
   async function copyLink() {
     try {
       await navigator.clipboard.writeText(labelStoreUrl());
       setCopied(true);
-      toast.success("Label Store link copied.");
+      toast.success("CTA Roster Beats link copied.");
       window.setTimeout(() => setCopied(false), 2000);
     } catch {
       toast.error("Couldn't copy the link. Select it and copy by hand.");
@@ -84,37 +77,14 @@ function LabelStorePage() {
             <Copy className="h-3.5 w-3.5" /> {copied ? "Copied" : "Copy store link"}
           </button>
         </div>
-        {/* The category tabs (founder, 2026-12-12): beats now, merch and physical drops beside them later, on one shelf. */}
-        <div className="-mx-1 mt-3 flex gap-1.5 overflow-x-auto px-1 pb-1" role="tablist" aria-label="Label Store categories">
-          {STORE_CATEGORIES.map((tab) => (
-            <button
-              key={tab}
-              type="button"
-              role="tab"
-              aria-selected={category === tab}
-              onClick={() => setCategory(tab)}
-              className={category === tab ? PILL : PILL_IDLE}
-            >
-              {tab}
-            </button>
-          ))}
-        </div>
         <div className="mt-3">
           <BeatStoreSurface
             beats={shown}
             title={LABEL_STORE_NAME}
-            subtitle={
-              category === "Merch"
-                ? "Merch and physical drops from the label."
-                : "Every beat from the Came Through Audio roster."
-            }
+            subtitle="Get beats directly from Came Through Audio's signed producers."
             defaultGenres={false}
             defaultSearch={false}
-            emptyNote={
-              category === "Merch"
-                ? "The label's first merch drop is on its way."
-                : "The label's first beats are on their way."
-            }
+            emptyNote="The roster's first beats are on their way."
             recordToStudio
           />
         </div>

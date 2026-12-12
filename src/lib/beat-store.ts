@@ -7,13 +7,13 @@ import { SITE_URL } from "./email-layout";
  */
 export const STORE_PATH = "/store";
 
-/** The store's front door is Pick a Beat; the label's own shelf is the Label Store (founder, 2026-12-12). */
+/** The store's front door is Pick a Beat; the label's own shelf is CTA Roster Beats (founder, 2026-12-12). */
 export const STORE_NAME = "Pick a Beat";
 
-/** The label's own shelf, `/store/cta`, named "Label Store" everywhere it is linked (founder, 2026-12-12). */
-export const LABEL_STORE_NAME = "Label Store";
+/** The label's own shelf, `/store/cta`, named "CTA Roster Beats" everywhere it is linked (founder, 2026-12-12). */
+export const LABEL_STORE_NAME = "CTA Roster Beats";
 
-/** The CTA Official Label Store's own address (founder, 2026-12-09): `/store/cta` holds every label-signed beat. */
+/** CTA Roster Beats' own address (founder, 2026-12-09): `/store/cta` holds every label-signed beat. */
 export const LABEL_STORE_SEGMENT = "cta";
 export const LABEL_STORE_PATH = `${STORE_PATH}/${LABEL_STORE_SEGMENT}`;
 
@@ -85,6 +85,14 @@ export function producerStorePath(slug: string): string {
 /** The share link a producer copies: `SITE_URL/store/<slug>`. */
 export function producerStoreUrl(slug: string, siteUrl: string = SITE_URL): string {
   return `${siteUrl.replace(/\/+$/, "")}${producerStorePath(slug)}`;
+}
+
+/**
+ * Roster beats first, then the rest (founder, 2026-12-12): All Beats pins every label-signed beat ahead of the independent
+ * marketplace, and each genre keeps that order. The sort is stable, so the newest beat still leads inside each group.
+ */
+export function rosterFirst<T extends { storeOwnerType?: "cta_label" | "independent" }>(beats: T[]): T[] {
+  return [...beats].sort((a, b) => Number(b.storeOwnerType === "cta_label") - Number(a.storeOwnerType === "cta_label"));
 }
 
 /** "[Stage Name] Beats", the name a producer's shelf carries. */
