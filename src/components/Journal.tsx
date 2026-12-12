@@ -15,6 +15,7 @@ import {
   Globe,
   Headphones,
   History,
+  LayoutGrid,
   Link2,
   Loader2,
   Lock,
@@ -27,6 +28,7 @@ import {
   Search,
   Sparkles,
   Star,
+  Store,
   StickyNote,
   Trash2,
   Upload,
@@ -224,6 +226,8 @@ export function Journal({
   const [cover, setCover] = useState<CoverView | null>(null);
   const [page, setPage] = useState<SongPage | null>(null);
   const [hub, setHub] = useState<Hub>("journal");
+  // The Beat Hub's shelf, held here so the Studio menu can offer it (founder, 2026-12-12).
+  const [beatMode, setBeatMode] = useState<HubMode>("browse");
   useEffect(() => {
     onHubChange?.(hub);
   }, [hub]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -492,6 +496,10 @@ export function Journal({
         hub={hub}
         onHub={setHub}
         onConnectBank={() => setPayoutHelpOpen(true)}
+        showShop={hub === "beats"}
+        mode={beatMode}
+        onShop={() => setBeatMode("browse")}
+        onStore={() => setBeatMode("mine")}
       />
       <PayoutHelpDialog open={payoutHelpOpen} onClose={() => setPayoutHelpOpen(false)} />
 
@@ -565,7 +573,12 @@ export function Journal({
       ) : hub === "deals" ? (
         <DealHub userId={userId} onOpenSong={openSong} />
       ) : (
-        <BeatHub userId={userId} focusBeatId={focusBeatId} />
+        <BeatHub
+          userId={userId}
+          focusBeatId={focusBeatId}
+          beatMode={beatMode}
+          setBeatMode={setBeatMode}
+        />
       )}
     </div>
   );
@@ -2628,18 +2641,27 @@ export const STRIPE_CONNECT_SETUP_URL = "https://docs.stripe.com/connect/express
  * that opens Stripe's form for this account. Nothing here is charged; the bank details are typed on Stripe's page alone.
  */
 /**
- * The Studio's room menu (founder, 2026-12-12): one "☰" bar that names the open room, and a menu with the three rooms and
- * the bank setup. It replaces the four stacked buttons. The rooms themselves, their reads and the bank dialog are as they
- * were; the bar only calls `onHub` and `onConnectBank`.
+ * The Studio's room menu (founder, 2026-12-12): one "☰" bar that names the open room, and a menu with the rooms, the Beat
+ * Hub's shelves and the bank setup. It replaces the four stacked buttons, and it is the only menu on the row: the Beat Hub
+ * header used to carry a second "☰" beside it. The rooms, their reads and the bank dialog are as they were.
  */
 function StudioMenu({
   hub,
   onHub,
   onConnectBank,
+  showShop,
+  mode,
+  onShop,
+  onStore,
 }: {
   hub: Hub;
   onHub: (hub: Hub) => void;
   onConnectBank: () => void;
+  /** The Beat Hub adds its shelves to this menu while it is the open room. */
+  showShop?: boolean | undefined;
+  mode?: HubMode | undefined;
+  onShop?: (() => void) | undefined;
+  onStore?: (() => void) | undefined;
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement | null>(null);
@@ -2664,8 +2686,11 @@ function StudioMenu({
       { id: "deals", label: "Producer deals", Icon: Headphones },
     ] as const
   ).map((r) => ({ ...r }));
-  // Pick a Beat is not in the menu, so the bar shows the room the menu can open: the open deal room, or Journal.
-  const current = rooms.find((r) => r.id === hub) ?? rooms[0]!;
+  // Pick a Beat is not in the menu, so the bar names the open room: Pick a Beat, the deal room, or Journal.
+  const current =
+    hub === "beats"
+      ? { label: "Pick a Beat", Icon: Music }
+      : (rooms.find((r) => r.id === hub) ?? rooms[0]!);
   return (
     <div className="space-y-2">
       {/* An open menu sits over the room it changes (founder, 2026-12-12), so it is not a static row on a phone. On a wide
@@ -2724,17 +2749,71 @@ function StudioMenu({
                 {hub === r.id ? <Check className="ml-auto h-4 w-4 shrink-0" /> : null}
               </button>
             ))}
-            <div className="my-1 h-px bg-white/10" />
-            <button
-              type="button"
-              onClick={() => {
-                onConnectBank();
-                setOpen(false);
-              }}
-              className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm text-white/80 hover:bg-white/[0.07]"
-            >
-              <DollarSign className="h-4 w-4 shrink-0 text-white/60" /> Connect a bank account
-            </button>
+            {showShop ? (
+              <>
+                <div className="my-1 h-px bg-white/10" />
+                <p className="px-3 py-2 text-[10px] font-black uppercase tracking-[0.14em] text-white/45">
+                  Beats
+                </p>
+                {(
+                  [
+                    { label: "All Beats (By Genre)", link: true },
+                    { label: "My Beat Store", link: false },
+                  ] as const
+                ).map((row) => (
+                  <button
+                    key={row.label}
+                    type="button"
+                    aria-current={!row.link && mode === "mine" ? "page" : undefined}
+                    onClick={() => {
+                      if (row.link) onShop?.();
+                      else onStore?.();
+                      setOpen(false);
+                    }}
+                    className={`flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm hover:bg-white/[0.07] ${
+                      !row.link && mode === "mine" ? "bg-white/[0.07] font-semibold text-white" : "text-white/80"
+                    }`}
+                  >
+                    {row.link ? (
+                      <LayoutGrid className="h-4 w-4 shrink-0 text-white/60" />
+                    ) : (
+                      <Store className="h-4 w-4 shrink-0 text-white/60" />
+                    )}{" "}
+                    {row.label}
+                    {!row.link && mode === "mine" ? <Check className="ml-auto h-4 w-4 shrink-0" /> : null}
+                  </button>
+                ))}
+                <a
+                  href="/store/cta"
+                  className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm text-white/80 hover:bg-white/[0.07]"
+                >
+                  <Sparkles className="h-4 w-4 shrink-0 text-white/60" /> CTA Official Label Store
+                </a>
+                <a
+                  href="/sync"
+                  className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm text-white/80 hover:bg-white/[0.07]"
+                >
+                  <Globe className="h-4 w-4 shrink-0 text-white/60" /> Sync Licensing
+                </a>
+              </>
+            ) : null}
+            {/* Only a producer who sells beats needs the bank setup (founder, 2026-12-12): it sits in My Beat Store
+                beside it, not in the everyday menu. */}
+            {hub === "beats" && mode === "mine" ? (
+              <>
+                <div className="my-1 h-px bg-white/10" />
+                <button
+                  type="button"
+                  onClick={() => {
+                    onConnectBank();
+                    setOpen(false);
+                  }}
+                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm text-white/80 hover:bg-white/[0.07]"
+                >
+                  <DollarSign className="h-4 w-4 shrink-0 text-white/60" /> Connect a bank account
+                </button>
+              </>
+            ) : null}
           </div>
         ) : null}
       </div>
@@ -3552,7 +3631,17 @@ function ArtistTitle({ name, avatar }: { name: string; avatar?: string }) {
   );
 }
 
-function BeatHub({ userId, focusBeatId }: { userId: string; focusBeatId?: string | null }) {
+function BeatHub({
+  userId,
+  focusBeatId,
+  beatMode,
+  setBeatMode,
+}: {
+  userId: string;
+  focusBeatId?: string | null;
+  beatMode: HubMode;
+  setBeatMode: (mode: HubMode) => void;
+}) {
   const fn = useServerFn(listBeatStore);
   const fnDelete = useServerFn(deleteProducerBeat);
   const fnPublic = useServerFn(setProducerBeatPublic);
@@ -3561,11 +3650,10 @@ function BeatHub({ userId, focusBeatId }: { userId: string; focusBeatId?: string
   const [orders, setOrders] = useState<OrderView[]>([]);
   const [buy, setBuy] = useState<BeatView | null>(null);
   const [listing, setListing] = useState(false);
-  // Artist or producer (founder, 2026-12-12): the hub opens as the artist's catalog, and the producer's own shelf is a
-  // tap away.
-  const [mode, setMode] = useState<HubMode>("browse");
-  // The "☰" menu replaces the stacked navigation buttons.
-  const [navOpen, setNavOpen] = useState(false);
+  // Artist or producer (founder, 2026-12-12): the hub opens as the artist's catalog, and the producer's own shelf is a tap
+  // away. The mode lives in the Studio, because the Studio menu offers both shelves.
+  const mode = beatMode;
+  const setMode = setBeatMode;
   // The one beat whose "⋮" menu is open.
   const [menuBeatId, setMenuBeatId] = useState<string | null>(null);
   // Editing an existing listing reuses the same form, prefilled (founder, 2026-12-07).
@@ -3724,7 +3812,6 @@ function BeatHub({ userId, focusBeatId }: { userId: string; focusBeatId?: string
             aria-pressed={mode === tab.id}
             onClick={() => {
               setMode(tab.id);
-              setNavOpen(false);
               setMenuBeatId(null);
             }}
             className={`h-10 flex-1 whitespace-nowrap rounded-xl px-3.5 text-sm sm:flex-none ${
@@ -3737,20 +3824,12 @@ function BeatHub({ userId, focusBeatId }: { userId: string; focusBeatId?: string
           </button>
         ))}
       </div>
-      {/* One compact header row (founder, 2026-12-12): the "☰" menu on the left, a white "+ List a beat" on the right. */}
+      {/* One header row (founder, 2026-12-12): the title on the left, a white "+ List a beat" on the right. The "☰" that
+          stood here is gone: the Studio menu above carries the shelves, so a phone never shows two menus on one row. */}
       <div className="flex items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-2">
-          <button
-            type="button"
-            aria-label="Beat Hub menu"
-            aria-expanded={navOpen}
-            className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-white/10 bg-white/[0.04] text-white hover:bg-white/[0.07]"
-            onClick={() => setNavOpen((v) => !v)}
-          >
-            <Menu className="h-5 w-5" />
-          </button>
-          <h3 className="truncate text-lg font-bold">{mode === "browse" ? "Beat Hub" : "My Beat Store"}</h3>
-        </div>
+        <h3 className="min-w-0 truncate text-lg font-bold">
+          {mode === "browse" ? "Beat Hub" : "My Beat Store"}
+        </h3>
         <button
           type="button"
           className={PILL}
@@ -3759,53 +3838,6 @@ function BeatHub({ userId, focusBeatId }: { userId: string; focusBeatId?: string
           <Plus className="h-4 w-4" /> List a beat
         </button>
       </div>
-      {navOpen ? (
-        <nav
-          aria-label="Beat Hub"
-          className="max-w-sm rounded-xl border border-white/10 bg-card p-1.5"
-        >
-          <p className="px-3 py-2 text-[10px] font-black uppercase tracking-[0.14em] text-white/45">Go to</p>
-          {(
-            [
-              { label: "All Beats (By Genre)", href: "" },
-              { label: "CTA Official Label Store", href: "/store/cta" },
-              { label: "Sync Licensing", href: "/sync" },
-            ] as const
-          ).map((row) =>
-            row.href ? (
-              <a
-                key={row.label}
-                href={row.href}
-                className="block rounded-lg px-3 py-2.5 text-sm text-white/80 hover:bg-white/[0.07]"
-              >
-                {row.label}
-              </a>
-            ) : (
-              <button
-                key={row.label}
-                type="button"
-                className="block w-full rounded-lg px-3 py-2.5 text-left text-sm font-semibold text-white hover:bg-white/[0.07]"
-                onClick={() => {
-                  setMode("browse");
-                  setNavOpen(false);
-                }}
-              >
-                {row.label}
-              </button>
-            ),
-          )}
-          <button
-            type="button"
-            className="block w-full rounded-lg px-3 py-2.5 text-left text-sm text-white/80 hover:bg-white/[0.07]"
-            onClick={() => {
-              setMode("mine");
-              setNavOpen(false);
-            }}
-          >
-            My Beat Store
-          </button>
-        </nav>
-      ) : null}
       {offers.length && mode !== "browse" ? (
         <div className={card}>
           <h4 className="flex items-center gap-2 font-bold">
