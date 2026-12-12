@@ -5,14 +5,14 @@ import { toast } from "sonner";
 import { BrandLogo } from "@/components/BrandLogo";
 import { BeatStoreSurface } from "@/components/BeatStore";
 import { listStoreBeats } from "@/lib/beat-store.functions";
-import { LABEL_STORE_NAME, labelStoreUrl } from "@/lib/beat-store";
+import { LABEL_STORE_NAME, STORE_CATEGORIES, labelStoreUrl, type StoreCategory } from "@/lib/beat-store";
 import { PILL, PILL_IDLE } from "@/lib/cta-store-ui";
 
 /**
- * CTA Roster Beats (founder, 2026-12-09; named Label Store 2026-12-12, then CTA Roster Beats): `/store/cta` holds the
- * beats of the producers the label signs, starting with Prod by Karma Came. It is the same catalog as Beat Hub, filtered
- * to the roster and to beats alone — no merch or packs. It is linked from the homepage, from Beat Hub and from the header's
- * CTA Studio menu.
+ * CTA Roster Beats (founder, 2026-12-09; named Label Store 2026-12-12, then CTA Roster Beats): `/store/cta` is the
+ * label's full shelf — every beat from the producers the label signs, and the merch and packs it sells beside them. The
+ * category tabs (All, Beats, Merch) keep them on one page. Beats-only is CTA Studio's Pick a Beat, not this shelf
+ * (founder, 2026-12-12). It is linked from the homepage, from Beat Hub and from the header's CTA Studio menu.
  */
 export const Route = createFileRoute("/store/cta")({
   loader: () => listStoreBeats(),
@@ -35,13 +35,18 @@ export const Route = createFileRoute("/store/cta")({
 function LabelStorePage() {
   const { beats } = Route.useLoaderData();
   const [copied, setCopied] = useState(false);
-  // CTA Roster Beats is beats only (founder, 2026-12-12): the label-signed rows that sell a beat. Merch and packs stay
-  // out of this shelf altogether.
-  const labelBeats = useMemo(
-    () => beats.filter((b) => b.storeOwnerType === "cta_label" && (b.itemType ?? "beat") === "beat"),
-    [beats],
+  // Every row the label sells, whatever it is; the category tab narrows it to beats or merch (founder, 2026-12-12).
+  // Beats-only lives in CTA Studio's Pick a Beat, not on this shelf.
+  const [category, setCategory] = useState<StoreCategory>("All");
+  const labelItems = useMemo(() => beats.filter((b) => b.storeOwnerType === "cta_label"), [beats]);
+  // Beats are beats; every other non-beat row (merch, and a pack) sits under Merch rather than vanishing.
+  const shown = useMemo(
+    () =>
+      labelItems.filter((b) =>
+        category === "All" ? true : category === "Beats" ? (b.itemType ?? "beat") === "beat" : b.itemType !== "beat",
+      ),
+    [labelItems, category],
   );
-  const shown = labelBeats;
   async function copyLink() {
     try {
       await navigator.clipboard.writeText(labelStoreUrl());
@@ -77,14 +82,37 @@ function LabelStorePage() {
             <Copy className="h-3.5 w-3.5" /> {copied ? "Copied" : "Copy store link"}
           </button>
         </div>
+        {/* The category tabs (founder, 2026-12-12): the beats now, and the merch and physical drops beside them. */}
+        <div className="-mx-1 mt-3 flex gap-1.5 overflow-x-auto px-1 pb-1" role="tablist" aria-label="CTA Roster Beats categories">
+          {STORE_CATEGORIES.map((tab) => (
+            <button
+              key={tab}
+              type="button"
+              role="tab"
+              aria-selected={category === tab}
+              onClick={() => setCategory(tab)}
+              className={category === tab ? PILL : PILL_IDLE}
+            >
+              {tab}
+            </button>
+          ))}
+        </div>
         <div className="mt-3">
           <BeatStoreSurface
             beats={shown}
             title={LABEL_STORE_NAME}
-            subtitle="Get beats directly from Came Through Audio's signed producers."
+            subtitle={
+              category === "Merch"
+                ? "Merch and physical drops from the label."
+                : "Get beats directly from Came Through Audio's signed producers."
+            }
             defaultGenres={false}
             defaultSearch={false}
-            emptyNote="The roster's first beats are on their way."
+            emptyNote={
+              category === "Merch"
+                ? "The label's first merch drop is on its way."
+                : "The roster's first beats are on their way."
+            }
             recordToStudio
           />
         </div>

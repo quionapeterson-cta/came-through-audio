@@ -29,6 +29,7 @@ export function LaunchBanner() {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const [copied, setCopied] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const strip = useRef<HTMLDivElement | null>(null);
 
   useEffect(
     () => () => {
@@ -36,6 +37,28 @@ export function LaunchBanner() {
     },
     [],
   );
+  const shown = IS_PRELAUNCH;
+  // The strip wraps onto another row on a narrow phone, so its height is measured, not assumed (founder, 2026-12-12).
+  // The Workspace header parks at `--cta-banner-h` and stays below the banner while the page scrolls; with no banner
+  // the variable goes back to 0px and nothing moves.
+  useEffect(() => {
+    const root = document.documentElement;
+    if (!shown) {
+      root.style.removeProperty("--cta-banner-h");
+      return;
+    }
+    const node = strip.current;
+    if (!node) return;
+    const write = () => root.style.setProperty("--cta-banner-h", `${Math.round(node.getBoundingClientRect().height)}px`);
+    write();
+    if (typeof ResizeObserver === "undefined") return () => root.style.removeProperty("--cta-banner-h");
+    const observer = new ResizeObserver(write);
+    observer.observe(node);
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty("--cta-banner-h");
+    };
+  }, [shown]);
   if (!IS_PRELAUNCH) return null;
   // The locked homepage already carries this sign in full, so the strip would only repeat it (founder, 2026-12-03).
   if (locked && pathname === "/") return null;
@@ -63,9 +86,10 @@ export function LaunchBanner() {
 
   return (
     <div
+      ref={strip}
       role="status"
       aria-live="polite"
-      className="sticky top-0 z-50 w-full border-b border-[#E2E8F0] bg-[rgba(255,255,255,0.94)] text-foreground backdrop-blur-md dark:border-[#1E293B] dark:bg-[rgba(10,13,18,0.94)]"
+      className="cta-launch-banner sticky top-0 z-50 w-full border-b border-[#E2E8F0] bg-[rgba(255,255,255,0.94)] text-foreground backdrop-blur-md dark:border-[#1E293B] dark:bg-[rgba(10,13,18,0.94)]"
     >
       <style>{WAVE_CSS}</style>
       <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2 sm:px-6">

@@ -36,7 +36,7 @@ import {
   FilePill,
   GLASS,
   GLASS_STYLE,
-  OfficialPill,
+  CtaOfficialBadge,
   PILL,
   PILL_IDLE,
   RECORD,
@@ -227,7 +227,9 @@ function PlayerBar({
         </div>
         <div className="min-w-0 flex-1">
           <p className="truncate text-xs font-bold text-white">{beat.title || "Untitled beat"}</p>
-          <p className="truncate text-[10px] text-white/55">{beat.producerName}</p>
+          <p className="truncate text-[10px] text-white/55">
+            {beat.producerName ? `Prod. by ${beat.producerName}` : null}
+          </p>
         </div>
         <button
           type="button"
@@ -361,24 +363,28 @@ export function BeatRow({
             ) : (
               <span className="text-sm font-bold leading-tight text-white">{beat.title || "Untitled beat"}</span>
             )}
-            {/* Every label beat carries the CTA Roster badge, on a phone too (founder, 2026-12-12); the title truncates
-                instead. All Beats pins these rows above the independent marketplace. */}
-            {beat.storeOwnerType === "cta_label" ? (
-              <span className="inline-flex shrink-0">
-                <OfficialPill label="CTA Roster" />
-              </span>
-            ) : null}
             {locked ? (
               <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[#FFD700]/45 px-1.5 py-0.5 text-[10px] font-bold text-[#FFD700]">
                 <Lock className="h-3 w-3" /> Sold
               </span>
             ) : null}
           </div>
-          {/* The facts wrap onto a second line rather than being cut at the right edge (founder, 2026-12-12): "A minor"
-              read as "A" on a phone. */}
-          <p className="text-[11px] leading-tight text-white/55 [overflow-wrap:anywhere]">
-            {[beat.producerName, beatFacts(beat)].filter(Boolean).join(" · ")}
-          </p>
+          {/* The metadata line carries "Prod. by", the label's CTA Official badge, then the facts (founder, 2026-12-12).
+              The facts wrap onto a second line rather than being cut at the right edge, and the two lines keep 4px–6px
+              apart so they never touch. Every label beat carries the badge, on a phone too; All Beats pins these rows
+              above the independent marketplace. */}
+          <div className="mt-1 space-y-[5px] text-[11px] leading-tight text-white/55 [overflow-wrap:anywhere]">
+            <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
+              {beat.producerName ? (
+                <span className="inline-flex items-baseline gap-1">
+                  <span className="text-white/40">Prod. by</span>
+                  <span className="font-semibold text-white/75">{beat.producerName}</span>
+                </span>
+              ) : null}
+              {beat.storeOwnerType === "cta_label" ? <CtaOfficialBadge /> : null}
+            </p>
+            {beatFacts(beat) ? <p>{beatFacts(beat)}</p> : null}
+          </div>
           <div className="mt-1 flex items-center gap-1">
             {beatFiles(beat).map((f) => (
               <FilePill key={f.label} label={f.label} have={f.have} />
@@ -478,7 +484,14 @@ function LicenseDrawer({
         <div className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-white/10 px-4 py-3" style={GLASS_STYLE}>
           <div className="min-w-0">
             <p className="truncate text-sm font-bold text-white">{beat.title || "Untitled beat"}</p>
-            <p className="truncate text-[11px] text-white/55">{beat.producerName}</p>
+            {/* The license card names the producer the same way a row does (founder, 2026-12-12). */}
+            <p className="mt-[5px] truncate text-[11px] text-white/55">
+            {beat.producerName ? (
+              <>
+                <span className="text-white/40">Prod. by</span> <span className="font-semibold text-white/75">{beat.producerName}</span>
+              </>
+            ) : null}
+          </p>
           </div>
           <button type="button" onClick={onClose} className="rounded-lg border border-white/15 px-2 py-1 text-xs text-white/70">
             Close

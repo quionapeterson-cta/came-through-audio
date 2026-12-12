@@ -1024,6 +1024,10 @@ function Workspace() {
           previewTier={previewTier}
           onPreviewTier={canPreview ? setPreviewTier : undefined}
         />
+        {/* The header stays at the top when the page scrolls, on phones too (founder, 2026-12-12). The TESTER MODE
+            banner is sticky above it, so the header parks below the banner's measured height (`--cta-banner-h`, set by
+            LaunchBanner) and never hides behind it. With no banner the variable is 0px and the header sits at the top. */}
+        <div className="sticky top-[var(--cta-banner-h,0px)] z-40 bg-ink shadow-[0_10px_24px_-18px_rgba(0,0,0,0.85)]">
         <header className="border-b border-ink-border bg-ink text-ink-foreground">
           <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-6 py-4 max-md:gap-2 max-md:px-4">
             <div className="flex min-w-0 items-center gap-3 max-md:gap-2">
@@ -1225,6 +1229,7 @@ function Workspace() {
             </div>
           </div>
         </header>
+        </div>
         <IosInstallHelp open={app.iosHelp} onOpenChange={app.setIosHelp} />
 
         <AddArtistDialog

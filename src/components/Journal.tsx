@@ -4009,6 +4009,11 @@ function BuyBeatDialog({ beat, onClose }: { beat: BeatView; onClose: () => void 
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>License “{beat.title}”</DialogTitle>
+          {beat.producerName ? (
+            <p className="text-xs text-muted-foreground">
+              <span className="opacity-70">Prod. by</span> <span className="font-semibold">{beat.producerName}</span>
+            </p>
+          ) : null}
           <DialogDescription>
             {beat.requireBuyerProIpi
               ? "This producer requires your PRO and IPI before the license is issued."

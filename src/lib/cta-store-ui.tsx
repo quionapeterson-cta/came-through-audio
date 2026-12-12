@@ -1,3 +1,4 @@
+import { BadgeCheck, Star } from "lucide-react";
 import type { ReactNode } from "react";
 
 /**
@@ -68,6 +69,20 @@ export function OfficialPill({ label = "CTA Official" }: { label?: ReactNode }) 
   return (
     <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-white px-1.5 py-0.5 text-[10px] font-black uppercase tracking-[0.1em] text-[#004AAD]">
       {label}
+    </span>
+  );
+}
+
+/**
+ * The signed-producer badge on a beat row (founder, 2026-12-12): a 9px uppercase mini-pill in gold on a dark wash, with a
+ * gold hairline and a star-and-seal mark. It sits on the metadata line beside "Prod. by", so a title never shortens for it.
+ */
+export function CtaOfficialBadge() {
+  return (
+    <span className="inline-flex shrink-0 items-center gap-1 rounded-[4px] border border-[#FFD700]/45 bg-[#FFD700]/10 px-1 py-px text-[9px] font-bold uppercase leading-[14px] tracking-[0.08em] text-[#FFD700] align-middle">
+      <Star className="h-2.5 w-2.5 fill-[#FFD700] stroke-[#FFD700]" aria-hidden />
+      CTA Official
+      <BadgeCheck className="h-2.5 w-2.5" aria-hidden />
     </span>
   );
 }

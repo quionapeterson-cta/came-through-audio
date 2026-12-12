@@ -261,7 +261,8 @@ function PublicBeatPage() {
               </p>
               <h1 className="mt-2 text-2xl font-black leading-tight sm:text-3xl">{beat.title}</h1>
               <p className="mt-1 text-sm text-[#E5E4E2]/70">
-                {beat.producerName}
+                {beat.producerName ? <span className="text-[#E5E4E2]/50">Prod. by</span> : null}{" "}
+                {beat.producerName ? <span className="font-semibold text-white">{beat.producerName}</span> : null}
                 {meta ? ` · ${meta}` : ""}
               </p>
 
