@@ -200,8 +200,14 @@ function MerchTab() {
   useEffect(() => {
     const saved = parseMerchList(window.localStorage.getItem(key));
     if (saved) {
-      setItems(saved);
-      setDraft(saved);
+      // An older list had no pictures, so the live mockups fill the gaps and a pasted picture still wins.
+      const merged = saved.map((row) => {
+        if (row.image) return row;
+        const live = CROWN_KEEPERS_ITEMS.find((i) => i.id === row.id)?.image;
+        return live ? { ...row, image: live } : row;
+      });
+      setItems(merged);
+      setDraft(merged);
     }
   }, [key]);
 
@@ -245,7 +251,7 @@ function MerchTab() {
                   value={row.href}
                   onChange={(e) => change(row.id, { href: e.target.value })}
                   aria-label="Item link"
-                  placeholder="https://printify.me/…"
+                  placeholder="https://came-through-audio.printify.me/…"
                   className="h-9 min-w-0 rounded-lg border border-white/10 bg-[#0B0B0B] px-2 text-sm text-white placeholder:text-white/35"
                 />
                 <input

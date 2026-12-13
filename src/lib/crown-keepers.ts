@@ -2,14 +2,14 @@
  * Crown Keepers official merch (founder, 2026-12-13): the label's own print-on-demand line on Printify, sold beside CTA
  * Roster Beats on `/store/cta` -> Merch. A beat upload stays a beat, so the merch is a list here, not a store row.
  *
- * The shop address is the Printify store's public page, and every item opens the store until the founder pastes that
- * item's own product link (`href`) and its mockup picture (`image`). Nothing here is a beat, a price tier or a checkout:
+ * The shop address is the Printify store's public page, each item opens its own product page with its own mockup, and
+ * the founder can replace either with a paste in the product manager. Nothing here is a beat, a price tier or a checkout:
  * "Shop Official Gear" leaves the site in a new tab, so no licensing or Stripe code is touched.
  */
 export const CROWN_KEEPERS_NAME = "Crown Keepers";
 
-/** The live Crown Keepers Printify store. */
-export const CROWN_KEEPERS_URL = "https://printify.me";
+/** The live Crown Keepers Printify store (founder, 2026-12-13). */
+export const CROWN_KEEPERS_URL = "https://came-through-audio.printify.me";
 
 /** The line the merch banner carries. */
 export const CROWN_KEEPERS_MOTTO = "Don't let 'em knock you out your crown... nah... Neva dat...";
@@ -27,13 +27,55 @@ export type CrownKeepersItem = {
   kind?: "journal" | "shirt" | "sticker" | "hat";
 };
 
-/** The items the founder listed (2026-12-13). More come as they publish. */
+/**
+ * The live products on the Crown Keepers store, read from https://came-through-audio.printify.me on 2026-12-13. Each
+ * item opens its own product page, and the picture is that product's own mockup, so a click lands on the item and not the
+ * shop front. Prices are the shop's own until the founder changes them in the product manager.
+ */
 export const CROWN_KEEPERS_ITEMS: CrownKeepersItem[] = [
-  { id: "hardcover-journal", title: "Hardcover Journal", price: "$19.99", href: CROWN_KEEPERS_URL, kind: "journal" },
-  { id: "graphic-tee", title: "Graphic T-Shirt", price: "$53.55", href: CROWN_KEEPERS_URL, kind: "shirt" },
-  { id: "vinyl-sticker-sheet", title: "Vinyl Sticker Sheet", price: "$4.99", href: CROWN_KEEPERS_URL, kind: "sticker" },
-  { id: "snapback-hat", title: "Snapback Hat", price: "$60.00", href: CROWN_KEEPERS_URL, kind: "hat" },
+  {
+    id: "hardcover-journal",
+    title: "Hardcover Journal",
+    price: "$19.99",
+    href: productUrl("36021266"),
+    image: mockupUrl("6b1dc78d1ce7b0e3020d44bf/65223/7338/graffiti-crown-keepers-hardcover-journal-bold-urban-street-art-notebook"),
+    kind: "journal",
+  },
+  {
+    id: "graphic-tee",
+    title: "Graphic T-Shirt",
+    price: "$53.55",
+    href: productUrl("36021252"),
+    image: mockupUrl("6b1dc7871ce7b0e3020d44bd/114267/107995/youth-crown-keepers-graphic-tshirt-we-keep-the-crown-street-art-crown-design"),
+    kind: "shirt",
+  },
+  {
+    id: "vinyl-sticker-sheet",
+    title: "Vinyl Sticker Sheet",
+    price: "$4.99",
+    href: productUrl("36021244"),
+    image: mockupUrl("6b1dc78d1ce7b0e3020d44c0/45750/16655/kiss-cut-sticker-sheet-dont-let-em-knock-you-out-your-crown-motivational-vinyl-stickers-flame-crown-diamond-nah"),
+    kind: "sticker",
+  },
+  {
+    id: "snapback-hat",
+    title: "Snapback Hat",
+    price: "$60.00",
+    href: productUrl("36021283"),
+    image: mockupUrl("6b1dc78d1ce7b0e3020d44c1/118985/110262/snapback-hat-crown-keepers-we-keep-the-crown-embroidered-streetwear-cap"),
+    kind: "hat",
+  },
 ];
+
+/** One product's own page on the store, by the id the store's product links carry. */
+export function productUrl(id: string): string {
+  return `${CROWN_KEEPERS_URL}/product/${id}`;
+}
+
+/** One product's mockup picture on Printify's image server, shown on the front of the item. */
+export function mockupUrl(path: string): string {
+  return `https://images-api.printify.com/mockup/${path}.jpg?camera_label=front`;
+}
 
 /**
  * Where the editable product manager keeps its list: this browser, for this account. It is a draft shelf, never a
