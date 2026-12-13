@@ -5,6 +5,7 @@ import {
   byCategory,
   merchCategory,
   feedItem,
+  findShelf,
   mergeShelf,
   parseFeedText,
   cardMockup,
@@ -305,5 +306,15 @@ describe("the Merch grid leads with clothing", () => {
     const groups = MERCH_CATEGORIES.filter((group) => titles.some((title) => merchCategory(title) === group.value));
     expect(groups.map((group) => group.label)).toEqual(["T-Shirts", "Accessories"]);
     expect(MERCH_CATEGORIES.map((group) => group.label)).toEqual(["T-Shirts", "Hoodies", "Hats", "Accessories"]);
+  });
+});
+
+describe("matching a shop product to a shelf card", () => {
+  it("never matches two cards that have no Printify id", () => {
+    // A card with no Printify id and a product with another id are not the same product.
+    const shelf = [{ id: "mug", title: "Mug", price: "$1", href: "https://merch.camethroughaudio.com/product/1" }];
+    const other = { id: "6b1eac28f93b4642f90a28a5", title: "Hoodie", price: "$2", href: "https://merch.camethroughaudio.com/product/2" };
+    expect(findShelf(shelf, other)).toBeUndefined();
+    expect(mergeShelf(shelf, [other])).toHaveLength(2);
   });
 });

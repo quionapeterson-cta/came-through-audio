@@ -3,31 +3,37 @@ import { createServerFn } from "@tanstack/react-start";
 import {
   CROWN_KEEPERS_ITEMS,
   SHOP_URL,
+  merchCategory,
   mergeShelf,
   parseFeedText,
   priceText,
+  productUrl,
   shopTitle,
   type CrownKeepersItem,
 } from "./crown-keepers";
 import { matchColours, shopCards, swatches } from "./shop-cards";
 
 /**
- * The Crown Keepers shop's products, read from the print-on-demand shop itself (founder, 2026-12-13): the founder saves
- * her Printify API token as `PRINTIFY_PRODUCT_FEED`, and this lists the products of the shop the site sells from every
- * two hours. A product she adds, a new price and a new mockup then land on `/store/cta` by themselves, without a deploy.
+ * The Crown Keepers shop's products, read from Printify itself (founder, 2026-12-13; prices 2026-12-13): the founder
+ * saves her Printify API token as `PRINTIFY_PRODUCT_FEED`, and this lists the products of the shop the site sells from
+ * every two hours. A product she adds, a new price and a new mockup then land on `/store/cta` by themselves, without a
+ * deploy.
+ *
+ * Printify's price is the real price (founder, 2026-12-13): it is what a buyer is charged. The card price, the lowest of
+ * the product's prices, is read from Printify and kept in step with it, so a price the founder changes in Printify is on
+ * the cards at the next read. This is a note for the people who keep the site: nothing about the store's supplier is
+ * said on the page.
  *
  * The read is on the server because the token is a write key that must never reach a browser. It never throws and never
  * empties the shop: no token, a refused read or a shop with no products all leave the fixed shelf in place. The answer is
  * cached for two hours in the server's own memory, so a busy page asks the shop once.
  *
  * The Came Through Audio shop alone is read (founder, 2026-12-13). The same token also reads a TikTok shop; the sales
- * channel is what keeps a product of another shop off this site.
+ * channel is what keeps a product of another shop off this site. A product the shop hides is not drawn.
  *
- * Printify's id for a product is not the id the shop shows in its own product link (`/product/36021283`), and its first
- * image is not always the face the shop puts on the card. So one call lists the shop's products and their own page
- * numbers, and each product's page on merch.camethroughaudio.com is read for what the shop itself shows: the name, the
- * price beside it and the first picture. A link or a price found only in the shop's API is never drawn, so the site never
- * promises a price the shop does not take.
+ * The picture is the product's default mockup, which is the photo the shop shows on its own card. Printify's id for a
+ * product is not the id the shop shows in its own product link (`/product/36021283`), so the link's number is read from
+ * Printify's `external.id`.
  */
 
 /** How long a read of the shop counts (founder, 2026-12-13: check the shop every two hours). */
@@ -69,6 +75,69 @@ function savedValue(): string {
   return raw.trim().replace(/^(['"])([\s\S]*)\1$/, "$2").trim();
 }
 
+/** One product as Printify lists it: the fields the cards need, and nothing else. */
+export type PrintifyProduct = {
+  id?: unknown;
+  title?: unknown;
+  visible?: unknown;
+  images?: unknown;
+  variants?: unknown;
+  external?: unknown;
+  blueprints?: unknown;
+  print_providers?: unknown;
+};
+
+/** The default mockup's address, or its first mockup when Printify marks none. Empty when the product has none. */
+function productPicture(product: PrintifyProduct): string {
+  const images = (Array.isArray(product.images) ? product.images : []) as { src?: unknown; is_default?: unknown }[];
+  const own = images.filter((image) => image && typeof image === "object" && typeof image.src === "string" && image.src.trim());
+  const chosen = own.find((image) => image.is_default === true) ?? own[0];
+  return chosen ? String(chosen.src).trim() : "";
+}
+
+/**
+ * The price a card shows: the lowest price of the product, with `+N` when it has more prices (`$37.05 +1`), and nothing
+ * when Printify lists no price. This is the price a buyer starts at, which is the real price (founder, 2026-12-13).
+ */
+export function productPrice(price: number, others: number): string {
+  if (!(price > 0)) return "";
+  return `${priceText(price / 100)}${others > 0 ? ` +${others}` : ""}`;
+}
+
+/**
+ * Printify's products as cards: every product the shop shows, with its own name, price, link number and default picture.
+ * A product the shop hides, or one with no name and no picture, is left out; a product that carries no id, no
+ * publication flag, no price or no picture is no card either, so a half-read product never shows a wrong price.
+ */
+export function printifyItems(products: PrintifyProduct[]): CrownKeepersItem[] {
+  const items: CrownKeepersItem[] = [];
+  for (const product of products) {
+    if (!product || typeof product !== "object") continue;
+    if (product.visible === false) continue;
+    const title = typeof product.title === "string" ? product.title.trim() : "";
+    const image = productPicture(product);
+    if (!title && !image) continue;
+    if (typeof product.id !== "string" || typeof product.visible !== "boolean") continue;
+    const variants = (Array.isArray(product.variants) ? product.variants : []) as { price?: unknown }[];
+    const prices = variants.map((variant) => Number(variant?.price)).filter((price) => Number.isFinite(price) && price > 0);
+    const lowest = prices.length ? Math.min(...prices) : 0;
+    // A product with no price is not drawn: a card with no price, or with a price of another product, is a bug.
+    if (!(lowest > 0)) continue;
+    const others = new Set(prices).size - 1;
+    const external = (product.external ?? {}) as { id?: unknown };
+    const linkId = typeof external.id === "string" && /^\d+$/.test(external.id) ? external.id : product.id;
+    items.push({
+      id: product.id,
+      title: shopTitle(title || "Crown Keepers"),
+      price: productPrice(lowest, others),
+      href: productUrl(linkId),
+      ...(image ? { image } : {}),
+      category: merchCategory(title || "Crown Keepers"),
+    });
+  }
+  return items;
+}
+
 /** The token, or null when the founder has not saved one yet. A pasted link is not a token. */
 export function feedToken(): string | null {
   const token = savedValue();
@@ -95,22 +164,6 @@ export function shopFromList(shops: unknown): Shop | null {
   if (!Array.isArray(shops)) return null;
   const shop = shops.find((s): s is Shop => Boolean(s) && typeof s === "object" && (s as Shop).sales_channel === PRINTIFY_CHANNEL);
   return shop && typeof shop.id === "number" ? shop : null;
-}
-
-/**
- * The shop's listed products, before their own pages are read: each one keeps its Printify id and its name, which is
- * enough to open its page on the shop.
- */
-export function productsFromPage(page: unknown): { id: string; title: string }[] {
-  const rows = page && typeof page === "object" ? ((page as { data?: unknown[] }).data ?? []) : [];
-  const listed: { id: string; title: string }[] = [];
-  for (const row of rows) {
-    if (!row || typeof row !== "object") continue;
-    const product = row as { id?: unknown; title?: unknown; visible?: unknown };
-    if (product.visible === false || typeof product.id !== "string") continue;
-    listed.push({ id: product.id, title: typeof product.title === "string" ? product.title : "" });
-  }
-  return listed;
 }
 
 async function get(fetcher: typeof fetch, url: string, token: string | null): Promise<unknown> {
@@ -228,14 +281,15 @@ async function readPrintify(token: string, fetcher: typeof fetch) {
       console.error(`Crown Keepers feed: the token reads no "${PRINTIFY_CHANNEL}" shop; the fixed shelf stays.`);
       return null;
     }
-    const rows: { id: string; title: string }[] = [];
+    const rows: PrintifyProduct[] = [];
     let complete = false;
     for (let page = 1; page <= MAX_PAGES && !complete; page += 1) {
       const body = (await get(fetcher, `${PRINTIFY_API}/shops/${shop.id}/products.json?limit=50&page=${page}`, token)) as {
         last_page?: unknown;
         next_page_url?: unknown;
+        data?: unknown;
       };
-      rows.push(...productsFromPage(body));
+      rows.push(...((Array.isArray(body?.data) ? body.data : []) as PrintifyProduct[]));
       // Printify says which page is the last one; without it, the read ends when there is no next page.
       complete = typeof body?.last_page === "number" ? page >= body.last_page : !body?.next_page_url;
     }
@@ -248,10 +302,10 @@ async function readPrintify(token: string, fetcher: typeof fetch) {
       console.error("Crown Keepers feed: the shop has no products; the fixed shelf stays.");
       return null;
     }
-    // The shop's own page draws every product with its price and card, so that is what the site shows.
-    const items = await readShopPages(fetcher);
+    // Printify holds the real price and the picture the shop shows, so the cards are read from it alone.
+    const items = printifyItems(rows);
     if (!items.length) {
-      console.error("Crown Keepers feed: the shop's page holds no product; the fixed shelf stays.");
+      console.error("Crown Keepers feed: the shop's products hold no price or picture; the fixed shelf stays.");
       return null;
     }
     return { items, url: `${PRINTIFY_API}/shops/${shop.id}` };

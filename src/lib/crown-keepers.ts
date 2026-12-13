@@ -422,7 +422,8 @@ export function mergeItem(shelf: CrownKeepersItem[], item: CrownKeepersItem, kno
     id: known?.id ?? item.id,
     title: item.title || known?.title || "Crown Keepers",
     price: item.price || known?.price || "",
-    href: item.href || known?.href || CROWN_KEEPERS_URL,
+    // A card the shelf already has keeps the shelf's own link, so one product never draws two cards.
+    href: known?.href || item.href || CROWN_KEEPERS_URL,
     ...(image ? { image } : {}),
     ...(kind ? { kind } : {}),
     ...(colors?.length ? { colors } : {}),
@@ -430,17 +431,29 @@ export function mergeItem(shelf: CrownKeepersItem[], item: CrownKeepersItem, kno
   };
 }
 
-/** The shelf card for a feed row: the same id, or a link that opens the same place. */
+/**
+ * The shelf card for a feed row: the same id, the same Printify id, or a link that opens the same place.
+ */
 export function findShelf(shelf: CrownKeepersItem[], item: CrownKeepersItem): CrownKeepersItem | undefined {
+  const printifyId = (s: CrownKeepersItem) => (s as CrownKeepersItem & { productId?: string }).productId ?? "";
+  // Two cards with no Printify id must never count as one, so an empty id matches nothing.
+  const byPrintifyId = item.id ? shelf.find((s) => printifyId(s) !== "" && printifyId(s) === item.id) : undefined;
+  // Every mockup of one product carries its Printify id in the address (`/mockup/<id>/…`), so a card's picture names
+  // the product it shows, whatever the id and the shop's link number are.
+  const mockupProduct = (href: string | undefined) => /\/mockup\/([^/?#]+)/.exec(href ?? "")?.[1] ?? "";
+  const byPicture = mockupProduct(item.image) ? shelf.find((s) => mockupProduct(s.image) === mockupProduct(item.image)) : undefined;
   return (
+    byPrintifyId ??
+    byPicture ??
     shelf.find((s) => s.id === item.id) ??
     shelf.find((s) => productIdOf(s.href) !== "" && productIdOf(s.href) === productIdOf(item.href)) ??
     shelf.find((s) => productNumber(s.href) !== null && productNumber(s.href) === productNumber(item.href)) ??
     // A product whose link names the same page by its shop title (`/product/36021283/graffiti-…-journal`) is the same
     // product, even when the shop has since added a word to the name.
+    // A bare `/product/<number>` has no path, and two bare links are never the same product.
     shelf.find((s) => {
       const a = productPath(s.href);
-      return a !== null && a === productPath(item.href);
+      return Boolean(a) && a === productPath(item.href);
     })
   );
 }
@@ -468,7 +481,12 @@ export function productIdOf(href: string): string {
 export function mergeShelf(shelf: CrownKeepersItem[], feed: CrownKeepersItem[]): CrownKeepersItem[] {
   if (!feed.length) return shelf;
   const fresh = feed.map((item) => mergeItem(shelf, item));
+  // A feed row that matched a shelf card is already drawn by that card, so it never joins the list a second time.
+  const onShelf = new Set(shelf.map((row) => findShelf(shelf, row)?.id ?? row.id));
   const merged = shelf.map((row) => fresh.find((item) => item.id === row.id) ?? row);
+  const fromFeed = fresh.filter((item) => !onShelf.has(item.id));
+  // A second card can come only from a product the shelf does not carry at all.
   const shelfIds = new Set(merged.map((row) => row.id));
-  return byCategory(inShelfOrder([...merged, ...fresh.filter((item) => !shelfIds.has(item.id))]));
+  const shelfLinks = new Set(merged.map((row) => row.href));
+  return byCategory(inShelfOrder([...merged, ...fromFeed.filter((item) => !shelfIds.has(item.id) && !shelfLinks.has(item.href))]));
 }

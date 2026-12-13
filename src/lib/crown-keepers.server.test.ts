@@ -1,5 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { currentFeed, feedFromText, feedToken, feedUrl, MERCH_FEED_TTL_MS, shopFromList } from "./crown-keepers.server";
+import {
+  currentFeed,
+  feedFromText,
+  feedToken,
+  feedUrl,
+  MERCH_FEED_TTL_MS,
+  printifyItems,
+  productPrice,
+  shopFromList,
+} from "./crown-keepers.server";
 import { CROWN_KEEPERS_ITEMS, mergeShelf, parseFeedText } from "./crown-keepers";
 
 /**
@@ -87,7 +96,22 @@ function printify(body: Record<string, unknown>) {
   }) as unknown as typeof fetch;
 }
 
-const product = (id: string, title: string, visible = true) => ({ id, title, visible, images: [{ src: `https://img.test/${id}.jpg` }] });
+/**
+ * One product as Printify lists it: its name, a default mockup, its prices and the number its shop link carries.
+ * `prices` is the list of its variant prices, in cents.
+ */
+const product = (id: string, title: string, visible = true, prices = [2000, 2500], link = `36${id.replace(/\D/g, "").padStart(8, "0")}`) => ({
+  id,
+  title,
+  visible,
+      // A mockup address carries the product's Printify id, as the shop's own pictures do.
+  images: [
+    { src: `https://images-api.printify.com/mockup/${id}/1/2/back.jpg?camera_label=back`, position: "back", is_default: false },
+    { src: `https://images-api.printify.com/mockup/${id}/1/2/front.jpg?camera_label=front`, position: "front", is_default: true },
+  ],
+  variants: prices.map((price) => ({ id: 1, price })),
+  external: { id: link, handle: `https://merch.camethroughaudio.com/product/${link}`, type: 15 },
+});
 
 /**
  * The shop's own page, as it travels: each product's block writes one backslash before its quotes, and carries its own
@@ -167,65 +191,60 @@ describe("reading the shop through the Printify token", () => {
     expect(shopFromList([{ id: 2, sales_channel: "tiktok" }])).toBeNull();
   });
 
-  it("reads every product of the storefront across its pages, and takes price and picture from the shop's own page", async () => {
+  it("reads every visible product of the storefront across its pages, with Printify's price and default picture", async () => {
     process.env["PRINTIFY_PRODUCT_FEED"] = `eyJshop-${Date.now()}`;
-    const shop = withPages(
-      printify({
-        "/shops/3/products.json?limit=50&page=1": {
-          last_page: 2,
-          data: [product("36054268", "Coffee Mug — Gold"), product("hidden", "Hidden", false)],
-        },
-        "/shops/3/products.json?limit=50&page=2": { last_page: 2, data: [product("36021266", "Crown Keepers Youth T-Shirt")] },
-      }),
-      shopPage([
-        { id: "36054268", title: "Coffee Mug — Gold", link: "36054268/coffee-mug", price: 1399 },
-        { id: "36021266", title: "Crown Keepers Youth T-Shirt", link: "36021266/crown-keepers-youth-t-shirt", price: 4200 },
-      ]),
-    );
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const shop = printify({
+      "/shops/3/products.json?limit=50&page=1": {
+        last_page: 2,
+        data: [product("mug", "Coffee Mug — Gold", true, [1399], "36054268"), product("hidden", "Hidden", false)],
+      },
+      "/shops/3/products.json?limit=50&page=2": { last_page: 2, data: [product("youth", "Crown Keepers Youth T-Shirt", true, [4200, 5355], "36021266")] },
+    });
     const feed = await currentFeed(shop);
     expect(feed?.items.map((item) => item.title)).toEqual(["Coffee Mug", "Crown Keepers Youth T-Shirt"]);
-    // The price is the one the shop shows, not the one Printify's API lists.
-    expect(feed?.items.map((item) => item.price)).toEqual(["$13.99", "$42.00"]);
-    expect(feed?.items[0]?.image).toBe("https://images-api.printify.com/mockup/36054268/1/2/x.jpg?camera_label=front");
-    expect(feed?.items[0]?.href).toBe("https://merch.camethroughaudio.com/product/36054268/coffee-mug");
+    // Printify's price is the real price, and the card shows the lowest one with the count of the rest.
+    expect(feed?.items.map((item) => item.price)).toEqual(["$13.99", "$42.00 +1"]);
+    // The picture is the product's default mockup, not the first one Printify lists.
+    expect(feed?.items[0]?.image).toBe("https://images-api.printify.com/mockup/mug/1/2/front.jpg?camera_label=front");
+    // The link carries the number the shop's own product page uses.
+    expect(feed?.items[0]?.href).toBe("https://merch.camethroughaudio.com/product/36054268");
+    expect(feed?.items[1]?.href).toBe("https://merch.camethroughaudio.com/product/36021266");
+    expect(feed?.items[1]?.category).toBe("tshirt");
   });
 
-  it("shows the colours of each product from its own page, and none when the page lists no swatch", async () => {
-    process.env["PRINTIFY_PRODUCT_FEED"] = "eyJcolor-a";
-    const shop = withPages(
-      printify({ "/shops/3/products.json?limit=50&page=1": { last_page: 1, data: [product("36021266", "Crown Keepers Youth T-Shirt")] } }),
-      (url) =>
-        String(url).includes("/product/")
-          ? swatchPage()
-          : shopPage([{ id: "36021266", title: "Crown Keepers Youth T-Shirt", link: "36021266/crown-keepers-youth-t-shirt", price: 4200 }])(),
-    );
-    const feed = await currentFeed(shop);
-    // The colours are the page's own swatches, each with the picture the shop keeps for that colour.
-    expect(feed?.items[0]?.colors?.map((c) => c.name)).toEqual(["Black", "Royal"]);
-    expect(feed?.items[0]?.colors?.map((c) => c.hex)).toEqual(["#000000", "#084f97"]);
-    // The shop's own picture is kept for each colour, and a picture from a colour the page does not list is not.
-    expect(feed?.items[0]?.colors?.[0]?.image).toContain("/6b1dc7871ce7b0e3020d44bd/114279/98424/");
-    expect(feed?.items[0]?.colors?.[1]?.image).toContain("/6b1dc7871ce7b0e3020d44bd/114280/98424/");
-
-    // A page with no swatch leaves the card without colours, so a mug draws no row.
-    process.env["PRINTIFY_PRODUCT_FEED"] = "eyJcolor-b";
-    const plain = withPages(
-      printify({ "/shops/3/products.json?limit=50&page=1": { last_page: 1, data: [product("36054268", "Coffee Mug")] } }),
-      (url) =>
-        String(url).includes("/product/")
-          ? new Response("<html>no colours</html>", { status: 500 })
-          : shopPage([{ id: "36054268", title: "Coffee Mug", link: "36054268/coffee-mug", price: 1399 }])(),
-    );
-    expect((await currentFeed(plain))?.items[0]?.colors).toBeUndefined();
+  it("shows Printify's price on the next read, so a price changed there lands by itself", async () => {
+    process.env["PRINTIFY_PRODUCT_FEED"] = `eyJprice-${Date.now()}`;
+    const start = Date.now();
+    const before = printify({ "/shops/3/products.json?limit=50&page=1": { last_page: 1, data: [product("eagle", "Eagle Tee", true, [2850], "36069760")] } });
+    expect((await currentFeed(before, start))?.items[0]?.price).toBe("$28.50");
+    // Later, the founder changes the price in Printify; two hours on, the card reads the new one.
+    const after = printify({ "/shops/3/products.json?limit=50&page=1": { last_page: 1, data: [product("eagle", "Eagle Tee", true, [3199], "36069760")] } });
+    expect((await currentFeed(after, start + MERCH_FEED_TTL_MS))?.items[0]?.price).toBe("$31.99");
   });
 
-  it("keeps the fixed shelf when the shop's own page cannot be read", async () => {
-    process.env["PRINTIFY_PRODUCT_FEED"] = `eyJhalf-${Date.now()}`;
-    const shop = withPages(
-      printify({ "/shops/3/products.json?limit=50&page=1": { last_page: 1, data: [product("mug", "Coffee Mug")] } }),
-      () => new Response("gone", { status: 500 }),
-    );
-    expect(await currentFeed(shop)).toBeNull();
+  it("keeps every card when a Printify product carries an id the shop's link does not", () => {
+    // A Printify id (`6b1de…`) is not the link number (`36054268`). The shelf keeps both, and a new link number must not
+    // put a second card beside the shelf's own.
+    const shelf = CROWN_KEEPERS_ITEMS.filter((item) => item.id === "coffee-mug");
+    const merged = mergeShelf(shelf, printifyItems([product("6b1de049279149d5bf0bbc22", "Coffee Mug", true, [1399], "99999999")]));
+    // The shelf card is the one that stays: one card, the shelf's own id and the new price from Printify.
+    expect(merged).toHaveLength(1);
+    expect(merged[0]?.id).toBe("coffee-mug");
+    expect(merged[0]?.price).toBe("$13.99");
+  });
+
+  it("leaves out a product with no price, so a half-read product never shows a wrong price", () => {
+    expect(printifyItems([product("no-price", "No Price", true, [])])).toHaveLength(0);
+    expect(printifyItems([product("hidden", "Hidden", false)])).toHaveLength(0);
+    // A product with no picture keeps its card and draws the placeholder.
+    const noPicture = { ...product("no-picture", "No Picture"), images: [] };
+    expect(printifyItems([noPicture])[0]?.image).toBeUndefined();
+    // No default mark keeps the first picture; one price shows no count.
+    const first = { ...product("first", "First"), images: [{ src: "https://images-api.printify.com/mockup/first/a.jpg" }, { src: "https://images-api.printify.com/mockup/first/b.jpg" }] };
+    expect(printifyItems([first])[0]?.image).toBe("https://images-api.printify.com/mockup/first/a.jpg");
+    expect(printifyItems([product("one", "One", true, [1999, 1999])])[0]?.price).toBe("$19.99");
+    expect(productPrice(0, 0)).toBe("");
   });
 
   it("keeps a card's own place when the shop's product carries the same name", () => {
