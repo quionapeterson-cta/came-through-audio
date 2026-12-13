@@ -381,8 +381,25 @@ export function findShelf(shelf: CrownKeepersItem[], item: CrownKeepersItem): Cr
   return (
     shelf.find((s) => s.id === item.id) ??
     shelf.find((s) => productIdOf(s.href) !== "" && productIdOf(s.href) === productIdOf(item.href)) ??
-    shelf.find((s) => productNumber(s.href) !== null && productNumber(s.href) === productNumber(item.href))
+    shelf.find((s) => productNumber(s.href) !== null && productNumber(s.href) === productNumber(item.href)) ??
+    // A product whose link names the same page by its shop title (`/product/36021283/graffiti-…-journal`) is the same
+    // product, even when the shop has since added a word to the name.
+    shelf.find((s) => {
+      const a = productPath(s.href);
+      return a !== null && a === productPath(item.href);
+    })
   );
+}
+
+/**
+ * The path part of a product's page on the shop, below `/product/<number>` (`/graffiti-…-journal`); empty for the bare
+ * number. Null when the address is not a product page of this shop.
+ */
+export function productPath(href: string): string | null {
+  const link = onShopDomain((href ?? "").trim());
+  if (!link.startsWith(`${CROWN_KEEPERS_URL}/product/`)) return null;
+  const rest = link.slice(`${CROWN_KEEPERS_URL}/product/`.length).split(/[?#]/)[0] ?? "";
+  return rest.includes("/") ? rest.slice(rest.indexOf("/")) : "";
 }
 
 /** The product id in a product link, so a feed row and a shelf row for the same product are one card. */

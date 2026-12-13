@@ -165,6 +165,20 @@ describe("the feed joins the shelf", () => {
     expect(mergeShelf(CROWN_KEEPERS_ITEMS, [])).toEqual(CROWN_KEEPERS_ITEMS);
   });
 
+  it("keeps a card's place when the shop adds a word to its page address", () => {
+    // The classic tee sat on the site as a card row and the shop now serves it as /product/36058731/crown-keepers-….
+    const card = { id: "crown-keepers-classic-logo-t-shirt", title: "Crown Keepers Classic  Logo T-Shirt", price: "$28.99", href: productUrl("36058731") };
+    const feed = [
+      { ...card, href: `${productUrl("36058731")}/crown-keepers-classic-logo-t-shirt-gold-design` },
+      { ...card, id: "another-shirt", title: "Another", href: `${productUrl("36058732")}/another-shirt` },
+    ];
+    const merged = mergeShelf([...CROWN_KEEPERS_ITEMS, card], feed);
+    expect(merged.filter((item) => item.id === card.id)).toHaveLength(1);
+    expect(merged.find((item) => item.id === card.id)?.price).toBe("$28.99");
+    // A different page is a different product, so its card joins beside the others.
+    expect(merged.some((item) => item.title === "Another")).toBe(true);
+  });
+
   it("names a new product's card from its title, so the card is stable", () => {
     expect(productSlug("Crown Keepers Mug — We Keep the Crown")).toBe("crown-keepers-mug-we-keep-the-crown");
   });
