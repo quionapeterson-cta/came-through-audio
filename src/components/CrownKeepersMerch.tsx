@@ -174,7 +174,7 @@ function MerchGrid({
           })}
         </div>
         <p className="text-xs text-white/55">
-          {shown.length} item{shown.length === 1 ? "" : "s"} · each card opens its product page
+          {shown.length} item{shown.length === 1 ? "" : "s"}
         </p>
       </div>
 
