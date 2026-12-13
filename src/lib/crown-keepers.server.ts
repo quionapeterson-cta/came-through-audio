@@ -7,11 +7,12 @@ import {
   mergeShelf,
   parseFeedText,
   priceText,
+  productIdOf,
   productUrl,
   shopTitle,
   type CrownKeepersItem,
 } from "./crown-keepers";
-import { matchColours, shopCards, swatches } from "./shop-cards";
+import { swatches } from "./shop-cards";
 
 /**
  * The Crown Keepers shop's products, read from Printify itself (founder, 2026-12-13; prices 2026-12-13): the founder
@@ -185,70 +186,39 @@ async function getPage(fetcher: typeof fetch, url: string): Promise<string> {
   return res.text();
 }
 
-/**
- * The shop's own first page, which serves its whole catalogue: each product's name, page path, price and first mockup.
- * That one page is the whole read, so no product's own page is asked for by hand, and the price is the one the shop
- * shows rather than a range from Printify's API.
- */
-async function readShopPages(fetcher: typeof fetch): Promise<CrownKeepersItem[]> {
-  const cards = shopCards(await getPage(fetcher, SHOP_URL));
-  // The colours, and each picture's check against them, are on each product's own page. Every page is read at once;
-  // `allSettled` means one slow page never stops the others, and a page that does not arrive leaves its card without a
-  // colour row rather than without a card.
-  const lists = await Promise.allSettled(cards.map((card) => scannerPage(fetcher, `${SHOP_URL}${card.path}`)));
-  const rows = await Promise.all(cards.map(async (card, i) => {
-    const item = parseFeedText(
-      JSON.stringify([
-        {
-          title: shopTitle(card.title || cardTitle(card.path)),
-          price: priceText(card.price / 100),
-          image: card.image,
-          url: `${SHOP_URL}${card.path}`,
-        },
-      ]),
-    )[0];
-    if (!item) return null;
-    const page = lists[i];
-    const colors = page?.status === "fulfilled" ? page.value : [];
-    // The card shows the colour on its own picture, and its colour row starts on the same colour, so the picture under
-    // the row is the garment the card shows.
-    const pictured = colors.filter((c) => c.image);
-    const picture = pictured.length ? colorFace(card.image, pictured[0]!.image as string) : card.image;
-    const row = pictured.length > 1 ? [...pictured, ...colors.filter((c) => !c.image)] : colors;
-    const cardItem: CrownKeepersItem = { ...item, id: card.id, image: picture, ...(row.length > 1 ? { colors: row } : {}) };
-    return cardItem;
-  }));
-  return rows.flatMap((item) => (item ? [item] : []));
-}
-
-/** The card's own picture with the face of a colour: the card's size on the same product and colour. */
-function colorFace(card: string, face: string): string {
-  try {
-    const own = new URL(card);
-    const next = new URL(face);
-    const parts = own.pathname.split("/");
-    const at = parts.indexOf("mockup");
-    const nextParts = next.pathname.split("/");
-    if (at >= 0 && nextParts.length > at + 2) {
-      own.pathname = [...parts.slice(0, at + 1), ...nextParts.slice(at + 1, at + 3), ...parts.slice(at + 3)].join("/");
+/** A run of tasks, a few at a time, so a big drop does not open thirty connections at once. */
+async function fewAtATime<T, R>(list: T[], worker: (item: T, at: number) => Promise<R>): Promise<R[]> {
+  const out: R[] = new Array(list.length);
+  let next = 0;
+  const run = async () => {
+    while (next < list.length) {
+      const at = next;
+      next += 1;
+      out[at] = await worker(list[at] as T, at);
     }
-    own.search = next.search;
-    return own.toString();
-  } catch {
-    return card;
-  }
+  };
+  await Promise.all(Array.from({ length: Math.min(PAGE_WORKERS, list.length) }, run));
+  return out;
 }
 
-/** A product page's colours, each picture kept only when it shows that colour; the page's names when it has one colour. */
-async function scannerPage(fetcher: typeof fetch, url: string) {
-  const page = swatches(await getPage(fetcher, url));
-  return page.length > 1 ? matchColours(page) : page;
-}
-
-/** The name in a product's page path, when the shop's own list gives it none (`…/crown-keepers-youth-t-shirt`). */
-function cardTitle(path: string): string {
-  const slug = path.split("/").filter(Boolean).at(-1) ?? "";
-  return slug ? slug.replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()) : "Crown Keepers";
+/**
+ * The colour circles under a card's price. The shop's own product list gives no colour, so each product's page on the
+ * shop is read for them, beside the Printify read: every colour with the shop's name and its swatch, in the shop's order,
+ * and a colour the shop marks out of stock is left out. A page that does not arrive leaves its card without circles and
+ * never without a card.
+ */
+async function readColours(fetcher: typeof fetch, items: CrownKeepersItem[]): Promise<CrownKeepersItem[]> {
+  return fewAtATime(items, async (item) => {
+    try {
+      const page = swatches(await getPage(fetcher, productUrl(productIdOf(item.href) || item.id)));
+      const inStock = page.filter((c) => !/out of stock/i.test(c.name));
+      // A row of one has nothing to compare, so it is not drawn.
+      return inStock.length > 1 ? { ...item, colors: inStock.map((c) => ({ name: c.name, hex: c.hex })) } : item;
+    } catch (error) {
+      console.warn(`Crown Keepers colours: ${item.href} could not be read; its card draws no circles:`, (error as Error).message);
+      return item;
+    }
+  });
 }
 
 async function readFeedUrl(url: string, fetcher: typeof fetch): Promise<{ items: CrownKeepersItem[]; url: string } | null> {
@@ -302,12 +272,13 @@ async function readPrintify(token: string, fetcher: typeof fetch) {
       console.error("Crown Keepers feed: the shop has no products; the fixed shelf stays.");
       return null;
     }
-    // Printify holds the real price and the picture the shop shows, so the cards are read from it alone.
-    const items = printifyItems(rows);
-    if (!items.length) {
+    // Printify holds the real price and the picture the shop shows, and the shop's own pages hold the colours.
+    const listed = printifyItems(rows);
+    if (!listed.length) {
       console.error("Crown Keepers feed: the shop's products hold no price or picture; the fixed shelf stays.");
       return null;
     }
+    const items = await readColours(fetcher, listed);
     return { items, url: `${PRINTIFY_API}/shops/${shop.id}` };
   } catch (error) {
     console.error("Crown Keepers feed: the shop could not be read; the fixed shelf stays:", (error as Error).message);

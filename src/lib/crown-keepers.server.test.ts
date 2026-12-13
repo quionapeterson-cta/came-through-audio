@@ -283,3 +283,45 @@ describe("reading the shop through the Printify token", () => {
     expect(await currentFeed(long)).toBeNull();
   });
 });
+
+describe("the colour circles", () => {
+  it("puts the shop's colours on a card, in its order and without an out of stock one", async () => {
+    process.env["PRINTIFY_PRODUCT_FEED"] = `eyJcircles-${Date.now()}`;
+    const shop = withPages(
+      printify({ "/shops/3/products.json?limit=50&page=1": { last_page: 1, data: [product("tee", "Tee", true, [2000], "36021266")] } }),
+      () => swatchPage(),
+    );
+    const feed = await currentFeed(shop);
+    expect(feed?.items[0]?.colors?.map((c) => c.name)).toEqual(["Black", "Royal"]);
+    expect(feed?.items[0]?.colors?.map((c) => c.hex)).toEqual(["#000000", "#084f97"]);
+    // The price still comes from Printify, and the circles draw no picture.
+    expect(feed?.items[0]?.price).toBe("$20.00");
+    expect(feed?.items[0]?.colors?.every((c) => !c.image)).toBe(true);
+    // A product with no colour choice draws no row.
+    expect(feed?.items[0]?.category).toBe("tshirt");
+  });
+
+  it("keeps the card when its shop page cannot be read, and drops a colour marked out of stock", async () => {
+    process.env["PRINTIFY_PRODUCT_FEED"] = `eyJcircle-b-${Date.now()}`;
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const down = withPages(
+      printify({ "/shops/3/products.json?limit=50&page=1": { last_page: 1, data: [product("mug", "Coffee Mug", true, [1399], "36054268")] } }),
+      () => new Response("gone", { status: 500 }),
+    );
+    const kept = await currentFeed(down);
+    expect(kept?.items).toHaveLength(1);
+    expect(kept?.items[0]?.colors).toBeUndefined();
+
+    process.env["PRINTIFY_PRODUCT_FEED"] = `eyJcircle-c-${Date.now()}`;
+    const escape = String.fromCharCode(92);
+    const q = `${escape}"`;
+    const stocked = new Response(
+      `<html><button style=${q}background-color:#000000${q} title=${q}Black${q} aria-label=${q}Select Black${q}></button>` +
+        `<button style=${q}background-color:#093d3d${q} title=${q}Marine Green (Out of stock)${q} aria-label=${q}Select Marine Green${q}></button>` +
+        `<button style=${q}background-color:#084f97${q} title=${q}Royal${q} aria-label=${q}Select Royal${q}></button></html>`,
+      { status: 200 },
+    );
+    const some = withPages(printify({ "/shops/3/products.json?limit=50&page=1": { last_page: 1, data: [product("tee", "Tee", true, [2000], "36021266")] } }), () => stocked);
+    expect((await currentFeed(some))?.items[0]?.colors?.map((c) => c.name)).toEqual(["Black", "Royal"]);
+  });
+});
