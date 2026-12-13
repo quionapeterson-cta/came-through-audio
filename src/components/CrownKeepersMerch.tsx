@@ -1,5 +1,6 @@
-import { useState, type ReactNode } from "react";
+import { useRef, useState } from "react";
 import { Crown } from "lucide-react";
+import { MerchQuickView } from "@/components/MerchQuickView";
 import {
   CROWN_KEEPERS_MOTTO,
   CROWN_KEEPERS_NAME,
@@ -11,15 +12,6 @@ import {
   type CrownKeepersItem,
   type MerchCategory,
 } from "@/lib/crown-keepers";
-
-/** One arrow leaves the site in a new tab, so the store it opens never replaces this page. */
-function ExternalLink({ href, className, children }: { href: string; className?: string; children: ReactNode }) {
-  return (
-    <a href={href} target="_blank" rel="noopener noreferrer" className={className}>
-      {children}
-    </a>
-  );
-}
 
 /** How many colour circles a card shows; the rest are counted in one `+N` circle beside them. */
 const COLOR_CIRCLES = 6;
@@ -86,8 +78,11 @@ export function CrownKeepersMerch({ items }: { items: CrownKeepersItem[] }) {
 
 /**
  * The grid and its filter pills (founder, 2026-12-13): one row of pills, All first and then each group that has a
- * product, so an empty group never draws a pill that leads nowhere. Choosing a pill shows that group only; Every card
- * still opens the shop in a new tab.
+ * product, so an empty group never draws a pill that leads nowhere. Choosing a pill shows that group only.
+ *
+ * A card opens on the site first (founder, 2026-12-14): its own quick view shows the picture, price, sizes and colours,
+ * and one button there opens the card's product page on the shop in a new tab. The cards, the pills and the bar copy are
+ * unchanged.
  */
 function MerchGrid({
   items,
@@ -97,7 +92,28 @@ function MerchGrid({
   groups: { value: MerchCategory; label: string; count: number }[];
 }) {
   const [only, setOnly] = useState<MerchCategory | "all">("all");
+  const [open, setOpen] = useState<CrownKeepersItem | null>(null);
+  // The page behind the quick view is left exactly where the card was tapped.
+  const frozen = useRef(0);
+  const grid = useRef<HTMLDivElement | null>(null);
   const shown = only === "all" ? items : items.filter((item) => item.category === only);
+
+  function openCard(item: CrownKeepersItem) {
+    frozen.current = window.scrollY;
+    setOpen(item);
+    // The overlay itself scrolls (it covers the page and its own scrollbar), so the page behind it keeps its place.
+    window.requestAnimationFrame(() => document.querySelector<HTMLElement>("[data-merch-quickview]")?.scrollTo({ top: 0 }));
+  }
+
+  function closeCard() {
+    setOpen(null);
+    // The page is put back exactly where the card was tapped, after the page has its scroll back.
+    window.requestAnimationFrame(() => {
+      const keep = frozen.current;
+      if (grid.current) grid.current.style.overflowAnchor = "none";
+      window.scrollTo({ top: keep });
+    });
+  }
   return (
     <div className="space-y-4">
       <section
@@ -148,7 +164,7 @@ function MerchGrid({
         </div>
       </section>
 
-      <div id="merch-grid" className="flex flex-wrap items-center justify-between gap-2">
+      <div id="merch-grid" ref={grid} className="flex flex-wrap items-center justify-between gap-2">
         {/* One row of pills, in the grid's own order; a group with no product draws no pill. */}
         <div className="-mx-1 flex w-full flex-nowrap items-center gap-1.5 overflow-x-auto px-1 pb-1 sm:w-auto sm:flex-wrap sm:overflow-visible">
           {[{ value: "all" as const, label: "All", count: items.length }, ...groups].map((group) => {
@@ -184,8 +200,15 @@ function MerchGrid({
             const image = crownKeepersImage(item);
             return (
               <li key={item.id}>
-                <ExternalLink
+                <a
                   href={crownKeepersHref(item)}
+                  onClick={(event) => {
+                    // A plain tap opens the quick view; a new-tab click, a middle click or a held modifier still opens the
+                    // product page, as the link did before.
+                    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+                    event.preventDefault();
+                    openCard(item);
+                  }}
                   className="group flex h-full flex-col overflow-hidden rounded-xl border border-white/10 bg-white/[0.04] transition hover:border-[#4D8CFF]/35 hover:bg-white/[0.07]"
                 >
                   <span className="relative block aspect-square w-full overflow-hidden bg-[#0B0B0B]">
@@ -209,7 +232,7 @@ function MerchGrid({
                       Shop Merch →
                     </span>
                   </span>
-                </ExternalLink>
+                </a>
               </li>
             );
           })}
@@ -219,6 +242,8 @@ function MerchGrid({
           The first Crown Keepers drop is on its way.
         </p>
       )}
+
+      {open ? <MerchQuickView key={open.id} item={open} onClose={closeCard} /> : null}
     </div>
   );
 }
