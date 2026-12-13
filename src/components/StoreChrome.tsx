@@ -101,14 +101,15 @@ export function StoreUtilityBar({ view, link }: { view: StoreView; link: string 
 
 /**
  * The brand header and the segmented bar, directly under the utility row on every store view: Pick a Beat, Sound Packs and
- * Merch. The label shelf `/store/cta` lights Pick a Beat, because it is a beats view and has no pill of its own.
+ * Merch. The label shelf `/store/cta` lights Pick a Beat, because it is a beats view and has no pill of its own. On the
+ * Sound Packs view the last pill still reads Merch, because `/store/cta` opens the shop's Merch tab for it.
  */
 export function StoreBrandHeader({ view }: { view: StoreView }) {
   const note =
     view === "sync"
       ? "Sync licensing · cleared beats, stems and a quote in writing"
       : view === "packs"
-        ? "Sound Packs · drum kits, loops and one-shots"
+        ? "Sound Packs · studio MIDI, drum vaults and melody loops"
         : view === "merch"
           ? "Crown Keepers · shipped by Printify"
           : "Pick a Beat · beats, sound packs and official merch";

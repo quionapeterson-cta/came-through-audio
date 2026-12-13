@@ -138,6 +138,9 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       location.pathname === "/invites/stop" ||
       location.pathname.startsWith("/share/") ||
       location.pathname.startsWith("/beat/") ||
+      // The unlisted Collective No. 01 Studio Gift stays open too: a Crown Keeper is sent the link by hand and has no
+      // passcode, and the page shares nothing but its own two template downloads (founder, 2026-12-13).
+      location.pathname === "/collectiveno1" ||
       // The master storefront and each producer's own shelf are the shelves those shared links sit on, so both are
       // reachable for the same reason: `/store/<slug>` is the exact link a producer copies (founder, 2026-12-09).
       location.pathname === "/store" ||

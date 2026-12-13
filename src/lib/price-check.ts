@@ -9,6 +9,7 @@ import {
 } from "@/lib/plans";
 import { PACKAGES } from "@/lib/proof";
 import { VAULT_LOOKUP_KEY, VAULT_PRICE } from "@/lib/retention";
+import { SOUND_PACKS, packLookupKey } from "@/lib/sound-packs";
 
 /**
  * A Stripe price that doesn't charge what the site says is a billing error, not a preference: the member reads $3.99
@@ -33,6 +34,8 @@ export const PUBLISHED_AMOUNTS: Record<string, number> = (() => {
   amounts[BRANDING_LOOKUP_KEY] = cents(BRANDING_PRICE);
   amounts[CONTRACT_LOOKUP_KEY] = cents(CONTRACT_PRICE);
   amounts[VAULT_LOOKUP_KEY] = cents(VAULT_PRICE);
+  // The five Sound Packs are held at the price their card prints, never at whatever Stripe happens to carry.
+  for (const pack of SOUND_PACKS) amounts[packLookupKey(pack.id)] = pack.priceCents;
   // Expert Registration setup fees are the same numbers the price list shows.
   amounts["expert_setup_single"] = cents(assistanceFees("single", 1).base);
   amounts["expert_setup_album"] = cents(assistanceFees("album", 20).base);

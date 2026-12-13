@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as BetaRouteImport } from './routes/beta'
+import { Route as Collectiveno1RouteImport } from './routes/collectiveno1'
 import { Route as ContactRouteImport } from './routes/contact'
 import { Route as ContactUsRouteImport } from './routes/contact-us'
 import { Route as FaqRouteImport } from './routes/faq'
@@ -86,6 +87,11 @@ const AdminRoute = AdminRouteImport.update({
 const BetaRoute = BetaRouteImport.update({
   id: '/beta',
   path: '/beta',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const Collectiveno1Route = Collectiveno1RouteImport.update({
+  id: '/collectiveno1',
+  path: '/collectiveno1',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ContactRoute = ContactRouteImport.update({
@@ -400,6 +406,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
   '/beta': typeof BetaRoute
+  '/collectiveno1': typeof Collectiveno1Route
   '/contact': typeof ContactRoute
   '/contact-us': typeof ContactUsRoute
   '/faq': typeof FaqRoute
@@ -465,6 +472,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
   '/beta': typeof BetaRoute
+  '/collectiveno1': typeof Collectiveno1Route
   '/contact': typeof ContactRoute
   '/contact-us': typeof ContactUsRoute
   '/faq': typeof FaqRoute
@@ -530,6 +538,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
   '/beta': typeof BetaRoute
+  '/collectiveno1': typeof Collectiveno1Route
   '/contact': typeof ContactRoute
   '/contact-us': typeof ContactUsRoute
   '/faq': typeof FaqRoute
@@ -597,6 +606,7 @@ export interface FileRouteTypes {
     | '/'
     | '/admin'
     | '/beta'
+    | '/collectiveno1'
     | '/contact'
     | '/contact-us'
     | '/faq'
@@ -662,6 +672,7 @@ export interface FileRouteTypes {
     | '/'
     | '/admin'
     | '/beta'
+    | '/collectiveno1'
     | '/contact'
     | '/contact-us'
     | '/faq'
@@ -726,6 +737,7 @@ export interface FileRouteTypes {
     | '/'
     | '/admin'
     | '/beta'
+    | '/collectiveno1'
     | '/contact'
     | '/contact-us'
     | '/faq'
@@ -792,6 +804,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AdminRoute: typeof AdminRoute
   BetaRoute: typeof BetaRoute
+  Collectiveno1Route: typeof Collectiveno1Route
   ContactRoute: typeof ContactRoute
   ContactUsRoute: typeof ContactUsRoute
   FaqRoute: typeof FaqRoute
@@ -870,6 +883,13 @@ declare module '@tanstack/react-router' {
       path: '/beta'
       fullPath: '/beta'
       preLoaderRoute: typeof BetaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/collectiveno1': {
+      id: '/collectiveno1'
+      path: '/collectiveno1'
+      fullPath: '/collectiveno1'
+      preLoaderRoute: typeof Collectiveno1RouteImport
       parentRoute: typeof rootRouteImport
     }
     '/contact': {
@@ -1327,6 +1347,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AdminRoute: AdminRoute,
   BetaRoute: BetaRoute,
+  Collectiveno1Route: Collectiveno1Route,
   ContactRoute: ContactRoute,
   ContactUsRoute: ContactUsRoute,
   FaqRoute: FaqRoute,

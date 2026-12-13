@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { BadgeCheck, Users } from "lucide-react";
 import { BeatStoreSurface } from "@/components/BeatStore";
+import { SoundPacksSection } from "@/components/SoundPacks";
 import { StoreBrandHeader, StoreUtilityBar } from "@/components/StoreChrome";
 import { listStoreBeats } from "@/lib/beat-store.functions";
 import { STORE_NAME, storeUrl } from "@/lib/beat-store";
@@ -16,15 +17,26 @@ import { PILL_IDLE } from "@/lib/cta-store-ui";
  * Merch view draws — Pick a Beat, Sound Packs, Merch. The copy button, the label shelf pill and the repeated Sync licensing
  * links are gone from the body, because those actions live in the switcher and the icon now.
  *
- * `/store?tab=packs` is Sound Packs. The catalog has no pack row yet, so the shelf says so plainly instead of showing
- * beats under a packs name.
+ * `/store?tab=packs` is Sound Packs (founder, 2026-12-13): the five paid packs in `sound-packs.ts`, each with its own
+ * cover, four demos and a Stripe checkout. A pack is a shelf item of its own and never a beat row, so the beat catalog is
+ * untouched.
  *
  * This is the index route (`/store`). The label store is `/store/cta` and a producer's shelf is `/store/<slug>`; neither
  * is this route's child, so a producer's own link never shows this page instead (founder, 2026-12-09).
  */
 export const Route = createFileRoute("/store/")({
-  validateSearch: (search: Record<string, unknown>): { tab?: "packs" } =>
-    search["tab"] === "packs" ? { tab: "packs" } : {},
+  validateSearch: (search: Record<string, unknown>): { tab?: "packs"; packs?: string } => {
+    if (search["tab"] !== "packs") return {};
+    // `?packs=<id,id>` is the order Stripe sends the buyer back with, so the page hands over what was paid for.
+    const raw = typeof search["packs"] === "string" ? search["packs"] : typeof search["pack"] === "string" ? search["pack"] : "";
+    const packs = raw
+      .split(",")
+      .map((id) => id.trim().slice(0, 60))
+      .filter(Boolean)
+      .slice(0, 10)
+      .join(",");
+    return packs ? { tab: "packs", packs } : { tab: "packs" };
+  },
   /** Read on the server, so the master link previews and the page arrives with its shelf already on it. */
   loader: () => listStoreBeats(),
   head: () => ({
@@ -63,13 +75,7 @@ function StorePage() {
 
         {packs ? (
           <section className="mt-3" aria-label="Sound Packs">
-            <h1 className="text-xl font-black leading-tight sm:text-2xl">Sound Packs</h1>
-            <p className="mt-1 text-sm text-white/60">
-              Drum kits, loops and one-shots from the Came Through Audio roster.
-            </p>
-            <p className="mt-3 rounded-xl border border-white/10 bg-white/[0.04] p-6 text-center text-sm text-white/60">
-              No sound packs are on the shelf yet. They appear here the moment the label lists one.
-            </p>
+            <SoundPacksSection {...(search.packs ? { search: search.packs } : {})} />
           </section>
         ) : (
           <>
