@@ -3070,6 +3070,7 @@ export type Database = {
           is_exclusive_sold: boolean
           is_public: boolean
           is_published: boolean
+          item_type: string
           limited_exclusive_price_cents: number
           limited_non_exclusive_price_cents: number
           master_mp3_key: string
@@ -3102,6 +3103,7 @@ export type Database = {
           is_exclusive_sold?: boolean
           is_public?: boolean
           is_published?: boolean
+          item_type?: string
           limited_exclusive_price_cents?: number
           limited_non_exclusive_price_cents?: number
           master_mp3_key?: string
@@ -3133,6 +3135,7 @@ export type Database = {
           is_exclusive_sold?: boolean
           is_public?: boolean
           is_published?: boolean
+          item_type?: string
           limited_exclusive_price_cents?: number
           limited_non_exclusive_price_cents?: number
           master_mp3_key?: string
