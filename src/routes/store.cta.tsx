@@ -19,11 +19,12 @@ import {
 /**
  * CTA Roster Beats, `/store/cta` (founder, 2026-12-09; two tabs and Crown Keepers 2026-12-13): two tabs and nothing else.
  * *CTA Roster Beats* is the label's signed-producer beats alone, and *Merch* is Crown Keepers official print-on-demand
- * gear on Printify. The old All / Beats / Merch row, the badge and the repeated Sync licensing and All stores pills are
- * gone; one utility row (Home, a store switcher, a copy icon) sits above the tabs. That row, the brand line and the
- * segmented bar are `StoreChrome`, shared with Pick a Beat, Sound Packs and Sync licensing (founder, 2026-12-13).
+ * gear on the label's own shop, merch.camethroughaudio.com. The old All / Beats / Merch row, the badge and the repeated
+ * Sync licensing and All stores pills are gone; one utility row (Home, a store switcher, a copy icon) sits above the
+ * segmented bar. That row, the brand line and the bar are `StoreChrome`, shared with Pick a Beat, Sound Packs and Sync
+ * licensing (founder, 2026-12-13); the bar has no second beats pill, so this page lights Pick a Beat.
  *
- * A merch item is a link to Printify, never a store row, so the beat catalog, the license drawer and every Stripe call
+ * A merch item is a link to the shop, never a store row, so the beat catalog, the license drawer and every Stripe call
  * stay exactly as they were.
  */
 export const Route = createFileRoute("/store/cta")({
@@ -94,7 +95,7 @@ function LabelStorePage() {
 /**
  * The Merch tab (founder, 2026-12-13): the Crown Keepers banner and the published items, plus a product manager for the
  * founder. A pasted title, price, product link and mockup picture are kept in this browser for this account, because the
- * items are links to Printify and nothing about them is written to the beat catalog.
+ * items are links to the merch shop and nothing about them is written to the beat catalog.
  */
 function MerchTab() {
   const { user } = useAuth();
@@ -134,7 +135,7 @@ function MerchTab() {
         <section className="rounded-2xl border border-white/10 bg-white/[0.03] p-3" aria-label="Merch product manager">
           <h3 className="text-sm font-bold text-white">Product manager</h3>
           <p className="mt-1 text-xs text-white/55">
-            Paste each item&apos;s Printify link and mockup picture, then Save. An empty link opens the shop.
+            Paste each item&apos;s product link and mockup picture, then Save. An empty link opens the shop.
           </p>
           <ul className="mt-3 space-y-2">
             {draft.map((row) => (

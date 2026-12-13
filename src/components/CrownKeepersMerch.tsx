@@ -109,7 +109,7 @@ export function CrownKeepersMerch({
                     <span className="text-sm font-bold leading-tight text-white">{item.title}</span>
                     <span className="text-xs font-semibold text-[#FFD700]">{item.price || "See the store"}</span>
                     <span className="mt-1 text-[10px] font-semibold uppercase tracking-[0.1em] text-white/45 group-hover:text-[#4D8CFF]">
-                      Open in Printify →
+                      Shop Merch →
                     </span>
                   </span>
                 </ExternalLink>

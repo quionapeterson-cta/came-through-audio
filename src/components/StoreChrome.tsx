@@ -24,9 +24,12 @@ const SWITCHER: { view: StoreView; label: string; href: string }[] = [
   { view: "merch", label: "Crown Keepers merch", href: CROWN_KEEPERS_URL },
 ];
 
-/** The one segmented bar and the address each pill opens. */
+/**
+ * The one segmented bar and the address each pill opens (founder, 2026-12-13): three pills, no second beats tab. The label
+ * shelf `/store/cta` is still reachable from the switcher; it just is not a pill beside Pick a Beat.
+ */
 const SEGMENTS: { id: StoreView; label: string; href: string }[] = [
-  { id: "cta", label: LABEL_STORE_NAME, href: "/store/cta" },
+  { id: "beats", label: "Pick a Beat", href: "/store" },
   { id: "packs", label: "Sound Packs", href: "/store?tab=packs" },
   { id: "merch", label: "Merch", href: "/store/cta?tab=merch" },
 ];
@@ -38,9 +41,7 @@ const SEGMENTS: { id: StoreView; label: string; href: string }[] = [
  */
 export function StoreUtilityBar({ view, link }: { view: StoreView; link: string }) {
   const [copied, setCopied] = useState(false);
-  const current =
-    SWITCHER.find((s) => s.view === view)?.label ??
-    (view === "cta" ? LABEL_STORE_NAME : undefined);
+  const current = SWITCHER.find((s) => s.view === view)?.label;
 
   async function copyLink() {
     try {
@@ -99,8 +100,8 @@ export function StoreUtilityBar({ view, link }: { view: StoreView; link: string 
 }
 
 /**
- * The brand header and the segmented bar, directly under the utility row on every store view. `beats`/`cta` keep the label
- * store's own line, and `merch` is that same store's Merch tab, so they share those three pills.
+ * The brand header and the segmented bar, directly under the utility row on every store view: Pick a Beat, Sound Packs and
+ * Merch. The label shelf `/store/cta` lights Pick a Beat, because it is a beats view and has no pill of its own.
  */
 export function StoreBrandHeader({ view }: { view: StoreView }) {
   const note =
@@ -111,7 +112,7 @@ export function StoreBrandHeader({ view }: { view: StoreView }) {
         : view === "merch"
           ? "Crown Keepers · shipped by Printify"
           : "Pick a Beat · beats, sound packs and official merch";
-  const open: StoreView = view === "merch" ? "merch" : view === "cta" ? "cta" : view === "packs" ? "packs" : "cta";
+  const open: StoreView = view === "merch" ? "merch" : view === "packs" ? "packs" : "beats";
   return (
     <>
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2">

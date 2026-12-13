@@ -10,7 +10,10 @@ export const STORE_PATH = "/store";
 /** The store's front door is Pick a Beat; the label's own shelf is CTA Roster Beats (founder, 2026-12-12). */
 export const STORE_NAME = "Pick a Beat";
 
-/** The label's own shelf, `/store/cta`, named "CTA Roster Beats" everywhere it is linked (founder, 2026-12-12). */
+/**
+ * The label's own shelf's heading, `/store/cta` (founder, 2026-12-13): it is no longer a pill or a tab, because a second
+ * beats tab beside Pick a Beat confused buyers. The name stays only as that page's own title.
+ */
 export const LABEL_STORE_NAME = "CTA Roster Beats";
 
 /** CTA Roster Beats' own address (founder, 2026-12-09): `/store/cta` holds every label-signed beat. */

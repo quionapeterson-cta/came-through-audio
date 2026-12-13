@@ -5,7 +5,7 @@ import { BeatStoreSurface } from "@/components/BeatStore";
 import { StoreBrandHeader, StoreUtilityBar } from "@/components/StoreChrome";
 import { listStoreBeats } from "@/lib/beat-store.functions";
 import { STORE_NAME, storeUrl } from "@/lib/beat-store";
-import { PILL, PILL_IDLE } from "@/lib/cta-store-ui";
+import { PILL_IDLE } from "@/lib/cta-store-ui";
 
 /**
  * Pick a Beat, the store's front door (founder, 2026-12-07; four tiers and compact rows 2026-12-09): the CTA Official
@@ -13,8 +13,8 @@ import { PILL, PILL_IDLE } from "@/lib/cta-store-ui";
  * sticky player at the bottom plays them.
  *
  * The top of the page is `StoreChrome` (founder, 2026-12-13): the same utility row, brand line and segmented bar the
- * Merch view draws. The copy button, the CTA Roster Beats pill and the repeated Sync licensing links are gone from the
- * body, because those actions live in the switcher and the icon now.
+ * Merch view draws — Pick a Beat, Sound Packs, Merch. The copy button, the label shelf pill and the repeated Sync licensing
+ * links are gone from the body, because those actions live in the switcher and the icon now.
  *
  * `/store?tab=packs` is Sound Packs. The catalog has no pack row yet, so the shelf says so plainly instead of showing
  * beats under a packs name.
@@ -67,12 +67,6 @@ function StorePage() {
             <p className="mt-1 text-sm text-white/60">
               Drum kits, loops and one-shots from the Came Through Audio roster.
             </p>
-            <div className="mt-3 flex flex-wrap items-center gap-2">
-              <Link to="/store/cta" className={PILL_IDLE}>
-                <BadgeCheck className="h-3.5 w-3.5" /> CTA Roster Beats
-              </Link>
-              <span className="text-xs text-white/50">Beats are on Pick a Beat.</span>
-            </div>
             <p className="mt-3 rounded-xl border border-white/10 bg-white/[0.04] p-6 text-center text-sm text-white/60">
               No sound packs are on the shelf yet. They appear here the moment the label lists one.
             </p>
