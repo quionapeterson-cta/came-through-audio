@@ -3,35 +3,37 @@ import { useState } from "react";
 import { Check, Copy } from "lucide-react";
 import { toast } from "sonner";
 import { BrandLogo } from "@/components/BrandLogo";
-import { LABEL_STORE_NAME } from "@/lib/beat-store";
+import { LABEL_STORE_PATH } from "@/lib/beat-store";
 import { PILL, PILL_IDLE } from "@/lib/cta-store-ui";
 import { CROWN_KEEPERS_URL } from "@/lib/crown-keepers";
 
 /**
- * One top layout for every store view (founder, 2026-12-13): Pick a Beat, CTA Roster Beats, Sound Packs, Sync licensing
+ * One top layout for every store view (founder, 2026-12-13): Pick a Beat, the Label Store, Sound Packs, Sync licensing
  * and Crown Keepers merch all draw the same utility row, brand header and segmented pill bar, so a visitor never loses
- * the way around. The Merch view on `/store/cta` is the shape it copies; the beats, licensing and checkout underneath are
- * untouched.
+ * the way around. The beats, licensing and checkout underneath are untouched.
+ *
+ * The Label Store is `/store/cta` (founder, 2026-12-13): the label's beats, its sound packs and its Merch tab together.
+ * Merch is the shop on its own domain, merch.camethroughaudio.com, where every product's page lives.
  */
 
-export type StoreView = "beats" | "cta" | "packs" | "merch" | "sync";
+export type StoreView = "beats" | "label" | "packs" | "merch" | "sync";
 
-/** The switcher's four shelves, in this order, with the checkmark on the view that is open. */
+/** The switcher's shelves, in this order, with the checkmark on the view that is open. */
 const SWITCHER: { view: StoreView; label: string; href: string }[] = [
   { view: "beats", label: "Pick a Beat", href: "/store" },
+  { view: "label", label: "Label Store", href: LABEL_STORE_PATH },
   { view: "packs", label: "Sound Packs", href: "/store?tab=packs" },
   { view: "sync", label: "Sync licensing", href: "/sync" },
   { view: "merch", label: "Crown Keepers merch", href: CROWN_KEEPERS_URL },
 ];
 
 /**
- * The one segmented bar and the address each pill opens (founder, 2026-12-13): three pills, no second beats tab. The label
- * shelf `/store/cta` is still reachable from the switcher; it just is not a pill beside Pick a Beat.
+ * The one segmented bar and the address each pill opens (founder, 2026-12-13): three pills, and Merch opens the shop.
  */
 const SEGMENTS: { id: StoreView; label: string; href: string }[] = [
   { id: "beats", label: "Pick a Beat", href: "/store" },
   { id: "packs", label: "Sound Packs", href: "/store?tab=packs" },
-  { id: "merch", label: "Merch", href: "/store/cta?tab=merch" },
+  { id: "merch", label: "Merch", href: CROWN_KEEPERS_URL },
 ];
 
 /**
@@ -101,8 +103,8 @@ export function StoreUtilityBar({ view, link }: { view: StoreView; link: string 
 
 /**
  * The brand header and the segmented bar, directly under the utility row on every store view: Pick a Beat, Sound Packs and
- * Merch. The label shelf `/store/cta` lights Pick a Beat, because it is a beats view and has no pill of its own. On the
- * Sound Packs view the last pill still reads Merch, because `/store/cta` opens the shop's Merch tab for it.
+ * Merch. The Label Store `/store/cta` lights Pick a Beat in the bar, because its own Merch tab is one of the three pills;
+ * its utility row still names the Label Store as the open shelf.
  */
 export function StoreBrandHeader({ view }: { view: StoreView }) {
   const note =
@@ -113,7 +115,7 @@ export function StoreBrandHeader({ view }: { view: StoreView }) {
         : view === "merch"
           ? "Crown Keepers · the label's own merch"
           : "Pick a Beat · beats, sound packs and official merch";
-  const open: StoreView = view === "merch" ? "merch" : view === "packs" ? "packs" : "beats";
+  const open: StoreView = view === "merch" ? "merch" : view === "packs" ? "packs" : view === "sync" ? "sync" : "beats";
   return (
     <>
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2">

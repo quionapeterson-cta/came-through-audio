@@ -43,13 +43,17 @@ type ShelfItem = Omit<CrownKeepersItem, "id" | "href"> & { key: string; productI
  * The live products on the Crown Keepers store, read at https://merch.camethroughaudio.com on 2026-12-13. Each item opens
  * its own product page, and the picture is that product's own mockup, so a click lands on the item and not the shop front.
  * Each link is the product's own page address, so it still opens after the shop changes an id.
+ *
+ * The price is what the shop's own page shows beside the product's name (the first choice it opens on) — the read of
+ * 2026-12-13: journal $16.99, youth tee $42.00, sticker sheet $4.99, snapback $40.00, mug $13.99. The mockups are the
+ * face the shop puts on each card. The feed replaces both with the shop's current values every two hours.
  */
 const SHELF: ShelfItem[] = [
   {
     key: "hardcover-journal",
     productId: "36021283",
     title: "Hardcover Journal",
-    price: "$19.99",
+    price: "$16.99",
     image: mockupUrl("6b1dc78d1ce7b0e3020d44bf/65223/7338/graffiti-crown-keepers-hardcover-journal-bold-urban-street-art-notebook"),
     kind: "journal",
   },
@@ -58,7 +62,7 @@ const SHELF: ShelfItem[] = [
     // Youth sizes only (founder, 2026-12-13), so the card says so and nobody buys it expecting adult sizes.
     productId: "36021266",
     title: "Youth Graphic T-Shirt",
-    price: "$53.55",
+    price: "$42.00",
     image: mockupUrl("6b1dc7871ce7b0e3020d44bd/114271/107995/youth-crown-keepers-graphic-tshirt-we-keep-the-crown-street-art-crown-design"),
     kind: "shirt",
   },
@@ -74,7 +78,7 @@ const SHELF: ShelfItem[] = [
     key: "snapback-hat",
     productId: "36021244",
     title: "Snapback Hat",
-    price: "$60.00",
+    price: "$40.00",
     image: mockupUrl("6b1dc78d1ce7b0e3020d44c1/118985/110262/snapback-hat-crown-keepers-we-keep-the-crown-embroidered-streetwear-cap"),
     kind: "hat",
   },
@@ -82,7 +86,7 @@ const SHELF: ShelfItem[] = [
     key: "coffee-mug",
     productId: "36054268",
     title: "Coffee Mug",
-    price: "$17.99",
+    price: "$13.99",
     image: mockupUrl("6b1de049279149d5bf0bbc22/33719/6400/crown-keepers-handwritten-font-gold-minimalist-coffee-mug-we-keep-the-crown"),
     kind: "mug",
   },
@@ -199,13 +203,65 @@ function cents(value: string): number {
   return Number.isFinite(n) ? Math.round(n * 100) : 0;
 }
 
+/** The shop's own pages, where each product's number and the price it shows live. */
+export const SHOP_URL = "https://merch.camethroughaudio.com";
+
+/** One card's mockup: the product's first picture, on the front, without the page's cache number and width hint. */
+export function mockupFace(url: string): string {
+  return /^https:\/\//.test(url) ? `${url.split("?")[0]}?camera_label=front` : "";
+}
+
+/**
+ * A shop name with its HTML entities read as the letters they stand for (`&quot;`, `&#x27;`), so a title or a link
+ * copied out of the shop's page is the name the shop shows.
+ */
+export function shopText(text: string): string {
+  return text
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex: string) => String.fromCodePoint(Number.parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (_, dec: string) => String.fromCodePoint(Number(dec)))
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&");
+}
+
 /**
  * The name as the shop lists it, cut to one piece: Printify's titles carry a ` — ` or ` | ` tail that adds nothing to a
- * card ("… Hardcover Journal — Bold Urban Street Art Notebook"). A title with no such tail is untouched.
+ * card ("… Hardcover Journal — Bold Urban Street Art Notebook"). A title with no such tail is untouched. A title where
+ * the dash is the whole separator (`Notebook—Bold`) is cut the same way.
  */
 export function shopTitle(title: string): string {
-  const cut = title.split(/\s+(?:—|\||·)\s+/)[0]?.trim() ?? "";
+  const cut = title.split(/\s*(?:—|\||·)\s*/)[0]?.trim() ?? "";
   return cut || title.trim();
+}
+
+/**
+ * The price the shop's own page shows: the first thing beside the name (`data-testid="variantPrice"`), which is the
+ * product's opening choice, so the card reads exactly what the shop reads. Null when the page shows no such price.
+ */
+export function variantPrice(html: string): string {
+  const shown = /data-testid="variantPrice"[^>]*>([^<]*)</i.exec(html)?.[1] ?? "";
+  const price = priceText(shopText(shown));
+  return /^\$\d/.test(price) ? price : "";
+}
+
+/**
+ * The pictures on the shop's own page, in the shop's own order (its thumbnail strip). Each address is kept without the
+ * page's cache number and width hint, so the same mockup reads the same every time.
+ */
+export function pageMockups(html: string): string[] {
+  const urls = [...html.matchAll(/https:\/\/images-api\.printify\.com\/mockup\/[^"'\s<>]+/g)].map((m) => shopText(m[0]));
+  return [...new Set(urls.map((u) => u.replace(/&revision=\d+/, "").replace(/&s=\d+/, "").replace(/&amp;/g, "&")))];
+}
+
+/**
+ * The mockup the shop puts on a product's card: its first picture, which is the face the shop's own page opens on, not
+ * whatever Printify happened to list first on the product (a folded back or a size chart).
+ */
+export function cardMockup(html: string): string {
+  return mockupFace(pageMockups(html)[0] ?? "");
 }
 
 /** One row of the feed as a card, or null when the row has no name and no picture to draw. */
@@ -325,8 +381,25 @@ export function findShelf(shelf: CrownKeepersItem[], item: CrownKeepersItem): Cr
   return (
     shelf.find((s) => s.id === item.id) ??
     shelf.find((s) => productIdOf(s.href) !== "" && productIdOf(s.href) === productIdOf(item.href)) ??
-    shelf.find((s) => productNumber(s.href) !== null && productNumber(s.href) === productNumber(item.href))
+    shelf.find((s) => productNumber(s.href) !== null && productNumber(s.href) === productNumber(item.href)) ??
+    // A product whose link names the same page by its shop title (`/product/36021283/graffiti-…-journal`) is the same
+    // product, even when the shop has since added a word to the name.
+    shelf.find((s) => {
+      const a = productPath(s.href);
+      return a !== null && a === productPath(item.href);
+    })
   );
+}
+
+/**
+ * The path part of a product's page on the shop, below `/product/<number>` (`/graffiti-…-journal`); empty for the bare
+ * number. Null when the address is not a product page of this shop.
+ */
+export function productPath(href: string): string | null {
+  const link = onShopDomain((href ?? "").trim());
+  if (!link.startsWith(`${CROWN_KEEPERS_URL}/product/`)) return null;
+  const rest = link.slice(`${CROWN_KEEPERS_URL}/product/`.length).split(/[?#]/)[0] ?? "";
+  return rest.includes("/") ? rest.slice(rest.indexOf("/")) : "";
 }
 
 /** The product id in a product link, so a feed row and a shelf row for the same product are one card. */
