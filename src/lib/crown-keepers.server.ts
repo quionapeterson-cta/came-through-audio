@@ -3,13 +3,14 @@ import { createServerFn } from "@tanstack/react-start";
 import {
   CROWN_KEEPERS_ITEMS,
   SHOP_URL,
+  colorPictures,
   mergeShelf,
   parseFeedText,
   priceText,
   shopTitle,
   type CrownKeepersItem,
 } from "./crown-keepers";
-import { shopCards } from "./shop-cards";
+import { shopCards, swatches } from "./shop-cards";
 
 /**
  * The Crown Keepers shop's products, read from the print-on-demand shop itself (founder, 2026-12-13): the founder saves
@@ -124,7 +125,8 @@ async function get(fetcher: typeof fetch, url: string, token: string | null): Pr
 
 async function getPage(fetcher: typeof fetch, url: string): Promise<string> {
   const res = await fetcher(url, {
-    headers: { accept: "text/html" },
+    // The shop answers a request with no browser name slowly or not at all, so every page is read as the site reads it.
+    headers: { accept: "text/html", "user-agent": "Mozilla/5.0 (compatible; CameThroughAudio/1.0; +https://camethroughaudio.com)" },
     signal: AbortSignal.timeout(12_000),
   });
   if (!res.ok) throw new Error(`${url} answered ${res.status}`);
@@ -138,7 +140,11 @@ async function getPage(fetcher: typeof fetch, url: string): Promise<string> {
  */
 async function readShopPages(fetcher: typeof fetch): Promise<CrownKeepersItem[]> {
   const cards = shopCards(await getPage(fetcher, SHOP_URL));
-  return cards.map((card) => {
+  // The colour swatches are on each product's own page, so every page is read. `allSettled` means one slow page never
+  // stops the others, and the read still ends inside the fetch's own time limit.
+  const pages = await Promise.allSettled(cards.map((card) => getPage(fetcher, `${SHOP_URL}${card.path}`)));
+  const lists = pages.map((page) => (page.status === "fulfilled" ? swatches(page.value) : []));
+  return cards.map((card, i) => {
     const item = parseFeedText(
       JSON.stringify([
         {
@@ -149,7 +155,11 @@ async function readShopPages(fetcher: typeof fetch): Promise<CrownKeepersItem[]>
         },
       ]),
     )[0];
-    return item ? { ...item, id: card.id } : null;
+    if (!item) return null;
+    // The colours are the shop's own list, with the swatch its product page draws for each, so a colour the shop adds or
+    // takes away shows by itself and the circles keep the shop's colours.
+    const colors = colorPictures(card.id, lists[i] ?? []);
+    return { ...item, id: card.id, ...(colors.length ? { colors } : {}) };
   }).filter((item): item is CrownKeepersItem => Boolean(item));
 }
 

@@ -18,6 +18,43 @@ function ExternalLink({ href, className, children }: { href: string; className?:
   );
 }
 
+/** How many colour circles a card shows; the rest are counted in one `+N` circle beside them. */
+const COLOR_CIRCLES = 6;
+
+/**
+ * The colours under a card's price (founder, 2026-12-13): six circles at most, in the shop's own order, then one circle
+ * that counts the rest. Nothing here chooses a colour; the card still opens the shop's product page, where a colour is
+ * picked. A product with fewer than two colours has nothing to compare, so it draws no row.
+ */
+function ColorRow({ colors }: { colors: NonNullable<CrownKeepersItem["colors"]> }) {
+  if (colors.length < 2) return null;
+  const shown = colors.slice(0, COLOR_CIRCLES);
+  const more = colors.length - shown.length;
+  // The first colour's own picture is the card's picture, so the card shows a colour the shop still offers.
+  const first = colors.find((c) => c.image)?.image;
+  return (
+    <span
+      className="mt-1.5 flex items-center gap-1"
+      aria-label={`${colors.length} colours: ${colors.map((c) => c.name).join(", ")}`}
+      data-first-image={first}
+    >
+      {shown.map((color) => (
+        <span
+          key={color.name}
+          title={color.name}
+          className="inline-block h-3.5 w-3.5 shrink-0 rounded-full border border-white/40 shadow-[0_0_0_1px_rgba(0,0,0,0.5)]"
+          style={{ backgroundColor: color.hex }}
+        />
+      ))}
+      {more > 0 ? (
+        <span className="inline-flex h-3.5 min-w-[1.375rem] items-center justify-center rounded-full border border-white/25 px-1 text-[9px] font-bold text-white/60">
+          +{more}
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
 const KIND_LABEL: Record<string, string> = {
   journal: "Journal",
   shirt: "Tee",
@@ -102,6 +139,7 @@ export function CrownKeepersMerch({ items }: { items: CrownKeepersItem[] }) {
                   <span className="flex flex-1 flex-col gap-0.5 p-2.5">
                     <span className="text-sm font-bold leading-tight text-white">{item.title}</span>
                     <span className="text-xs font-semibold text-[#FFD700]">{item.price || "See the shop"}</span>
+                    {item.colors ? <ColorRow colors={item.colors} /> : null}
                     <span className="mt-1 text-[10px] font-semibold uppercase tracking-[0.1em] text-white/45 group-hover:text-[#4D8CFF]">
                       Shop Merch →
                     </span>

@@ -165,6 +165,17 @@ describe("the feed joins the shelf", () => {
     expect(mergeShelf(CROWN_KEEPERS_ITEMS, [])).toEqual(CROWN_KEEPERS_ITEMS);
   });
 
+  it("keeps the shop's current colours on a card, and never drops them for an older feed", () => {
+    const colors = [
+      { name: "Black", hex: "#000000" },
+      { name: "Royal", hex: "#084f97" },
+    ];
+    const shelf = [...CROWN_KEEPERS_ITEMS, { id: "tee", title: "Tee", price: "$20.00", href: productUrl("1"), colors }];
+    const merged = mergeShelf(shelf, [{ id: "tee", title: "Tee", price: "$21.00", href: productUrl("1") }]);
+    expect(merged.find((item) => item.id === "tee")?.colors).toEqual(colors);
+    expect(merged.find((item) => item.id === "tee")?.price).toBe("$21.00");
+  });
+
   it("keeps a card's place when the shop adds a word to its page address", () => {
     // The classic tee sat on the site as a card row and the shop now serves it as /product/36058731/crown-keepers-….
     const card = { id: "crown-keepers-classic-logo-t-shirt", title: "Crown Keepers Classic  Logo T-Shirt", price: "$28.99", href: productUrl("36058731") };

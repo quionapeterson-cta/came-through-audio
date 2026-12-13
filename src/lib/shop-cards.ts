@@ -79,6 +79,34 @@ export function cardName(block: string): string {
 }
 
 /**
+ * One product's colour choices, as its own page lists them: the swatch's name and the colour it is drawn in, in the order
+ * the page shows them (`Black`, `Royal`, `Navy`). The shop paints each swatch as a round button whose title is the colour's
+ * name, so this reads those buttons and nothing else; a page with no swatch (a mug, a journal) gives an empty list.
+ *
+ * The page's own escapes are read first, the same as its product list, so a quote is a plain quote.
+ */
+export function swatches(html: string): { name: string; hex: string }[] {
+  const out: { name: string; hex: string }[] = [];
+  const attr = (tag: string, name: string): string => {
+    const at = tag.indexOf(`${name}="`);
+    if (at < 0) return "";
+    const rest = tag.slice(at + name.length + 2);
+    const end = rest.indexOf('"');
+    return (end < 0 ? rest : rest.slice(0, end)).trim();
+  };
+  for (const [tag] of plain(html).matchAll(/<button\b[^>]*>/g)) {
+    if (!tag || !/aria-label="Select [^"]*"/.test(tag)) continue;
+    const name = attr(tag, "title");
+    const hex = attr(tag, "style").match(/background-color:\s*(#[0-9a-f]{3,8})/i)?.[1] ?? "";
+    if (!name || !hex) continue;
+    // Some pages print the swatches twice (one row per place); each colour is listed once.
+    if (out.some((s) => s.name === name)) continue;
+    out.push({ name, hex });
+  }
+  return out;
+}
+
+/**
  * The shop's product list from its own page. A product with no page path or no price is left out, because no card can
  * be drawn from it; a product with no picture keeps its card and draws the placeholder.
  */

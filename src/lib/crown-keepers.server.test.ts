@@ -93,7 +93,7 @@ const product = (id: string, title: string, visible = true) => ({ id, title, vis
  * The shop's own page, as it travels: each product's block writes one backslash before its quotes, and carries its own
  * page path, the price it shows and its first mockup. The site reads the price and the card from here.
  */
-function shopPage(products: { id: string; title: string; link: string; price: number }[]) {
+function shopPage(products: { id: string; title: string; link: string; price: number; colors?: string }[]) {
   // These blocks are written as the shop writes them: a backslash before each quote, `\/` for a slash, `\\u0026` for `&`.
   const escape = String.fromCharCode(92);
   const q = `${escape}"`;
@@ -104,6 +104,8 @@ function shopPage(products: { id: string; title: string; link: string; price: nu
       `${q}image${q}:${q}https:${escape}/${escape}/images-api.printify.com${escape}/mockup${escape}/${p.id}${escape}/1${escape}/2${escape}/x.jpg?camera_label${escape}u003dfront${escape}${escape}u0026revision${escape}u003d1${q}`,
       `${q}defaultVariant${q}:{${q}retailPrice${q}:${p.price}}`,
       `${q}path${q}:${q}${escape}/product${escape}/${p.link}${q}`,
+      ...(p.colors ? [`${q}colors${q}:${q}${p.colors}${q}`] : []),
+      ...(p.colors ? [`${q}variantColors${q}:${q}${p.colors.replace(/\s+/g, "")}${q}`] : []),
     ].join(","),
   );
   // The page opens each product's block with `{`; the site reads a product from its own `id` to the next one's.
@@ -111,9 +113,28 @@ function shopPage(products: { id: string; title: string; link: string; price: nu
 }
 
 function withPages(api: typeof fetch, pages: (url: string | URL) => Response): typeof fetch {
-  return vi.fn(async (url: string | URL) => (String(url).startsWith("https://merch.camethroughaudio.com")
-    ? pages(url)
-    : api(url))) as unknown as typeof fetch;
+  const asked = new Set<string>();
+  return vi.fn(async (url: string | URL) => {
+    const link = String(url);
+    // The shop's first page is asked once; every other shop address is a product's own page.
+    if (link !== "https://merch.camethroughaudio.com" && asked.has(link)) return new Response("", { status: 500 });
+    if (link.startsWith("https://merch.camethroughaudio.com")) {
+      asked.add(link);
+      return pages(link);
+    }
+    return api(url);
+  }) as unknown as typeof fetch;
+}
+
+/** A product page with two colour swatches, written as the shop writes them. */
+function swatchPage() {
+  const escape = String.fromCharCode(92);
+  const q = `${escape}"`;
+  return new Response(
+    `<html><button class=${q}x${q} style=${q}background-color:#000000;border-color:red${q} title=${q}Black${q} aria-label=${q}Select Black${q}></button>` +
+      `<button style=${q}background-color:#084f97${q} title=${q}Royal${q} aria-label=${q}Select Royal${q}></button></html>`,
+    { status: 200 },
+  );
 }
 
 describe("reading the shop through the Printify token", () => {
@@ -155,6 +176,33 @@ describe("reading the shop through the Printify token", () => {
     expect(feed?.items.map((item) => item.price)).toEqual(["$13.99", "$42.00"]);
     expect(feed?.items[0]?.image).toBe("https://images-api.printify.com/mockup/36054268/1/2/x.jpg?camera_label=front");
     expect(feed?.items[0]?.href).toBe("https://merch.camethroughaudio.com/product/36054268/coffee-mug");
+  });
+
+  it("shows the colours of each product from its own page, and none when the page lists no swatch", async () => {
+    process.env["PRINTIFY_PRODUCT_FEED"] = "eyJcolor-a";
+    const shop = withPages(
+      printify({ "/shops/3/products.json?limit=50&page=1": { last_page: 1, data: [product("36021266", "Crown Keepers Youth T-Shirt")] } }),
+      (url) =>
+        String(url).includes("/product/")
+          ? swatchPage()
+          : shopPage([{ id: "36021266", title: "Crown Keepers Youth T-Shirt", link: "36021266/crown-keepers-youth-t-shirt", price: 4200 }])(),
+    );
+    const feed = await currentFeed(shop);
+    // The colours are the page's own swatches, each with the picture the shop keeps for that colour.
+    expect(feed?.items[0]?.colors?.map((c) => c.name)).toEqual(["Black", "Royal"]);
+    expect(feed?.items[0]?.colors?.map((c) => c.hex)).toEqual(["#000000", "#084f97"]);
+    expect(feed?.items[0]?.colors?.[0]?.image).toContain("/6b1dc7871ce7b0e3020d44bd/114279/98424/");
+
+    // A page with no swatch leaves the card without colours, so a mug draws no row.
+    process.env["PRINTIFY_PRODUCT_FEED"] = "eyJcolor-b";
+    const plain = withPages(
+      printify({ "/shops/3/products.json?limit=50&page=1": { last_page: 1, data: [product("36054268", "Coffee Mug")] } }),
+      (url) =>
+        String(url).includes("/product/")
+          ? new Response("<html>no colours</html>", { status: 500 })
+          : shopPage([{ id: "36054268", title: "Coffee Mug", link: "36054268/coffee-mug", price: 1399 }])(),
+    );
+    expect((await currentFeed(plain))?.items[0]?.colors).toBeUndefined();
   });
 
   it("keeps the fixed shelf when the shop's own page cannot be read", async () => {
