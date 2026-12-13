@@ -1,10 +1,9 @@
-import { createFileRoute, Link, useSearch } from "@tanstack/react-router";
+import { createFileRoute, useSearch } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { BadgeCheck, Copy, Plus, Trash2 } from "lucide-react";
-import { toast } from "sonner";
-import { BrandLogo } from "@/components/BrandLogo";
+import { BadgeCheck, Plus, Trash2 } from "lucide-react";import { toast } from "sonner";
 import { BeatStoreSurface } from "@/components/BeatStore";
 import { CrownKeepersMerch } from "@/components/CrownKeepersMerch";
+import { StoreBrandHeader, StoreUtilityBar } from "@/components/StoreChrome";
 import { listStoreBeats } from "@/lib/beat-store.functions";
 import { LABEL_STORE_NAME, labelStoreUrl } from "@/lib/beat-store";
 import type { StoreBeat } from "@/lib/beat-store";
@@ -12,7 +11,6 @@ import { useAuth } from "@/hooks/useAuth";
 import { PILL, PILL_IDLE } from "@/lib/cta-store-ui";
 import {
   CROWN_KEEPERS_ITEMS,
-  CROWN_KEEPERS_URL,
   merchStorageKey,
   parseMerchList,
   type CrownKeepersItem,
@@ -22,7 +20,8 @@ import {
  * CTA Roster Beats, `/store/cta` (founder, 2026-12-09; two tabs and Crown Keepers 2026-12-13): two tabs and nothing else.
  * *CTA Roster Beats* is the label's signed-producer beats alone, and *Merch* is Crown Keepers official print-on-demand
  * gear on Printify. The old All / Beats / Merch row, the badge and the repeated Sync licensing and All stores pills are
- * gone; one utility row (Home, a store switcher, a copy icon) sits above the tabs.
+ * gone; one utility row (Home, a store switcher, a copy icon) sits above the tabs. That row, the brand line and the
+ * segmented bar are `StoreChrome`, shared with Pick a Beat, Sound Packs and Sync licensing (founder, 2026-12-13).
  *
  * A merch item is a link to Printify, never a store row, so the beat catalog, the license drawer and every Stripe call
  * stay exactly as they were.
@@ -57,111 +56,18 @@ const TABS = [
 ] as const;
 type Tab = (typeof TABS)[number]["id"];
 
-/** The one switcher: the two other shelves, so Sync licensing and All stores fit in one control. */
-const SWITCHER = [
-  { label: "Pick a Beat", href: "/store" },
-  { label: "Sync licensing", href: "/sync" },
-  { label: "Crown Keepers merch", href: CROWN_KEEPERS_URL, external: true },
-];
-
 function LabelStorePage() {
   const { beats } = Route.useLoaderData();
   const labelBeats = labelBeatsOf(beats);
   const search = useSearch({ from: "/store/cta" });
   const [tab, setTab] = useState<Tab>(search.tab === "merch" ? "merch" : "beats");
-  const [copied, setCopied] = useState(false);
-
-  async function copyLink() {
-    try {
-      await navigator.clipboard.writeText(labelStoreUrl());
-      setCopied(true);
-      toast.success("CTA Roster Beats link copied.");
-      window.setTimeout(() => setCopied(false), 2000);
-    } catch {
-      toast.error("Couldn't copy the link. Select it and copy by hand.");
-    }
-  }
 
   return (
     <main className="min-h-screen bg-[#0B0B0B] px-3 py-4 text-white sm:px-6 sm:py-6">
       <div className="mx-auto w-full max-w-6xl">
-        {/* One utility row (founder, 2026-12-13): Home, the store switcher, and one copy icon. */}
-        {/* The utility row is sticky and parks under the TESTER MODE banner's measured height (founder, 2026-12-13), so
-            its text never slips behind the banner on scroll. With no banner the variable is 0px. */}
-        <div className="sticky top-[var(--cta-banner-h,0px)] z-30 -mx-3 flex w-[calc(100%+1.5rem)] items-center gap-2 border-b border-white/10 bg-[#0B0B0B] px-3 py-2 sm:-mx-6 sm:w-[calc(100%+3rem)] sm:px-6">
-          <Link to="/" className={`${PILL_IDLE} px-3`}>
-            Home
-          </Link>
-          <label className="relative min-w-0 flex-1">
-            <span className="sr-only">Switch store</span>
-            <select
-              value=""
-              onChange={(e) => {
-                const next = e.target.value;
-                if (!next) return;
-                if (next.startsWith("http")) window.open(next, "_blank", "noopener,noreferrer");
-                else window.location.assign(next);
-                e.currentTarget.value = "";
-              }}
-              className={`${PILL_IDLE} w-full appearance-none pr-8 text-white [&>option]:text-black`}
-            >
-              <option value="">Switch store</option>
-              {SWITCHER.map((s) => (
-                <option key={s.href} value={s.href}>
-                  {s.label}
-                </option>
-              ))}
-            </select>
-            <span aria-hidden className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-white/50">
-              ⌄
-            </span>
-          </label>
-          <button
-            type="button"
-            onClick={() => void copyLink()}
-            aria-label="Copy store link"
-            title={copied ? "Copied" : "Copy store link"}
-            className={`${copied ? PILL : PILL_IDLE} w-11 shrink-0 px-0`}
-          >
-            <Copy className="h-4 w-4" />
-          </button>
-          <Link to="/store" aria-label="All stores" className="ml-auto hidden text-xs font-semibold text-white/50 hover:text-[#4D8CFF] sm:block">
-            All stores
-          </Link>
-        </div>
-
-        {/* One line under the utility row: the label's name and what this tab sells, so the title row is not repeated. */}
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-          <BrandLogo />
-          <p className="text-xs text-white/55">
-            {tab === "beats" ? "CTA Roster Beats · signed producer beats" : "Crown Keepers · shipped by Printify"}
-          </p>
-        </div>
-
-        {/* The two tabs (founder, 2026-12-13): CTA Roster Beats is the default, Merch is Crown Keepers. */}
-        <div
-          role="tablist"
-          aria-label="CTA Roster Beats sections"
-          className="mt-3 grid grid-cols-2 gap-1 rounded-xl border border-white/10 bg-white/[0.03] p-1"
-        >
-          {TABS.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              role="tab"
-              aria-selected={tab === t.id}
-              onClick={() => setTab(t.id)}
-              className={`inline-flex h-10 items-center justify-center gap-1.5 rounded-lg text-sm font-bold transition ${
-                tab === t.id
-                  ? "bg-white text-[#004AAD] shadow-[0_0_12px_rgba(77,140,255,0.18)]"
-                  : "text-white/70 hover:bg-white/[0.06] hover:text-white"
-              }`}
-            >
-              {t.id === "beats" ? <BadgeCheck className="h-3.5 w-3.5" /> : null}
-              {t.label}
-            </button>
-          ))}
-        </div>
+        {/* The one utility row, brand line and segmented bar every store view shares (founder, 2026-12-13). */}
+        <StoreUtilityBar view={tab} link={labelStoreUrl()} />
+        <StoreBrandHeader view={tab} />
 
         <div className="mt-3">
           {tab === "beats" ? (
