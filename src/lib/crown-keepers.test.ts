@@ -5,8 +5,10 @@ import {
   mergeShelf,
   parseFeedText,
   priceText,
+  productNumber,
   productSlug,
   productUrl,
+  shopTitle,
 } from "./crown-keepers";
 
 /**
@@ -17,13 +19,13 @@ import {
 const byId = (id: string) => CROWN_KEEPERS_ITEMS.find((item) => item.id === id)!;
 
 describe("the fixed shelf", () => {
-  it("has the five live products in the founder's order, the mug last", () => {
+  it("has the five live products in the order the shop shows them", () => {
     expect(CROWN_KEEPERS_ITEMS.map((item) => item.id)).toEqual([
+      "coffee-mug",
       "hardcover-journal",
       "graphic-tee",
       "vinyl-sticker-sheet",
       "snapback-hat",
-      "coffee-mug",
     ]);
   });
 
@@ -37,7 +39,7 @@ describe("the fixed shelf", () => {
   });
 
   it("shows each product's price and only its own mockup", () => {
-    expect(CROWN_KEEPERS_ITEMS.map((item) => item.price)).toEqual(["$19.99", "$53.55", "$4.99", "$60.00", "$17.99"]);
+    expect(CROWN_KEEPERS_ITEMS.map((item) => item.price)).toEqual(["$17.99", "$19.99", "$53.55", "$4.99", "$60.00"]);
     expect(byId("graphic-tee").image).toContain("/114271/107995/");
     expect(byId("graphic-tee").image).not.toContain("/114267/");
     expect(byId("coffee-mug").image).toContain("coffee-mug");
@@ -133,12 +135,12 @@ describe("the feed joins the shelf", () => {
       ]),
     );
     const merged = mergeShelf(CROWN_KEEPERS_ITEMS, feed);
-    expect(merged[0]?.id).toBe("hardcover-journal");
-    expect(merged[0]?.title).toBe("Graffiti Journal");
-    expect(merged[0]?.price).toBe("$21.00");
-    expect(merged[0]?.image).toBe("https://img.test/j2.jpg");
+    const journal = merged.find((item) => item.id === "hardcover-journal")!;
+    expect(journal.title).toBe("Graffiti Journal");
+    expect(journal.price).toBe("$21.00");
+    expect(journal.image).toBe("https://img.test/j2.jpg");
     // The other four keep their own pictures, so one feed row never changes a neighbour.
-    expect(merged[1]).toEqual(byId("graphic-tee"));
+    expect(merged.find((item) => item.id === "graphic-tee")).toEqual(byId("graphic-tee"));
   });
 
   it("matches a feed row by its product link when the id differs", () => {
@@ -159,5 +161,23 @@ describe("the feed joins the shelf", () => {
 
   it("names a new product's card from its title, so the card is stable", () => {
     expect(productSlug("Crown Keepers Mug — We Keep the Crown")).toBe("crown-keepers-mug-we-keep-the-crown");
+  });
+
+  it("finds the card for a shop product by the shop's own product number, not only by Printify's id", () => {
+    // The shop's page for the mug is /product/36054268 while Printify calls the mug 6b1de…22.
+    const mug = CROWN_KEEPERS_ITEMS.find((item) => item.id === "coffee-mug")!;
+    expect(productNumber(mug.href)).toBe("36054268");
+    expect(productNumber("https://came-through-audio.printify.me/product/36054268")).toBe("36054268");
+    expect(productNumber("https://merch.camethroughaudio.com/")).toBeNull();
+    const feed = [{ ...mug, id: "coffee-mug", price: "$18.50" }];
+    const merged = mergeShelf(CROWN_KEEPERS_ITEMS, feed);
+    expect(merged.find((item) => item.id === "coffee-mug")?.price).toBe("$18.50");
+    expect(merged.filter((item) => item.id === "coffee-mug" || item.href === mug.href)).toHaveLength(1);
+  });
+
+  it("cuts a product's long shop title to the name that belongs on a card", () => {
+    expect(shopTitle("Graffiti Crown Keepers Hardcover Journal — Bold Urban Street Art Notebook")).toBe("Graffiti Crown Keepers Hardcover Journal");
+    expect(shopTitle("Crown Keepers Youth T-Shirt")).toBe("Crown Keepers Youth T-Shirt");
+    expect(shopTitle(' “Crown Keepers”  Coffee Mug ')).toBe('“Crown Keepers”  Coffee Mug');
   });
 });

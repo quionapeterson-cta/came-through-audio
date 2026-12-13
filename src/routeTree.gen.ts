@@ -66,6 +66,7 @@ import { Route as ShareOwnerCardRouteImport } from './routes/share.$owner.$card'
 import { Route as SignPacketPacketIdRouteImport } from './routes/sign.packet.$packetId'
 import { Route as ApiBeatLicenseOrderIdRouteImport } from './routes/api/beat/license.$orderId'
 import { Route as ApiPublicCronCatalogLapsesRouteImport } from './routes/api/public/cron/catalog-lapses'
+import { Route as ApiPublicCronMerchFeedRouteImport } from './routes/api/public/cron/merch-feed'
 import { Route as ApiPublicCronRegistrationRemindersRouteImport } from './routes/api/public/cron/registration-reminders'
 import { Route as ApiPublicCronTaskRemindersRouteImport } from './routes/api/public/cron/task-reminders'
 import { Route as ApiPublicCronTrialRemindersRouteImport } from './routes/api/public/cron/trial-reminders'
@@ -360,6 +361,11 @@ const ApiPublicCronCatalogLapsesRoute =
     path: '/api/public/cron/catalog-lapses',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicCronMerchFeedRoute = ApiPublicCronMerchFeedRouteImport.update({
+  id: '/api/public/cron/merch-feed',
+  path: '/api/public/cron/merch-feed',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicCronRegistrationRemindersRoute =
   ApiPublicCronRegistrationRemindersRouteImport.update({
     id: '/api/public/cron/registration-reminders',
@@ -460,6 +466,7 @@ export interface FileRoutesByFullPath {
   '/sign/packet/$packetId': typeof SignPacketPacketIdRoute
   '/api/beat/license/$orderId': typeof ApiBeatLicenseOrderIdRoute
   '/api/public/cron/catalog-lapses': typeof ApiPublicCronCatalogLapsesRoute
+  '/api/public/cron/merch-feed': typeof ApiPublicCronMerchFeedRoute
   '/api/public/cron/registration-reminders': typeof ApiPublicCronRegistrationRemindersRoute
   '/api/public/cron/task-reminders': typeof ApiPublicCronTaskRemindersRoute
   '/api/public/cron/trial-reminders': typeof ApiPublicCronTrialRemindersRoute
@@ -525,6 +532,7 @@ export interface FileRoutesByTo {
   '/sign/packet/$packetId': typeof SignPacketPacketIdRoute
   '/api/beat/license/$orderId': typeof ApiBeatLicenseOrderIdRoute
   '/api/public/cron/catalog-lapses': typeof ApiPublicCronCatalogLapsesRoute
+  '/api/public/cron/merch-feed': typeof ApiPublicCronMerchFeedRoute
   '/api/public/cron/registration-reminders': typeof ApiPublicCronRegistrationRemindersRoute
   '/api/public/cron/task-reminders': typeof ApiPublicCronTaskRemindersRoute
   '/api/public/cron/trial-reminders': typeof ApiPublicCronTrialRemindersRoute
@@ -592,6 +600,7 @@ export interface FileRoutesById {
   '/sign/packet/$packetId': typeof SignPacketPacketIdRoute
   '/api/beat/license/$orderId': typeof ApiBeatLicenseOrderIdRoute
   '/api/public/cron/catalog-lapses': typeof ApiPublicCronCatalogLapsesRoute
+  '/api/public/cron/merch-feed': typeof ApiPublicCronMerchFeedRoute
   '/api/public/cron/registration-reminders': typeof ApiPublicCronRegistrationRemindersRoute
   '/api/public/cron/task-reminders': typeof ApiPublicCronTaskRemindersRoute
   '/api/public/cron/trial-reminders': typeof ApiPublicCronTrialRemindersRoute
@@ -660,6 +669,7 @@ export interface FileRouteTypes {
     | '/sign/packet/$packetId'
     | '/api/beat/license/$orderId'
     | '/api/public/cron/catalog-lapses'
+    | '/api/public/cron/merch-feed'
     | '/api/public/cron/registration-reminders'
     | '/api/public/cron/task-reminders'
     | '/api/public/cron/trial-reminders'
@@ -725,6 +735,7 @@ export interface FileRouteTypes {
     | '/sign/packet/$packetId'
     | '/api/beat/license/$orderId'
     | '/api/public/cron/catalog-lapses'
+    | '/api/public/cron/merch-feed'
     | '/api/public/cron/registration-reminders'
     | '/api/public/cron/task-reminders'
     | '/api/public/cron/trial-reminders'
@@ -791,6 +802,7 @@ export interface FileRouteTypes {
     | '/sign/packet/$packetId'
     | '/api/beat/license/$orderId'
     | '/api/public/cron/catalog-lapses'
+    | '/api/public/cron/merch-feed'
     | '/api/public/cron/registration-reminders'
     | '/api/public/cron/task-reminders'
     | '/api/public/cron/trial-reminders'
@@ -853,6 +865,7 @@ export interface RootRouteChildren {
   SignPacketPacketIdRoute: typeof SignPacketPacketIdRoute
   ApiBeatLicenseOrderIdRoute: typeof ApiBeatLicenseOrderIdRoute
   ApiPublicCronCatalogLapsesRoute: typeof ApiPublicCronCatalogLapsesRoute
+  ApiPublicCronMerchFeedRoute: typeof ApiPublicCronMerchFeedRoute
   ApiPublicCronRegistrationRemindersRoute: typeof ApiPublicCronRegistrationRemindersRoute
   ApiPublicCronTaskRemindersRoute: typeof ApiPublicCronTaskRemindersRoute
   ApiPublicCronTrialRemindersRoute: typeof ApiPublicCronTrialRemindersRoute
@@ -1263,6 +1276,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicCronCatalogLapsesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/cron/merch-feed': {
+      id: '/api/public/cron/merch-feed'
+      path: '/api/public/cron/merch-feed'
+      fullPath: '/api/public/cron/merch-feed'
+      preLoaderRoute: typeof ApiPublicCronMerchFeedRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/cron/registration-reminders': {
       id: '/api/public/cron/registration-reminders'
       path: '/api/public/cron/registration-reminders'
@@ -1396,6 +1416,7 @@ const rootRouteChildren: RootRouteChildren = {
   SignPacketPacketIdRoute: SignPacketPacketIdRoute,
   ApiBeatLicenseOrderIdRoute: ApiBeatLicenseOrderIdRoute,
   ApiPublicCronCatalogLapsesRoute: ApiPublicCronCatalogLapsesRoute,
+  ApiPublicCronMerchFeedRoute: ApiPublicCronMerchFeedRoute,
   ApiPublicCronRegistrationRemindersRoute:
     ApiPublicCronRegistrationRemindersRoute,
   ApiPublicCronTaskRemindersRoute: ApiPublicCronTaskRemindersRoute,

@@ -1,12 +1,12 @@
 import { createFileRoute, useSearch } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { BeatStoreSurface } from "@/components/BeatStore";
 import { CrownKeepersMerch } from "@/components/CrownKeepersMerch";
 import { StoreBrandHeader, StoreUtilityBar } from "@/components/StoreChrome";
 import { listStoreBeats } from "@/lib/beat-store.functions";
 import { LABEL_STORE_NAME, labelStoreUrl } from "@/lib/beat-store";
 import type { StoreBeat } from "@/lib/beat-store";
-import { MERCH_FEED_KEY, parseFeedText, type CrownKeepersItem } from "@/lib/crown-keepers";
+import type { CrownKeepersItem } from "@/lib/crown-keepers";
 import { getMerchShelf } from "@/lib/crown-keepers.server";
 
 /**
@@ -77,7 +77,7 @@ function LabelStorePage() {
               recordToStudio
             />
           ) : (
-            <MerchTab items={merch.items} feedSeen={merch.live} />
+            <MerchTab items={merch.items} />
           )}
         </div>
       </div>
@@ -86,30 +86,10 @@ function LabelStorePage() {
 }
 
 /**
- * The Merch tab (founder, 2026-12-13): the Crown Keepers banner and the shop's items, from the product feed the server
- * read before the page printed. The browser also keeps the last good feed, so a page that opened while the shop was down
- * still shows the same shelf, and a copy saved before the feed existed never covers a newer one.
+ * The Merch tab (founder, 2026-12-13): the Crown Keepers banner and the shop's own products, from the read the server
+ * makes before the page prints. The server keeps the last good answer for two hours, so this tab always draws that one
+ * answer: a copy kept in the browser a moment ago could drop a product the shop has just added, so nothing is kept here.
  */
-function MerchTab({ items: fresh, feedSeen }: { items: CrownKeepersItem[]; feedSeen: boolean }) {
-  const [items, setItems] = useState<CrownKeepersItem[]>(fresh);
-
-  useEffect(() => {
-    if (feedSeen) {
-      setItems(fresh);
-      try {
-        window.localStorage.setItem(MERCH_FEED_KEY, JSON.stringify(fresh));
-      } catch {
-        // A full or blocked browser storage only costs the saved copy, never the page.
-      }
-      return;
-    }
-    try {
-      const saved = parseFeedText(window.localStorage.getItem(MERCH_FEED_KEY) ?? "");
-      if (saved.length) setItems(saved);
-    } catch {
-      // A damaged saved copy reads as no copy, so the fixed shelf stays.
-    }
-  }, [fresh, feedSeen]);
-
+function MerchTab({ items }: { items: CrownKeepersItem[] }) {
   return <CrownKeepersMerch items={items} />;
 }
