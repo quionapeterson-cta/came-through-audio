@@ -3,13 +3,17 @@ import { useMemo, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { BadgeCheck, Send } from "lucide-react";
 import { toast } from "sonner";
-import { BrandLogo } from "@/components/BrandLogo";
 import { BeatStoreSurface, type StoreRowBeat } from "@/components/BeatStore";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { StoreBrandHeader, StoreUtilityBar } from "@/components/StoreChrome";
 import { listSyncCatalog, requestSyncQuote } from "@/lib/sync.functions";
 import { oneStopReady } from "@/lib/sync-licensing";
 import { PILL, PILL_IDLE } from "@/lib/cta-store-ui";
+import { SITE_URL } from "@/lib/email-layout";
+
+/** The sync catalog's own link, so the copy icon copies this shelf and not the beat store. */
+const SYNC_URL = `${SITE_URL.replace(/\/+$/, "")}/sync`;
 
 /**
  * B2B sync licensing (founder, 2026-12-09): the sync catalog as compact rows, with mood, genre, BPM, duration and stems
@@ -54,21 +58,9 @@ function SyncPage() {
   return (
     <main className="min-h-screen bg-[#0B0B0B] px-3 py-4 text-white sm:px-6 sm:py-6">
       <div className="mx-auto w-full max-w-6xl">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <BrandLogo />
-          <div className="flex flex-wrap items-center gap-2">
-            <Link to="/store" className={PILL_IDLE}>
-              Pick a Beat
-            </Link>
-            <Link to="/store/cta" className={PILL_IDLE}>
-              CTA Roster Beats
-            </Link>
-            {/* A producer's way in: send a beat to the sync review (founder, 2026-12-10). */}
-            <Link to="/sync/submit" className={PILL}>
-              <Send className="h-3.5 w-3.5" /> Submit a beat
-            </Link>
-          </div>
-        </div>
+        {/* The same top layout every store view draws (founder, 2026-12-13). */}
+        <StoreUtilityBar view="sync" link={SYNC_URL} />
+        <StoreBrandHeader view="sync" />
         <header className="mt-4 max-w-2xl">
           <p className="text-[10px] font-bold uppercase tracking-[0.3em] text-[#4D8CFF]">Sync licensing</p>
           <h1 className="mt-1 text-2xl font-black leading-tight sm:text-3xl">
@@ -77,6 +69,10 @@ function SyncPage() {
           <p className="mt-2 text-sm leading-relaxed text-white/65">
             Every cleared beat with its stems. Ask for a quote in writing; nothing is charged here.
           </p>
+          {/* A producer's way in: send a beat to the sync review (founder, 2026-12-10). */}
+          <Link to="/sync/submit" className={`${PILL} mt-3`}>
+            <Send className="h-3.5 w-3.5" /> Submit a beat
+          </Link>
         </header>
         <div className="mt-3 flex flex-wrap items-end gap-2">
           <div className="-mx-3 flex w-full gap-1.5 overflow-x-auto px-3 pb-1 sm:mx-0 sm:w-auto sm:flex-wrap sm:px-0">
