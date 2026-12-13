@@ -43,7 +43,8 @@ export const CROWN_KEEPERS_ITEMS: CrownKeepersItem[] = [
   },
   {
     id: "graphic-tee",
-    title: "Graphic T-Shirt",
+    // Youth sizes only (founder, 2026-12-13), so the card says so and nobody buys it expecting adult sizes.
+    title: "Youth Graphic T-Shirt",
     price: "$53.55",
     href: productUrl("36021252"),
     image: mockupUrl("6b1dc7871ce7b0e3020d44bd/114267/107995/youth-crown-keepers-graphic-tshirt-we-keep-the-crown-street-art-crown-design"),
