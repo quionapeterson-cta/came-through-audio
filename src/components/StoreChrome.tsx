@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { BrandLogo } from "@/components/BrandLogo";
 import { LABEL_STORE_PATH } from "@/lib/beat-store";
 import { PILL, PILL_IDLE } from "@/lib/cta-store-ui";
-import { CROWN_KEEPERS_URL } from "@/lib/crown-keepers";
+
 
 /**
  * One top layout for every store view (founder, 2026-12-13): Pick a Beat, the Label Store, Sound Packs, Sync licensing
@@ -13,10 +13,14 @@ import { CROWN_KEEPERS_URL } from "@/lib/crown-keepers";
  * the way around. The beats, licensing and checkout underneath are untouched.
  *
  * The Label Store is `/store/cta` (founder, 2026-12-13): the label's beats, its sound packs and its Merch tab together.
- * Merch is the shop on its own domain, merch.camethroughaudio.com, where every product's page lives.
+ * Merch is the Label Store's own Merch tab (founder, 2026-12-13), where the shop's products draw natively. The shop on
+ * merch.camethroughaudio.com holds the product pages only, so nothing here opens it except a product's own page.
  */
 
 export type StoreView = "beats" | "label" | "packs" | "merch" | "sync";
+
+/** The Label Store's Merch tab, where the shop's products draw on the site itself. */
+const MERCH_TAB = `${LABEL_STORE_PATH}?tab=merch#merch`;
 
 /** The switcher's shelves, in this order, with the checkmark on the view that is open. */
 const SWITCHER: { view: StoreView; label: string; href: string }[] = [
@@ -24,16 +28,17 @@ const SWITCHER: { view: StoreView; label: string; href: string }[] = [
   { view: "label", label: "Label Store", href: LABEL_STORE_PATH },
   { view: "packs", label: "Sound Packs", href: "/store?tab=packs" },
   { view: "sync", label: "Sync licensing", href: "/sync" },
-  { view: "merch", label: "Crown Keepers merch", href: CROWN_KEEPERS_URL },
+  { view: "merch", label: "Crown Keepers merch", href: MERCH_TAB },
 ];
 
 /**
- * The one segmented bar and the address each pill opens (founder, 2026-12-13): three pills, and Merch opens the shop.
+ * The one segmented bar and the address each pill opens (founder, 2026-12-13): three pills, and Merch opens the Label
+ * Store's own Merch tab, not the shop.
  */
 const SEGMENTS: { id: StoreView; label: string; href: string }[] = [
   { id: "beats", label: "Pick a Beat", href: "/store" },
   { id: "packs", label: "Sound Packs", href: "/store?tab=packs" },
-  { id: "merch", label: "Merch", href: CROWN_KEEPERS_URL },
+  { id: "merch", label: "Merch", href: MERCH_TAB },
 ];
 
 /**

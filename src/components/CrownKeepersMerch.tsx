@@ -3,7 +3,6 @@ import { Crown } from "lucide-react";
 import {
   CROWN_KEEPERS_MOTTO,
   CROWN_KEEPERS_NAME,
-  CROWN_KEEPERS_URL,
   MERCH_CATEGORIES,
   byCategory,
   crownKeepersHref,
@@ -124,17 +123,18 @@ function MerchGrid({
           &ldquo;{CROWN_KEEPERS_MOTTO}&rdquo;
         </p>
         <div className="relative mt-5 flex justify-center">
-          <ExternalLink
-            href={CROWN_KEEPERS_URL}
+          {/* The banner starts the products below it; it never leaves for the shop (founder, 2026-12-13). */}
+          <a
+            href="#merch-grid"
             className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[#004AAD] px-6 text-sm font-black text-white ring-1 ring-[#4D8CFF]/45 shadow-[0_0_18px_rgba(77,140,255,0.28)] transition hover:bg-[#004AAD]/90 hover:ring-[#FFD700]/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FFD700]"
           >
             <Crown className="h-4 w-4 text-[#FFD700]" aria-hidden />
             Shop Crown Keepers
-          </ExternalLink>
+          </a>
         </div>
       </section>
 
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div id="merch-grid" className="flex scroll-mt-24 flex-wrap items-center justify-between gap-2">
         {/* One row of pills, in the grid's own order; a group with no product draws no pill. */}
         <div className="-mx-1 flex w-full flex-nowrap items-center gap-1.5 overflow-x-auto px-1 pb-1 sm:w-auto sm:flex-wrap sm:overflow-visible">
           {[{ value: "all" as const, label: "All", count: items.length }, ...groups].map((group) => {
@@ -160,7 +160,7 @@ function MerchGrid({
           })}
         </div>
         <p className="text-xs text-white/55">
-          {shown.length} item{shown.length === 1 ? "" : "s"} · opens the shop in a new tab
+          {shown.length} item{shown.length === 1 ? "" : "s"} · each card opens its product page
         </p>
       </div>
 

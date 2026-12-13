@@ -1,6 +1,6 @@
 import { createFileRoute, useSearch } from "@tanstack/react-router";
 import { BadgeCheck, Copy } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { BrandLogo } from "@/components/BrandLogo";
 import { BeatStoreSurface } from "@/components/BeatStore";
@@ -46,7 +46,16 @@ function LabelStorePage() {
   const [copied, setCopied] = useState(false);
   // Every row the label sells, whatever it is; the category tab narrows it to beats, merch or packs (founder, 2026-12-12).
   // Beats-only lives in CTA Studio's Pick a Beat, not on this shelf.
+  // A link to `/store/cta?tab=merch` (the Merch pill and the store switcher) opens the Merch tab, and a link that names
+  // the merch section as well scrolls to it, so the address bar and the open tab never disagree.
   const [category, setCategory] = useState<StoreCategory>(search.tab === "merch" ? "Merch" : "All");
+  useEffect(() => {
+    if (search.tab === "merch") setCategory("Merch");
+  }, [search.tab]);
+  useEffect(() => {
+    if (window.location.hash !== "#merch") return;
+    document.getElementById("merch")?.scrollIntoView({ block: "start" });
+  }, []);
   const labelItems = useMemo(() => beats.beats.filter((b) => b.storeOwnerType === "cta_label"), [beats]);
   // Beats are beats; every other non-beat row (merch, and a pack) sits under Merch rather than vanishing.
   const shown = useMemo(
@@ -100,7 +109,7 @@ function LabelStorePage() {
           {category === "Merch" ? (
             <>
               {/* The shop's own products, from the read the server made before the page printed. */}
-              <div className="mb-4">
+              <div id="merch" className="mb-4 scroll-mt-24">
                 <CrownKeepersMerch items={merch.items} />
               </div>
               {/* A merch row a producer listed in the catalog still draws under Merch, so none is lost. */}
