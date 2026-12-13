@@ -8,8 +8,8 @@
  */
 export const CROWN_KEEPERS_NAME = "Crown Keepers";
 
-/** The live Crown Keepers Printify store (founder, 2026-12-13). */
-export const CROWN_KEEPERS_URL = "https://came-through-audio.printify.me";
+/** The live Crown Keepers store on the label's own domain (founder, 2026-12-13). */
+export const CROWN_KEEPERS_URL = "https://merch.camethroughaudio.com";
 
 /** The line the merch banner carries. */
 export const CROWN_KEEPERS_MOTTO = "Don't let 'em knock you out your crown... nah... Neva dat...";
@@ -28,7 +28,7 @@ export type CrownKeepersItem = {
 };
 
 /**
- * The live products on the Crown Keepers store, read from https://came-through-audio.printify.me on 2026-12-13. Each
+ * The live products on the Crown Keepers store, read at https://merch.camethroughaudio.com on 2026-12-13. Each
  * item opens its own product page, and the picture is that product's own mockup, so a click lands on the item and not the
  * shop front. Prices are the shop's own until the founder changes them in the product manager.
  */
@@ -73,6 +73,14 @@ export function productUrl(id: string): string {
   return `${CROWN_KEEPERS_URL}/product/${id}`;
 }
 
+/**
+ * A saved or pasted address on the old Printify shop page is moved to the label's own shop (founder, 2026-12-13), so a
+ * link kept in this browser before the domain changed still opens the right product page.
+ */
+export function onShopDomain(href: string): string {
+  return href.replace(/^(https?:\/\/)?came-through-audio\.printify\.me(?=\/|$|\?|#)/i, CROWN_KEEPERS_URL);
+}
+
 /** One product's mockup picture on Printify's image server, shown on the front of the item. */
 export function mockupUrl(path: string): string {
   return `https://images-api.printify.com/mockup/${path}.jpg?camera_label=front`;
@@ -88,7 +96,7 @@ export function merchStorageKey(userId?: string | null): string {
 
 /** One pasted link may be the store itself, so anything that is not http(s) falls back to the shop. */
 export function crownKeepersHref(item: Partial<CrownKeepersItem> | null | undefined): string {
-  const href = (item?.href ?? "").trim();
+  const href = onShopDomain((item?.href ?? "").trim());
   return /^https?:\/\//i.test(href) ? href : CROWN_KEEPERS_URL;
 }
 

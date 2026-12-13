@@ -251,7 +251,7 @@ function MerchTab() {
                   value={row.href}
                   onChange={(e) => change(row.id, { href: e.target.value })}
                   aria-label="Item link"
-                  placeholder="https://came-through-audio.printify.me/…"
+                  placeholder="https://merch.camethroughaudio.com/…"
                   className="h-9 min-w-0 rounded-lg border border-white/10 bg-[#0B0B0B] px-2 text-sm text-white placeholder:text-white/35"
                 />
                 <input
