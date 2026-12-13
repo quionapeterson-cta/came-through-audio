@@ -9,6 +9,7 @@ import {
   Music2,
   Play,
   Repeat,
+  RotateCcw,
   Save,
   Square,
   Trash2,
@@ -73,12 +74,12 @@ import {
  * the white keys and gold-edged on the black ones, and the piano records what it hears into a progression the member can
  * name, replay and save onto the song's page.
  */
-const WHITE_PX = 26;
-const BLACK_PX = 16;
+const WHITE_PX = 46;
+const BLACK_PX = 28;
 // Phones get wider keys so the 7px names on a 16px black key can grow with them (founder, 2026-12-07: the
 // root and note labels were unreadable at 390px). From 640px up the keybed is byte-for-byte the desktop one.
-const PHONE_WHITE_PX = 34;
-const PHONE_BLACK_PX = 22;
+const PHONE_WHITE_PX = 46;
+const PHONE_BLACK_PX = 28;
 
 function useCompactKeybed(): boolean {
   const [compact, setCompact] = useState(false);
@@ -134,6 +135,8 @@ export function JournalPiano({
   onGenreChange,
   onSaveIdea,
   onDeleteIdea,
+  bpm,
+  onBpmChange,
 }: {
   root: RootNote;
   mode: ScaleMode;
@@ -146,6 +149,9 @@ export function JournalPiano({
   onGenreChange: (value: GenreVoicing) => void;
   onSaveIdea: (idea: PianoIdea) => Promise<void> | void;
   onDeleteIdea: (id: string) => Promise<void> | void;
+  /** The page's tempo, in BPM (founder, 2026-12-13): one number, so the piano and the song header never disagree. */
+  bpm?: string | undefined;
+  onBpmChange?: ((value: string) => void) | undefined;
 }) {
   const playerRef = useRef<PianoPlayer | null>(null);
   const [tone, setToneState] = useState<PianoTone>(DEFAULT_PIANO_TONE);
@@ -178,6 +184,16 @@ export function JournalPiano({
   // Quantize (founder, 2026-12-10): the take snaps to the chosen beat at the chosen tempo before it plays or saves.
   const [quantize, setQuantize] = useState<QuantizeBeat>("off");
   const [quantizeBpm, setQuantizeBpm] = useState(90);
+  // The page's tempo is the piano's tempo (founder, 2026-12-13): a number typed in the header lands here, and a number
+  // typed here writes the header's TEMPO. A small parse, so `Number("")` never turns an empty tempo into 0.
+  const parseBpm = (value: string | undefined): number | null => {
+    const n = Number((value ?? "").trim());
+    return Number.isFinite(n) && n >= 40 && n <= 220 ? n : null;
+  };
+  const pageBpm = parseBpm(bpm);
+  useEffect(() => {
+    if (pageBpm !== null) setQuantizeBpm(pageBpm);
+  }, [pageBpm]);
   const loopTimerRef = useRef<number | null>(null);
   const loopEndsAtRef = useRef(0);
 
@@ -500,6 +516,10 @@ export function JournalPiano({
     };
   }, []);
 
+  const stripDrag = useRef<{ x: number; left: number } | null>(null);
+  /** The strip's fill follows the keybed as it scrolls, so the strip always shows where the hands are. */
+  const [scrollLeft, setScrollLeft] = useState(0);
+
   const shiftOctave = (direction: 1 | -1) => {
     scrollRef.current?.scrollBy({ left: direction * whitePx * 7, behavior: "smooth" });
   };
@@ -581,7 +601,67 @@ export function JournalPiano({
         </label>
       </div>
 
-      <div className="mt-4 flex items-center gap-1">
+      {/* LANDSCAPE HINT (founder, 2026-12-13): on a phone the keys are 46px wide, so the row says how to reach the rest
+          of them. It is a hint only, and it sits above the keys on the small screen. */}
+      <p className="mt-3 flex items-center gap-1.5 rounded-lg border border-dashed border-border px-2 py-1 text-[10px] leading-snug text-muted-foreground sm:hidden">
+        <RotateCcw className="h-3 w-3 shrink-0" />
+        Rotate phone sideways for full-width keys ↔ or swipe the strip to scroll octaves.
+      </p>
+
+      {/* OCTAVE STRIP (founder, 2026-12-13): drag it to move across the 88 keys without pressing a note. The keys
+          themselves keep the scroll, so a finger on the strip never sounds a key. */}
+      <div className="mt-3 flex items-center gap-2">
+        <span className="shrink-0 text-[9px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+          Octave
+        </span>
+        <div
+          role="slider"
+          tabIndex={0}
+          aria-label="Scroll across octaves"
+          aria-valuemin={0}
+          aria-valuemax={whites.length - 1}
+          aria-valuenow={Math.max(0, Math.min(whites.length - 1, Math.round((scrollLeft / Math.max(1, whitePx * whites.length)) * (whites.length - 1))))}
+          onKeyDown={(event) => {
+            if (event.key === "ArrowLeft") shiftOctave(-1);
+            if (event.key === "ArrowRight") shiftOctave(1);
+          }}
+          onPointerDown={(event) => {
+            const el = event.currentTarget;
+            el.setPointerCapture?.(event.pointerId);
+            stripDrag.current = { x: event.clientX, left: scrollRef.current?.scrollLeft ?? 0 };
+          }}
+          onPointerMove={(event) => {
+            const drag = stripDrag.current;
+            const scroller = scrollRef.current;
+            if (!drag || !scroller) return;
+            // A full strip width is the whole keybed, so a short drag moves a few octaves at most.
+            const travel = scroller.scrollWidth - scroller.clientWidth;
+            const dx = event.clientX - drag.x;
+            scroller.scrollLeft = Math.max(
+              0,
+              Math.min(travel, drag.left + (dx / Math.max(1, event.currentTarget.clientWidth)) * travel),
+            );
+          }}
+          onPointerUp={() => {
+            stripDrag.current = null;
+          }}
+          onPointerCancel={() => {
+            stripDrag.current = null;
+          }}
+          className="relative h-6 min-w-0 flex-1 cursor-grab touch-pan-x select-none overflow-hidden rounded-full border border-border bg-background/50 active:cursor-grabbing"
+        >
+          <span
+            aria-hidden
+            className="absolute top-0 h-full rounded-full bg-[#004AAD]/45"
+            style={{
+              left: `${(scrollLeft / Math.max(1, whitePx * whites.length)) * 100}%`,
+              width: `${Math.max(8, (scrollRef.current?.clientWidth ? scrollRef.current.clientWidth / (whitePx * whites.length) : 0.08) * 100)}%`,
+            }}
+          />
+        </div>
+      </div>
+
+      <div className="mt-2 flex items-center gap-1">
         <button
           type="button"
           aria-label="Scroll down an octave"
@@ -595,6 +675,7 @@ export function JournalPiano({
           onScroll={() => {
             const el = scrollRef.current;
             if (!el) return;
+            setScrollLeft((current) => (current === el.scrollLeft ? current : el.scrollLeft));
             // The octave in the middle of the keybed is the one the pads play in.
             const index = Math.floor((el.scrollLeft + el.clientWidth / 2) / whitePx);
             const key = whites[Math.max(0, Math.min(whites.length - 1, index))]!;
@@ -610,7 +691,9 @@ export function JournalPiano({
             role="group"
             aria-label={`Piano in ${root} ${mode}, A0 to C8`}
           >
-            <div className="flex h-28 gap-0 sm:h-32">
+            {/* The keybed is a fixed 140px tall (founder, 2026-12-13), and the black keys are 86px of that, so a finger
+                presses one note, never two. */}
+            <div className="relative h-[140px]">
               {whites.map((key) => {
                 const inKey = isInKey(key.midi, root, mode);
                 const held = pressed.has(key.midi);
@@ -636,7 +719,7 @@ export function JournalPiano({
                     onPointerCancel={() => liftKey(key.midi)}
                     onLostPointerCapture={() => liftKey(key.midi)}
                     className={cn(
-                      "relative shrink-0 rounded-b-md border border-black/25 transition-[transform,background-color] duration-75",
+                      "relative h-[140px] shrink-0 rounded-b-md border border-black/25 transition-[transform,background-color] duration-75",
                       held
                         ? "translate-y-[2px] bg-[#4D8CFF]"
                         : active
@@ -671,7 +754,7 @@ export function JournalPiano({
               })}
             </div>
 
-            <div className="pointer-events-none absolute inset-x-0 top-0 h-24">
+            <div className="pointer-events-none absolute inset-x-0 top-0 z-10 h-[86px]">
               {blacks.map((key) => {
                 const inKey = isInKey(key.midi, root, mode);
                 const held = pressed.has(key.midi);
@@ -680,11 +763,14 @@ export function JournalPiano({
                 const noteName = noteNames[((key.midi % 12) + 12) % 12]!;
                 const octave = Math.floor(key.midi / 12) - 1;
                 const before = whiteIndexById.get(key.midi - 1) ?? 0;
+                // Centred on the seam between its two white keys, and 86px tall so a finger on the top half of a white
+                // key still reaches the black one it hides under (founder, 2026-12-13).
                 const left = before * whitePx + whitePx - blackPx / 2;
                 return (
                   <button
                     key={key.midi}
                     type="button"
+                    data-midi={key.midi}
                     aria-label={`${noteName}${octave}${isRoot ? ", root" : ""}${inKey ? ", in key" : ""}`}
                     aria-pressed={held}
                     style={{ left, width: blackPx }}
@@ -698,7 +784,7 @@ export function JournalPiano({
                     onPointerCancel={() => liftKey(key.midi)}
                     onLostPointerCapture={() => liftKey(key.midi)}
                     className={cn(
-                      "pointer-events-auto absolute top-0 h-full rounded-b-md border transition-transform duration-75",
+                      "pointer-events-auto absolute top-0 h-[86px] rounded-b-md border transition-transform duration-75",
                       held
                         ? "translate-y-[2px] border-[#4D8CFF] bg-[#004AAD]"
                         : active
@@ -892,17 +978,27 @@ export function JournalPiano({
                 </option>
               ))}
             </select>
+            {/* One tempo (founder, 2026-12-13): typing here writes the page's tempo, so the header's TEMPO follows at
+                once, and a tempo typed in the header lands here. It never disables, because it is the page's own. */}
+            {/* Typing a tempo keeps the caret where the writer left it (founder, 2026-12-13): the page's 3-digit cap
+                would move a digit typed in the middle otherwise. The page's copy still follows every keystroke. */}
             <input
               type="number"
               min={40}
               max={220}
               value={quantizeBpm}
-              aria-label="Quantize tempo in BPM"
-              onChange={(event) =>
-                setQuantizeBpm(Math.min(220, Math.max(40, Number(event.target.value) || 90)))
-              }
-              disabled={quantize === "off"}
-              className="h-6 w-11 rounded border border-border bg-background px-1 text-[11px] disabled:opacity-50"
+              aria-label="Tempo in BPM"
+              onChange={(event) => {
+                const digits = event.target.value.replace(/\D/g, "").slice(0, 3);
+                const next = digits ? Math.min(220, Math.max(40, Number(digits))) : null;
+                if (next === null) {
+                  onBpmChange?.("");
+                  return;
+                }
+                setQuantizeBpm(next);
+                onBpmChange?.(String(next));
+              }}
+              className="h-6 w-11 rounded border border-border bg-background px-1 text-[11px]"
             />
             BPM
           </span>

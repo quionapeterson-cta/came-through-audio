@@ -13,6 +13,7 @@ import {
   Download,
   FileMusic,
   Globe,
+  Handshake,
   Headphones,
   History,
   LayoutGrid,
@@ -22,8 +23,10 @@ import {
   Mail,
   Menu,
   MoreVertical,
+  MoreHorizontal,
   Music,
   Pencil,
+  Repeat,
   Plus,
   Search,
   Sparkles,
@@ -70,10 +73,9 @@ import {
   normalizeRoot,
   SCALE_MODES,
   SONG_STATUSES,
-  WEEKDAY_CIRCLES,
-  WEEKDAY_NAMES,
   beatPrice,
   BEAT_FILE_ACCEPT,
+  MAX_PIANO_LOOP_MINUTES,
   emptyLyrics,
   formatCents,
   journalCoverFromHex,
@@ -179,15 +181,10 @@ import { PAYOUT_STATE } from "@/lib/payouts";
 import type { PayoutSummary } from "@/lib/payouts.server";
 
 const field = "mt-1 w-full rounded-md border border-border bg-background px-3 py-2 text-sm";
-/** Where a folded entry header remembers itself, the same way the sticker bar does. */
-const HEADER_FOLD_KEY = "cta.entryHeader";
-
-/** A folded header's short date: "Dec 12" instead of the input's 2026-12-12, so the summary fits the bar. */
-function formatStamp(stamp: string): string {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(stamp)) return stamp;
-  return new Date(`${stamp}T12:00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric" });
-}
 const card = "rounded-2xl border border-border bg-card p-4 sm:p-5";
+/** One look for every control in the song header (founder, 2026-12-13): 32px tall, left aligned, same padding. */
+const DETAIL_FIELD =
+  "h-8 w-full min-w-0 truncate rounded-md border bg-transparent px-2 text-left text-xs shadow-none focus-visible:ring-0";
 
 type Hub = "journal" | "deals" | "beats";
 
@@ -1332,20 +1329,9 @@ function SongSheet({
   const [typewriter, setTypewriter] = useState(false);
   const [saving, setSaving] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
-  // The entry header starts folded to one summary line (Now · type · key · date), so the lyrics are at the top of the
-  // screen on load (founder, 2026-12-13). The fold is remembered like the sticker bar's.
+  // The song header starts as a compact bar with its title, key and tempo, so the lyrics are at the top of the screen
+  // on every page load (founder, 2026-12-13, reaffirmed 2026-12-13). The chevron opens the rest for this visit only.
   const [headerFolded, setHeaderFolded] = useState(true);
-  useEffect(() => {
-    setHeaderFolded(window.localStorage.getItem(HEADER_FOLD_KEY) !== "open");
-  }, []);
-  const foldHeader = (folded: boolean) => {
-    setHeaderFolded(folded);
-    try {
-      window.localStorage.setItem(HEADER_FOLD_KEY, folded ? "folded" : "open");
-    } catch {
-      // A browser that refuses storage just forgets the fold.
-    }
-  };
   const [inviteOpen, setInviteOpen] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
   const [scratchOpen, setScratchOpen] = useState(false);
@@ -1563,6 +1549,352 @@ function SongSheet({
     toast.success(`Reminder set for ${new Date(dueAt).toLocaleDateString()}.`);
   };
 
+  /**
+   * SPLITS & DEAL ROOM (founder, 2026-12-13): the Writers card and the Producer deal card were two boxes at the side of
+   * the page. They are one card at the bottom now, with a Split Sheet tab and a Deal Room tab, and the Menu's "Invite
+   * co-writer" and "Deals" open the same two. The shares, the invite and the deal flow are unchanged.
+   */
+  // The quick beat bar's menu, the file picker it opens, and the one text a Drive or loop choice needs.
+  const [beatMenuOpen, setBeatMenuOpen] = useState(false);
+  // A touch anywhere outside the bar's menu closes it (founder, 2026-12-13): the bar sits over the lyrics, so an open
+  // menu must not stay in the way of a line.
+  useEffect(() => {
+    if (!beatMenuOpen) return;
+    const close = (event: PointerEvent) => {
+      const node = event.target as HTMLElement | null;
+      if (node?.closest?.("[data-beat-bar-menu]")) return;
+      setBeatMenuOpen(false);
+    };
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
+  }, [beatMenuOpen]);
+  const [pianoLoopOpen, setPianoLoopOpen] = useState(false);
+  const beatFileRef = useRef<HTMLInputElement | null>(null);
+  /**
+   * A file chosen in the bar (or in Google Drive) becomes the demo's bed the same way the demo card made a bed before
+   * (founder, 2026-12-13): the page's own copy of the demo is written first, then the chosen beat is the bed.
+   */
+  const pickBeatFile = async (file: File) => {
+    if (!page.canEdit) {
+      toast.error("Only an editor can change the beat.");
+      return;
+    }
+    // The studio owns the upload (its signed URL already lives there), so the bar just hands the file over.
+    setDemoPick(file);
+  };
+  const [demoPick, setDemoPick] = useState<File | null>(null);
+  const beatBar = (
+    <div className="relative rounded-2xl border border-border bg-card p-2" data-beat-bar-menu>
+      <div className="flex flex-wrap items-center gap-1.5">
+        {/* The primary action keeps its whole label on a phone (founder, 2026-12-13): it is the one tap that matters,
+            so the second button wraps under it instead of squeezing it. */}
+        <Button
+          size="sm"
+          onClick={() => setBeatStoreOpen(true)}
+          disabled={!page.canEdit}
+          className="h-9 w-full shrink-0 rounded-full bg-[#004AAD] px-3 text-xs font-bold text-white hover:bg-[#004AAD]/90 sm:w-auto"
+        >
+          <Music className="h-4 w-4" /> Pick a CTA Beat
+        </Button>
+        <div className="relative w-full sm:w-auto">
+          <Button
+            size="sm"
+            variant="outline"
+            aria-haspopup="menu"
+            aria-expanded={beatMenuOpen}
+            disabled={!page.canEdit}
+            onClick={() => setBeatMenuOpen((open) => !open)}
+            className="h-9 w-full justify-start rounded-full px-3 text-xs sm:w-auto"
+          >
+            <Plus className="h-3.5 w-3.5" /> Upload / Drive / Piano Loop
+            <ChevronDown className="h-3.5 w-3.5" />
+          </Button>
+          {beatMenuOpen ? (
+            <div
+              role="menu"
+              className="absolute left-0 top-10 z-30 w-60 rounded-xl border border-border bg-popover p-1 text-sm shadow-xl"
+            >
+              <button
+                type="button"
+                role="menuitem"
+                className="flex w-full items-start gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-muted/50"
+                onClick={() => {
+                  setBeatMenuOpen(false);
+                  beatFileRef.current?.click();
+                }}
+              >
+                <Upload className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                <span>
+                  Upload a beat
+                  <span className="block text-[10px] text-muted-foreground">An MP3 or WAV file, up to 50 MB.</span>
+                </span>
+              </button>
+              {/* Google Drive keeps its own button and its own sign-in window (founder, 2026-12-09): it is the row
+                  that opens Google's picker, and the chosen file takes the same path an uploaded beat takes. */}
+              <div className="px-2 py-1">
+                <DrivePickButton
+                  label="From Google Drive"
+                  size="sm"
+                  disabled={!page.canEdit}
+                  onFiles={(picked) => {
+                    setBeatMenuOpen(false);
+                    if (picked[0]) void pickBeatFile(picked[0]);
+                  }}
+                />
+              </div>
+              <button
+                type="button"
+                role="menuitem"
+                className="flex w-full items-start gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-muted/50"
+                onClick={() => {
+                  setBeatMenuOpen(false);
+                  setPianoLoopOpen(true);
+                }}
+              >
+                <Repeat className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                <span>
+                  Use the piano loop
+                  <span className="block text-[10px] text-muted-foreground">
+                    The piano's own key, tempo and chord loop.
+                  </span>
+                </span>
+              </button>
+            </div>
+          ) : null}
+        </div>
+        {page.demo.bed ? (
+          <span className="min-w-0 truncate rounded-full border border-border px-2 py-1 text-[10px] text-muted-foreground">
+            Bed · {page.demo.bed.label}
+          </span>
+        ) : (
+          <span className="min-w-0 truncate px-1 text-[10px] text-muted-foreground">
+            No beat yet — pick one, then record below.
+          </span>
+        )}
+      </div>
+      <input
+        ref={beatFileRef}
+        type="file"
+        accept={BEAT_FILE_ACCEPT}
+        className="sr-only"
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          // The File is read before the input is cleared: Safari drops a blob whose input was reset in the same tick.
+          window.setTimeout(() => {
+            event.target.value = "";
+          }, 0);
+          if (file) void pickBeatFile(file);
+        }}
+      />
+    </div>
+  );
+
+  const [splitTab, setSplitTab] = useState<"splits" | "deal">("splits");
+  // The Quick Beat & Loop Bar's piano loop: the piano's own key, tempo and chord loop set the bed (founder, 2026-12-13).
+  const [pianoLoopPick, setPianoLoopPick] = useState("");
+  const [pianoLoopMinutes, setPianoLoopMinutes] = useState(2);
+  const pianoLoopDialog = (
+    <Dialog open={pianoLoopOpen} onOpenChange={setPianoLoopOpen}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Use the piano loop</DialogTitle>
+          <DialogDescription>
+            The loop plays in {keyName} {mode}
+            {bpm ? ` at ${bpm} BPM` : ""}, the key and tempo the Reference Piano shows. Pick an idea the piano saved.
+          </DialogDescription>
+        </DialogHeader>
+        {pianoIdeas.length ? (
+          <div className="space-y-3">
+            <select
+              value={pianoLoopPick || (pianoIdeas[0]?.id ?? "")}
+              onChange={(e) => setPianoLoopPick(e.target.value)}
+              aria-label="Piano idea for the loop"
+              className={field}
+            >
+              {pianoIdeas.map((idea) => (
+                <option key={idea.id} value={idea.id}>
+                  {idea.name} · {idea.notes.length} notes
+                </option>
+              ))}
+            </select>
+            <div>
+              <Label>Loop length (minutes)</Label>
+              <Input
+                type="number"
+                min={1}
+                max={MAX_PIANO_LOOP_MINUTES}
+                value={pianoLoopMinutes}
+                onChange={(e) =>
+                  setPianoLoopMinutes(Math.min(MAX_PIANO_LOOP_MINUTES, Math.max(1, Number(e.target.value) || 1)))
+                }
+                className="mt-1"
+              />
+            </div>
+            <Button
+              className="w-full"
+              onClick={() => {
+                const idea = pianoIdeas.find((item) => item.id === (pianoLoopPick || pianoIdeas[0]?.id));
+                if (!idea) return;
+                void changeDemo({
+                  ...page.demo,
+                  stems: page.demo.stems.map(({ url: _url, ...stem }) => stem),
+                  bed: { kind: "piano", label: `${idea.name} loop`, ideaId: idea.id, loopMinutes: pianoLoopMinutes },
+                })
+                  .then(() => {
+                    setPianoLoopOpen(false);
+                    toast.success(`“${idea.name}” loops under this page. Record below.`);
+                  })
+                  .catch((error: unknown) =>
+                    toast.error(error instanceof Error ? error.message : "Couldn't set that loop."),
+                  );
+              }}
+            >
+              <Repeat className="h-4 w-4" /> Use this loop
+            </Button>
+          </div>
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            Save a piano idea under the keys first — the loop is the idea the Reference Piano recorded.
+          </p>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+
+  const splitsDealCard = (
+    <div id="splits-deal-room" className={`${card} scroll-mt-24`}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h4 className="flex items-center gap-2 font-bold">
+          <Handshake className="h-4 w-4" /> Splits &amp; Deal Room
+        </h4>
+        <div className="flex items-center gap-1 rounded-full border border-border p-0.5" role="group" aria-label="Splits and deal sections">
+          {(
+            [
+              ["splits", "Split Sheet"],
+              ["deal", "Deal Room"],
+            ] as const
+          ).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={splitTab === value}
+              onClick={() => setSplitTab(value)}
+              className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                splitTab === value ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {splitTab === "splits" ? (
+        <div className="mt-3">
+          <div className="flex items-center justify-between gap-2">
+            <p className="flex items-center gap-2 text-sm font-semibold">
+              <Users className="h-4 w-4" /> Writers
+              {page.collaborators.length ? (
+                <span className="text-[11px] font-normal text-muted-foreground">
+                  {Math.round(page.collaborators.reduce((n, c) => n + c.proposedShare, 0) * 10) / 10}% of{" "}
+                  {SHARE_TOTAL}% given
+                </span>
+              ) : null}
+            </p>
+            {page.isOwner ? (
+              <Button size="sm" variant="ghost" aria-label="Invite a co-writer" onClick={() => setInviteOpen(true)}>
+                <Plus className="h-3 w-3" /> Invite
+              </Button>
+            ) : null}
+          </div>
+          <ul className="mt-2 space-y-2 text-sm">
+            {page.collaborators.length === 0 ? (
+              <li className="text-muted-foreground">No co-writers yet.</li>
+            ) : (
+              page.collaborators.map((c) => (
+                <li key={c.id} className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="truncate font-semibold">{c.legalName}</p>
+                    <p className="truncate text-xs text-muted-foreground">
+                      {c.email} · {c.proposedShare}% ·{" "}
+                      {c.permission === "edit" ? "can edit" : "comment only"}
+                    </p>
+                    <p className="text-[11px] text-muted-foreground">
+                      {c.status === "accepted" ? "Accepted" : "Invite pending"}
+                    </p>
+                    {page.isOwner ? (
+                      <div className="mt-1 flex items-center gap-1">
+                        <Input
+                          type="number"
+                          min={0}
+                          max={SHARE_TOTAL}
+                          step={1}
+                          aria-label={`${c.legalName} share`}
+                          value={shareDrafts[c.id] ?? String(c.proposedShare)}
+                          onChange={(e) =>
+                            setShareDrafts((drafts) => ({ ...drafts, [c.id]: e.target.value }))
+                          }
+                          className="h-7 w-16 px-2 text-xs"
+                        />
+                        <span className="text-[11px] text-muted-foreground">%</span>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="h-7 px-2 text-[11px]"
+                          aria-label={`Save ${c.legalName}'s share`}
+                          disabled={
+                            (shareDrafts[c.id] ?? String(c.proposedShare)) === String(c.proposedShare)
+                          }
+                          onClick={() => void saveShare(c.id, c.proposedShare)}
+                        >
+                          Save
+                        </Button>
+                      </div>
+                    ) : null}
+                  </div>
+                  {page.isOwner ? (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      aria-label="Remove collaborator"
+                      onClick={() =>
+                        void fnRemoveCollaborator({ data: { collaboratorId: c.id } }).then(onRefresh)
+                      }
+                    >
+                      <Trash2 className="h-3 w-3" />
+                    </Button>
+                  ) : null}
+                </li>
+              ))
+            )}
+          </ul>
+          <Button size="sm" variant="outline" className="mt-3 w-full" onClick={() => void askSplit()}>
+            <FileMusic className="h-4 w-4" /> Split sheet
+          </Button>
+        </div>
+      ) : page.deal ? (
+        <div className="mt-3">
+          <DealSummary deal={page.deal} />
+        </div>
+      ) : page.isOwner ? (
+        <div className="mt-3">
+          <p className="flex items-center gap-2 text-sm font-semibold">
+            <Headphones className="h-4 w-4" /> Producer deal room
+          </p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Offer a license, share only what you choose, and keep the payment in escrow until the stems
+            are approved.
+          </p>
+          <Button size="sm" className="mt-3 w-full" onClick={() => setDealOpen(true)}>
+            Open a deal
+          </Button>
+        </div>
+      ) : (
+        <p className="mt-3 text-sm text-muted-foreground">No deal room yet.</p>
+      )}
+    </div>
+  );
+
   const askSplit = async () => {
     try {
       const result = await fnSplit({ data: { songId: song.id } });
@@ -1594,11 +1926,22 @@ function SongSheet({
               <Sparkles className="h-4 w-4" /> Revisit & polish
             </DropdownMenuItem>
             {page.isOwner ? (
-              <DropdownMenuItem onSelect={() => setInviteOpen(true)}>
+              <DropdownMenuItem
+                onSelect={() => {
+                  setSplitTab("splits");
+                  setInviteOpen(true);
+                }}
+              >
                 <Users className="h-4 w-4" /> Invite co-writer
               </DropdownMenuItem>
             ) : null}
-            <DropdownMenuItem onSelect={onOpenDeals}>
+            {/* Deals opens the same Deal Room tab at the bottom of the page (founder, 2026-12-13). */}
+            <DropdownMenuItem
+              onSelect={() => {
+                setSplitTab("deal");
+                document.getElementById("splits-deal-room")?.scrollIntoView({ behavior: "smooth", block: "start" });
+              }}
+            >
               <Headphones className="h-4 w-4" /> Deals
             </DropdownMenuItem>
             {/* Lyrics tools folds out of this same menu (founder, 2026-12-13): blocks, typewriter, notes, scratchpad, export. */}
@@ -1652,15 +1995,17 @@ function SongSheet({
           style={{ borderColor: theme.stitch }}
         />
         <div className="relative flex items-center gap-2">
-          {/* The folded bar's one line (founder, 2026-12-13): the summary, so the title field is not needed here. */}
+          {/* The compact bar and the open card each name the page once: the fold shows the key and tempo pill summary
+              (founder, 2026-12-13), and the title field is only in the open card. */}
           {headerFolded ? (
-            <div className="min-w-0 flex-1 leading-tight" style={{ color: theme.ink }}>
-              <p className="truncate text-sm font-bold">{title.trim() || "Untitled"}</p>
-              <p className="truncate text-[11px] font-semibold opacity-70">
-                {[SONG_STATUSES.find((s) => s.id === status)?.label ?? status, `${keyName} ${mode}`, formatStamp(dateStamp)]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </p>
+            <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden" style={{ color: theme.ink }}>
+              <p className="min-w-0 truncate text-sm font-bold">{title.trim() || "Untitled"}</p>
+              <span
+                className="shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold"
+                style={{ borderColor: theme.stitch, color: theme.ink }}
+              >
+                {[`${keyName} ${mode}`, bpm ? `${bpm} BPM` : "Tempo --"].join(" · ")}
+              </span>
             </div>
           ) : null}
           <Input
@@ -1674,49 +2019,14 @@ function SongSheet({
             className="h-9 min-w-0 flex-1 border-0 bg-transparent px-0 text-xl font-black shadow-none placeholder:text-current placeholder:opacity-60 focus-visible:ring-0"
             style={{ color: theme.ink }}
           />
-          {page.canEdit ? (
-            <button
-              type="button"
-              onClick={() => void save()}
-              disabled={saving}
-              aria-label="Save page"
-              className={`${PILL} w-11 shrink-0 px-0 sm:w-auto sm:px-3.5`}
-            >
-              {saving ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <Check className="h-4 w-4" />
-              )}{" "}
-              <span className="hidden sm:inline">Save page</span>
-            </button>
-          ) : (
-            <span
-              className="shrink-0 rounded-md border px-2 py-1 text-[11px]"
-              style={{ borderColor: theme.stitch }}
-            >
-              Read-only
-            </span>
-          )}
-          {page.isOwner ? (
-            <button
-              type="button"
-              aria-label="Delete this page"
-              className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border"
-              style={{ borderColor: theme.stitch, color: theme.ink }}
-              onClick={() => {
-                if (window.confirm("Remove this page and its version history?"))
-                  void fnDeleteSong({ data: { songId: song.id } }).then(onDeleted);
-              }}
-            >
-              <Trash2 className="h-4 w-4" />
-            </button>
-          ) : null}
+          {/* The compact bar keeps only the chevron (founder, 2026-12-13): Save and Delete live in the open card, so
+              the bar stays one line of title and key. */}
           <button
             type="button"
             aria-label={headerFolded ? "Show the page details" : "Hide the page details"}
             aria-expanded={!headerFolded}
             title={headerFolded ? "Show the page details" : "Hide the page details"}
-            onClick={() => foldHeader(!headerFolded)}
+            onClick={() => setHeaderFolded(!headerFolded)}
             className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border"
             style={{ borderColor: theme.stitch, color: theme.ink }}
           >
@@ -1724,13 +2034,21 @@ function SongSheet({
           </button>
         </div>
         <div hidden={headerFolded}>
-          <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
+          {/* The fields sit in a tidy grid (founder, 2026-12-13): two even columns, two even rows, and the Save and
+              Delete pills share the last row, so nothing hangs off one end. All controls are 32px tall and their text
+              is left aligned, the same way in every box. */}
+          <div
+            className="mt-2 grid grid-cols-2 gap-1.5 text-xs"
+            role="group"
+            aria-label="Song details"
+            style={{ color: theme.ink }}
+          >
             <select
               value={status}
               onChange={(e) => setStatus(e.target.value)}
               disabled={!page.canEdit}
               aria-label="Song type"
-              className="h-7 rounded-md border px-1.5 text-xs"
+              className={DETAIL_FIELD}
               style={{ borderColor: theme.stitch, background: "transparent", color: theme.ink }}
             >
               {SONG_STATUSES.map((s) => (
@@ -1745,15 +2063,15 @@ function SongSheet({
               onChange={(e) => setDateStamp(e.target.value)}
               disabled={!page.canEdit}
               aria-label="Date"
-              className="h-7 w-32 text-xs"
-              style={{ color: theme.ink }}
+              className={DETAIL_FIELD}
+              style={{ borderColor: theme.stitch, color: theme.ink }}
             />
             <select
               value={keyName}
               onChange={(e) => setKeyName(normalizeRoot(e.target.value))}
               disabled={!page.canEdit}
               aria-label="Key"
-              className="h-7 rounded-md border px-1.5 text-xs"
+              className={DETAIL_FIELD}
               style={{ borderColor: theme.stitch, background: "transparent", color: theme.ink }}
             >
               {ROOT_NOTES.map((n) => (
@@ -1767,7 +2085,7 @@ function SongSheet({
               onChange={(e) => setMode(e.target.value as ScaleMode)}
               disabled={!page.canEdit}
               aria-label="Scale"
-              className="h-7 rounded-md border px-1.5 text-xs"
+              className={DETAIL_FIELD}
               style={{ borderColor: theme.stitch, background: "transparent", color: theme.ink }}
             >
               {SCALE_MODES.map((m) => (
@@ -1782,37 +2100,58 @@ function SongSheet({
               placeholder="TEMPO"
               disabled={!page.canEdit}
               aria-label="Tempo"
-              className="h-7 w-20 text-xs placeholder:text-current placeholder:opacity-60"
-              style={{ color: theme.ink }}
+              className={DETAIL_FIELD}
+              style={{ borderColor: theme.stitch, color: theme.ink }}
             />
+            {/* Save keeps its whole label in the grid's last cell (founder, 2026-12-13): 8px padding, 12px text and the
+                check are enough, so "Save page" never cuts to "Save pa…"; only a very narrow phone shortens it to "Save". */}
+            <div className="flex items-center gap-1.5">
+              {page.canEdit ? (
+                <button
+                  type="button"
+                  onClick={() => void save()}
+                  disabled={saving}
+                  aria-label="Save page"
+                  className={`${PILL} h-8 min-w-0 flex-1 justify-center gap-1 whitespace-nowrap px-2 text-xs font-bold`}
+                >
+                  {saving ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Check className="h-3.5 w-3.5" />
+                  )}{" "}
+                  <span>Save<span className="max-[380px]:hidden"> page</span></span>
+                </button>
+              ) : (
+                <span
+                  className="h-8 min-w-0 flex-1 rounded-md border px-2 text-center text-[11px] leading-8"
+                  style={{ borderColor: theme.stitch }}
+                >
+                  Read-only
+                </span>
+              )}
+              {page.isOwner ? (
+                <button
+                  type="button"
+                  aria-label="Delete this page"
+                  title="Delete this page"
+                  className="grid h-8 w-8 shrink-0 place-items-center rounded-md border"
+                  style={{ borderColor: theme.stitch, color: theme.ink }}
+                  onClick={() => {
+                    if (window.confirm("Remove this page and its version history?"))
+                      void fnDeleteSong({ data: { songId: song.id } }).then(onDeleted);
+                  }}
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              ) : null}
+            </div>
           </div>
-          <div className="mt-1.5 flex items-center gap-1" aria-label="Day tracker">
-            {WEEKDAY_CIRCLES.map((letter, index) => (
-              <button
-                key={WEEKDAY_NAMES[index]}
-                type="button"
-                disabled={!page.canEdit}
-                aria-label={WEEKDAY_NAMES[index]}
-                aria-pressed={day === index}
-                onClick={() => setDay((current) => (current === index ? null : index))}
-                className="flex h-7 w-7 items-center justify-center rounded-full border text-[11px] font-bold transition"
-                style={{
-                  borderColor: day === index ? theme.accent : theme.stitch,
-                  color: theme.ink,
-                  boxShadow: day === index ? `inset 0 0 0 2px ${theme.accent}` : undefined,
-                }}
-              >
-                {letter}
-              </button>
-            ))}
-          </div>
+          {/* The seven day circles are gone from the card (founder, 2026-12-13). The circled day a page already kept
+              is still read and saved with it, and every edit still stamps its own version. */}
         </div>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-[1fr_280px]">
-        {/* min-w-0 on both columns: a truncated collaborator email is white-space:nowrap, whose min-content otherwise
-            widened the whole single-column grid past the phone screen and clipped the lyrics. */}
-        <div className="relative min-w-0 space-y-4">
+      <div className="relative min-w-0 space-y-4">
           {/* The decals live on the lyric page itself, not in a box beside it (founder, 2026-12-07). */}
           <JournalStickerLayer
             overlay={false}
@@ -1851,6 +2190,11 @@ function SongSheet({
           />
           {/* No tools button beside the heading any more: the blocks, typewriter, notes, scratchpad and export live
               under Lyrics tools in the top-right Menu (founder, 2026-12-13), so the words start at the heading. */}
+      {/* QUICK BEAT & LOOP BAR (founder, 2026-12-13): the four tall cards that sat under the demo are one row here, right
+          above the lyrics. Pick a CTA Beat opens the in-house catalog; the second button folds the local upload, Google
+          Drive and the active piano loop into one menu. The work itself is unchanged, and the demo plays it below. */}
+      {beatBar}
+
           <h3 className="text-lg font-bold">Lyrics</h3>
 
           {lyrics.blocks.map((block) => {
@@ -1913,127 +2257,63 @@ function SongSheet({
               <Sparkles className="h-3 w-3" /> Stickers
             </Button>
           ) : null}
-        </div>
 
-        <aside className="min-w-0 space-y-4">
-          <div className={card}>
-            <div className="flex items-center justify-between">
-              <h4 className="flex items-center gap-2 font-bold">
-                <Users className="h-4 w-4" /> Writers
-                {page.collaborators.length ? (
-                  <span className="text-[11px] font-normal text-muted-foreground">
-                    {Math.round(page.collaborators.reduce((n, c) => n + c.proposedShare, 0) * 10) /
-                      10}
-                    % of {SHARE_TOTAL}% given
-                  </span>
-                ) : null}
-              </h4>
-              {page.isOwner ? (
-                <Button size="sm" variant="ghost" onClick={() => setInviteOpen(true)}>
-                  <Plus className="h-3 w-3" />
-                </Button>
-              ) : null}
-            </div>
-            <ul className="mt-3 space-y-2 text-sm">
-              {page.collaborators.length === 0 ? (
-                <li className="text-muted-foreground">No co-writers yet.</li>
-              ) : (
-                page.collaborators.map((c) => (
-                  <li key={c.id} className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="truncate font-semibold">{c.legalName}</p>
-                      <p className="truncate text-xs text-muted-foreground">
-                        {c.email} · {c.proposedShare}% ·{" "}
-                        {c.permission === "edit" ? "can edit" : "comment only"}
-                      </p>
-                      <p className="text-[11px] text-muted-foreground">
-                        {c.status === "accepted" ? "Accepted" : "Invite pending"}
-                      </p>
-                      {page.isOwner ? (
-                        <div className="mt-1 flex items-center gap-1">
-                          <Input
-                            type="number"
-                            min={0}
-                            max={SHARE_TOTAL}
-                            step={1}
-                            aria-label={`${c.legalName} share`}
-                            value={shareDrafts[c.id] ?? String(c.proposedShare)}
-                            onChange={(e) =>
-                              setShareDrafts((drafts) => ({ ...drafts, [c.id]: e.target.value }))
-                            }
-                            className="h-7 w-16 px-2 text-xs"
-                          />
-                          <span className="text-[11px] text-muted-foreground">%</span>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            className="h-7 px-2 text-[11px]"
-                            aria-label={`Save ${c.legalName}'s share`}
-                            disabled={
-                              (shareDrafts[c.id] ?? String(c.proposedShare)) ===
-                              String(c.proposedShare)
-                            }
-                            onClick={() => void saveShare(c.id, c.proposedShare)}
-                          >
-                            Save
-                          </Button>
-                        </div>
-                      ) : null}
-                    </div>
-                    {page.isOwner ? (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        aria-label="Remove collaborator"
-                        onClick={() =>
-                          void fnRemoveCollaborator({ data: { collaboratorId: c.id } }).then(
-                            onRefresh,
-                          )
-                        }
-                      >
-                        <Trash2 className="h-3 w-3" />
-                      </Button>
-                    ) : null}
-                  </li>
-                ))
-              )}
-            </ul>
-            <Button
-              size="sm"
-              variant="outline"
-              className="mt-3 w-full"
-              onClick={() => void askSplit()}
-            >
-              <FileMusic className="h-4 w-4" /> Split sheet
-            </Button>
-          </div>
-          {page.deal ? (
-            <DealSummary deal={page.deal} />
-          ) : page.isOwner ? (
-            <div className={card}>
-              <h4 className="flex items-center gap-2 font-bold">
-                <Headphones className="h-4 w-4" /> Producer deal room
-              </h4>
-              <p className="mt-1 text-xs text-muted-foreground">
-                Offer a license, share only what you choose, and keep the payment in escrow until
-                the stems are approved.
-              </p>
-              <Button size="sm" className="mt-3 w-full" onClick={() => setDealOpen(true)}>
-                Open a deal
-              </Button>
-            </div>
-          ) : null}
-        </aside>
-      </div>
+      {/* AUDIO & DEMO STUDIO (founder, 2026-12-13): the voice memos and the multi-track demo live in one card under the
+          lyrics, so a writer records a quick memo or a take over the beat in the same place. */}
+      <section className="space-y-3">
+        <JournalRecorder
+          songId={song.id}
+          memos={page.memos}
+          canEdit={page.canEdit}
+          onChanged={() => void onRefresh()}
+          />
 
-      {/* A slim memo strip above the piano (founder, 2026-12-07: the recorder was too large to live in the sidebar). */}
-      <JournalRecorder
-        songId={song.id}
-        memos={page.memos}
-        canEdit={page.canEdit}
-        onChanged={() => void onRefresh()}
-      />
+        <JournalDemo
+          songId={song.id}
+          songTitle={song.title}
+          demo={page.demo}
+          ideas={pianoIdeas}
+          canEdit={page.canEdit}
+          onPersist={changeDemo}
+        pendingFile={demoPick}
+        onPendingFileUsed={() => setDemoPick(null)}
+          onPickBeat={() => setBeatStoreOpen(true)}
+          onPickKeyTempo={(key, bpm) => {
+            // The beat's own key and tempo fill the page header, and the writer can still change both (founder, 2026-12-09).
+            if (key) setKeyName(normalizeRoot(key));
+            if (bpm) setBpm(String(bpm));
+          }}
+          onLicenseStatus={(status) => {
+            // The demo has the beat in front of it, so it writes the license onto the page, with the demo exactly as it is
+            // (founder, 2026-12-09): the Journal's own copy follows on the next save, and a licensed beat is never written
+            // back as a draft.
+            if (page.demo.bed?.kind !== "beat" || page.demo.songLicenseStatus === status) return;
+            void fnSave({
+              data: {
+                id: song.id,
+                title,
+                musicalKey: `${keyName} ${mode}`,
+                bpm: bpm ? Number(bpm) : null,
+                status,
+                dateStamp,
+                dateCircleDay: day === null ? null : String(day),
+                lyrics: {
+                  ...lyrics,
+                  demo: {
+                    ...page.demo,
+                    bed: { ...page.demo.bed, licenseStatus: status },
+                  },
+                },
+                scratchpad,
+              },
+            }).catch(() => toast.error("Couldn't record this beat's license on the page."));
+          }}
 
+        />
+      </section>
+
+      {/* REFERENCE PIANO (founder, 2026-12-13): it sits under the studio, and its key, tempo and loop are the studio's
+          own, so no control repeats. */}
       <div className="relative z-20 -mx-1 rounded-2xl border border-border bg-background/95 p-2 shadow-lg backdrop-blur sm:sticky sm:top-0">
         <JournalPiano
           root={root}
@@ -2041,6 +2321,8 @@ function SongSheet({
           genre={genre}
           ideas={pianoIdeas}
           canEdit={page.canEdit}
+          bpm={bpm}
+          onBpmChange={setBpm}
           onRootChange={(n) => {
             setKeyName(n);
           }}
@@ -2051,56 +2333,11 @@ function SongSheet({
         />
       </div>
 
-      <JournalDemo
-        songId={song.id}
-        songTitle={song.title}
-        demo={page.demo}
-        ideas={pianoIdeas}
-        canEdit={page.canEdit}
-        onPersist={changeDemo}
-        onPickBeat={() => setBeatStoreOpen(true)}
-        onPickKeyTempo={(key, bpm) => {
-          // The beat's own key and tempo fill the page header, and the writer can still change both (founder, 2026-12-09).
-          if (key) setKeyName(normalizeRoot(key));
-          if (bpm) setBpm(String(bpm));
-        }}
-        onLicenseStatus={(status) => {
-          // The demo has the beat in front of it, so it writes the license onto the page, with the demo exactly as it is
-          // (founder, 2026-12-09): the Journal's own copy follows on the next save, and a licensed beat is never written
-          // back as a draft.
-          if (page.demo.bed?.kind !== "beat" || page.demo.songLicenseStatus === status) return;
-          void fnSave({
-            data: {
-              id: song.id,
-              title,
-              musicalKey: `${keyName} ${mode}`,
-              bpm: bpm ? Number(bpm) : null,
-              status,
-              dateStamp,
-              dateCircleDay: day === null ? null : String(day),
-              lyrics: {
-                ...lyrics,
-                demo: {
-                  ...page.demo,
-                  bed: { ...page.demo.bed, licenseStatus: status },
-                },
-              },
-              scratchpad,
-            },
-          }).catch(() => toast.error("Couldn't record this beat's license on the page."));
-        }}
-      />
-      {/* BEAT STORE (founder, 2026-12-09): the Beat Hub catalog over the demo. Record locks a beat as the reference lane. */}
-      {beatStoreOpen ? (
-        <BeatStoreOverlay
-          onClose={() => setBeatStoreOpen(false)}
-          onRecord={(beat) => {
-            setBeatStoreOpen(false);
-            void pickStoreBeat(beat);
-          }}
-        />
-      ) : null}
+      {/* SPLITS & DEAL ROOM (founder, 2026-12-13): the writers and the producer deal sit in one card at the bottom,
+          with a tab for each. Invite co-writer and Deals in the Menu open the same two. */}
+      {splitsDealCard}
 
+      {pianoLoopDialog}
       <VersionHistory open={historyOpen} onOpenChange={setHistoryOpen} versions={page.versions} />
       <ReminderDialog open={remindOpen} onOpenChange={setRemindOpen} onPick={remind} />
       <InviteDialog
@@ -2161,6 +2398,7 @@ function SongSheet({
           void onRefresh();
         }}
       />
+      </div>
     </div>
   );
 }

@@ -161,6 +161,8 @@ export function JournalDemo({
   onPickBeat,
   onPickKeyTempo,
   onLicenseStatus,
+  pendingFile,
+  onPendingFileUsed,
 }: {
   songId: string;
   songTitle: string;
@@ -174,6 +176,9 @@ export function JournalDemo({
   onPickKeyTempo?: ((key: string, bpm: number | null) => void) | undefined;
   /** The beat's license as it is read: the page records it with its own beat link (founder, 2026-12-09). */
   onLicenseStatus?: ((status: "licensed" | "unlicensed_draft") => void) | undefined;
+  /** A file chosen in the Quick Beat & Loop Bar: the studio uploads it as the bed on its next visit (founder, 2026-12-13). */
+  pendingFile?: File | null;
+  onPendingFileUsed?: (() => void) | undefined;
 }) {
   const startUpload = useServerFn(createJournalMemoUpload);
   const startBeatUpload = useServerFn(createJournalBeatUpload);
@@ -260,6 +265,18 @@ export function JournalDemo({
   useEffect(() => {
     if (!ideaId && ideas[0]) setIdeaId(ideas[0].id);
   }, [ideaId, ideas]);
+
+  /**
+   * A beat chosen in the Quick Beat & Loop Bar above the lyrics (founder, 2026-12-13) is uploaded by this card, because
+   * the upload and its signed URL already live here. The hand-over is taken once, so a re-render never uploads twice.
+   */
+  const takenFileRef = useRef<File | null>(null);
+  useEffect(() => {
+    if (!pendingFile || takenFileRef.current === pendingFile || busy) return;
+    takenFileRef.current = pendingFile;
+    onPendingFileUsed?.();
+    void uploadBeat(pendingFile);
+  }); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     writeValue(SYNC_OFFSET_KEY, String(latencyMs));
@@ -1108,7 +1125,7 @@ export function JournalDemo({
             <p className="text-[9px] font-semibold uppercase tracking-[0.3em] text-[#E5E4E2]/50">
               Pocket Studio Session
             </p>
-            <h3 className="text-base font-semibold tracking-wide text-white">Demo</h3>
+            <h3 className="text-base font-semibold tracking-wide text-white">Audio &amp; Demo Studio</h3>
             {!hasBed ? (
               <p className="text-[10px] uppercase tracking-[0.18em] text-white/40">
                 Start with a beat or a piano loop
@@ -1349,7 +1366,8 @@ export function JournalDemo({
         </div>
       ) : null}
 
-      {/* An editor swaps the bed in place — a beat for a piano loop, or the other way round — and the stems stay put. */}
+      {/* The beat and the loop are chosen in the Quick Beat & Loop Bar above the lyrics (founder, 2026-12-13): the studio
+          keeps its bed lane, its transport and its record buttons, and Change the bed still swaps the bed in place here. */}
       {bed && canEdit ? (
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <Button
@@ -1363,126 +1381,10 @@ export function JournalDemo({
           </Button>
           {changing ? (
             <span className="text-[11px] text-muted-foreground">
-              Switching keeps your {demo.stems.length} stem{demo.stems.length === 1 ? "" : "s"}.
+              Switching keeps your {demo.stems.length} stem{demo.stems.length === 1 ? "" : "s"}. Pick the new bed and the
+              loop in the bar above the lyrics.
             </span>
           ) : null}
-        </div>
-      ) : null}
-
-      {canEdit && (!bed || changing) ? (
-        <div
-          className="mt-3 grid gap-2 rounded-2xl border border-dashed p-3 sm:grid-cols-2"
-          style={{
-            borderColor: "rgba(229, 228, 226, 0.16)",
-            backgroundColor: "rgba(11, 11, 11, 0.35)",
-          }}
-        >
-          <label className="flex cursor-pointer flex-col gap-1 rounded-xl border border-white/10 bg-white/[0.04] p-2.5 text-sm text-white/80 hover:border-[#D4AF37]/60">
-            <span className="flex items-center gap-1.5 font-semibold">
-              <Upload className="h-3.5 w-3.5" /> Add a beat
-            </span>
-            <span className="text-[11px] text-muted-foreground">
-              An instrumental file, up to 50 MB. It downloads any time.
-            </span>
-            <input
-              type="file"
-              accept={BEAT_FILE_ACCEPT}
-              className="sr-only"
-              disabled={busy}
-              onChange={(event) => {
-                const file = event.target.files?.[0];
-                if (!file) return;
-                // The File is read after an upload starts, never after clearing the input: Safari drops a blob whose
-                // input was reset in the same tick (founder, 2026-12-07: "won't upload from the picker").
-                window.setTimeout(() => {
-                  event.target.value = "";
-                }, 0);
-                void uploadBeat(file);
-              }}
-            />
-          </label>
-          {/* A beat that already lives in Drive (founder, 2026-12-09): picked there, then added like a chosen file. */}
-          <div className="sm:col-span-1">
-            <DrivePickButton
-              label="Add a beat from Google Drive"
-              disabled={busy}
-              onFiles={(picked) => {
-                const picked0 = picked[0];
-                if (picked0) void uploadBeat(picked0);
-              }}
-            />
-          </div>
-          {/* Pick a Beat (founder, 2026-12-09): the same Beat Hub catalog, with a genre search, over the demo. */}
-          {onPickBeat ? (
-            <button
-              type="button"
-              onClick={onPickBeat}
-              disabled={busy}
-              className="flex flex-col gap-1 rounded-xl border border-white/10 bg-white/[0.04] p-2.5 text-left text-sm text-white/80 hover:border-[#4D8CFF]/45 sm:col-span-2"
-            >
-              <span className="flex items-center gap-1.5 font-semibold">
-                <Music className="h-3.5 w-3.5" /> Pick a Beat
-              </span>
-              <span className="text-[11px] text-muted-foreground">
-                Choose a beat from BEAT STORE. It locks as the reference lane, so your voice records on its own lane.
-              </span>
-            </button>
-          ) : null}
-          <div className="flex flex-col gap-1 rounded-xl border border-white/10 bg-white/[0.04] p-2.5">
-            <span className="flex items-center gap-1.5 text-sm font-semibold">
-              <Repeat className="h-3.5 w-3.5" /> Use a piano loop
-            </span>
-            {ideas.length ? (
-              <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                <Select value={ideaId || ideas[0]?.id || ""} onValueChange={setIdeaId}>
-                  <SelectTrigger
-                    className="h-8 min-w-0 flex-1 text-xs"
-                    aria-label="Piano idea for the demo"
-                  >
-                    <SelectValue placeholder="Pick an idea" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {ideas.map((idea) => (
-                      <SelectItem key={idea.id} value={idea.id}>
-                        {idea.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <Input
-                  type="number"
-                  min={1}
-                  max={MAX_PIANO_LOOP_MINUTES}
-                  value={loopMinutes}
-                  aria-label="Loop minutes"
-                  onChange={(event) =>
-                    setLoopMinutes(
-                      Math.min(
-                        MAX_PIANO_LOOP_MINUTES,
-                        Math.max(1, Number(event.target.value) || 1),
-                      ),
-                    )
-                  }
-                  className="h-8 w-16 text-xs"
-                />
-                <Button
-                  size="sm"
-                  className="h-8 rounded-full bg-white/95 font-semibold text-[#004AAD] hover:bg-white"
-                  onClick={() => void applyPianoBed()}
-                  disabled={busy}
-                >
-                  Use
-                </Button>
-              </div>
-            ) : (
-              <span className="text-[11px] text-muted-foreground">
-                Save a piano idea above first — a demo starts from a loop or an instrumental.
-              </span>
-            )}
-            <span className="mt-1 text-[10px] text-muted-foreground">
-              1–{MAX_PIANO_LOOP_MINUTES} minutes. The loop becomes the floor of the demo.
-            </span>
-          </div>
         </div>
       ) : null}
 
