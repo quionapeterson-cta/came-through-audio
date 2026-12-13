@@ -1,20 +1,13 @@
 import { createFileRoute, useSearch } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { BadgeCheck, Plus, Trash2 } from "lucide-react";import { toast } from "sonner";
 import { BeatStoreSurface } from "@/components/BeatStore";
 import { CrownKeepersMerch } from "@/components/CrownKeepersMerch";
 import { StoreBrandHeader, StoreUtilityBar } from "@/components/StoreChrome";
 import { listStoreBeats } from "@/lib/beat-store.functions";
 import { LABEL_STORE_NAME, labelStoreUrl } from "@/lib/beat-store";
 import type { StoreBeat } from "@/lib/beat-store";
-import { useAuth } from "@/hooks/useAuth";
-import { PILL, PILL_IDLE } from "@/lib/cta-store-ui";
-import {
-  CROWN_KEEPERS_ITEMS,
-  merchStorageKey,
-  parseMerchList,
-  type CrownKeepersItem,
-} from "@/lib/crown-keepers";
+import { MERCH_FEED_KEY, parseFeedText, type CrownKeepersItem } from "@/lib/crown-keepers";
+import { getMerchShelf } from "@/lib/crown-keepers.server";
 
 /**
  * CTA Roster Beats, `/store/cta` (founder, 2026-12-09; two tabs and Crown Keepers 2026-12-13): two tabs and nothing else.
@@ -24,12 +17,13 @@ import {
  * segmented bar. That row, the brand line and the bar are `StoreChrome`, shared with Pick a Beat, Sound Packs and Sync
  * licensing (founder, 2026-12-13); the bar has no second beats pill, so this page lights Pick a Beat.
  *
- * A merch item is a link to the shop, never a store row, so the beat catalog, the license drawer and every Stripe call
- * stay exactly as they were.
+ * The merch list is the shop's own product feed (founder, 2026-12-13), read on the server and checked every two hours, so
+ * a new product, price or mockup lands by itself. A merch item is a link to the shop, never a store row, so the beat
+ * catalog, the license drawer and every Stripe call stay exactly as they were.
  */
 export const Route = createFileRoute("/store/cta")({
   validateSearch: (search: Record<string, unknown>): { tab?: "merch" } => (search["tab"] === "merch" ? { tab: "merch" } : {}),
-  loader: () => listStoreBeats(),
+  loader: async () => ({ beats: await listStoreBeats(), merch: await getMerchShelf() }),
   head: () => ({
     meta: [
       { title: `CTA Roster Beats — Came Through Audio` },
@@ -58,8 +52,8 @@ const TABS = [
 type Tab = (typeof TABS)[number]["id"];
 
 function LabelStorePage() {
-  const { beats } = Route.useLoaderData();
-  const labelBeats = labelBeatsOf(beats);
+  const { beats, merch } = Route.useLoaderData();
+  const labelBeats = labelBeatsOf(beats.beats);
   const search = useSearch({ from: "/store/cta" });
   const [tab, setTab] = useState<Tab>(search.tab === "merch" ? "merch" : "beats");
 
@@ -82,9 +76,8 @@ function LabelStorePage() {
               emptyNote="The roster's first beats are on their way."
               recordToStudio
             />
-
           ) : (
-            <MerchTab />
+            <MerchTab items={merch.items} feedSeen={merch.live} />
           )}
         </div>
       </div>
@@ -93,110 +86,30 @@ function LabelStorePage() {
 }
 
 /**
- * The Merch tab (founder, 2026-12-13): the Crown Keepers banner and the published items, plus a product manager for the
- * founder. A pasted title, price, product link and mockup picture are kept in this browser for this account, because the
- * items are links to the merch shop and nothing about them is written to the beat catalog.
+ * The Merch tab (founder, 2026-12-13): the Crown Keepers banner and the shop's items, from the product feed the server
+ * read before the page printed. The browser also keeps the last good feed, so a page that opened while the shop was down
+ * still shows the same shelf, and a copy saved before the feed existed never covers a newer one.
  */
-function MerchTab() {
-  const { user } = useAuth();
-  const key = merchStorageKey(user?.id);
-  const [items, setItems] = useState<CrownKeepersItem[]>(CROWN_KEEPERS_ITEMS);
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState<CrownKeepersItem[]>(CROWN_KEEPERS_ITEMS);
+function MerchTab({ items: fresh, feedSeen }: { items: CrownKeepersItem[]; feedSeen: boolean }) {
+  const [items, setItems] = useState<CrownKeepersItem[]>(fresh);
 
   useEffect(() => {
-    const saved = parseMerchList(window.localStorage.getItem(key));
-    if (saved) {
-      // An older list had no pictures, so the live mockups fill the gaps and a pasted picture still wins.
-      const merged = saved.map((row) => {
-        if (row.image) return row;
-        const live = CROWN_KEEPERS_ITEMS.find((i) => i.id === row.id)?.image;
-        return live ? { ...row, image: live } : row;
-      });
-      setItems(merged);
-      setDraft(merged);
+    if (feedSeen) {
+      setItems(fresh);
+      try {
+        window.localStorage.setItem(MERCH_FEED_KEY, JSON.stringify(fresh));
+      } catch {
+        // A full or blocked browser storage only costs the saved copy, never the page.
+      }
+      return;
     }
-  }, [key]);
+    try {
+      const saved = parseFeedText(window.localStorage.getItem(MERCH_FEED_KEY) ?? "");
+      if (saved.length) setItems(saved);
+    } catch {
+      // A damaged saved copy reads as no copy, so the fixed shelf stays.
+    }
+  }, [fresh, feedSeen]);
 
-  function save(next: CrownKeepersItem[]) {
-    const clean = next.filter((item) => item.title.trim());
-    setItems(clean.length ? clean : []);
-    window.localStorage.setItem(key, JSON.stringify(clean));
-    toast.success("Merch list saved in this browser.");
-  }
-
-  const change = (id: string, patch: Partial<CrownKeepersItem>) =>
-    setDraft((rows) => rows.map((row) => (row.id === id ? { ...row, ...patch } : row)));
-
-  return (
-    <div className="space-y-4">
-      <CrownKeepersMerch items={items} onEdit={() => setEditing((v) => !v)} />
-      {editing ? (
-        <section className="rounded-2xl border border-white/10 bg-white/[0.03] p-3" aria-label="Merch product manager">
-          <h3 className="text-sm font-bold text-white">Product manager</h3>
-          <p className="mt-1 text-xs text-white/55">
-            Paste each item&apos;s product link and mockup picture, then Save. An empty link opens the shop.
-          </p>
-          <ul className="mt-3 space-y-2">
-            {draft.map((row) => (
-              <li key={row.id} className="grid gap-1.5 rounded-xl border border-white/10 p-2 sm:grid-cols-2">
-                <input
-                  value={row.title}
-                  onChange={(e) => change(row.id, { title: e.target.value })}
-                  aria-label="Item title"
-                  placeholder="Title"
-                  className="h-9 min-w-0 rounded-lg border border-white/10 bg-[#0B0B0B] px-2 text-sm text-white placeholder:text-white/35"
-                />
-                <input
-                  value={row.price}
-                  onChange={(e) => change(row.id, { price: e.target.value })}
-                  aria-label="Item price"
-                  placeholder="$0.00"
-                  className="h-9 min-w-0 rounded-lg border border-white/10 bg-[#0B0B0B] px-2 text-sm text-white placeholder:text-white/35"
-                />
-                <input
-                  value={row.href}
-                  onChange={(e) => change(row.id, { href: e.target.value })}
-                  aria-label="Item link"
-                  placeholder="https://merch.camethroughaudio.com/…"
-                  className="h-9 min-w-0 rounded-lg border border-white/10 bg-[#0B0B0B] px-2 text-sm text-white placeholder:text-white/35"
-                />
-                <input
-                  value={row.image ?? ""}
-                  onChange={(e) => change(row.id, { image: e.target.value })}
-                  aria-label="Mockup image link"
-                  placeholder="https://…/mockup.jpg"
-                  className="h-9 min-w-0 rounded-lg border border-white/10 bg-[#0B0B0B] px-2 text-sm text-white placeholder:text-white/35"
-                />
-                <div className="sm:col-span-2">
-                  <button
-                    type="button"
-                    aria-label={`Remove ${row.title || "item"}`}
-                    onClick={() => setDraft((rows) => rows.filter((r) => r.id !== row.id))}
-                    className={`${PILL_IDLE} h-9 px-2`}
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              </li>
-            ))}
-          </ul>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <button
-              type="button"
-              className={PILL_IDLE}
-              onClick={() =>
-                setDraft((rows) => [...rows, { id: `item-${Date.now()}`, title: "", price: "", href: "", image: "" }])
-              }
-            >
-              <Plus className="h-3.5 w-3.5" /> Add an item
-            </button>
-            <button type="button" className={PILL} onClick={() => save(draft)}>
-              Save list
-            </button>
-          </div>
-        </section>
-      ) : null}
-    </div>
-  );
+  return <CrownKeepersMerch items={items} />;
 }

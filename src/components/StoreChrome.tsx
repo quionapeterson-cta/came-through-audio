@@ -111,7 +111,7 @@ export function StoreBrandHeader({ view }: { view: StoreView }) {
       : view === "packs"
         ? "Sound Packs · studio MIDI, drum vaults and melody loops"
         : view === "merch"
-          ? "Crown Keepers · shipped by Printify"
+          ? "Crown Keepers · the label's own merch"
           : "Pick a Beat · beats, sound packs and official merch";
   const open: StoreView = view === "merch" ? "merch" : view === "packs" ? "packs" : "beats";
   return (

@@ -3,8 +3,12 @@
  * Roster Beats on `/store/cta` -> Merch. A beat upload stays a beat, so the merch is a list here, not a store row.
  *
  * The shop address is the Printify store's public page, each item opens its own product page with its own mockup, and
- * the founder can replace either with a paste in the product manager. Nothing here is a beat, a price tier or a checkout:
- * "Shop Official Gear" leaves the site in a new tab, so no licensing or Stripe code is touched.
+ * nothing here is a beat, a price tier or a checkout: the header's call to action leaves the site in a new tab, so no
+ * licensing or Stripe code is touched.
+ *
+ * The list below is the picture the site shows until the shop's product feed arrives (founder, 2026-12-13). When the
+ * founder saves the feed link as `PRINTIFY_PRODUCT_FEED`, `crown-keepers.server.ts` reads it every two hours and the page
+ * draws the shop's own titles, prices, links and mockups; this list is the fallback, so the shop never goes blank.
  */
 export const CROWN_KEEPERS_NAME = "Crown Keepers";
 
@@ -19,54 +23,105 @@ export type CrownKeepersItem = {
   title: string;
   /** The listed price, as the shop shows it. */
   price: string;
-  /** The item's own Printify link; empty shows the store until the founder pastes the product link. */
+  /** The item's own product page; empty shows the store until the founder pastes the product link. */
   href: string;
   /** A mockup picture's address; empty draws the item's initials instead. */
   image?: string;
-  /** Larger pictures are not needed on a thumb, so the card can crop the mockup itself. */
-  kind?: "journal" | "shirt" | "sticker" | "hat";
+  /** Only used to pick the placeholder, when a product has no mockup. */
+  kind?: "journal" | "shirt" | "sticker" | "hat" | "mug";
 };
 
+/** The order the shelf shows, read from the shop on 2026-12-13, and where the feed's own rows join it. */
+const SHELF_ORDER = ["hardcover-journal", "graphic-tee", "vinyl-sticker-sheet", "snapback-hat", "coffee-mug"];
+
+type ShelfItem = Omit<CrownKeepersItem, "id" | "href"> & { key: string; productId: string };
+
 /**
- * The live products on the Crown Keepers store, read at https://merch.camethroughaudio.com on 2026-12-13. Each
- * item opens its own product page, and the picture is that product's own mockup, so a click lands on the item and not the
- * shop front. Prices are the shop's own until the founder changes them in the product manager.
+ * The live products on the Crown Keepers store, read at https://merch.camethroughaudio.com on 2026-12-13. Each item opens
+ * its own product page, and the picture is that product's own mockup, so a click lands on the item and not the shop front.
+ * Each link is the product's own page address, so it still opens after the shop changes an id.
  */
-export const CROWN_KEEPERS_ITEMS: CrownKeepersItem[] = [
+const SHELF: ShelfItem[] = [
   {
-    id: "hardcover-journal",
+    key: "hardcover-journal",
+    productId: "36021283",
     title: "Hardcover Journal",
     price: "$19.99",
-    href: productUrl("36021266"),
     image: mockupUrl("6b1dc78d1ce7b0e3020d44bf/65223/7338/graffiti-crown-keepers-hardcover-journal-bold-urban-street-art-notebook"),
     kind: "journal",
   },
   {
-    id: "graphic-tee",
+    key: "graphic-tee",
     // Youth sizes only (founder, 2026-12-13), so the card says so and nobody buys it expecting adult sizes.
+    productId: "36021266",
     title: "Youth Graphic T-Shirt",
     price: "$53.55",
-    href: productUrl("36021252"),
-    image: mockupUrl("6b1dc7871ce7b0e3020d44bd/114267/107995/youth-crown-keepers-graphic-tshirt-we-keep-the-crown-street-art-crown-design"),
+    image: mockupUrl("6b1dc7871ce7b0e3020d44bd/114271/107995/youth-crown-keepers-graphic-tshirt-we-keep-the-crown-street-art-crown-design"),
     kind: "shirt",
   },
   {
-    id: "vinyl-sticker-sheet",
+    key: "vinyl-sticker-sheet",
+    productId: "36021252",
     title: "Vinyl Sticker Sheet",
     price: "$4.99",
-    href: productUrl("36021244"),
     image: mockupUrl("6b1dc78d1ce7b0e3020d44c0/45750/16655/kiss-cut-sticker-sheet-dont-let-em-knock-you-out-your-crown-motivational-vinyl-stickers-flame-crown-diamond-nah"),
     kind: "sticker",
   },
   {
-    id: "snapback-hat",
+    key: "snapback-hat",
+    productId: "36021244",
     title: "Snapback Hat",
     price: "$60.00",
-    href: productUrl("36021283"),
     image: mockupUrl("6b1dc78d1ce7b0e3020d44c1/118985/110262/snapback-hat-crown-keepers-we-keep-the-crown-embroidered-streetwear-cap"),
     kind: "hat",
   },
+  {
+    key: "coffee-mug",
+    productId: "36054268",
+    title: "Coffee Mug",
+    price: "$17.99",
+    image: mockupUrl("6b1de049279149d5bf0bbc22/33719/6400/crown-keepers-handwritten-font-gold-minimalist-coffee-mug-we-keep-the-crown"),
+    kind: "mug",
+  },
 ];
+
+export const CROWN_KEEPERS_ITEMS: CrownKeepersItem[] = inShelfOrder(SHELF.map(fromShelf));
+
+function fromShelf({ key, ...rest }: ShelfItem): CrownKeepersItem {
+  return { ...rest, id: key, href: productUrl(rest.productId) };
+}
+
+/** How the feed is read: the link, and the time it was last read. */
+export type MerchFeed = { items: CrownKeepersItem[]; url: string; fetchedAt: string };
+
+/** The browser's saved copy of the feed; it lives in localStorage so a reader never waits on the shop. */
+export const MERCH_FEED_KEY = "cta.merch.feed.v1";
+
+/** A shelf order key for one product: its id when it is below, otherwise its title. */
+function shelfKey(id: string, title: string): string {
+  return id || productSlug(title);
+}
+
+/** A stable id from a title, so the feed's own product keeps its place when the feed is read again. */
+export function productSlug(title: string): string {
+  return title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 60);
+}
+
+/** The shelf's order, then anything new in the order the feed lists it. */
+export function inShelfOrder<T extends { id: string }>(items: T[]): T[] {
+  const rank = (id: string) => {
+    const i = SHELF_ORDER.indexOf(id);
+    return i < 0 ? SHELF_ORDER.length : i;
+  };
+  return items
+    .map((item, i) => ({ item, i }))
+    .sort((a, b) => rank(a.item.id) - rank(b.item.id) || a.i - b.i)
+    .map(({ item }) => item);
+}
 
 /** One product's own page on the store, by the id the store's product links carry. */
 export function productUrl(id: string): string {
@@ -86,14 +141,6 @@ export function mockupUrl(path: string): string {
   return `https://images-api.printify.com/mockup/${path}.jpg?camera_label=front`;
 }
 
-/**
- * Where the editable product manager keeps its list: this browser, for this account. It is a draft shelf, never a
- * published one, so a paste shows at once and a broken paste is dropped instead of blanking the grid.
- */
-export function merchStorageKey(userId?: string | null): string {
-  return `cta.merch.${userId || "anon"}`;
-}
-
 /** One pasted link may be the store itself, so anything that is not http(s) falls back to the shop. */
 export function crownKeepersHref(item: Partial<CrownKeepersItem> | null | undefined): string {
   const href = onShopDomain((item?.href ?? "").trim());
@@ -106,36 +153,168 @@ export function crownKeepersImage(item: Partial<CrownKeepersItem> | null | undef
   return /^https?:\/\//i.test(image) ? image : null;
 }
 
-/**
- * The manager's saved list, read defensively: a value that is not an item list returns the published items, and each
- * row keeps only the four fields the card draws.
- */
-export function parseMerchList(raw: string | null): CrownKeepersItem[] | null {
-  if (!raw) return null;
-  try {
-    const value = JSON.parse(raw) as unknown;
-    if (!Array.isArray(value)) return null;
-    const out: CrownKeepersItem[] = [];
-    value.forEach((row, i) => {
-      if (!row || typeof row !== "object") return;
-      const item = row as Record<string, unknown>;
-      const text = (key: string, max: number) => {
-        const value = item[key];
-        return typeof value === "string" ? value.trim().slice(0, max) : "";
-      };
-      const title = text("title", 80);
-      if (!title) return;
-      const id = text("id", 60);
-      out.push({
-        id: id || `item-${i}`,
-        title,
-        price: text("price", 20),
-        href: text("href", 500),
-        image: text("image", 500),
-      });
-    });
-    return out.length ? out : null;
-  } catch {
-    return null;
+/** A price as the shop writes it: `17.99` and `$17.99` both read `$17.99`; anything else is shown as given. */
+export function priceText(raw: string | number | null | undefined): string {
+  if (typeof raw === "number") return Number.isFinite(raw) && raw > 0 ? `$${raw.toFixed(2)}` : "";
+  const text = (raw ?? "").trim();
+  const bare = /^\$?\s*(\d+(?:\.\d{1,2})?)$/.exec(text);
+  return bare ? `$${Number(bare[1]).toFixed(2)}` : text;
+}
+
+/** The first field that holds text, in the order given: a feed names its columns differently from shop to shop. */
+function pick(row: Record<string, unknown>, names: string[]): string {
+  const byLower = new Map(Object.keys(row).map((key) => [key.toLowerCase().replace(/[^a-z]/g, ""), row[key]]));
+  for (const name of names) {
+    const value = byLower.get(name);
+    if (value === undefined || value === null) continue;
+    if (typeof value === "string" && value.trim()) return value.trim();
+    if (typeof value === "number" && Number.isFinite(value)) return String(value);
   }
+  return "";
+}
+
+/** Product fields a feed may nest one level down, such as `images[0].src`. */
+function nested(row: Record<string, unknown>, key: string): Record<string, unknown> | null {
+  const value = row[key];
+  if (Array.isArray(value)) return (value.find((v) => v && typeof v === "object") ?? null) as Record<string, unknown> | null;
+  return value && typeof value === "object" ? (value as Record<string, unknown>) : null;
+}
+
+function cents(value: string): number {
+  const n = Number(value.replace(/[^0-9.]/g, ""));
+  return Number.isFinite(n) ? Math.round(n * 100) : 0;
+}
+
+/** One row of the feed as a card, or null when the row has no name and no picture to draw. */
+export function feedItem(row: unknown): CrownKeepersItem | null {
+  if (!row || typeof row !== "object" || Array.isArray(row)) return null;
+  const record = row as Record<string, unknown>;
+  const forSale = pick(record, ["isforsale", "available", "visible"]);
+  if (forSale.toLowerCase() === "false" || forSale === "0") return null;
+
+  const title = pick(record, ["title", "name", "producttitle", "product"]);
+  const productId = pick(record, ["productid", "id", "handle"]);
+  const link = pick(record, ["link", "url", "producturl", "href", "permalink"]);
+  let image = pick(record, ["image", "imageurl", "image_link", "picture", "mockup", "src", "thumbnail"]);
+  if (!image) {
+    const first = nested(record, "images") ?? nested(record, "mockups");
+    if (first) image = pick(first, ["src", "url", "image"]);
+  }
+  if (!title && !image) return null;
+
+  const lowest = pick(record, ["lowestprice", "price", "variantprice"]);
+  const highest = pick(record, ["highestprice", "maxprice"]);
+  let price = priceText(pick(record, ["price", "saleprice", "retailprice", "unitprice"]) || lowest);
+  if (lowest && highest && cents(highest) > cents(lowest)) {
+    price = `From ${priceText(lowest)} – ${priceText(highest)}`;
+  }
+
+  const id = productId || productSlug(title || image);
+  const href = /^https?:\/\//i.test(link) ? link : productId ? productUrl(productId) : CROWN_KEEPERS_URL;
+  return { id: shelfKey(id, title), title: title || "Crown Keepers", price, href, image };
+}
+
+/** A CSV file, cell by cell, with quoted commas and doubled quotes read correctly. */
+function csvRows(text: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cell = "";
+  let quoted = false;
+  for (let i = 0; i < text.length; i += 1) {
+    const c = text[i];
+    if (quoted) {
+      if (c === '"' && text[i + 1] === '"') {
+        cell += '"';
+        i += 1;
+      } else if (c === '"') quoted = false;
+      else cell += c;
+    } else if (c === '"') quoted = true;
+    else if (c === ",") {
+      row.push(cell);
+      cell = "";
+    } else if (c === "\n" || c === "\r") {
+      if (c === "\r" && text[i + 1] === "\n") i += 1;
+      row.push(cell);
+      if (row.some((v) => v.trim())) rows.push(row);
+      row = [];
+      cell = "";
+    } else cell += c;
+  }
+  row.push(cell);
+  if (row.some((v) => v.trim())) rows.push(row);
+  return rows;
+}
+
+/** A filled JSON product list, from any of the shapes a shop's feed uses: an array, `{data:[…]}`, `{products:[…]}`. */
+export function feedRows(json: unknown): unknown[] {
+  if (Array.isArray(json)) return json;
+  if (json && typeof json === "object") {
+    const record = json as Record<string, unknown>;
+    for (const key of ["data", "products", "items", "results", "catalogue", "catalog"]) {
+      if (Array.isArray(record[key])) return record[key] as unknown[];
+    }
+  }
+  return [];
+}
+
+/** A feed someone typed into a link box: a JSON file or a CSV file is fine, and both use the shop's own fields. */
+export function parseFeedText(text: string): CrownKeepersItem[] {
+  const body = text.replace(/^\uFEFF/, "").trim();
+  if (!body) return [];
+  let rows: unknown[];
+  if (body.startsWith("[") || body.startsWith("{")) {
+    try {
+      rows = feedRows(JSON.parse(body));
+    } catch {
+      return [];
+    }
+  } else {
+    const table = csvRows(body);
+    const head = (table[0] ?? []).map((h) => h.trim());
+    rows = table.slice(1).map((line) => Object.fromEntries(head.map((h, i) => [h, line[i] ?? ""])));
+  }
+  const seen = new Set<string>();
+  return rows
+    .map(feedItem)
+    .filter((item): item is CrownKeepersItem => Boolean(item))
+    .filter((item) => (seen.has(item.id) ? false : (seen.add(item.id), true)));
+}
+
+/**
+ * One feed product joins the shelf: the feed's own title, price, link and picture win over the shelf's, and a feed row
+ * for a shelf product keeps the shelf's id, so the card holds its place.
+ */
+export function mergeItem(shelf: CrownKeepersItem[], item: CrownKeepersItem, known = findShelf(shelf, item)): CrownKeepersItem {
+  const image = item.image || known?.image;
+  const kind = item.kind || known?.kind;
+  return {
+    id: known?.id ?? item.id,
+    title: item.title || known?.title || "Crown Keepers",
+    price: item.price || known?.price || "",
+    href: item.href || known?.href || CROWN_KEEPERS_URL,
+    ...(image ? { image } : {}),
+    ...(kind ? { kind } : {}),
+  };
+}
+
+/** The shelf card for a feed row: the same id, or the same product link. */
+export function findShelf(shelf: CrownKeepersItem[], item: CrownKeepersItem): CrownKeepersItem | undefined {
+  return shelf.find((s) => s.id === item.id) ?? shelf.find((s) => productIdOf(s.href) !== "" && productIdOf(s.href) === productIdOf(item.href));
+}
+
+/** The product id in a product link, so a feed row and a shelf row for the same product are one card. */
+export function productIdOf(href: string): string {
+  return /\/product\/(\d+)/.exec(href)?.[1] ?? "";
+}
+
+/**
+ * What the page draws, in the founder's order: the five shelf products, then any product the feed has added. With no
+ * feed, the shelf alone. A feed that fails or comes back empty never empties the shop.
+ */
+export function mergeShelf(shelf: CrownKeepersItem[], feed: CrownKeepersItem[]): CrownKeepersItem[] {
+  if (!feed.length) return shelf;
+  const fresh = feed.map((item) => mergeItem(shelf, item));
+  const merged = shelf.map((row) => fresh.find((item) => item.id === row.id) ?? row);
+  const shelfIds = new Set(merged.map((row) => row.id));
+  return inShelfOrder([...merged, ...fresh.filter((item) => !shelfIds.has(item.id))]);
 }

@@ -23,25 +23,23 @@ const KIND_LABEL: Record<string, string> = {
   shirt: "Tee",
   sticker: "Stickers",
   hat: "Hat",
+  mug: "Mug",
 };
 
 /**
  * Crown Keepers on the CTA Roster Beats shelf (founder, 2026-12-13): a dark banner with the motto and one way out to the
- * live Printify store, then the published items. Every price and picture comes from the editable list, so a new drop is a
- * paste, and no item ever joins the beat rows.
+ * live shop, then the published items. Every price and picture comes from the shop's product feed, so a new drop lands by
+ * itself, and no item ever joins the beat rows.
+ *
+ * The banner's button is a normal call to action (founder, 2026-12-13): the site's own white-on-cobalt pill, centred under
+ * the motto, because it leads to the shop like any other call to action and is not official gear on a badge.
  */
-export function CrownKeepersMerch({
-  items,
-  onEdit,
-}: {
-  items: CrownKeepersItem[];
-  onEdit?: () => void;
-}) {
+export function CrownKeepersMerch({ items }: { items: CrownKeepersItem[] }) {
   return (
     <div className="space-y-4">
       <section
         aria-label={`${CROWN_KEEPERS_NAME} official merch`}
-        className="relative overflow-hidden rounded-2xl border border-[#004AAD]/60 bg-[#0B0B0B] p-5 shadow-[0_0_28px_rgba(0,74,173,0.28)] sm:p-7"
+        className="relative overflow-hidden rounded-2xl border border-[#004AAD]/60 bg-[#0B0B0B] p-5 text-center shadow-[0_0_28px_rgba(0,74,173,0.28)] sm:p-7"
       >
         {/* Cobalt and gold light behind the wordmark, never cobalt as a fill the text sits on. */}
         <div
@@ -49,7 +47,7 @@ export function CrownKeepersMerch({
           className="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full bg-[#004AAD]/30 blur-3xl"
         />
         <div className="pointer-events-none absolute -bottom-24 -left-10 h-48 w-48 rounded-full bg-[#FFD700]/10 blur-3xl" />
-        <div className="relative flex flex-wrap items-center gap-2">
+        <div className="relative flex flex-wrap items-center justify-center gap-2">
           <span className="inline-flex items-center gap-1.5 rounded-full border border-[#FFD700]/60 bg-[#FFD700]/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.14em] text-[#FFD700]">
             <Crown className="h-3 w-3" aria-hidden /> {CROWN_KEEPERS_NAME}
           </span>
@@ -58,28 +56,24 @@ export function CrownKeepersMerch({
         <h2 className="relative mt-3 text-lg font-black leading-tight text-white sm:text-2xl">
           Crown Keepers Official Merch
         </h2>
-        <p className="relative mt-2 max-w-xl text-sm italic leading-relaxed text-[#FFD700]">&ldquo;{CROWN_KEEPERS_MOTTO}&rdquo;</p>
-        <ExternalLink
-          href={CROWN_KEEPERS_URL}
-          className="relative mt-4 inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-white px-5 text-sm font-black text-[#004AAD] shadow-[0_0_18px_rgba(77,140,255,0.25)] hover:bg-white/90"
-        >
-          Shop Official Gear
-        </ExternalLink>
+        <p className="relative mx-auto mt-2 max-w-xl text-sm italic leading-relaxed text-[#FFD700]">
+          &ldquo;{CROWN_KEEPERS_MOTTO}&rdquo;
+        </p>
+        <div className="relative mt-5 flex justify-center">
+          <ExternalLink
+            href={CROWN_KEEPERS_URL}
+            className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[#004AAD] px-6 text-sm font-black text-white ring-1 ring-[#4D8CFF]/45 shadow-[0_0_18px_rgba(77,140,255,0.28)] transition hover:bg-[#004AAD]/90 hover:ring-[#FFD700]/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FFD700]"
+          >
+            <Crown className="h-4 w-4 text-[#FFD700]" aria-hidden />
+            Shop Crown Keepers
+          </ExternalLink>
+        </div>
       </section>
 
       <div className="flex flex-wrap items-end justify-between gap-2">
         <p className="text-xs text-white/55">
-          {items.length} item{items.length === 1 ? "" : "s"} · shipped by Printify
+          {items.length} item{items.length === 1 ? "" : "s"} · opens the shop in a new tab
         </p>
-        {onEdit ? (
-          <button
-            type="button"
-            onClick={onEdit}
-            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3 text-xs font-semibold text-white/75 hover:border-[#4D8CFF]/35 hover:bg-white/[0.07]"
-          >
-            Edit links
-          </button>
-        ) : null}
       </div>
 
       {items.length ? (
@@ -107,7 +101,7 @@ export function CrownKeepersMerch({
                   </span>
                   <span className="flex flex-1 flex-col gap-0.5 p-2.5">
                     <span className="text-sm font-bold leading-tight text-white">{item.title}</span>
-                    <span className="text-xs font-semibold text-[#FFD700]">{item.price || "See the store"}</span>
+                    <span className="text-xs font-semibold text-[#FFD700]">{item.price || "See the shop"}</span>
                     <span className="mt-1 text-[10px] font-semibold uppercase tracking-[0.1em] text-white/45 group-hover:text-[#4D8CFF]">
                       Shop Merch →
                     </span>

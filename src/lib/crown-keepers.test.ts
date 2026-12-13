@@ -1,0 +1,163 @@
+import { describe, expect, it } from "vitest";
+import {
+  CROWN_KEEPERS_ITEMS,
+  feedItem,
+  mergeShelf,
+  parseFeedText,
+  priceText,
+  productSlug,
+  productUrl,
+} from "./crown-keepers";
+
+/**
+ * The Crown Keepers shelf (founder, 2026-12-13): every card opens its own product, the mug is there, and the shop's
+ * product feed can replace any title, price, link or picture without a deploy.
+ */
+
+const byId = (id: string) => CROWN_KEEPERS_ITEMS.find((item) => item.id === id)!;
+
+describe("the fixed shelf", () => {
+  it("has the five live products in the founder's order, the mug last", () => {
+    expect(CROWN_KEEPERS_ITEMS.map((item) => item.id)).toEqual([
+      "hardcover-journal",
+      "graphic-tee",
+      "vinyl-sticker-sheet",
+      "snapback-hat",
+      "coffee-mug",
+    ]);
+  });
+
+  it("opens each card's own product, not a neighbour's", () => {
+    // The four links were one place out of step on 2026-12-13, so each pair is pinned to the shop's own page.
+    expect(byId("hardcover-journal").href).toBe(productUrl("36021283"));
+    expect(byId("graphic-tee").href).toBe(productUrl("36021266"));
+    expect(byId("vinyl-sticker-sheet").href).toBe(productUrl("36021252"));
+    expect(byId("snapback-hat").href).toBe(productUrl("36021244"));
+    expect(byId("coffee-mug").href).toBe(productUrl("36054268"));
+  });
+
+  it("shows each product's price and only its own mockup", () => {
+    expect(CROWN_KEEPERS_ITEMS.map((item) => item.price)).toEqual(["$19.99", "$53.55", "$4.99", "$60.00", "$17.99"]);
+    expect(byId("graphic-tee").image).toContain("/114271/107995/");
+    expect(byId("graphic-tee").image).not.toContain("/114267/");
+    expect(byId("coffee-mug").image).toContain("coffee-mug");
+    expect(byId("vinyl-sticker-sheet").image).toContain("sticker-sheet");
+    expect(byId("snapback-hat").image).toContain("snapback-hat");
+    expect(byId("hardcover-journal").image).toContain("journal");
+  });
+});
+
+describe("a price as the shop writes it", () => {
+  it("adds the dollar sign and two decimals, and leaves words alone", () => {
+    expect(priceText("17.99")).toBe("$17.99");
+    expect(priceText(24)).toBe("$24.00");
+    expect(priceText("$4.9")).toBe("$4.90");
+    expect(priceText("See the shop")).toBe("See the shop");
+    expect(priceText("")).toBe("");
+  });
+});
+
+describe("the shop's product feed", () => {
+  it("reads a JSON product list with the feed's own field names", () => {
+    const items = parseFeedText(
+      JSON.stringify({
+        data: [
+          {
+            id: "abc123",
+            title: "New Drop Tee",
+            price: "34.50",
+            // eslint-disable-next-line @typescript-eslint/naming-convention
+            image_url: "https://images-api.printify.com/mockup/new-tee.jpg",
+            url: "https://shop.test/product/abc123",
+          },
+        ],
+      }),
+    );
+    expect(items).toEqual([
+      {
+        id: "abc123",
+        title: "New Drop Tee",
+        price: "$34.50",
+        href: "https://shop.test/product/abc123",
+        image: "https://images-api.printify.com/mockup/new-tee.jpg",
+      },
+    ]);
+  });
+
+  it("reads a CSV file, with a quoted comma and a doubled quote kept whole", () => {
+    const items = parseFeedText(
+      ['Title,Price,Image URL,Product URL', '"Mug, 11oz",17.99,https://img.test/mug.jpg,"https://shop.test/product/77"'].join("\n"),
+    );
+    expect(items).toHaveLength(1);
+    expect(items[0]?.title).toBe("Mug, 11oz");
+    expect(items[0]?.price).toBe("$17.99");
+    expect(items[0]?.href).toBe("https://shop.test/product/77");
+  });
+
+  it("opens a product page when the feed gives an id and no link, and skips a row with no name and no picture", () => {
+    const item = feedItem({ product_id: "36054268", title: "Coffee Mug" });
+    expect(item?.href).toBe(productUrl("36054268"));
+    expect(feedItem({ price: "9.99" })).toBeNull();
+    expect(feedItem("junk")).toBeNull();
+  });
+
+  it("shows a range when the products differ in price, and hides a product taken off sale", () => {
+    const range = feedItem({ title: "Tee", lowest_price: "20", highest_price: "25", image: "https://img.test/t.jpg" });
+    expect(range?.price).toBe("From $20.00 – $25.00");
+    expect(feedItem({ title: "Gone", is_for_sale: "false", image: "https://img.test/g.jpg" })).toBeNull();
+  });
+
+  it("prints no product for an empty or broken answer, so the fixed shelf stays", () => {
+    expect(parseFeedText("")).toEqual([]);
+    expect(parseFeedText("{not json")).toEqual([]);
+    expect(parseFeedText(JSON.stringify({ data: [] }))).toEqual([]);
+  });
+
+  it("keeps one card for a product listed twice", () => {
+    const items = parseFeedText(
+      JSON.stringify([
+        { id: "1", title: "Tee", image: "https://img.test/a.jpg" },
+        { id: "1", title: "Tee again", image: "https://img.test/b.jpg" },
+      ]),
+    );
+    expect(items).toHaveLength(1);
+    expect(items[0]?.title).toBe("Tee");
+  });
+});
+
+describe("the feed joins the shelf", () => {
+  it("lets the feed's price, picture and title win on the same product, and holds its place", () => {
+    const feed = parseFeedText(
+      JSON.stringify([
+        { id: "36021283", title: "Graffiti Journal", price: "21.00", image: "https://img.test/j2.jpg" },
+      ]),
+    );
+    const merged = mergeShelf(CROWN_KEEPERS_ITEMS, feed);
+    expect(merged[0]?.id).toBe("hardcover-journal");
+    expect(merged[0]?.title).toBe("Graffiti Journal");
+    expect(merged[0]?.price).toBe("$21.00");
+    expect(merged[0]?.image).toBe("https://img.test/j2.jpg");
+    // The other four keep their own pictures, so one feed row never changes a neighbour.
+    expect(merged[1]).toEqual(byId("graphic-tee"));
+  });
+
+  it("matches a feed row by its product link when the id differs", () => {
+    const feed = [{ ...byId("coffee-mug"), id: "mug-feed", price: "$18.50" }];
+    const merged = mergeShelf(CROWN_KEEPERS_ITEMS, feed);
+    const mug = merged.find((item) => item.id === "coffee-mug")!;
+    expect(mug.price).toBe("$18.50");
+    expect(merged.filter((item) => item.href === productUrl("36054268"))).toHaveLength(1);
+  });
+
+  it("adds a new product after the five, and nothing when the feed is empty", () => {
+    const added = mergeShelf(CROWN_KEEPERS_ITEMS, [
+      { id: "new-beanie", title: "Beanie", price: "$22.00", href: "https://shop.test/product/9", image: "https://img.test/b.jpg" },
+    ]);
+    expect(added.map((item) => item.id)).toEqual([...CROWN_KEEPERS_ITEMS.map((item) => item.id), "new-beanie"]);
+    expect(mergeShelf(CROWN_KEEPERS_ITEMS, [])).toEqual(CROWN_KEEPERS_ITEMS);
+  });
+
+  it("names a new product's card from its title, so the card is stable", () => {
+    expect(productSlug("Crown Keepers Mug — We Keep the Crown")).toBe("crown-keepers-mug-we-keep-the-crown");
+  });
+});
