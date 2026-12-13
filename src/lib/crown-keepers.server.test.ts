@@ -89,41 +89,93 @@ function printify(body: Record<string, unknown>) {
 
 const product = (id: string, title: string, visible = true) => ({ id, title, visible, images: [{ src: `https://img.test/${id}.jpg` }] });
 
+/**
+ * The shop's own page, as it travels: each product's block writes one backslash before its quotes, and carries its own
+ * page path, the price it shows and its first mockup. The site reads the price and the card from here.
+ */
+function shopPage(products: { id: string; title: string; link: string; price: number }[]) {
+  // These blocks are written as the shop writes them: a backslash before each quote, `\/` for a slash, `\\u0026` for `&`.
+  const escape = String.fromCharCode(92);
+  const q = `${escape}"`;
+  const blocks = products.map((p) =>
+    [
+      `${q}id${q}:${p.id}`,
+      `${q}title${q}:${q}${p.title}${q}`,
+      `${q}image${q}:${q}https:${escape}/${escape}/images-api.printify.com${escape}/mockup${escape}/${p.id}${escape}/1${escape}/2${escape}/x.jpg?camera_label${escape}u003dfront${escape}${escape}u0026revision${escape}u003d1${q}`,
+      `${q}defaultVariant${q}:{${q}retailPrice${q}:${p.price}}`,
+      `${q}path${q}:${q}${escape}/product${escape}/${p.link}${q}`,
+    ].join(","),
+  );
+  // The page opens each product's block with `{`; the site reads a product from its own `id` to the next one's.
+  return () => new Response(`<html>${blocks.map((b) => `{${b}}`).join(",")}</html>`, { status: 200 });
+}
+
+function withPages(api: typeof fetch, pages: (url: string | URL) => Response): typeof fetch {
+  return vi.fn(async (url: string | URL) => (String(url).startsWith("https://merch.camethroughaudio.com")
+    ? pages(url)
+    : api(url))) as unknown as typeof fetch;
+}
+
 describe("reading the shop through the Printify token", () => {
   it("keeps the token off the page, and reads only the storefront shop", async () => {
     process.env["PRINTIFY_PRODUCT_FEED"] = "  eyJtoken  ";
     expect(feedToken()).toBe("eyJtoken");
-    expect(feedUrl()).toBeNull();
-    // A pasted link is read as a link; the token path is not taken.
+    // The founder's saved line wraps the key in quotes, and the quotes are not part of it.
+    process.env["PRINTIFY_PRODUCT_FEED"] = "'eyJtoken'";
+    expect(feedToken()).toBe("eyJtoken");
+    // A pasted link is read as a link, quoted or not; the token path is not taken.
     process.env["PRINTIFY_PRODUCT_FEED"] = "https://shop.test/feed.json";
+    expect(feedUrl()).toBe("https://shop.test/feed.json");
+    expect(feedToken()).toBeNull();
+    process.env["PRINTIFY_PRODUCT_FEED"] = '"https://shop.test/feed.json"';
+    expect(feedUrl()).toBe("https://shop.test/feed.json");
     expect(feedToken()).toBeNull();
     expect(shopFromList(SHOPS)?.id).toBe(3);
     expect(shopFromList([{ id: 2, sales_channel: "tiktok" }])).toBeNull();
   });
 
-  it("reads every product of the storefront across its pages and skips a hidden one", async () => {
+  it("reads every product of the storefront across its pages, and takes price and picture from the shop's own page", async () => {
     process.env["PRINTIFY_PRODUCT_FEED"] = `eyJshop-${Date.now()}`;
-    const shop = printify({
-      "/shops/3/products.json?limit=50&page=1": {
-        last_page: 2,
-        data: [product("mug", "Coffee Mug"), product("hidden", "Hidden", false)],
-      },
-      "/shops/3/products.json?limit=50&page=2": { last_page: 2, data: [product("6b1dc7871ce7b0e3020d44bd", "Crown Keepers Youth T-Shirt")] },
-    });
+    const shop = withPages(
+      printify({
+        "/shops/3/products.json?limit=50&page=1": {
+          last_page: 2,
+          data: [product("36054268", "Coffee Mug — Gold"), product("hidden", "Hidden", false)],
+        },
+        "/shops/3/products.json?limit=50&page=2": { last_page: 2, data: [product("36021266", "Crown Keepers Youth T-Shirt")] },
+      }),
+      shopPage([
+        { id: "36054268", title: "Coffee Mug — Gold", link: "36054268/coffee-mug", price: 1399 },
+        { id: "36021266", title: "Crown Keepers Youth T-Shirt", link: "36021266/crown-keepers-youth-t-shirt", price: 4200 },
+      ]),
+    );
     const feed = await currentFeed(shop);
     expect(feed?.items.map((item) => item.title)).toEqual(["Coffee Mug", "Crown Keepers Youth T-Shirt"]);
-    expect(feed?.items[0]?.image).toBe("https://img.test/mug.jpg");
+    // The price is the one the shop shows, not the one Printify's API lists.
+    expect(feed?.items.map((item) => item.price)).toEqual(["$13.99", "$42.00"]);
+    expect(feed?.items[0]?.image).toBe("https://images-api.printify.com/mockup/36054268/1/2/x.jpg?camera_label=front");
+    expect(feed?.items[0]?.href).toBe("https://merch.camethroughaudio.com/product/36054268/coffee-mug");
+  });
+
+  it("keeps the fixed shelf when the shop's own page cannot be read", async () => {
+    process.env["PRINTIFY_PRODUCT_FEED"] = `eyJhalf-${Date.now()}`;
+    const shop = withPages(
+      printify({ "/shops/3/products.json?limit=50&page=1": { last_page: 1, data: [product("mug", "Coffee Mug")] } }),
+      () => new Response("gone", { status: 500 }),
+    );
+    expect(await currentFeed(shop)).toBeNull();
   });
 
   it("keeps a card's own place when the shop's product carries the same name", () => {
-    // The shop sells a mug on /product/36054268 that Printify calls a long "Crown Keepers" coffee mug, and the card is the
-    // mug's, so its picture and the card's link are one card.
+    // The shop's card for the mug carries /product/36054268?productId=6b1de…, and the shelf's mug is that product, so the
+    // shop's price and picture land on the mug's card instead of a second mug beside it.
     const shop = parseFeedText(
       JSON.stringify([{ title: '"Crown Keepers" Coffee Mug "We Keep the Crown"', image: "https://img.test/mug.jpg", url: "https://merch.camethroughaudio.com/product/6b1de049279149d5bf0bbc22" }]),
     );
     const merged = mergeShelf(CROWN_KEEPERS_ITEMS, shop);
     expect(merged.filter((item) => item.image === "https://img.test/mug.jpg")).toHaveLength(1);
     expect(merged.find((item) => item.image === "https://img.test/mug.jpg")?.href).toContain("/product/6b1de049279149d5bf0bbc22");
+    expect(merged.filter((item) => item.id === "coffee-mug")).toHaveLength(1);
     expect(CROWN_KEEPERS_ITEMS.map((item) => item.id)).toContain("coffee-mug");
   });
 

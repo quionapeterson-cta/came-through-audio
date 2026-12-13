@@ -4,12 +4,17 @@ import {
   feedItem,
   mergeShelf,
   parseFeedText,
+  cardMockup,
+  pageMockups,
   priceText,
   productNumber,
   productSlug,
   productUrl,
+  shopText,
   shopTitle,
+  variantPrice,
 } from "./crown-keepers";
+import { shopCards } from "./shop-cards";
 
 /**
  * The Crown Keepers shelf (founder, 2026-12-13): every card opens its own product, the mug is there, and the shop's
@@ -39,7 +44,8 @@ describe("the fixed shelf", () => {
   });
 
   it("shows each product's price and only its own mockup", () => {
-    expect(CROWN_KEEPERS_ITEMS.map((item) => item.price)).toEqual(["$17.99", "$19.99", "$53.55", "$4.99", "$60.00"]);
+    // The prices the shop's own pages showed on 2026-12-13, not Printify's API range.
+    expect(CROWN_KEEPERS_ITEMS.map((item) => item.price)).toEqual(["$13.99", "$16.99", "$42.00", "$4.99", "$40.00"]);
     expect(byId("graphic-tee").image).toContain("/114271/107995/");
     expect(byId("graphic-tee").image).not.toContain("/114267/");
     expect(byId("coffee-mug").image).toContain("coffee-mug");
@@ -179,5 +185,49 @@ describe("the feed joins the shelf", () => {
     expect(shopTitle("Graffiti Crown Keepers Hardcover Journal — Bold Urban Street Art Notebook")).toBe("Graffiti Crown Keepers Hardcover Journal");
     expect(shopTitle("Crown Keepers Youth T-Shirt")).toBe("Crown Keepers Youth T-Shirt");
     expect(shopTitle(' “Crown Keepers”  Coffee Mug ')).toBe('“Crown Keepers”  Coffee Mug');
+    // A dash with no spaces around it separates the name just the same.
+    expect(shopTitle("Snapback Hat—“Crown Keepers” Embroidered Cap")).toBe("Snapback Hat");
+  });
+});
+
+describe("a product's own page on the shop", () => {
+  const ID = "6b1de049279149d5bf0bbc22";
+  const PAGE = [
+    '<h1>&quot;Crown Keepers&quot; Handwritten Font Gold Minimalist Coffee Mug</h1>',
+    '<span class="text-2xl font-bold" data-testid="variantPrice">$13.99</span>',
+    `<a href="/product/36054268?productId=${ID}"><img src="https://images-api.printify.com/mockup/${ID}/33719/6400/mug.jpg?camera_label=front&amp;revision=1797167084870&amp;s=400"/></a>`,
+    `<img src="https://images-api.printify.com/mockup/${ID}/33719/6402/mug.jpg?camera_label=left&amp;s=400"/>`,
+  ].join("");
+
+  it("reads the price the shop shows and the mockup its card opens on", () => {
+    expect(variantPrice(PAGE)).toBe("$13.99");
+    // The first picture is the card's, never whichever one Printify lists first.
+    expect(cardMockup(PAGE)).toBe(`https://images-api.printify.com/mockup/${ID}/33719/6400/mug.jpg?camera_label=front`);
+    // The page's cache number and width hint are dropped, so one mockup is one address.
+    expect(pageMockups(PAGE)).toHaveLength(2);
+    expect(pageMockups(PAGE)[0]).not.toContain("revision=");
+    expect(variantPrice("<p>No price here</p>")).toBe("");
+    expect(cardMockup("<p>No picture here</p>")).toBe("");
+  });
+
+  it("reads each product the shop lists with its own page, price and card picture", () => {
+    // The shop serves its whole catalogue inside one page, and each product carries these four facts.
+    // The shop's page as it travels: two backslashes before its first product's quotes, then one.
+    const CARD = '\\\\"id\\\\":36021266,\\\\"title\\\\":\\\\"Crown Keepers Youth T-Shirt\\\\",\\\\"variants\\\\":[],\\\\"image\\\\":\\\\"https:\\\\/\\\\/images-api.printify.com\\\\/mockup\\\\/6b1dc7871ce7b0e3020d44bd\\\\/114271\\\\/107995\\\\/youth.jpg?camera_label\\\\u003dfront\\\\\\\\u0026revision\\\\u003d1\\\\",\\\\"defaultVariant\\\\":{\\\\"retailPrice\\\\":4200},\\\\"path\\\\":\\\\"\\\\/product\\\\/36021266\\\\/crown-keepers-youth-t-shirt\\\\"}';
+    // The shop writes this name's own quotes without a backslash, so the name runs to the last quote before `,"`.
+    const MUG = '{"id":36054268,"title":""Crown Keepers" Handwritten Font Gold Minimalist Coffee Mug "We Keep the Crown"","image":"https://images-api.printify.com/mockup/6b1de049279149d5bf0bbc22/33719/6400/mug.jpg?camera_label\u003dfront&revision=2","defaultVariant":{"retailPrice":1399},"path":"/product/36054268/crown-keepers-handwritten-font-gold-minimalist-coffee-mug"}';
+    const cards = shopCards(`${CARD}${MUG}`);
+    expect(cards.map((c) => c.id)).toEqual(["36021266", "36054268"]);
+    expect(cards[0]).toMatchObject({ title: "Crown Keepers Youth T-Shirt", price: 4200, path: "/product/36021266/crown-keepers-youth-t-shirt" });
+    // The picture is the product's own, on the front, without the page's cache number.
+    expect(cards[0]?.image).toBe("https://images-api.printify.com/mockup/6b1dc7871ce7b0e3020d44bd/114271/107995/youth.jpg?camera_label=front");
+    // Each product keeps its own price and picture, even with a name full of quotes.
+    expect(cards[1]?.price).toBe(1399);
+    expect(cards[1]?.title).toBe('"Crown Keepers" Handwritten Font Gold Minimalist Coffee Mug "We Keep the Crown"');
+    expect(shopCards("<p>No products here</p>")).toEqual([]);
+  });
+
+  it("reads an HTML entity as the letter it stands for", () => {
+    expect(shopText("&quot;Crown Keepers&quot;&#x27; &amp; more")).toBe('"Crown Keepers"\' & more');
   });
 });

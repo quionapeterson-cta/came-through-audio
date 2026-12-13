@@ -1,6 +1,15 @@
 import { createServerFn } from "@tanstack/react-start";
 
-import { CROWN_KEEPERS_ITEMS, mergeShelf, parseFeedText, productUrl, type CrownKeepersItem } from "./crown-keepers";
+import {
+  CROWN_KEEPERS_ITEMS,
+  SHOP_URL,
+  mergeShelf,
+  parseFeedText,
+  priceText,
+  shopTitle,
+  type CrownKeepersItem,
+} from "./crown-keepers";
+import { shopCards } from "./shop-cards";
 
 /**
  * The Crown Keepers shop's products, read from the print-on-demand shop itself (founder, 2026-12-13): the founder saves
@@ -11,9 +20,14 @@ import { CROWN_KEEPERS_ITEMS, mergeShelf, parseFeedText, productUrl, type CrownK
  * empties the shop: no token, a refused read or a shop with no products all leave the fixed shelf in place. The answer is
  * cached for two hours in the server's own memory, so a busy page asks the shop once.
  *
- * Printify's id for a product is not the id the live shop shows in its own product link (`/product/36021283`), so a
- * product is matched to a card by its title: one that names a card the site lists updates that card, and a product the
- * site does not list is left off rather than drawn with a link the shop does not answer.
+ * The Came Through Audio shop alone is read (founder, 2026-12-13). The same token also reads a TikTok shop; the sales
+ * channel is what keeps a product of another shop off this site.
+ *
+ * Printify's id for a product is not the id the shop shows in its own product link (`/product/36021283`), and its first
+ * image is not always the face the shop puts on the card. So one call lists the shop's products and their own page
+ * numbers, and each product's page on merch.camethroughaudio.com is read for what the shop itself shows: the name, the
+ * price beside it and the first picture. A link or a price found only in the shop's API is never drawn, so the site never
+ * promises a price the shop does not take.
  */
 
 /** How long a read of the shop counts (founder, 2026-12-13: check the shop every two hours). */
@@ -29,8 +43,14 @@ export const PRINTIFY_API = "https://api.printify.com/v1";
  */
 export const PRINTIFY_CHANNEL = "storefront";
 
+/** The shop's own pages, where each product's number and the price it shows live. */
+export { SHOP_URL };
+
 /** Printify lists 50 products a page at most; three pages cover a merch line of this size. */
 const MAX_PAGES = 3;
+
+/** Every product's page is read at once, a few at a time, so a big drop does not open fifty connections. */
+const PAGE_WORKERS = 6;
 
 type Cache = { feed: { items: CrownKeepersItem[]; url: string } | null; at: number };
 
@@ -40,9 +60,18 @@ const inFlight = new Map<string, Promise<{ items: CrownKeepersItem[]; url: strin
 
 type Shop = { id: number; title?: string; sales_channel?: string };
 
+/**
+ * The value the founder saved, without the quotes a `.env` file wraps a key in (she saved `'eyJ0e…'`). The saved file is
+ * never changed; the quotes are dropped here, because a Bearer token carrying them is refused with a 401.
+ */
+function savedValue(): string {
+  const raw = process.env["PRINTIFY_PRODUCT_FEED"] ?? "";
+  return raw.trim().replace(/^(['"])([\s\S]*)\1$/, "$2").trim();
+}
+
 /** The token, or null when the founder has not saved one yet. A pasted link is not a token. */
 export function feedToken(): string | null {
-  const token = (process.env["PRINTIFY_PRODUCT_FEED"] ?? "").trim();
+  const token = savedValue();
   return token && !/^https?:\/\//i.test(token) ? token : null;
 }
 
@@ -51,7 +80,7 @@ export function feedToken(): string | null {
  * is. The Printify token is not a link, so `feedToken()` takes that path instead.
  */
 export function feedUrl(): string | null {
-  const url = (process.env["PRINTIFY_PRODUCT_FEED"] ?? "").trim();
+  const url = savedValue();
   return /^https?:\/\//i.test(url) ? url : null;
 }
 
@@ -69,39 +98,65 @@ export function shopFromList(shops: unknown): Shop | null {
 }
 
 /**
- * The shop's products as cards. Each one takes its id from its title, so it joins the card with that name; a hidden
- * product is skipped and a product the site does not list (no card with its name) is left off, because the site cannot
- * know the shop's product number for it.
+ * The shop's listed products, before their own pages are read: each one keeps its Printify id and its name, which is
+ * enough to open its page on the shop.
  */
-export function productsFromPage(page: unknown): CrownKeepersItem[] {
+export function productsFromPage(page: unknown): { id: string; title: string }[] {
   const rows = page && typeof page === "object" ? ((page as { data?: unknown[] }).data ?? []) : [];
-  const items: CrownKeepersItem[] = [];
+  const listed: { id: string; title: string }[] = [];
   for (const row of rows) {
     if (!row || typeof row !== "object") continue;
-    const product = row as { id?: unknown; title?: unknown; visible?: unknown; images?: { src?: unknown }[] };
-    if (product.visible === false) continue;
+    const product = row as { id?: unknown; title?: unknown; visible?: unknown };
+    if (product.visible === false || typeof product.id !== "string") continue;
+    listed.push({ id: product.id, title: typeof product.title === "string" ? product.title : "" });
+  }
+  return listed;
+}
+
+async function get(fetcher: typeof fetch, url: string, token: string | null): Promise<unknown> {
+  const res = await fetcher(url, {
+    headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), accept: "application/json" },
+    signal: AbortSignal.timeout(12_000),
+  });
+  if (!res.ok) throw new Error(`${url.replace(/\?.*$/, "")} answered ${res.status}`);
+  return res.json();
+}
+
+async function getPage(fetcher: typeof fetch, url: string): Promise<string> {
+  const res = await fetcher(url, {
+    headers: { accept: "text/html" },
+    signal: AbortSignal.timeout(12_000),
+  });
+  if (!res.ok) throw new Error(`${url} answered ${res.status}`);
+  return res.text();
+}
+
+/**
+ * The shop's own first page, which serves its whole catalogue: each product's name, page path, price and first mockup.
+ * That one page is the whole read, so no product's own page is asked for by hand, and the price is the one the shop
+ * shows rather than a range from Printify's API.
+ */
+async function readShopPages(fetcher: typeof fetch): Promise<CrownKeepersItem[]> {
+  const cards = shopCards(await getPage(fetcher, SHOP_URL));
+  return cards.map((card) => {
     const item = parseFeedText(
       JSON.stringify([
         {
-          title: product.title,
-          // The first mockup the owner put on the product, so the card shows the face she chose.
-          image: product.images?.[0]?.src,
-          url: product.id ? productUrl(String(product.id)) : "",
+          title: shopTitle(card.title || cardTitle(card.path)),
+          price: priceText(card.price / 100),
+          image: card.image,
+          url: `${SHOP_URL}${card.path}`,
         },
       ]),
     )[0];
-    if (item) items.push(item);
-  }
-  return items;
+    return item ? { ...item, id: card.id } : null;
+  }).filter((item): item is CrownKeepersItem => Boolean(item));
 }
 
-async function get(fetcher: typeof fetch, url: string, token: string): Promise<unknown> {
-  const res = await fetcher(url, {
-    headers: { authorization: `Bearer ${token}`, accept: "application/json" },
-    signal: AbortSignal.timeout(12_000),
-  });
-  if (!res.ok) throw new Error(`Printify answered ${res.status} for ${url.replace(/\?.*$/, "")}`);
-  return res.json();
+/** The name in a product's page path, when the shop's own list gives it none (`…/crown-keepers-youth-t-shirt`). */
+function cardTitle(path: string): string {
+  const slug = path.split("/").filter(Boolean).at(-1) ?? "";
+  return slug ? slug.replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()) : "Crown Keepers";
 }
 
 async function readFeedUrl(url: string, fetcher: typeof fetch): Promise<{ items: CrownKeepersItem[]; url: string } | null> {
@@ -126,7 +181,7 @@ async function readFeedUrl(url: string, fetcher: typeof fetch): Promise<{ items:
   }
 }
 
-/** The shop's every product through the Printify API, or null when it cannot be read in full. */
+/** The shop's every product through the Printify API and its own pages, or null when it cannot be read in full. */
 async function readPrintify(token: string, fetcher: typeof fetch) {
   try {
     const shop = shopFromList(await get(fetcher, `${PRINTIFY_API}/shops.json`, token));
@@ -134,14 +189,14 @@ async function readPrintify(token: string, fetcher: typeof fetch) {
       console.error(`Crown Keepers feed: the token reads no "${PRINTIFY_CHANNEL}" shop; the fixed shelf stays.`);
       return null;
     }
-    const items: CrownKeepersItem[] = [];
+    const rows: { id: string; title: string }[] = [];
     let complete = false;
     for (let page = 1; page <= MAX_PAGES && !complete; page += 1) {
       const body = (await get(fetcher, `${PRINTIFY_API}/shops/${shop.id}/products.json?limit=50&page=${page}`, token)) as {
         last_page?: unknown;
         next_page_url?: unknown;
       };
-      items.push(...productsFromPage(body));
+      rows.push(...productsFromPage(body));
       // Printify says which page is the last one; without it, the read ends when there is no next page.
       complete = typeof body?.last_page === "number" ? page >= body.last_page : !body?.next_page_url;
     }
@@ -150,8 +205,14 @@ async function readPrintify(token: string, fetcher: typeof fetch) {
       console.error("Crown Keepers feed: the shop lists more products than three pages; the fixed shelf stays.");
       return null;
     }
-    if (!items.length) {
+    if (!rows.length) {
       console.error("Crown Keepers feed: the shop has no products; the fixed shelf stays.");
+      return null;
+    }
+    // The shop's own page draws every product with its price and card, so that is what the site shows.
+    const items = await readShopPages(fetcher);
+    if (!items.length) {
+      console.error("Crown Keepers feed: the shop's page holds no product; the fixed shelf stays.");
       return null;
     }
     return { items, url: `${PRINTIFY_API}/shops/${shop.id}` };
@@ -202,3 +263,4 @@ export const getMerchShelf = createServerFn({ method: "GET" }).handler(
     return { items: merged, live: Boolean(feed), url: feed?.url ?? null, unlisted };
   },
 );
+
