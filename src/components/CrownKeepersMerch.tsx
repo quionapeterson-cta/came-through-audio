@@ -101,6 +101,7 @@ function MerchGrid({
   return (
     <div className="space-y-4">
       <section
+        data-merch-start
         aria-label={`${CROWN_KEEPERS_NAME} official merch`}
         className="relative overflow-hidden rounded-2xl border border-[#004AAD]/60 bg-[#0B0B0B] p-5 text-center shadow-[0_0_28px_rgba(0,74,173,0.28)] sm:p-7"
       >
@@ -126,6 +127,19 @@ function MerchGrid({
           {/* The banner starts the products below it; it never leaves for the shop (founder, 2026-12-13). */}
           <a
             href="#merch-grid"
+            onClick={() => {
+              // The browser parks the grid under the two bars that stay on screen; this lands it just below them instead
+              // (founder, 2026-12-13). The landing waits until the frame after the browser's own jump, so that jump is the
+              // last word on the page's scroll and the grid stays where it was put.
+              const grid = document.getElementById("merch-grid");
+              if (!grid) return;
+              // The bars are the lowest edges that cover the top of the page; the product grid's own tall box is no bar.
+              const covered = [".cta-launch-banner", "main > div > .sticky"]
+                .map((selector) => document.querySelector<HTMLElement>(selector)?.getBoundingClientRect().bottom ?? 0)
+                .reduce((lowest, bottom) => Math.max(lowest, bottom), 0);
+              const top = Math.max(0, grid.getBoundingClientRect().top + window.scrollY - covered - 12);
+              window.requestAnimationFrame(() => window.requestAnimationFrame(() => window.scrollTo({ top })));
+            }}
             className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[#004AAD] px-6 text-sm font-black text-white ring-1 ring-[#4D8CFF]/45 shadow-[0_0_18px_rgba(77,140,255,0.28)] transition hover:bg-[#004AAD]/90 hover:ring-[#FFD700]/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FFD700]"
           >
             <Crown className="h-4 w-4 text-[#FFD700]" aria-hidden />
@@ -134,7 +148,7 @@ function MerchGrid({
         </div>
       </section>
 
-      <div id="merch-grid" className="flex scroll-mt-24 flex-wrap items-center justify-between gap-2">
+      <div id="merch-grid" className="flex flex-wrap items-center justify-between gap-2">
         {/* One row of pills, in the grid's own order; a group with no product draws no pill. */}
         <div className="-mx-1 flex w-full flex-nowrap items-center gap-1.5 overflow-x-auto px-1 pb-1 sm:w-auto sm:flex-wrap sm:overflow-visible">
           {[{ value: "all" as const, label: "All", count: items.length }, ...groups].map((group) => {
