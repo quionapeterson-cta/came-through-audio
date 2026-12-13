@@ -150,6 +150,28 @@ function withPages(api: typeof fetch, pages: (url: string | URL) => Response): t
   }) as unknown as typeof fetch;
 }
 
+/**
+ * A product page with two colours, written as the shop writes them: the whole product as JSON, with an escape before
+ * every quote and slash. Each variant carries its colour as its first option and its own pictures.
+ */
+function groupedPage() {
+  const picture = (colour: string, camera: string) => `https://images-api.printify.com/mockup/6b1dc7871ce7b0e3020d44bd/${colour}/98424/x.jpg?camera_label=${camera}`;
+  const product = {
+    title: "Crown Keepers Youth T-Shirt",
+    options: [{ type: "color", items: [{ externalId: "17", label: "Black" }, { externalId: "18", label: "Royal" }] }],
+    variants: [
+      { id: 1, options: [17, 1], mockups: [{ url: `${picture("black", "front")}&revision=1` }, { url: picture("black", "back") }] },
+      { id: 2, options: [18, 1], mockups: [{ url: `${picture("royal", "folded")}&revision=1` }, { url: picture("royal", "back") }] },
+    ],
+  };
+  const json = JSON.stringify(product).replace(/"/g, String.fromCharCode(92) + '"').replace(/\//g, String.fromCharCode(92) + "/");
+  // The page's own swatches, so its colours are read as the site reads them.
+  const escape = String.fromCharCode(92);
+  const q = `${escape}"`;
+  const swatch = (name: string, hex: string) => `<button style=${q}background-color:${hex}${q} title=${q}${name}${q} aria-label=${q}Select ${name}${q}></button>`;
+  return new Response(`<html>${swatch("Black", "#000000")}${swatch("Royal", "#084f97")}<script>{"page":${json}}</script></html>`, { status: 200 });
+}
+
 /** A product page with two colour swatches, written as the shop writes them. */
 /**
  * A product page as the shop writes it: two swatches, and the variants of each colour with its own pictures. The page
@@ -172,6 +194,27 @@ function swatchPage() {
     { status: 200 },
   );
 }
+
+describe("a product's pictures by colour", () => {
+  it("gives each colour its own pictures, so its thumbnails are that colour's only", async () => {
+    process.env["PRINTIFY_PRODUCT_FEED"] = `eyJgroups-${Date.now()}`;
+    const shop = withPages(
+      printify({ "/shops/3/products.json?limit=50&page=1": { last_page: 1, data: [product("tee", "Tee", true, [2000], "36021266")] } }),
+      () => groupedPage(),
+    );
+    const item = (await currentFeed(shop))?.items[0];
+    expect(item?.colors?.map((c) => c.name)).toEqual(["Black", "Royal"]);
+    // Each colour's first picture is its card picture, and the angles behind it are its own, one width and no cache number.
+    const royal = item?.colors?.find((c) => c.name === "Royal")?.images ?? [];
+    expect(royal).toHaveLength(2);
+    expect(royal.every((url) => url.includes("/royal/") && url.endsWith("&s=400"))).toBe(true);
+    expect(royal.some((url) => url.includes("camera_label=front") || url.includes("camera_label=folded"))).toBe(true);
+    const black = item?.colors?.find((c) => c.name === "Black")?.images ?? [];
+    expect(black.every((url) => url.includes("/black/"))).toBe(true);
+    // The two colours never share a picture.
+    expect(royal.some((url) => black.includes(url))).toBe(false);
+  });
+});
 
 describe("reading the shop through the Printify token", () => {
   it("keeps the token off the page, and reads only the storefront shop", async () => {

@@ -31,6 +31,14 @@ export type CrownKeepersItem = {
   kind?: "journal" | "shirt" | "sticker" | "hat" | "mug";
   /** The colours the shop offers now, in its own order; empty when the product has no colour choice. */
   colors?: MerchColor[];
+  /** The sizes the shop lists, when they can be read; empty when they cannot. */
+  sizes?: string[];
+  /** The product's own words about itself, when the shop has them. */
+  description?: string;
+  /** Every picture of the product, its card picture first; empty when only the card picture is known. */
+  images?: string[];
+  /** How many thumbnails the quick view draws at most, one per angle, so a colour never overflows its row. */
+  thumbnails?: number;
   /** What the item is, from its own name, so the Merch grid can lead with clothing. */
   category?: MerchCategory;
 };
@@ -79,7 +87,13 @@ export function byCategory<T extends { title: string; category?: MerchCategory }
 }
 
 /** One colour a product offers: the shop's name for it, the swatch it draws, and the picture of that colour. */
-export type MerchColor = { name: string; hex: string; image?: string };
+export type MerchColor = {
+  name: string;
+  hex: string;
+  image?: string;
+  /** Every picture of this colour, its card picture first, kept for the quick view's own thumbnails. */
+  images?: string[];
+};
 
 /**
  * The order the shop shows (read from https://merch.camethroughaudio.com/product/… on 2026-12-13): a new product is
@@ -253,6 +267,14 @@ function cents(value: string): number {
   return Number.isFinite(n) ? Math.round(n * 100) : 0;
 }
 
+/**
+ * The fastest picture of one mockup: the same address at the same width, whichever width the shop's page asked for, so the
+ * card and its quick view never load the same picture twice.
+ */
+export function sizedMockup(url: string): string {
+  return /^https:\/\//.test(url) ? `${url.split("&")[0]}&s=400` : "";
+}
+
 /** The shop's own pages, where each product's number and the price it shows live. */
 export const SHOP_URL = "https://merch.camethroughaudio.com";
 
@@ -305,6 +327,168 @@ export function pageMockups(html: string): string[] {
   const urls = [...html.matchAll(/https:\/\/images-api\.printify\.com\/mockup\/[^"'\s<>]+/g)].map((m) => shopText(m[0]));
   return [...new Set(urls.map((u) => u.replace(/&revision=\d+/, "").replace(/&s=\d+/, "").replace(/&amp;/g, "&")))];
 }
+
+/**
+ * The product's pictures on the shop's page, in the shop's order, without the page's cache number and width hint, so one
+ * mockup is one address. Each picture is cut to one width, the one the card loads.
+ */
+export function pagePictures(html: string): string[] {
+  const urls = [...html.matchAll(/https:\/\/images-api\.printify\.com\/mockup\/[^"\\<\s]+/g)].map((m) =>
+    (m[0] as string)
+      .replace(/&amp;/g, "&")
+      .replace(/&revision=\d+/, "")
+      .replace(/&s=\d+/, ""),
+  );
+  return [...new Set(urls.map(sizedMockup).filter(Boolean))];
+}
+
+/**
+ * Each colour's own pictures on the shop's page, grouped by colour (founder, 2026-12-14). The page saves the product as
+ * JSON with an escape before every quote and slash, so the escapes are read off first, and the copy inside the page's own
+ * script is read in a second pass. The options list names each colour with its number; every variant lists its colour as
+ * its first option and the pictures behind it, so those are that colour's. The card picture comes first, then each angle
+ * once.
+ */
+export function colourPictures(html: string): Map<string, string[]> {
+  const groups = new Map<string, string[]>();
+  const data = productData(html);
+  if (!data) return groups;
+  const options = Array.isArray(data["options"]) ? (data["options"] as Record<string, unknown>[]) : [];
+  // Each colour's number, from the page's own colour choice.
+  const byNumber = new Map<string, string>();
+  for (const option of options) {
+    if (option?.["type"] !== "color" || !Array.isArray(option["items"])) continue;
+    for (const item of option["items"] as Record<string, unknown>[]) {
+      const label = typeof item?.["label"] === "string" ? item["label"] : "";
+      const number = item?.["externalId"] === undefined || item?.["externalId"] === null ? "" : String(item["externalId"]);
+      if (label && number) byNumber.set(number, label);
+    }
+  }
+  if (!byNumber.size) return groups;
+  const variants = Array.isArray(data["variants"]) ? (data["variants"] as Record<string, unknown>[]) : [];
+  for (const variant of variants) {
+    const choice = Array.isArray(variant?.["options"]) ? variant["options"] : [];
+    const name = byNumber.get(String(choice[0] ?? ""));
+    if (!name) continue;
+    const mockups = Array.isArray(variant?.["mockups"]) ? (variant["mockups"] as Record<string, unknown>[]) : [];
+    const urls = mockups
+      .map((mockup) => (typeof mockup?.["url"] === "string" ? (mockup["url"] as string) : ""))
+      .map((url) => sizedMockup(url.replace(/&amp;/g, "&").replace(/&revision=\d+/, "").replace(/&s=\d+/, "")))
+      .filter(Boolean);
+    const own = groups.get(name) ?? [];
+    for (const url of urls) if (!own.includes(url)) own.push(url);
+    if (own.length) groups.set(name, own);
+  }
+  return groups;
+}
+
+/**
+ * The product's own saved data from the shop's page: its choices and its variants. The product's object is the one that
+ * holds both, so every object that holds the variants is tried, the biggest first.
+ */
+function productData(html: string): Record<string, unknown> | null {
+  const sources = [html.split("\\").join("")];
+  // The page's own script keeps the product as a string, whose quotes are escaped once more.
+  sources.push(sources[0]?.split("\\").join("") ?? "");
+  for (const text of sources) {
+    const blocks: string[] = [];
+    // Every object that starts before the product's variants and runs past them is a candidate; the product's own is the
+    // biggest, because it holds the choices as well.
+    let at = text.indexOf('"variants"');
+    while (at >= 0) {
+      let open = text.lastIndexOf("{", at);
+      let tried = 0;
+      while (open >= 0 && tried < 400) {
+        const end = closingBrace(text, open);
+        if (end > at) blocks.push(text.slice(open, end + 1));
+        if (end > at) break;
+        open = text.lastIndexOf("{", open - 1);
+        tried += 1;
+      }
+      at = text.indexOf('"variants"', at + 10);
+    }
+    // The biggest object is tried first: the product's own comes before the smaller ones saved inside it.
+    blocks.sort((a, b) => b.length - a.length);
+    for (const block of blocks) {
+      const data = readBlock(block);
+      if (data) return data;
+    }
+  }
+  return null;
+}
+
+/**
+ * Where the object that opens at `open` closes: its nested braces and strings are read in order. -1 when it never
+ * closes.
+ */
+function closingBrace(text: string, open: number): number {
+  let depth = 0;
+  let quoted = false;
+  for (let i = open; i < text.length; i += 1) {
+    const c = text[i];
+    if (quoted) {
+      if (c === '"') quoted = false;
+      continue;
+    }
+    if (c === '"') quoted = true;
+    else if (c === "{") depth += 1;
+    else if (c === "}") {
+      depth -= 1;
+      if (depth === 0) return i;
+    }
+  }
+  return -1;
+}
+
+/** The product in one block of the page, read with its nested braces, and with one or two escapes taken off; else null. */
+function readBlock(block: string): Record<string, unknown> | null {
+  let body = "";
+  let depth = 0;
+  let quoted = false;
+  for (let i = 0; i < block.length; i += 1) {
+    const c = block[i];
+    body += c;
+    if (quoted) {
+      if (c === "\\") {
+        body += block[i + 1] ?? "";
+        i += 1;
+      } else if (c === '"') quoted = false;
+      continue;
+    }
+    if (c === '"') quoted = true;
+    else if (c === "{") depth += 1;
+    else if (c === "}") {
+      depth -= 1;
+      if (depth === 0) break;
+    }
+  }
+  try {
+    const data = JSON.parse(body) as Record<string, unknown>;
+    if (data && Array.isArray(data["variants"]) && Array.isArray(data["options"])) return data;
+  } catch {
+    // A half-read block is no product, so the next block is tried.
+  }
+  return null;
+}
+
+/**
+ * The sizes the shop lists, in the shop's own order (XS, S, M…), read from the page's own size choice. A colour is not a
+ * size; a product with no size choice, or with one size, has no sizes.
+ */
+export function pageSizes(html: string): string[] {
+  const names = [...html.matchAll(SELECT_BUTTON)].map((m) => shopText(m[1] as string).trim());
+  const sizes = SIZE_LABELS.filter((size) => names.includes(size));
+  return sizes.length > 1 ? sizes : [];
+}
+
+/**
+ * The shop's page names its colour and size choices with one `aria-label="Select …"` button each (the colour row
+ * carries a swatch, the size row the size).
+ */
+const SELECT_BUTTON = /aria-label="Select ([^"]+)"/g;
+
+/** The names a clothing size carries, in the order a size row reads. */
+const SIZE_LABELS = ["XXS", "XS", "S", "M", "L", "XL", "2XL", "3XL", "4XL", "5XL", "6XL", "XXL", "2T", "3T", "4T", "5T", "6T"];
 
 /**
  * The mockup the shop puts on a product's card: its first picture, which is the face the shop's own page opens on, not
@@ -416,8 +600,11 @@ export function parseFeedText(text: string): CrownKeepersItem[] {
 export function mergeItem(shelf: CrownKeepersItem[], item: CrownKeepersItem, known = findShelf(shelf, item)): CrownKeepersItem {
   const image = item.image || known?.image;
   const kind = item.kind || known?.kind;
-  // A colour list is the shop's current one, so a read that carries none (an older feed) never hides it.
+  // A colour list, a size list and the quick view's pictures are the shop's current ones, so a read that
+  // carries none (an older feed) never hides them.
   const colors = item.colors?.length ? item.colors : known?.colors;
+  const sizes = item.sizes?.length ? item.sizes : known?.sizes;
+  const images = item.images?.length ? item.images : known?.images;
   return {
     id: known?.id ?? item.id,
     title: item.title || known?.title || "Crown Keepers",
@@ -427,6 +614,9 @@ export function mergeItem(shelf: CrownKeepersItem[], item: CrownKeepersItem, kno
     ...(image ? { image } : {}),
     ...(kind ? { kind } : {}),
     ...(colors?.length ? { colors } : {}),
+    ...(sizes?.length ? { sizes } : {}),
+    ...(images?.length ? { images } : {}),
+    ...(item.description ? { description: item.description } : known?.description ? { description: known.description } : {}),
     category: item.category ?? known?.category ?? merchCategory(item.title || known?.title || ""),
   };
 }
