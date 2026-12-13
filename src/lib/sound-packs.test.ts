@@ -41,6 +41,15 @@ describe("the five Sound Packs", () => {
     expect(packsFromParam("late-night-soul,melodic-midwest").map((p) => p.id)).toEqual(["late-night-soul", "melodic-midwest"]);
   });
 
+  it("always names the pack's price and its Stripe key, so the wait is a missing price and not a broken button", () => {
+    for (const pack of SOUND_PACKS) {
+      expect(pack.priceCents === 2400 || pack.priceCents === 2900).toBe(true);
+      expect(packLookupKey(pack.id)).toMatch(/^sound_pack_[a-z0-9_]+$/);
+      expect(packLookupKey(pack.id)).not.toContain("-");
+    }
+    expect(SOUND_PACKS.every((pack) => pack.specs.trim() && pack.blurb.trim() && pack.demos.length === 4)).toBe(true);
+  });
+
   it("gives every pack its own cover picture", () => {
     for (const pack of SOUND_PACKS) {
       expect(existsSync(`public/sound-packs/${pack.id}.jpg`)).toBe(true);

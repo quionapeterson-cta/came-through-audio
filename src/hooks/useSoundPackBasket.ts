@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { basketStorageKey, basketPacks, basketTotal, parseBasket } from "@/lib/sound-packs";
 
@@ -10,15 +10,16 @@ import { basketStorageKey, basketPacks, basketTotal, parseBasket } from "@/lib/s
 export function useSoundPackBasket() {
   const { user } = useAuth();
   const key = basketStorageKey(user?.id);
-  const [ids, setIds] = useState<string[]>([]);
-
-  useEffect(() => {
-    setIds(parseBasket(window.localStorage.getItem(key)));
-  }, [key]);
+  // Every caller reads the stored basket, so the cards and the bar can never disagree about what is in the cart.
+  const raw = useSyncExternalStore(
+    (notify) => listen(key, notify),
+    () => window.localStorage.getItem(key),
+    () => null,
+  );
+  const ids = parseBasket(raw);
 
   const write = useCallback(
     (next: string[]) => {
-      setIds(next);
       try {
         window.localStorage.setItem(key, JSON.stringify(next));
       } catch {
@@ -30,15 +31,42 @@ export function useSoundPackBasket() {
 
   const add = useCallback(
     (id: string) => {
-      if (ids.includes(id)) return;
-      write(basketPacks([...ids, id]).map((pack) => pack.id));
+      const current = parseBasket(window.localStorage.getItem(key));
+      if (current.includes(id)) return;
+      write(basketPacks([...current, id]).map((pack) => pack.id));
     },
-    [ids, write],
+    [key, write],
   );
 
-  const remove = useCallback((id: string) => write(ids.filter((row) => row !== id)), [ids, write]);
+  const remove = useCallback(
+    (id: string) => write(parseBasket(window.localStorage.getItem(key)).filter((row) => row !== id)),
+    [key, write],
+  );
   const clear = useCallback(() => write([]), [write]);
 
   const packs = basketPacks(ids);
   return { ids: packs.map((pack) => pack.id), packs, count: packs.length, total: basketTotal(packs), add, remove, clear };
+}
+
+/** Every listener for one account's basket, notified whenever it is written, from this tab or another. */
+const listeners = new Map<string, Set<() => void>>();
+
+function listen(key: string, notify: () => void): () => void {
+  const set = listeners.get(key) ?? new Set<() => void>();
+  listeners.set(key, set);
+  const fire = () => set.forEach((fn) => fn());
+  const onStorage = (e: StorageEvent) => {
+    if (e.key === key) fire();
+  };
+  // Notify once after subscribing, so a write made before the first render is read by every caller.
+  set.add(notify);
+  set.add(fire);
+  window.addEventListener("storage", onStorage);
+  notify();
+  return () => {
+    set.delete(notify);
+    set.delete(fire);
+    if (!set.size) listeners.delete(key);
+    window.removeEventListener("storage", onStorage);
+  };
 }

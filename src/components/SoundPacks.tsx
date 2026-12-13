@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, Download, Loader2, Minus, Pause, Play, ShoppingBag, Trash2, Zap } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { Check, Download, Loader2, LogIn, Minus, Pause, Play, ShoppingBag, Trash2, Zap } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
 import { useSoundPackBasket } from "@/hooks/useSoundPackBasket";
@@ -94,7 +95,8 @@ function PackReturn({ ids, onDone }: { ids: string; onDone: () => void }) {
   const { user, loading } = useAuth();
   const [ready, setReady] = useState(false);
   const done = useRef(false);
-  const packs = packsFromParam(ids);
+  // Read once, so a new array on each render does not restart the download check.
+  const [packs] = useState(() => packsFromParam(ids));
 
   useEffect(() => {
     if (!packs.length || loading || !user || done.current) return;
@@ -128,6 +130,15 @@ function PackReturn({ ids, onDone }: { ids: string; onDone: () => void }) {
           </>
         )}
       </p>
+      {!(user || loading) ? (
+        <Link
+          to="/login"
+          search={{ next: `/store?tab=packs&packs=${ids}` }}
+          className={`${PILL} mt-2 sm:mt-0`}
+        >
+          <LogIn className="h-4 w-4" /> Sign in
+        </Link>
+      ) : null}
       <div className="mt-2 flex flex-wrap gap-2 sm:mt-0">
         {packs.map((pack) => (
           <button key={pack.id} type="button" className={PILL} onClick={() => downloadPack(pack)}>

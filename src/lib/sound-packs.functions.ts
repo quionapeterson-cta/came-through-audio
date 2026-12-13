@@ -1,8 +1,13 @@
 import { createServerFn } from "@tanstack/react-start";
+import { toast } from "sonner";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+
 import { getPaymentsEnvironment } from "./payments-env";
 import { SOUND_PACKS, basketPacks, packLookupKey, packPrice } from "./sound-packs";
+
+/** The line a buyer reads while the pack's Stripe form opens, so the button never looks stuck. */
+const soundPackWait = "Opening the secure Stripe checkout…";
 
 /**
  * A basket of Sound Packs, bought on the shop's own Stripe client (founder, 2026-12-13). The packs and their prices come
@@ -74,6 +79,13 @@ export async function openSoundPackCheckout(packIds: string[]) {
   ]);
   const closed = await prelaunchCheckoutBlocked();
   if (closed) throw new Error(closed);
+  // Smooth and quick, so the first click on a pack card does not read as a broken button.
+  if (soundPackWait) toast.info(soundPackWait);
+  // A pack is bought on the buyer's own account, so the packs come back to this browser's cart after the payment.
+  // Checked here, before Stripe is asked, because a payment with no account to hand the files to buys nothing.
+  const { supabase } = await import("@/integrations/supabase/client");
+  const { data } = await supabase.auth.getSession();
+  if (!data.session) throw new Error("Sign in first, so your packs are kept for your account after you pay.");
   const { clientSecret } = await startSoundPackCheckout({ data: { packIds } });
   if (!showCheckout(clientSecret)) throw new Error("Checkout could not open. Refresh the page and try again.");
 }
