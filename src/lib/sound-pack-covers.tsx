@@ -37,12 +37,15 @@ export function CtaBadge({ size = 30 }: { size?: number }) {
 export function SoundPackCover({ pack, className = "" }: { pack: SoundPack; className?: string }) {
   return (
     <div className={`relative overflow-hidden rounded-xl bg-[#0B0B0B] ${className}`}>
+      {/* The box keeps its size before the picture arrives, so a lazy cover never collapses or pushes the card around. */}
       <img
         src={coverImage(pack)}
         alt={`${pack.title} cover art`}
         loading="lazy"
         decoding="async"
-        className="h-full w-full object-cover"
+        width={800}
+        height={600}
+        className="absolute inset-0 h-full w-full object-cover"
       />
       <span className="absolute left-2.5 top-2.5 rounded bg-white/90 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-[0.1em] text-[#004AAD]">
         {pack.pill}
