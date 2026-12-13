@@ -31,8 +31,17 @@ export function MerchQuickView({ item, onClose }: { item: CrownKeepersItem; onCl
   const cap = item.thumbnails ?? 5;
   const own = colours[state.at]?.images;
   const pictures = useMemo(() => [...new Set((own ?? []).map(sizedMockup).filter(Boolean))].slice(0, cap), [own, cap]);
-  const shot = pictures[Math.min(state.shot, pictures.length - 1)];
-  const shown = shot ?? card;
+  const shot: string | undefined = pictures[Math.min(state.shot, pictures.length - 1)];
+  const shown = shot ?? (card || undefined);
+  // A picture the shop no longer serves swaps to its moved copy (the link without its cache number), and the swap is
+  // kept, so a colour never shows a broken picture.
+  const [swapped, setSwapped] = useState<Record<string, string>>({});
+  const moved = (url: string | undefined) => (url ? (swapped[url] ?? url) : undefined);
+  const onPictureError = (url: string | undefined) =>
+    setSwapped((seen) => {
+      if (!url || seen[url] || !/&revision=\d+/.test(url)) return seen;
+      return { ...seen, [url]: url.replace(/&revision=\d+/, "") };
+    });
 
   // Escape closes it, like the × button; the page behind stays where it was scrolled.
   useEffect(() => {
@@ -64,9 +73,9 @@ export function MerchQuickView({ item, onClose }: { item: CrownKeepersItem; onCl
         </div>
 
         <div className="aspect-square w-full overflow-hidden bg-[#0B0B0B]">
-          {shown ? (
+          {moved(shown) ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={shown} alt={item.title} className="h-full w-full object-cover" />
+            <img src={moved(shown)} alt={item.title} className="h-full w-full object-cover" onError={() => onPictureError(shown)} />
           ) : (
             <div className="flex h-full items-center justify-center text-sm text-white/50">No picture</div>
           )}
@@ -78,13 +87,14 @@ export function MerchQuickView({ item, onClose }: { item: CrownKeepersItem; onCl
               <button
                 key={url}
                 type="button"
+                // A tap on any angle puts that angle in the big picture, and marks it with the gold border.
                 onClick={() => pick({ shot: at })}
                 aria-label={`${colours[state.at]?.name ?? "Colour"} picture ${at + 1}`}
                 aria-pressed={at === state.shot}
                 className={`h-14 w-14 shrink-0 overflow-hidden rounded-lg border ${at === state.shot ? "border-[#EAB308]" : "border-[#262626]"}`}
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={url} alt="" className="h-full w-full object-cover" />
+                <img src={moved(url)} alt="" className="h-full w-full object-cover" onError={() => onPictureError(url)} />
               </button>
             ))}
           </div>

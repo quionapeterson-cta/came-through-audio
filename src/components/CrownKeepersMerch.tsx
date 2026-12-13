@@ -214,7 +214,18 @@ function MerchGrid({
                   <span className="relative block aspect-square w-full overflow-hidden bg-[#0B0B0B]">
                     {image ? (
                       // eslint-disable-next-line @next/next/no-img-element
-                      <img src={image} alt={item.title} className="h-full w-full object-cover" loading="lazy" />
+                      <img
+                        src={image}
+                        alt={item.title}
+                        className="h-full w-full object-cover"
+                        loading="lazy"
+                        // A picture the shop no longer serves swaps to the moved copy, so a card never goes blank.
+                        onError={(event) => {
+                          const stale = /revision=\d+/.test(event.currentTarget.src);
+                          if (!stale) return;
+                          event.currentTarget.src = image.replace(/&revision=\d+/, "");
+                        }}
+                      />
                     ) : (
                       <span className="flex h-full w-full flex-col items-center justify-center gap-1 border-b border-[#004AAD]/40 bg-[radial-gradient(circle_at_50%_35%,rgba(0,74,173,0.35),rgba(11,11,11,1)_70%)]">
                         <Crown className="h-6 w-6 text-[#FFD700]" aria-hidden />
