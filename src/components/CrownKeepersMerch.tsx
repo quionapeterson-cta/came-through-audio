@@ -1,12 +1,16 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Crown } from "lucide-react";
 import {
   CROWN_KEEPERS_MOTTO,
   CROWN_KEEPERS_NAME,
   CROWN_KEEPERS_URL,
+  MERCH_CATEGORIES,
+  byCategory,
   crownKeepersHref,
   crownKeepersImage,
+  merchCategory,
   type CrownKeepersItem,
+  type MerchCategory,
 } from "@/lib/crown-keepers";
 
 /** One arrow leaves the site in a new tab, so the store it opens never replaces this page. */
@@ -72,6 +76,29 @@ const KIND_LABEL: Record<string, string> = {
  * the motto, because it leads to the shop like any other call to action and is not official gear on a badge.
  */
 export function CrownKeepersMerch({ items }: { items: CrownKeepersItem[] }) {
+  // The grid leads with clothing: hoodies and sweatshirts, then T-shirts, then hats, then the accessories.
+  const ordered = byCategory(items.map((item) => ({ ...item, category: item.category ?? merchCategory(item.title) })));
+  const groups = MERCH_CATEGORIES.map((group) => ({
+    ...group,
+    count: ordered.filter((item) => item.category === group.value).length,
+  })).filter((group) => group.count > 0);
+  return <MerchGrid items={ordered} groups={groups} />;
+}
+
+/**
+ * The grid and its filter pills (founder, 2026-12-13): one row of pills, All first and then each group that has a
+ * product, so an empty group never draws a pill that leads nowhere. Choosing a pill shows that group only; Every card
+ * still opens the shop in a new tab.
+ */
+function MerchGrid({
+  items,
+  groups,
+}: {
+  items: CrownKeepersItem[];
+  groups: { value: MerchCategory; label: string; count: number }[];
+}) {
+  const [only, setOnly] = useState<MerchCategory | "all">("all");
+  const shown = only === "all" ? items : items.filter((item) => item.category === only);
   return (
     <div className="space-y-4">
       <section
@@ -107,15 +134,39 @@ export function CrownKeepersMerch({ items }: { items: CrownKeepersItem[] }) {
         </div>
       </section>
 
-      <div className="flex flex-wrap items-end justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        {/* One row of pills, in the grid's own order; a group with no product draws no pill. */}
+        <div className="-mx-1 flex w-full flex-nowrap items-center gap-1.5 overflow-x-auto px-1 pb-1 sm:w-auto sm:flex-wrap sm:overflow-visible">
+          {[{ value: "all" as const, label: "All", count: items.length }, ...groups].map((group) => {
+            const active = only === group.value;
+            return (
+              <button
+                key={group.value}
+                type="button"
+                onClick={() => setOnly(group.value)}
+                aria-pressed={active}
+                className={
+                  active
+                    ? "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-[#FFD700]/60 bg-[#FFD700]/15 px-3 text-[11px] font-bold uppercase tracking-[0.1em] text-[#FFD700]"
+                    : "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.04] px-3 text-[11px] font-bold uppercase tracking-[0.1em] text-white/60 transition hover:border-[#4D8CFF]/40 hover:text-white"
+                }
+              >
+                {group.label}
+                <span className={active ? "text-[10px] font-semibold text-[#FFD700]/70" : "text-[10px] font-semibold text-white/35"}>
+                  {group.count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
         <p className="text-xs text-white/55">
-          {items.length} item{items.length === 1 ? "" : "s"} · opens the shop in a new tab
+          {shown.length} item{shown.length === 1 ? "" : "s"} · opens the shop in a new tab
         </p>
       </div>
 
-      {items.length ? (
+      {shown.length ? (
         <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          {items.map((item) => {
+          {shown.map((item) => {
             const image = crownKeepersImage(item);
             return (
               <li key={item.id}>

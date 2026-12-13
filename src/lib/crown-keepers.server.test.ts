@@ -127,12 +127,24 @@ function withPages(api: typeof fetch, pages: (url: string | URL) => Response): t
 }
 
 /** A product page with two colour swatches, written as the shop writes them. */
+/**
+ * A product page as the shop writes it: two swatches, and the variants of each colour with its own pictures. The page
+ * also carries a picture from a colour it does not list, which no card may keep.
+ */
 function swatchPage() {
   const escape = String.fromCharCode(92);
   const q = `${escape}"`;
+  const picture = (product: string, colour: string, camera: string) => `https://images-api.printify.com/mockup/${product}/${colour}/98424/x.jpg?camera_label=${camera}`;
+  const variant = (id: string, colour: string, options: number[]) =>
+    `${q}id${q}:${id},${q}externalId${q}:${q}${id}${q},${q}options${q}:[${options.join(",")}],${q}mockups${q}:[{${q}_default${q}:true,${q}url${q}:${q}${picture("6b1dc7871ce7b0e3020d44bd", colour, "front")}${q}}]`;
+  const variantWith = (id: string, colour: string) =>
+    `${q}id${q}:${id},${q}externalId${q}:${q}${id}${q},${q}options${q}:[1,2],${q}mockups${q}:[{${q}_default${q}:true,${q}url${q}:${q}${picture("6b1dc7871ce7b0e3020d44bd", colour, "front")}${q}}]`;
   return new Response(
     `<html><button class=${q}x${q} style=${q}background-color:#000000;border-color:red${q} title=${q}Black${q} aria-label=${q}Select Black${q}></button>` +
-      `<button style=${q}background-color:#084f97${q} title=${q}Royal${q} aria-label=${q}Select Royal${q}></button></html>`,
+      `<button style=${q}background-color:#084f97${q} title=${q}Royal${q} aria-label=${q}Select Royal${q}></button>` +
+      `<script>{"options":[{"type":${q}color${q},"items":[{${q}externalId${q}:${q}1${q},${q}label${q}:${q}Black${q}},{${q}externalId${q}:${q}2${q},${q}label${q}:${q}Royal${q}}]},` +
+      `${q}variants${q}:[${variant("11", "114279", [1, 2])},${variant("12", "114279", [1, 3])},${variant("13", "114280", [2, 2])},` +
+      `${variantWith("14", "99999")}]}</script></html>`,
     { status: 200 },
   );
 }
@@ -191,7 +203,9 @@ describe("reading the shop through the Printify token", () => {
     // The colours are the page's own swatches, each with the picture the shop keeps for that colour.
     expect(feed?.items[0]?.colors?.map((c) => c.name)).toEqual(["Black", "Royal"]);
     expect(feed?.items[0]?.colors?.map((c) => c.hex)).toEqual(["#000000", "#084f97"]);
+    // The shop's own picture is kept for each colour, and a picture from a colour the page does not list is not.
     expect(feed?.items[0]?.colors?.[0]?.image).toContain("/6b1dc7871ce7b0e3020d44bd/114279/98424/");
+    expect(feed?.items[0]?.colors?.[1]?.image).toContain("/6b1dc7871ce7b0e3020d44bd/114280/98424/");
 
     // A page with no swatch leaves the card without colours, so a mug draws no row.
     process.env["PRINTIFY_PRODUCT_FEED"] = "eyJcolor-b";

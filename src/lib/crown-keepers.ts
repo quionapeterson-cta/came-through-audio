@@ -31,7 +31,52 @@ export type CrownKeepersItem = {
   kind?: "journal" | "shirt" | "sticker" | "hat" | "mug";
   /** The colours the shop offers now, in its own order; empty when the product has no colour choice. */
   colors?: MerchColor[];
+  /** What the item is, from its own name, so the Merch grid can lead with clothing. */
+  category?: MerchCategory;
 };
+
+/**
+ * The groups the Merch grid leads with (founder, 2026-12-13): clothing first, in this order, then everything else, so a
+ * visitor looking for a tee finds one above the mugs and journals. A product joins a group by its own name. The founder
+ * asked for the pills as All, T-Shirts, Hoodies, Hats, Accessories, which is also the grid's order.
+ */
+export type MerchCategory = "hoodie" | "tshirt" | "hat" | "accessory";
+
+/** The groups in the order the grid shows them, with the name each filter pill carries. */
+export const MERCH_CATEGORIES: { value: MerchCategory; label: string }[] = [
+  { value: "tshirt", label: "T-Shirts" },
+  { value: "hoodie", label: "Hoodies" },
+  { value: "hat", label: "Hats" },
+  { value: "accessory", label: "Accessories" },
+];
+
+/**
+ * What a product is, read from the shop's own name for it: a hoodie, sweatshirt or pullover is a hoodie; a tee, t-shirt
+ * or shirt is a T-shirt; a hat, cap or beanie is a hat; every other product is an accessory. A name that says two things
+ * (a hat tee) counts as the garment it is worn as, which is the first of these that the name carries.
+ */
+export function merchCategory(title: string): MerchCategory {
+  const name = title.toLowerCase();
+  if (/\b(hoodie|hoody|sweatshirt|pullover|crewneck|sweater)\b/.test(name)) return "hoodie";
+  if (/\b(tee|t-shirt|tshirt|shirt|top)\b/.test(name)) return "tshirt";
+  if (/\b(hat|cap|beanie|snapback|headwear)\b/.test(name)) return "hat";
+  return "accessory";
+}
+
+/** The grid's order: hoodies and sweatshirts, then T-shirts, then hats, then every accessory. */
+const CATEGORY_ORDER: MerchCategory[] = ["hoodie", "tshirt", "hat", "accessory"];
+
+/**
+ * The items in the grid's order, clothing first and the shop's own order kept inside each group. The items themselves
+ * are not changed, so a card keeps its own price, picture and colours.
+ */
+export function byCategory<T extends { title: string; category?: MerchCategory }>(items: T[]): T[] {
+  const rank = (item: T) => CATEGORY_ORDER.indexOf(item.category ?? merchCategory(item.title));
+  return items
+    .map((item, at) => ({ item, at }))
+    .sort((a, b) => rank(a.item) - rank(b.item) || a.at - b.at)
+    .map((row) => row.item);
+}
 
 /** One colour a product offers: the shop's name for it, the swatch it draws, and the picture of that colour. */
 export type MerchColor = { name: string; hex: string; image?: string };
@@ -40,103 +85,6 @@ export type MerchColor = { name: string; hex: string; image?: string };
  * The order the shop shows (read from https://merch.camethroughaudio.com/product/… on 2026-12-13): a new product is
  * first, then the mug, the journal, the tee, the stickers and the hat. A product the feed adds joins here by its title.
  */
-/**
- * The colours each product has, read from its own page on 2026-12-13: the name and swatch the page draws, then the picture
- * of that colour, which the shop's page keeps but never says which colour it shows. Printify lists the colours in the order
- * V1, L, V2, V3, M, H, Ser, Gra, Tu, X, Gr, Or, C, G, D, Cr, Waterm, Be, Bur, Yam, S, Ch, T, R, Hemp, Sand — the order
- * the art is checked against — and the shop lists a shirt's colours in that order, so a product's list reads from its own
- * page and its pictures take the list's places. A picture the shop's cameras do not serve is left out, never guessed.
- */
-const COLOR_PICTURES: Record<string, { printify: string; slug: string; nx: string; face: string; files: string[] }> = {
-  "36058503": {
-    printify: "6b1eac28f93b4642f90a28a5",
-    slug: "dont-let-them-knock-you-out-of-your-crown-hoodie",
-    nx: "42253",
-    face: "98424",
-    files: ["42253/98424", "64699/98424", "33363/98424", "32896/98424", "33395/98424", "33379/98424", "32920/98424"],
-  },
-  "36059121": {
-    printify: "6b1eac0362b2073f7802dc39",
-    slug: "pure-t-shirt-heart-brain-coherence-awareness-tee",
-    nx: "38194",
-    face: "98424",
-    files: ["38194/98424", "38192/98424", "38189/98424", "38188/98424"],
-  },
-  "36054956": {
-    printify: "6b1dc7881ce7b0e3020d44be",
-    slug: "adult-crown-keepers-graphic-t-shirt",
-    nx: "12124",
-    face: "98424",
-    files: [
-      "12124/98424",
-      "12022/98424",
-      "12148/98424",
-      "12142/98424",
-      "12164/98424",
-      "12154/98424",
-      "12036/98424",
-      "12076/98424",
-      "11872/98424",
-      "12052/98424",
-      "11974/98424",
-      "11986/98424",
-    ],
-  },
-  "36058661": {
-    printify: "6b1eabf4f93b4642f90a2893",
-    slug: "we-keep-the-magic-graphic-t-shirt-crown-keepers",
-    nx: "79083",
-    face: "98424",
-    files: [
-      "79083/98424",
-      "78883/98424",
-      "78888/98424",
-      "78887/98424",
-      "78908/98424",
-      "78913/98424",
-      "78928/98424",
-      "78933/98424",
-      "78958/98424",
-      "78963/98424",
-      "78973/98424",
-      "78978/98424",
-      "78983/98424",
-      "79078/98424",
-      "73199/98424",
-      "71214/98424",
-    ],
-  },
-  "36021266": {
-    printify: "6b1dc7871ce7b0e3020d44bd",
-    slug: "crown-keepers-youth-t-shirt",
-    nx: "114271",
-    face: "98424",
-    files: ["114279/98424", "114273/98424", "114267/98424", "114272/98424", "114269/98424", "114278/98424", "114270/98424", "114274/98424", "114271/98424"],
-  },
-  "36055015": {
-    printify: "6b1dc78e1ce7b0e3020d44c2",
-    slug: "toddler-tee",
-    nx: "74428",
-    face: "98424",
-    files: ["74430/98424", "74426/98424", "74428/98424", "79228/98424", "79240/98424", "79248/98424"],
-  },
-};
-
-/**
- * A product's colours with a picture each: the list from its page, and the faces the shop keeps for it. A product the list
- * does not cover keeps the page's own order and no picture, so the card still draws its circles.
- */
-export function colorPictures(productId: string, colors: MerchColor[]): MerchColor[] {
-  const known = COLOR_PICTURES[productId];
-  if (!known || colors.length < 2) return colors;
-  return colors.map((color, i) => {
-    const face = known.files[i];
-    return face
-      ? { ...color, image: `https://images-api.printify.com/mockup/${known.printify}/${face}/${known.slug}.jpg?camera_label=front&s=400` }
-      : color;
-  });
-}
-
 const SHELF_ORDER = ["toddler-tee", "classic-tee", "coffee-mug", "hardcover-journal", "graphic-tee", "vinyl-sticker-sheet", "snapback-hat"];
 
 type ShelfItem = Omit<CrownKeepersItem, "id" | "href"> & { key: string; productId: string };
@@ -478,6 +426,7 @@ export function mergeItem(shelf: CrownKeepersItem[], item: CrownKeepersItem, kno
     ...(image ? { image } : {}),
     ...(kind ? { kind } : {}),
     ...(colors?.length ? { colors } : {}),
+    category: item.category ?? known?.category ?? merchCategory(item.title || known?.title || ""),
   };
 }
 
@@ -521,5 +470,5 @@ export function mergeShelf(shelf: CrownKeepersItem[], feed: CrownKeepersItem[]):
   const fresh = feed.map((item) => mergeItem(shelf, item));
   const merged = shelf.map((row) => fresh.find((item) => item.id === row.id) ?? row);
   const shelfIds = new Set(merged.map((row) => row.id));
-  return inShelfOrder([...merged, ...fresh.filter((item) => !shelfIds.has(item.id))]);
+  return byCategory(inShelfOrder([...merged, ...fresh.filter((item) => !shelfIds.has(item.id))]));
 }

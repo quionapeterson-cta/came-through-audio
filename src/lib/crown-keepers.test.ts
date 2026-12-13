@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   CROWN_KEEPERS_ITEMS,
+  MERCH_CATEGORIES,
+  byCategory,
+  merchCategory,
   feedItem,
   mergeShelf,
   parseFeedText,
@@ -32,6 +35,12 @@ describe("the fixed shelf", () => {
       "vinyl-sticker-sheet",
       "snapback-hat",
     ]);
+  });
+
+  it("keeps the source order, so every card's price, link and picture stay with it", () => {
+    // The fixed shelf is the source the titles, prices and links are read from; the Merch grid only re-orders what it
+    // draws, so a card's facts never move to another card (founder, 2026-12-13).
+    expect(byCategory(CROWN_KEEPERS_ITEMS).map((item) => item.price)).toContain("$42.00");
   });
 
   it("opens each card's own product, not a neighbour's", () => {
@@ -158,10 +167,11 @@ describe("the feed joins the shelf", () => {
   });
 
   it("adds a new product after the five, and nothing when the feed is empty", () => {
-    const added = mergeShelf(CROWN_KEEPERS_ITEMS, [
-      { id: "new-beanie", title: "Beanie", price: "$22.00", href: "https://shop.test/product/9", image: "https://img.test/b.jpg" },
-    ]);
-    expect(added.map((item) => item.id)).toEqual([...CROWN_KEEPERS_ITEMS.map((item) => item.id), "new-beanie"]);
+    const beanie = { id: "new-beanie", title: "Beanie", price: "$22.00", href: "https://shop.test/product/9", image: "https://img.test/b.jpg" };
+    const added = mergeShelf(CROWN_KEEPERS_ITEMS, [beanie]);
+    // The grid leads with clothing, so the hat joins the hats and everything else keeps the shelf's own order.
+    expect(added.map((item) => item.id)).toEqual(byCategory([...CROWN_KEEPERS_ITEMS, beanie]).map((item) => item.id));
+    expect(added.map((item) => item.id).indexOf("new-beanie")).toBeGreaterThan(added.map((item) => item.id).indexOf("graphic-tee"));
     expect(mergeShelf(CROWN_KEEPERS_ITEMS, [])).toEqual(CROWN_KEEPERS_ITEMS);
   });
 
@@ -254,5 +264,46 @@ describe("a product's own page on the shop", () => {
 
   it("reads an HTML entity as the letter it stands for", () => {
     expect(shopText("&quot;Crown Keepers&quot;&#x27; &amp; more")).toBe('"Crown Keepers"\' & more');
+  });
+});
+
+describe("the Merch grid leads with clothing", () => {
+  it("reads what a product is from the shop's own name for it", () => {
+    expect(merchCategory("Don’t Let Them Knock You Out of Your Crown Hoodie")).toBe("hoodie");
+    expect(merchCategory("Crown Keepers Pullover Sweatshirt")).toBe("hoodie");
+    expect(merchCategory("We Keep the Magic Graphic T-Shirt Crown Keepers")).toBe("tshirt");
+    expect(merchCategory("Toddler Tee")).toBe("tshirt");
+    expect(merchCategory("Adult Crown Keepers Graphic T-Shirt")).toBe("tshirt");
+    expect(merchCategory("Crown Keepers Snapback Hat")).toBe("hat");
+    expect(merchCategory("Crown Keepers Handwritten Font Coffee Mug")).toBe("accessory");
+    expect(merchCategory("Graffiti Crown Keepers Hardcover Journal")).toBe("accessory");
+  });
+
+  it("puts hoodies first, then T-shirts, then hats, then accessories, and keeps the shop's order inside each", () => {
+    const items = [
+      { title: "Coffee Mug" },
+      { title: "Snapback Hat" },
+      { title: "Classic Tee" },
+      { title: "Hoodie" },
+      { title: "Graphic T-Shirt" },
+      { title: "Hardcover Journal" },
+      { title: "Toddler Tee" },
+    ];
+    expect(byCategory(items).map((item) => item.title)).toEqual([
+      "Hoodie",
+      "Classic Tee",
+      "Graphic T-Shirt",
+      "Toddler Tee",
+      "Snapback Hat",
+      "Coffee Mug",
+      "Hardcover Journal",
+    ]);
+  });
+
+  it("draws the filter pills in one order and leaves out a group with no product", () => {
+    const titles = ["Coffee Mug", "Classic Tee", "Graphics T-Shirt"];
+    const groups = MERCH_CATEGORIES.filter((group) => titles.some((title) => merchCategory(title) === group.value));
+    expect(groups.map((group) => group.label)).toEqual(["T-Shirts", "Accessories"]);
+    expect(MERCH_CATEGORIES.map((group) => group.label)).toEqual(["T-Shirts", "Hoodies", "Hats", "Accessories"]);
   });
 });

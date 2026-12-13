@@ -3,14 +3,13 @@ import { createServerFn } from "@tanstack/react-start";
 import {
   CROWN_KEEPERS_ITEMS,
   SHOP_URL,
-  colorPictures,
   mergeShelf,
   parseFeedText,
   priceText,
   shopTitle,
   type CrownKeepersItem,
 } from "./crown-keepers";
-import { shopCards, swatches } from "./shop-cards";
+import { matchColours, shopCards, swatches } from "./shop-cards";
 
 /**
  * The Crown Keepers shop's products, read from the print-on-demand shop itself (founder, 2026-12-13): the founder saves
@@ -140,11 +139,11 @@ async function getPage(fetcher: typeof fetch, url: string): Promise<string> {
  */
 async function readShopPages(fetcher: typeof fetch): Promise<CrownKeepersItem[]> {
   const cards = shopCards(await getPage(fetcher, SHOP_URL));
-  // The colour swatches are on each product's own page, so every page is read. `allSettled` means one slow page never
-  // stops the others, and the read still ends inside the fetch's own time limit.
-  const pages = await Promise.allSettled(cards.map((card) => getPage(fetcher, `${SHOP_URL}${card.path}`)));
-  const lists = pages.map((page) => (page.status === "fulfilled" ? swatches(page.value) : []));
-  return cards.map((card, i) => {
+  // The colours, and each picture's check against them, are on each product's own page. Every page is read at once;
+  // `allSettled` means one slow page never stops the others, and a page that does not arrive leaves its card without a
+  // colour row rather than without a card.
+  const lists = await Promise.allSettled(cards.map((card) => scannerPage(fetcher, `${SHOP_URL}${card.path}`)));
+  const rows = await Promise.all(cards.map(async (card, i) => {
     const item = parseFeedText(
       JSON.stringify([
         {
@@ -156,11 +155,41 @@ async function readShopPages(fetcher: typeof fetch): Promise<CrownKeepersItem[]>
       ]),
     )[0];
     if (!item) return null;
-    // The colours are the shop's own list, with the swatch its product page draws for each, so a colour the shop adds or
-    // takes away shows by itself and the circles keep the shop's colours.
-    const colors = colorPictures(card.id, lists[i] ?? []);
-    return { ...item, id: card.id, ...(colors.length ? { colors } : {}) };
-  }).filter((item): item is CrownKeepersItem => Boolean(item));
+    const page = lists[i];
+    const colors = page?.status === "fulfilled" ? page.value : [];
+    // The card shows the colour on its own picture, and its colour row starts on the same colour, so the picture under
+    // the row is the garment the card shows.
+    const pictured = colors.filter((c) => c.image);
+    const picture = pictured.length ? colorFace(card.image, pictured[0]!.image as string) : card.image;
+    const row = pictured.length > 1 ? [...pictured, ...colors.filter((c) => !c.image)] : colors;
+    const cardItem: CrownKeepersItem = { ...item, id: card.id, image: picture, ...(row.length > 1 ? { colors: row } : {}) };
+    return cardItem;
+  }));
+  return rows.flatMap((item) => (item ? [item] : []));
+}
+
+/** The card's own picture with the face of a colour: the card's size on the same product and colour. */
+function colorFace(card: string, face: string): string {
+  try {
+    const own = new URL(card);
+    const next = new URL(face);
+    const parts = own.pathname.split("/");
+    const at = parts.indexOf("mockup");
+    const nextParts = next.pathname.split("/");
+    if (at >= 0 && nextParts.length > at + 2) {
+      own.pathname = [...parts.slice(0, at + 1), ...nextParts.slice(at + 1, at + 3), ...parts.slice(at + 3)].join("/");
+    }
+    own.search = next.search;
+    return own.toString();
+  } catch {
+    return card;
+  }
+}
+
+/** A product page's colours, each picture kept only when it shows that colour; the page's names when it has one colour. */
+async function scannerPage(fetcher: typeof fetch, url: string) {
+  const page = swatches(await getPage(fetcher, url));
+  return page.length > 1 ? matchColours(page) : page;
 }
 
 /** The name in a product's page path, when the shop's own list gives it none (`…/crown-keepers-youth-t-shirt`). */
