@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { ArrowLeft, X } from "lucide-react";
 import { crownKeepersHref, crownKeepersImage, sizedMockup, type CrownKeepersItem } from "@/lib/crown-keepers";
 
@@ -7,12 +7,12 @@ import { crownKeepersHref, crownKeepersImage, sizedMockup, type CrownKeepersItem
  * its picture, price, sizes and colours before it hands them to merch.camethroughaudio.com. Only one button leaves the
  * site, and it opens the card's own product page in a new tab; there is no cart and no payment here.
  *
- * Every word and picture is the card's own data. A colour with no picture of its own keeps the card's picture, so a swatch
- * never shows a wrong colour.
+ * Every word and picture is the card's own data. A colour with no picture of its own keeps the picture that is showing, so
+ * a swatch never shows a wrong colour and never a blank one.
  *
- * The picked colour owns the picture and the thumbnails (founder, 2026-12-14): a new colour opens on its own picture, and
- * the row under it shows that colour's angles only, five of them at most. A colour with no pictures of its own shows the
- * card's picture and no row, so a thumbnail never shows a colour the shop is not offering.
+ * The strip shows every picture of the product, the picked colour's own first (founder, 2026-12-15), so every angle is
+ * clickable from the moment the modal opens. A tap on a picture sets it as the main picture, and it stays until another
+ * tap, because the main picture is the picture itself.
  */
 export function MerchQuickView({ item, onClose }: { item: CrownKeepersItem; onClose: () => void }) {
   const href = crownKeepersHref(item);
@@ -23,25 +23,38 @@ export function MerchQuickView({ item, onClose }: { item: CrownKeepersItem; onCl
     0,
     colours.findIndex((color) => color.image && color.image === card),
   );
-  const [picked, setPicked] = useState({ id: item.id, at: openOn, shot: 0 });
+  const [picked, setPicked] = useState({ id: item.id, at: openOn, main: card });
   // The modal is drawn once per card, so a second card opens on its own colours.
-  const pick = (next: Partial<typeof picked>) => setPicked({ id: item.id, at: openOn, shot: 0, ...next });
-  const state = picked.id === item.id ? picked : { id: item.id, at: openOn, shot: 0 };
-  // The picked colour's own pictures, its card picture first, five at most and none twice.
-  const cap = item.thumbnails ?? 5;
-  const own = colours[state.at]?.images;
-  const pictures = useMemo(() => [...new Set((own ?? []).map(sizedMockup).filter(Boolean))].slice(0, cap), [own, cap]);
-  const shot: string | undefined = pictures[Math.min(state.shot, pictures.length - 1)];
-  const shown = shot ?? (card || undefined);
+  const pick = (next: Partial<typeof picked>) => setPicked({ id: item.id, at: openOn, main: card, ...next });
+  const state = picked.id === item.id ? picked : { id: item.id, at: openOn, main: card };
+
+  // Every picture of the product, read at once: the picked colour's own first, then the rest, and the card's picture is
+  // one of them. The shop's pictures change only when the shop's data does.
+  const strip = (() => {
+    const own = colours.flatMap((color) => color.images ?? []);
+    const all = [...own, ...(item.images ?? []), card].map((url) => (url ? sizedMockup(url) : "")).filter(Boolean);
+    return [...new Set(all)];
+  })();
+
   // A picture the shop no longer serves swaps to its moved copy (the link without its cache number), and the swap is
-  // kept, so a colour never shows a broken picture.
+  // kept, so a picture is never left broken.
   const [swapped, setSwapped] = useState<Record<string, string>>({});
   const moved = (url: string | undefined) => (url ? (swapped[url] ?? url) : undefined);
-  const onPictureError = (url: string | undefined) =>
+  const onPictureError = (url: string | undefined) => {
+    // A picture that does not load never stays as the main picture: the card's own picture takes its place.
+    if (url && url !== card) pick({ main: card });
     setSwapped((seen) => {
       if (!url || seen[url] || !/&revision=\d+/.test(url)) return seen;
       return { ...seen, [url]: url.replace(/&revision=\d+/, "") };
     });
+  };
+
+  // A colour sets its own first picture as the main picture. A colour with no picture of its own keeps the picture that
+  // is showing, so the main picture is never blank and never another product's.
+  function chooseColour(at: number) {
+    const first = (colours[at]?.images ?? [])[0];
+    pick({ at, ...(first ? { main: sizedMockup(first) || first } : {}) });
+  }
 
   // Escape closes it, like the × button; the page behind stays where it was scrolled.
   useEffect(() => {
@@ -51,6 +64,8 @@ export function MerchQuickView({ item, onClose }: { item: CrownKeepersItem; onCl
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
+
+  const shown = state.main || card || strip[0] || undefined;
 
   return (
     <div
@@ -81,17 +96,17 @@ export function MerchQuickView({ item, onClose }: { item: CrownKeepersItem; onCl
           )}
         </div>
 
-        {pictures.length > 1 ? (
+        {strip.length > 1 ? (
           <div className="flex gap-2 overflow-x-auto px-3 pt-3">
-            {pictures.map((url, at) => (
+            {strip.map((url) => (
               <button
                 key={url}
                 type="button"
-                // A tap on any angle puts that angle in the big picture, and marks it with the gold border.
-                onClick={() => pick({ shot: at })}
-                aria-label={`${colours[state.at]?.name ?? "Colour"} picture ${at + 1}`}
-                aria-pressed={at === state.shot}
-                className={`h-14 w-14 shrink-0 overflow-hidden rounded-lg border ${at === state.shot ? "border-[#EAB308]" : "border-[#262626]"}`}
+                // A tap on any picture puts that picture in the big view, and marks it with the gold border.
+                onClick={() => pick({ main: url })}
+                aria-label={`Picture ${strip.indexOf(url) + 1}`}
+                aria-pressed={sizedMockup(shown ?? "") === url}
+                className={`h-14 w-14 shrink-0 overflow-hidden rounded-lg border ${sizedMockup(shown ?? "") === url ? "border-[#EAB308]" : "border-[#262626]"}`}
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={moved(url)} alt="" className="h-full w-full object-cover" onError={() => onPictureError(url)} />
@@ -115,8 +130,8 @@ export function MerchQuickView({ item, onClose }: { item: CrownKeepersItem; onCl
                   title={swatch.name}
                   aria-label={swatch.name}
                   aria-pressed={at === state.at}
-                  // A colour opens on its own picture and lists only its own angles; one without keeps the card's.
-                  onClick={() => pick({ at, shot: 0 })}
+                  // A colour opens on its own first picture; one with no picture keeps the picture that is showing.
+                  onClick={() => chooseColour(at)}
                   className={`h-6 w-6 rounded-full border-2 ${at === state.at ? "border-[#EAB308]" : "border-white/30"}`}
                   style={{ backgroundColor: swatch.hex }}
                 />

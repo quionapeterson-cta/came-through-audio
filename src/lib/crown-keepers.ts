@@ -333,11 +333,15 @@ export function pageMockups(html: string): string[] {
  * mockup is one address. Each picture is cut to one width, the one the card loads.
  */
 export function pagePictures(html: string): string[] {
-  const urls = [...html.matchAll(/https:\/\/images-api\.printify\.com\/mockup\/[^"\\<\s]+/g)].map((m) =>
-    (m[0] as string)
-      .replace(/&amp;/g, "&")
-      .replace(/&revision=\d+/, "")
-      .replace(/&s=\d+/, ""),
+  // Both copies of the page are read: the copy served to a browser, and the copy saved inside its script, which writes a
+  // backslash before every slash and `&` as `u0026`.
+  const urls = [html, html.split("\\").join("")].flatMap((text) =>
+    [...text.replace(/u0026/g, "&").matchAll(/https:\/\/images-api\.printify\.com\/mockup\/[^\\"'\s<>]+/g)].map((m) =>
+      (m[0] as string)
+        .replace(/&amp;/g, "&")
+        .replace(/&revision=\d+/, "")
+        .replace(/&s=\d+/, ""),
+    ),
   );
   return [...new Set(urls.map(sizedMockup).filter(Boolean))];
 }
@@ -350,10 +354,17 @@ export function pagePictures(html: string): string[] {
  * Not every page lists the colour names with the variants: some keep the choice list in a later part of the product and
  * never name it on the page. So each variant is tied to its colour in two ways (founder, 2026-12-14): by its colour
  * choice, and by the colour's own file number in the variant's picture link (`/mockup/<product>/<colour>/<view>/`). A
- * variant or a page that names no colour is read by its file number, so every colour still gets its own pictures.
+ * variant that names no colour is filed by its file number (`#42253`), so its pictures are still kept and are never put
+ * under another colour.
  */
 export function colourPictures(html: string): Map<string, string[]> {
   const groups = new Map<string, string[]>();
+  // The page's own swatches name its colours, and the page's choice list names them by number. Both are read after the
+  // escapes are taken off once, because the page's saved copy keeps a backslash before every quote.
+  const page = html.split("\\").join("");
+  const pageNames = [...page.matchAll(/aria-label="Select ([^"]+)"/g)].map((m) => shopText(m[1] as string).trim());
+  const pageNumbers = new Map<string, string>();
+  for (const m of page.matchAll(/"externalId":"(\d+)"[\s\S]{0,80}?"label":"([^"]+)"/g)) pageNumbers.set(m[2] as string, m[1] as string);
   // The variants are read on their own list, because a page may save the product's choices in a separate part of its
   // data and cut the product short.
   const data = productData(html);
@@ -386,11 +397,16 @@ export function colourPictures(html: string): Map<string, string[]> {
       .map((url) => (typeof url === "string" ? sizedMockup(cleanMockup(url)) : ""))
       .filter(Boolean);
     if (!urls.length) continue;
-    // The colour's file number, shared by every picture of that colour.
+    // The colour's file number, shared by every picture of that colour. A colour number that no swatch lists does not
+    // name the colour: a page with colours the swatches no longer carry is left unnamed, so a picture is never filed
+    // under a colour the shop does not offer.
     const file = mockupFile(urls[0] as string);
-    const name = (file ? byNumber.get(file) : undefined) ?? byNumber.get(String(choice[0] ?? "")) ?? "";
-    const key = name || file;
-    if (!key) continue;
+    const name = [file, String(choice[0] ?? "")]
+      .map((number) => (number ? byNumber.get(number) : undefined))
+      .find((label) => label && pageNames.includes(label)) ?? (file ? pageNumbers.get(file) : undefined) ?? "";
+    const known = Boolean(name) && (!pageNames.length || pageNames.includes(name));
+    const key = name && known ? name : `#${file || String(choice[0] ?? "")}`;
+    if (key === "#") continue;
     const list = groups.get(key) ?? [];
     for (const url of urls) if (!list.includes(url)) list.push(url);
     groups.set(key, list);
@@ -399,10 +415,34 @@ export function colourPictures(html: string): Map<string, string[]> {
 }
 
 /**
+ * Each colour's own pictures on the shop's page, whether or not the page names the colour (founder, 2026-12-15). A black
+ * garment's pictures are often saved without its name and with a colour number no swatch lists, so those variant
+ * pictures were lost. This keeps every colour the page names, and one more list for the variants left over. Every picture
+ * is kept once across the whole map, so a picture is never in two lists.
+ */
+export function colourGallery(html: string): Map<string, string[]> {
+  const named = colourPictures(html);
+  const groups = new Map<string, string[]>();
+  const seen = new Set<string>();
+  for (const [name, urls] of named) {
+    const list = urls.filter((url) => !seen.has(url));
+    for (const url of list) seen.add(url);
+    if (list.length) groups.set(name, list);
+  }
+  const rest: string[] = [];
+  for (const url of pagePictures(html)) {
+    if (seen.has(url) || rest.includes(url)) continue;
+    rest.push(url);
+  }
+  if (rest.length) groups.set("", rest);
+  return groups;
+}
+
+/**
  * One mockup address with the page's saved `&` (`u0026`), its HTML entities and its cache number and width hint read,
  * so one picture is one address.
  */
-function cleanMockup(url: string): string {
+export function cleanMockup(url: string): string {
   return url.replace(/u0026/g, "&").replace(/&amp;/g, "&").replace(/&revision=\d+/, "").replace(/&s=\d+/, "");
 }
 

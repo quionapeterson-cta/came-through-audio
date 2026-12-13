@@ -214,6 +214,21 @@ describe("a product's pictures by colour", () => {
     // The two colours never share a picture.
     expect(royal.some((url) => black.includes(url))).toBe(false);
   });
+
+  it("keeps a colour whose pictures the page never names, so no angle is lost", async () => {
+    process.env["PRINTIFY_PRODUCT_FEED"] = `eyJgroups-${Date.now()}`;
+    const shop = withPages(
+      printify({ "/shops/3/products.json?limit=50&page=1": { last_page: 1, data: [product("tee", "Tee", true, [2000], "36021266")] } }),
+      () => groupedPage(),
+    );
+    const item = (await currentFeed(shop))?.items[0];
+    // Every variant's picture is on the card, so no angle is lost, and no picture is in two colours' lists.
+    expect(item?.images?.length).toBe(5);
+    const all = (item?.colors ?? []).flatMap((c) => c.images ?? []);
+    expect(all.length).toBe(4);
+    expect(new Set(all).size).toBe(all.length);
+    for (const url of all) expect(item?.images?.includes(url)).toBe(true);
+  });
 });
 
 describe("reading the shop through the Printify token", () => {
