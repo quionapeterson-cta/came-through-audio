@@ -620,6 +620,8 @@ export function BeatStoreSurface({
   title,
   subtitle,
   labelOnly = false,
+  /** The caller draws its own header, so only the rows are drawn (founder, 2026-12-13: CTA Roster Beats' two tabs). */
+  hideHeader = false,
   signedIn = false,
   onRecord,
   emptyNote,
@@ -632,6 +634,7 @@ export function BeatStoreSurface({
   title: string;
   subtitle?: string;
   labelOnly?: boolean;
+  hideHeader?: boolean;
   /**
    * The store's own genre pills and search box (founder, 2026-12-12). CTA Roster Beats and the sync page draw their own
    * filters, so each leaves these off.
@@ -680,6 +683,7 @@ export function BeatStoreSurface({
   return (
     <div className="pb-24">
       <header className="flex flex-col gap-2">
+        {hideHeader ? null : (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="min-w-0">
             <h1 className="text-xl font-black leading-tight text-white sm:text-2xl">{title}</h1>
@@ -696,6 +700,7 @@ export function BeatStoreSurface({
             </div>
           )}
         </div>
+        )}
         {bare ? null : (
           <>
             {defaultSearch ? (

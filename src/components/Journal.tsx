@@ -31,6 +31,7 @@ import {
   Store,
   StickyNote,
   Trash2,
+  Type,
   Upload,
   Users,
 } from "lucide-react";
@@ -180,6 +181,12 @@ import type { PayoutSummary } from "@/lib/payouts.server";
 const field = "mt-1 w-full rounded-md border border-border bg-background px-3 py-2 text-sm";
 /** Where a folded entry header remembers itself, the same way the sticker bar does. */
 const HEADER_FOLD_KEY = "cta.entryHeader";
+
+/** A folded header's short date: "Dec 12" instead of the input's 2026-12-12, so the summary fits the bar. */
+function formatStamp(stamp: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(stamp)) return stamp;
+  return new Date(`${stamp}T12:00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+}
 const card = "rounded-2xl border border-border bg-card p-4 sm:p-5";
 
 type Hub = "journal" | "deals" | "beats";
@@ -1325,10 +1332,11 @@ function SongSheet({
   const [typewriter, setTypewriter] = useState(false);
   const [saving, setSaving] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
-  // The entry header folds to its title row (founder, 2026-12-10), and the fold is remembered like the sticker bar's.
-  const [headerFolded, setHeaderFolded] = useState(false);
+  // The entry header starts folded to one summary line (Now · type · key · date), so the lyrics are at the top of the
+  // screen on load (founder, 2026-12-13). The fold is remembered like the sticker bar's.
+  const [headerFolded, setHeaderFolded] = useState(true);
   useEffect(() => {
-    setHeaderFolded(window.localStorage.getItem(HEADER_FOLD_KEY) === "folded");
+    setHeaderFolded(window.localStorage.getItem(HEADER_FOLD_KEY) !== "open");
   }, []);
   const foldHeader = (folded: boolean) => {
     setHeaderFolded(folded);
@@ -1593,6 +1601,41 @@ function SongSheet({
             <DropdownMenuItem onSelect={onOpenDeals}>
               <Headphones className="h-4 w-4" /> Deals
             </DropdownMenuItem>
+            {/* Lyrics tools folds out of this same menu (founder, 2026-12-13): blocks, typewriter, notes, scratchpad, export. */}
+            <DropdownMenuSeparator />
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <DropdownMenuItem onSelect={(e) => e.preventDefault()}>
+                  <Type className="h-4 w-4" /> <span className="flex-1">Lyrics tools</span>
+                  <ChevronDown className="h-3.5 w-3.5 opacity-60" />
+                </DropdownMenuItem>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="w-56">
+                <DropdownMenuLabel className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                  Add a block
+                </DropdownMenuLabel>
+                {BLOCK_TYPES.map((t) => (
+                  <DropdownMenuItem key={t} disabled={!page.canEdit} onSelect={() => insertBlock(t)}>
+                    <Plus className="h-3.5 w-3.5" /> {t}
+                  </DropdownMenuItem>
+                ))}
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onSelect={() => setTypewriter((v) => !v)}>
+                  <span className="flex-1">Typewriter</span>
+                  {typewriter ? <Check className="h-3.5 w-3.5" /> : null}
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => setNotesOpen(true)}>
+                  <StickyNote className="h-3.5 w-3.5" /> Notes ({page.comments.length})
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => setScratchOpen(true)}>
+                  <Sparkles className="h-3.5 w-3.5" /> Scratchpad
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onSelect={() => void exportLyrics()}>
+                  <Download className="h-3.5 w-3.5" /> Export lyrics (PDF)
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
@@ -1609,6 +1652,17 @@ function SongSheet({
           style={{ borderColor: theme.stitch }}
         />
         <div className="relative flex items-center gap-2">
+          {/* The folded bar's one line (founder, 2026-12-13): the summary, so the title field is not needed here. */}
+          {headerFolded ? (
+            <div className="min-w-0 flex-1 leading-tight" style={{ color: theme.ink }}>
+              <p className="truncate text-sm font-bold">{title.trim() || "Untitled"}</p>
+              <p className="truncate text-[11px] font-semibold opacity-70">
+                {[SONG_STATUSES.find((s) => s.id === status)?.label ?? status, `${keyName} ${mode}`, formatStamp(dateStamp)]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </p>
+            </div>
+          ) : null}
           <Input
             value={title}
             onChange={(e) => setTitle(e.target.value)}
@@ -1616,6 +1670,7 @@ function SongSheet({
             placeholder="Untitled"
             maxLength={120}
             aria-label="Song title"
+            hidden={headerFolded}
             className="h-9 min-w-0 flex-1 border-0 bg-transparent px-0 text-xl font-black shadow-none placeholder:text-current placeholder:opacity-60 focus-visible:ring-0"
             style={{ color: theme.ink }}
           />
@@ -1624,14 +1679,15 @@ function SongSheet({
               type="button"
               onClick={() => void save()}
               disabled={saving}
-              className={PILL}
+              aria-label="Save page"
+              className={`${PILL} w-11 shrink-0 px-0 sm:w-auto sm:px-3.5`}
             >
               {saving ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
               ) : (
                 <Check className="h-4 w-4" />
               )}{" "}
-              Save page
+              <span className="hidden sm:inline">Save page</span>
             </button>
           ) : (
             <span
@@ -1793,42 +1849,9 @@ function SongSheet({
               await onRefresh();
             }}
           />
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-lg font-bold">Lyrics</h3>
-            {/* One hamburger holds the block pills, the typewriter, the notes and the scratchpad (founder, 2026-12-10). */}
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button size="sm" variant="outline" aria-label="Lyrics tools">
-                  <Menu className="h-4 w-4" /> Lyrics tools
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-56">
-                <DropdownMenuLabel className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-                  Add a block
-                </DropdownMenuLabel>
-                {BLOCK_TYPES.map((t) => (
-                  <DropdownMenuItem key={t} disabled={!page.canEdit} onSelect={() => insertBlock(t)}>
-                    <Plus className="h-3.5 w-3.5" /> {t}
-                  </DropdownMenuItem>
-                ))}
-                <DropdownMenuSeparator />
-                <DropdownMenuItem onSelect={() => setTypewriter((v) => !v)}>
-                  <span className="flex-1">Typewriter</span>
-                  {typewriter ? <Check className="h-3.5 w-3.5" /> : null}
-                </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => setNotesOpen(true)}>
-                  <StickyNote className="h-3.5 w-3.5" /> Notes ({page.comments.length})
-                </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => setScratchOpen(true)}>
-                  <Sparkles className="h-3.5 w-3.5" /> Scratchpad
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem onSelect={() => void exportLyrics()}>
-                  <Download className="h-3.5 w-3.5" /> Export lyrics (PDF)
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
+          {/* No tools button beside the heading any more: the blocks, typewriter, notes, scratchpad and export live
+              under Lyrics tools in the top-right Menu (founder, 2026-12-13), so the words start at the heading. */}
+          <h3 className="text-lg font-bold">Lyrics</h3>
 
           {lyrics.blocks.map((block) => {
             const lines = syllableLines(block.text);

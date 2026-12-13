@@ -1,0 +1,127 @@
+import type { ReactNode } from "react";
+import { Crown } from "lucide-react";
+import {
+  CROWN_KEEPERS_MOTTO,
+  CROWN_KEEPERS_NAME,
+  CROWN_KEEPERS_URL,
+  crownKeepersHref,
+  crownKeepersImage,
+  type CrownKeepersItem,
+} from "@/lib/crown-keepers";
+
+/** One arrow leaves the site in a new tab, so the store it opens never replaces this page. */
+function ExternalLink({ href, className, children }: { href: string; className?: string; children: ReactNode }) {
+  return (
+    <a href={href} target="_blank" rel="noopener noreferrer" className={className}>
+      {children}
+    </a>
+  );
+}
+
+const KIND_LABEL: Record<string, string> = {
+  journal: "Journal",
+  shirt: "Tee",
+  sticker: "Stickers",
+  hat: "Hat",
+};
+
+/**
+ * Crown Keepers on the CTA Roster Beats shelf (founder, 2026-12-13): a dark banner with the motto and one way out to the
+ * live Printify store, then the published items. Every price and picture comes from the editable list, so a new drop is a
+ * paste, and no item ever joins the beat rows.
+ */
+export function CrownKeepersMerch({
+  items,
+  onEdit,
+}: {
+  items: CrownKeepersItem[];
+  onEdit?: () => void;
+}) {
+  return (
+    <div className="space-y-4">
+      <section
+        aria-label={`${CROWN_KEEPERS_NAME} official merch`}
+        className="relative overflow-hidden rounded-2xl border border-[#004AAD]/60 bg-[#0B0B0B] p-5 shadow-[0_0_28px_rgba(0,74,173,0.28)] sm:p-7"
+      >
+        {/* Cobalt and gold light behind the wordmark, never cobalt as a fill the text sits on. */}
+        <div
+          aria-hidden
+          className="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full bg-[#004AAD]/30 blur-3xl"
+        />
+        <div className="pointer-events-none absolute -bottom-24 -left-10 h-48 w-48 rounded-full bg-[#FFD700]/10 blur-3xl" />
+        <div className="relative flex flex-wrap items-center gap-2">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#FFD700]/60 bg-[#FFD700]/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.14em] text-[#FFD700]">
+            <Crown className="h-3 w-3" aria-hidden /> {CROWN_KEEPERS_NAME}
+          </span>
+          <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-white/45">Official merch</span>
+        </div>
+        <h2 className="relative mt-3 text-lg font-black leading-tight text-white sm:text-2xl">
+          Crown Keepers Official Merch
+        </h2>
+        <p className="relative mt-2 max-w-xl text-sm italic leading-relaxed text-[#FFD700]">&ldquo;{CROWN_KEEPERS_MOTTO}&rdquo;</p>
+        <ExternalLink
+          href={CROWN_KEEPERS_URL}
+          className="relative mt-4 inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-white px-5 text-sm font-black text-[#004AAD] shadow-[0_0_18px_rgba(77,140,255,0.25)] hover:bg-white/90"
+        >
+          Shop Official Gear
+        </ExternalLink>
+      </section>
+
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <p className="text-xs text-white/55">
+          {items.length} item{items.length === 1 ? "" : "s"} · shipped by Printify
+        </p>
+        {onEdit ? (
+          <button
+            type="button"
+            onClick={onEdit}
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3 text-xs font-semibold text-white/75 hover:border-[#4D8CFF]/35 hover:bg-white/[0.07]"
+          >
+            Edit links
+          </button>
+        ) : null}
+      </div>
+
+      {items.length ? (
+        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {items.map((item) => {
+            const image = crownKeepersImage(item);
+            return (
+              <li key={item.id}>
+                <ExternalLink
+                  href={crownKeepersHref(item)}
+                  className="group flex h-full flex-col overflow-hidden rounded-xl border border-white/10 bg-white/[0.04] transition hover:border-[#4D8CFF]/35 hover:bg-white/[0.07]"
+                >
+                  <span className="relative block aspect-square w-full overflow-hidden bg-[#0B0B0B]">
+                    {image ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={image} alt={item.title} className="h-full w-full object-cover" loading="lazy" />
+                    ) : (
+                      <span className="flex h-full w-full flex-col items-center justify-center gap-1 border-b border-[#004AAD]/40 bg-[radial-gradient(circle_at_50%_35%,rgba(0,74,173,0.35),rgba(11,11,11,1)_70%)]">
+                        <Crown className="h-6 w-6 text-[#FFD700]" aria-hidden />
+                        <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#FFD700]">
+                          {KIND_LABEL[item.kind ?? ""] ?? "Crown Keepers"}
+                        </span>
+                      </span>
+                    )}
+                  </span>
+                  <span className="flex flex-1 flex-col gap-0.5 p-2.5">
+                    <span className="text-sm font-bold leading-tight text-white">{item.title}</span>
+                    <span className="text-xs font-semibold text-[#FFD700]">{item.price || "See the store"}</span>
+                    <span className="mt-1 text-[10px] font-semibold uppercase tracking-[0.1em] text-white/45 group-hover:text-[#4D8CFF]">
+                      Open in Printify →
+                    </span>
+                  </span>
+                </ExternalLink>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <p className="rounded-xl border border-white/10 bg-white/[0.04] p-6 text-center text-sm text-white/60">
+          The first Crown Keepers drop is on its way.
+        </p>
+      )}
+    </div>
+  );
+}
