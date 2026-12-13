@@ -31,8 +31,11 @@ export type CrownKeepersItem = {
   kind?: "journal" | "shirt" | "sticker" | "hat" | "mug";
 };
 
-/** The order the shelf shows, read from the shop on 2026-12-13, and where the feed's own rows join it. */
-const SHELF_ORDER = ["hardcover-journal", "graphic-tee", "vinyl-sticker-sheet", "snapback-hat", "coffee-mug"];
+/**
+ * The order the shop shows (read from https://merch.camethroughaudio.com/product/… on 2026-12-13): a new product is
+ * first, then the mug, the journal, the tee, the stickers and the hat. A product the feed adds joins here by its title.
+ */
+const SHELF_ORDER = ["toddler-tee", "classic-tee", "coffee-mug", "hardcover-journal", "graphic-tee", "vinyl-sticker-sheet", "snapback-hat"];
 
 type ShelfItem = Omit<CrownKeepersItem, "id" | "href"> & { key: string; productId: string };
 
@@ -94,7 +97,7 @@ function fromShelf({ key, ...rest }: ShelfItem): CrownKeepersItem {
 /** How the feed is read: the link, and the time it was last read. */
 export type MerchFeed = { items: CrownKeepersItem[]; url: string; fetchedAt: string };
 
-/** The browser's saved copy of the feed; it lives in localStorage so a reader never waits on the shop. */
+/** The browser's saved copy of an older feed build. Nothing writes it now; the server's own two-hour cache is the copy. */
 export const MERCH_FEED_KEY = "cta.merch.feed.v1";
 
 /** A shelf order key for one product: its id when it is below, otherwise its title. */
@@ -126,6 +129,17 @@ export function inShelfOrder<T extends { id: string }>(items: T[]): T[] {
 /** One product's own page on the store, by the id the store's product links carry. */
 export function productUrl(id: string): string {
   return `${CROWN_KEEPERS_URL}/product/${id}`;
+}
+
+/**
+ * The shop publishes the product id in its own link (`/product/36021283`), not the id Printify reports to its API, so
+ * this is how a product the site lists is recognised in the feed. A shop with two products of one name would need a
+ * product id here. Empty means this address is not a product page of the shop.
+ */
+export function productNumber(href: string | null | undefined): string | null {
+  const link = onShopDomain((href ?? "").trim());
+  if (!link.startsWith(`${CROWN_KEEPERS_URL}/product/`)) return null;
+  return /\/product\/([^/?#]+)/.exec(link)?.[1] ?? null;
 }
 
 /**
@@ -185,6 +199,15 @@ function cents(value: string): number {
   return Number.isFinite(n) ? Math.round(n * 100) : 0;
 }
 
+/**
+ * The name as the shop lists it, cut to one piece: Printify's titles carry a ` — ` or ` | ` tail that adds nothing to a
+ * card ("… Hardcover Journal — Bold Urban Street Art Notebook"). A title with no such tail is untouched.
+ */
+export function shopTitle(title: string): string {
+  const cut = title.split(/\s+(?:—|\||·)\s+/)[0]?.trim() ?? "";
+  return cut || title.trim();
+}
+
 /** One row of the feed as a card, or null when the row has no name and no picture to draw. */
 export function feedItem(row: unknown): CrownKeepersItem | null {
   if (!row || typeof row !== "object" || Array.isArray(row)) return null;
@@ -210,8 +233,8 @@ export function feedItem(row: unknown): CrownKeepersItem | null {
   }
 
   const id = productId || productSlug(title || image);
-  const href = /^https?:\/\//i.test(link) ? link : productId ? productUrl(productId) : CROWN_KEEPERS_URL;
-  return { id: shelfKey(id, title), title: title || "Crown Keepers", price, href, image };
+  const href = /^https?:\/\//i.test(link) ? onShopDomain(link) : productId ? productUrl(productId) : CROWN_KEEPERS_URL;
+  return { id: shelfKey(id, title), title: shopTitle(title || "Crown Keepers"), price, href, image };
 }
 
 /** A CSV file, cell by cell, with quoted commas and doubled quotes read correctly. */
@@ -297,9 +320,13 @@ export function mergeItem(shelf: CrownKeepersItem[], item: CrownKeepersItem, kno
   };
 }
 
-/** The shelf card for a feed row: the same id, or the same product link. */
+/** The shelf card for a feed row: the same id, or a link that opens the same place. */
 export function findShelf(shelf: CrownKeepersItem[], item: CrownKeepersItem): CrownKeepersItem | undefined {
-  return shelf.find((s) => s.id === item.id) ?? shelf.find((s) => productIdOf(s.href) !== "" && productIdOf(s.href) === productIdOf(item.href));
+  return (
+    shelf.find((s) => s.id === item.id) ??
+    shelf.find((s) => productIdOf(s.href) !== "" && productIdOf(s.href) === productIdOf(item.href)) ??
+    shelf.find((s) => productNumber(s.href) !== null && productNumber(s.href) === productNumber(item.href))
+  );
 }
 
 /** The product id in a product link, so a feed row and a shelf row for the same product are one card. */
