@@ -345,15 +345,21 @@ export function pagePictures(html: string): string[] {
 /**
  * Each colour's own pictures on the shop's page, grouped by colour (founder, 2026-12-14). The page saves the product as
  * JSON with an escape before every quote and slash, so the escapes are read off first, and the copy inside the page's own
- * script is read in a second pass. The options list names each colour with its number; every variant lists its colour as
- * its first option and the pictures behind it, so those are that colour's. The card picture comes first, then each angle
- * once.
+ * script is read in a second pass.
+ *
+ * Not every page lists the colour names with the variants: some keep the choice list in a later part of the product and
+ * never name it on the page. So each variant is tied to its colour in two ways (founder, 2026-12-14): by its colour
+ * choice, and by the colour's own file number in the variant's picture link (`/mockup/<product>/<colour>/<view>/`). A
+ * variant or a page that names no colour is read by its file number, so every colour still gets its own pictures.
  */
 export function colourPictures(html: string): Map<string, string[]> {
   const groups = new Map<string, string[]>();
+  // The variants are read on their own list, because a page may save the product's choices in a separate part of its
+  // data and cut the product short.
   const data = productData(html);
-  if (!data) return groups;
-  const options = Array.isArray(data["options"]) ? (data["options"] as Record<string, unknown>[]) : [];
+  const variants = Array.isArray(data?.["variants"]) ? (data["variants"] as Record<string, unknown>[]) : [];
+  const options = Array.isArray(data?.["options"]) ? (data["options"] as Record<string, unknown>[]) : [];
+  if (!variants.length) return groups;
   // Each colour's number, from the page's own colour choice.
   const byNumber = new Map<string, string>();
   for (const option of options) {
@@ -364,27 +370,55 @@ export function colourPictures(html: string): Map<string, string[]> {
       if (label && number) byNumber.set(number, label);
     }
   }
-  if (!byNumber.size) return groups;
-  const variants = Array.isArray(data["variants"]) ? (data["variants"] as Record<string, unknown>[]) : [];
+  // The same names from the page's own swatches, for a page that saves the choice list apart from the product.
+  if (!byNumber.size) {
+    const page = html.split("\\").join("");
+    const numbers = new Map<string, string>();
+    for (const m of page.matchAll(/"externalId":"(\d+)"[\s\S]{0,80}?"label":"([^"]+)"/g)) numbers.set(m[2] as string, m[1] as string);
+    const names = [...page.matchAll(/aria-label="Select ([^"]+)"/g)].map((m) => shopText(m[1] as string).trim());
+    for (const [label, number] of numbers) if (names.includes(label)) byNumber.set(number, label);
+  }
   for (const variant of variants) {
     const choice = Array.isArray(variant?.["options"]) ? variant["options"] : [];
-    const name = byNumber.get(String(choice[0] ?? ""));
-    if (!name) continue;
-    const mockups = Array.isArray(variant?.["mockups"]) ? (variant["mockups"] as Record<string, unknown>[]) : [];
-    const urls = mockups
-      .map((mockup) => (typeof mockup?.["url"] === "string" ? (mockup["url"] as string) : ""))
-      .map((url) => sizedMockup(url.replace(/&amp;/g, "&").replace(/&revision=\d+/, "").replace(/&s=\d+/, "")))
+    const own = Array.isArray(variant?.["mockups"]) ? (variant["mockups"] as Record<string, unknown>[]) : [];
+    const urls = own
+      .map((mockup) => (typeof mockup?.["url"] === "string" ? (mockup["url"] as string) : mockup?.["src"]))
+      .map((url) => (typeof url === "string" ? sizedMockup(cleanMockup(url)) : ""))
       .filter(Boolean);
-    const own = groups.get(name) ?? [];
-    for (const url of urls) if (!own.includes(url)) own.push(url);
-    if (own.length) groups.set(name, own);
+    if (!urls.length) continue;
+    // The colour's file number, shared by every picture of that colour.
+    const file = mockupFile(urls[0] as string);
+    const name = (file ? byNumber.get(file) : undefined) ?? byNumber.get(String(choice[0] ?? "")) ?? "";
+    const key = name || file;
+    if (!key) continue;
+    const list = groups.get(key) ?? [];
+    for (const url of urls) if (!list.includes(url)) list.push(url);
+    groups.set(key, list);
   }
   return groups;
 }
 
 /**
+ * One mockup address with the page's saved `&` (`u0026`), its HTML entities and its cache number and width hint read,
+ * so one picture is one address.
+ */
+function cleanMockup(url: string): string {
+  return url.replace(/u0026/g, "&").replace(/&amp;/g, "&").replace(/&revision=\d+/, "").replace(/&s=\d+/, "");
+}
+
+/**
+ * A colour's own file number in a picture link (`/mockup/<product>/<colour>/<view>/…`), or "". The page's saved copy
+ * of the link writes its `&` as `u0026` (the escape's backslash is already off), which is read as `&` here.
+ */
+function mockupFile(url: string): string {
+  const clean = url.replace(/u0026/g, "&");
+  return /\/mockup\/[^/]+\/(\d+)\//.exec(clean)?.[1] ?? "";
+}
+
+/**
  * The product's own saved data from the shop's page: its choices and its variants. The product's object is the one that
- * holds both, so every object that holds the variants is tried, the biggest first.
+ * holds both. A page that lists the variants after its choices keeps them in one object; a page that lists them before
+ * keeps them in the product beside the choices, or on their own when the first picture is saved with them.
  */
 function productData(html: string): Record<string, unknown> | null {
   const sources = [html.split("\\").join("")];
@@ -413,8 +447,128 @@ function productData(html: string): Record<string, unknown> | null {
       const data = readBlock(block);
       if (data) return data;
     }
+    // No object holds both, and a page may save the variants twice, the smaller list first. The biggest list is the
+    // product's; the copy inside the first one is that variant's own pictures.
+    const variants = readVariantLists(text).sort((a, b) => b.length - a.length)[0] ?? null;
+    if (variants) return { variants, options: readOptions(text) ?? [] };
   }
   return null;
+}
+
+/**
+ * Every list of variants on a page that saves them beside, or apart from, its choices. Each list starts with a variant
+ * and carries a picture link.
+ */
+function readVariantLists(text: string): Record<string, unknown>[][] {
+  const found: Record<string, unknown>[][] = [];
+  let at = variantsAt(text);
+  while (at >= 0) {
+    const open = text.indexOf("[", at);
+    const end = open < 0 ? -1 : closingBracket(text, open);
+    if (end > open) {
+      // A list that runs past the product's own part of the page is a half-read list: every variant carries a picture
+      // link and a colour choice before it. So a list stops at the next key that only the product, not a variant, holds.
+      const whole = withinProduct(text, open, end);
+      try {
+        const list = JSON.parse(text.slice(open, whole + 1)) as unknown;
+        if (Array.isArray(list) && list.length && list.every((v) => v && typeof v === "object")) {
+          const rows = list as Record<string, unknown>[];
+          if (rows.some((row) => JSON.stringify(row).includes("images-api.printify.com/mockup"))) found.push(rows);
+        }
+      } catch {
+        // A half-read list is no list, so the next one is tried.
+      }
+    }
+    at = variantsAt(text, at + 12);
+  }
+  return found;
+}
+
+/**
+ * The end of a document whose saves are cut short: a later part of the page (`,"page":`, `,"props":`, `,"assets":`)
+ * follows it. Every variant ends with its own `"options"`, so a key like that does not end the product.
+ */
+const OUTSIDE_PRODUCT = /,(?:"page"|"props"|"assets"|"metadata"|"layout"):/g;
+
+/**
+ * Where the product's variants list ends. A list that closes by itself is used as it is; one that runs into the rest
+ * of the page is cut at its last whole variant, so one cut page never loses every colour.
+ */
+function withinProduct(text: string, open: number, end: number): number {
+  const from = text.slice(open, end);
+  let cut = -1;
+  for (const m of from.matchAll(OUTSIDE_PRODUCT)) cut = m.index ?? cut;
+  if (cut < 0 || end - open < 300) return end;
+  const stop = open + cut;
+  // The last whole variant before the page continues ends the list.
+  const bracket = text.lastIndexOf("]", stop);
+  return bracket > open ? bracket : end;
+}
+
+/**
+ * Where the page's variants list starts at or after `from`: the page writes the list at once (`"variants":[{`) or, in
+ * the copy it saves, with the first variant on a line of its own. -1 when no list starts there.
+ */
+function variantsAt(text: string, from = 0): number {
+  const key = text.indexOf('"variants"', from);
+  if (key < 0) return -1;
+  let i = key + 10;
+  while (i < text.length && /\s/.test(text[i] as string)) i += 1;
+  return text[i] === ":" ? key : variantsAt(text, key + 10);
+}
+
+/** The same for the choice list: the key `"options"` that stands before its array. -1 when there is none. */
+function optionsAt(text: string, from = 0): number {
+  const key = text.indexOf('"options"', from);
+  if (key < 0) return -1;
+  let i = key + 9;
+  while (i < text.length && /\s/.test(text[i] as string)) i += 1;
+  return text[i] === ":" ? key : optionsAt(text, key + 9);
+}
+
+/**
+ * The choice list of a page that saves it apart from its variants: the array that holds a colour or a size choice, read
+ * by its brackets. Null when the page saves none.
+ */
+function readOptions(text: string): Record<string, unknown>[] | null {
+  // Every key is tried: the page saves the colour and size choices as `"options"` in one place or another (`"options":[{"type"`).
+  for (const at of [...text.matchAll(/"options"/g)].map((m) => m.index ?? 0)) {
+    if (optionsAt(text, at) !== at) continue;
+    const square = text.indexOf("[", at);
+    const colon = text.indexOf(":", at);
+    if (square < 0 || colon < 0 || square < colon || square - colon > 4) continue;
+    const end = closingBracket(text, square);
+    if (end <= square) continue;
+    try {
+      const list = JSON.parse(text.slice(square, end + 1)) as unknown;
+      if (Array.isArray(list) && list.some((o) => o && typeof o === "object" && (o as Record<string, unknown>)["type"] === "color")) {
+        return list as Record<string, unknown>[];
+      }
+    } catch {
+      // A half-read list is no list, so the next one is tried.
+    }
+  }
+  return null;
+}
+
+/** Where the array that opens at `open` closes, with its nested braces, brackets and strings read in order. -1 otherwise. */
+function closingBracket(text: string, open: number): number {
+  let depth = 0;
+  let quoted = false;
+  for (let i = open; i < text.length; i += 1) {
+    const c = text[i];
+    if (quoted) {
+      if (c === '"') quoted = false;
+      continue;
+    }
+    if (c === '"') quoted = true;
+    else if (c === "[" || c === "{") depth += 1;
+    else if (c === "]") {
+      depth -= 1;
+      if (depth === 0) return i;
+    }
+  }
+  return -1;
 }
 
 /**
