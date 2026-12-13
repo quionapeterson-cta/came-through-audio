@@ -3,7 +3,7 @@ import { createServerFn } from "@tanstack/react-start";
 import {
   CROWN_KEEPERS_ITEMS,
   SHOP_URL,
-  colourPictures,
+  colourGallery,
   pagePictures,
   pageSizes,
   merchCategory,
@@ -15,6 +15,7 @@ import {
   shopTitle,
   sizedMockup,
   type CrownKeepersItem,
+  type MerchColor,
 } from "./crown-keepers";
 import { swatches } from "./shop-cards";
 
@@ -219,15 +220,24 @@ async function readPage(fetcher: typeof fetch, item: CrownKeepersItem): Promise<
     // The quick view shows the card's own picture first, so a visitor sees what they tapped, and each colour carries
     // its own pictures for its thumbnails.
     const card = item.image ? sizedMockup(item.image) : "";
-    const byColour = colourPictures(html);
+    const byColour = colourGallery(html);
     const coloursWithPictures = inStock.map((c) => {
       // A colour with one picture only has nothing to filter, so it draws no row and keeps the card's picture.
       const own = byColour.get(c.name) ?? [];
       const images = own.length > 1 ? own : [];
       return images.length ? { name: c.name, hex: c.hex, ...(c.image ? { image: images[0] } : {}), images } : { name: c.name, hex: c.hex };
     });
+    // A colour the page names no swatch for draws no circle of its own; its own first picture goes to a colour with no
+    // picture of its own, so every swatch opens on a picture of itself.
+    const named = new Set(inStock.map((c) => c.name));
+    const spare = [...byColour].filter(([name]) => !named.has(name)).flatMap(([, images]) => images);
+    const withPictures: MerchColor[] = coloursWithPictures.map((color: MerchColor) => {
+      if (color.images?.length) return color;
+      const own = spare.shift();
+      return own ? { ...color, images: [own] } : color;
+    });
     // A row of one has nothing to compare, so it is not drawn.
-    const colors = coloursWithPictures.length > 1 ? coloursWithPictures : undefined;
+    const colors = withPictures.length > 1 ? withPictures : undefined;
     const sizes = pageSizes(html);
     // The product's own pictures, the card's first, so a colour with no list of its own still has one to show.
     const all = pagePictures(html);
