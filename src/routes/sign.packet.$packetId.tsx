@@ -15,6 +15,7 @@ import {
   type PacketValues,
 } from "@/lib/pdf-packets";
 import { BRAND, formatBlockDate, TAGLINE } from "@/lib/pdf-templates";
+import { SIGN_PAGE_WAIT_MS, signLinkProblem, withinSignWait } from "@/lib/contract-sign-link";
 
 export const Route = createFileRoute("/sign/packet/$packetId")({
   head: () => ({
@@ -54,14 +55,31 @@ function PacketSigningPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState<{ completed: boolean } | null>(null);
+  /**
+   * False while the packet is being read. The spinner used to depend on the read alone, so a call that never answered
+   * left "Opening your packet…" turning forever; the wait now ends with the packet or with a message (founder,
+   * 2026-12-14).
+   */
+  const [read, setRead] = useState(false);
 
   useEffect(() => {
-    load({ data: { id: packetId } })
+    let live = true;
+    setRead(false);
+    withinSignWait(load({ data: { id: packetId } }), SIGN_PAGE_WAIT_MS)
       .then((result) => {
+        if (!live) return;
         setPacket(result);
         if (result) setValues({ ...result.adminValues, ...result.values });
       })
-      .catch((e) => setError(e instanceof Error ? e.message : "Couldn't open this packet."));
+      .catch((e) => {
+        if (live) setError(signLinkProblem(e) || "Couldn't open this packet. Try again.");
+      })
+      .finally(() => {
+        if (live) setRead(true);
+      });
+    return () => {
+      live = false;
+    };
   }, [packetId, load]);
 
   const template = packet?.snapshot;
@@ -147,9 +165,19 @@ function PacketSigningPage() {
       </header>
 
       <main className="mx-auto max-w-3xl px-5 py-8">
-        {packet === undefined ? (
+        {packet === undefined && !read ? (
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
             <Loader2 className="h-4 w-4 animate-spin" /> Opening your packet…
+          </div>
+        ) : error && packet === undefined ? (
+          <div className="rounded-2xl border border-border p-8 text-center">
+            <p className="text-lg font-bold">{error}</p>
+            <p className="mt-2 text-sm text-muted-foreground">
+              Ask the Came Through Audio team to send a fresh link.
+            </p>
+            <Button variant="outline" className="mt-3" onClick={() => setError("")}>
+              Try again
+            </Button>
           </div>
         ) : !packet ? (
           <div className="rounded-2xl border border-border p-8 text-center">

@@ -142,24 +142,29 @@ export function signStepDetail(e: unknown): string {
 
 /**
  * The request a signer waits on, ended at `SIGN_PAGE_WAIT_MS` so a request that never answers cannot hold the page. The
- * wait is cleared either way, so nothing is left running after it.
+ * wait is cleared either way, so nothing is left running after it, and an answer that arrives after the wait ran out is
+ * dropped instead of settling a promise the page has already left (founder, 2026-12-14).
  */
 export function withinSignWait<T>(request: Promise<T>, waitMs = SIGN_PAGE_WAIT_MS): Promise<T> {
   return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(SIGN_PAGE_SLOW)), waitMs);
-    // Writing the wait down costs nothing when the request answers; the page reads what it left behind only on failure.
-    void request.then(
-      () => traceSignStep("openSignLink", "answered"),
-      (e: unknown) => traceSignStep("openSignLink", signStepDetail(e)),
-    );
+    let waited = false;
+    const timer = setTimeout(() => {
+      waited = true;
+      reject(new Error(SIGN_PAGE_SLOW));
+    }, waitMs);
+    // A rejection the page no longer listens to must not surface as an unhandled error of its own.
+    request.catch(() => {});
     request.then(
       (value) => {
         clearTimeout(timer);
-        resolve(value);
+        // Writing the answer down costs nothing; the page reads what it left behind only on failure.
+        traceSignStep("openSignLink", "answered");
+        if (!waited) resolve(value);
       },
       (error: unknown) => {
         clearTimeout(timer);
-        reject(error);
+        traceSignStep("openSignLink", signStepDetail(error));
+        if (!waited) reject(error);
       },
     );
   });
@@ -172,16 +177,21 @@ export function withinSignWait<T>(request: Promise<T>, waitMs = SIGN_PAGE_WAIT_M
 export function signLinkProblem(e: unknown): string {
   const message = e instanceof Error ? e.message : "";
   if (!message) return LINK_PROBLEM;
-  // A request that never reached the server, a check that refused the values, or the wait above running out is the
-  // page's own trouble, never the link's shape. The server's own plain reason below is what a signer can act on.
+  // The wait above running out is the page's own trouble, and says so in its own words.
+  if (message.startsWith(SIGN_PAGE_SLOW)) return SIGN_PAGE_SLOW;
+  // A request that never reached the server or a check that refused the values is the page's own trouble, never the
+  // link's shape. The server's own plain reason below is what a signer can act on.
   if (
     /^\[\{/.test(message) ||
     /(?:expected|too_small|too_big|invalid_)/i.test(message) ||
-    /(?:failed to fetch|networkerror|network request failed|fetch failed|load failed|timed? ?out)/i.test(
+    /(?:failed to fetch|networkerror|network request failed|fetch failed|load failed)/i.test(
       message,
     )
   )
     return LINK_PROBLEM;
+  // A failed call the browser could not decode names the app's own trouble, never how the call was encoded.
+  if (/seroval|serializ|could not be decoded/i.test(message))
+    return "The agreement did not open just now. Try again in a moment.";
   return message;
 }
 

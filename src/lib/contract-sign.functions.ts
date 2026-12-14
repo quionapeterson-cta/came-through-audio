@@ -54,8 +54,14 @@ async function admin() {
 
 /** The party and its company agreement, once the link checks out. One error for every failure, so links can't be probed. */
 async function openByLink(partyId: string, token: string) {
-  const { validSignLinkToken } = await import("./contract-sign.server");
+  const { SIGN_LINKS_UNCONFIGURED, signLinkSecret, validSignLinkToken } =
+    await import("./contract-sign.server");
   const fail = new Error("This signing link isn't valid. Use the newest link from your email.");
+  // No key means no link can be checked, so the signer is told the real reason instead of being blamed for the link.
+  if (!signLinkSecret()) {
+    console.error("Contract signing: SESSION_SECRET is not set on this deployment.");
+    throw new Error(SIGN_LINKS_UNCONFIGURED);
+  }
   if (!validSignLinkToken(partyId, token)) throw fail;
   const db = await admin();
   const { data: party } = await db
@@ -98,12 +104,34 @@ async function sendEmail(to: string, subject: string, html: string, key: string)
   }
 }
 
-/** The agreement as the signing page shows it. */
+/**
+ * The agreement as the signing page shows it. The read is attempted on its own, so its own trouble is a message a
+ * signer can act on instead of a thrown error the browser cannot read (founder, 2026-12-14: a failed serialization
+ * answered with "Seroval Error", which the page could only show as a link that is not valid).
+ */
 export const openSignLink = createServerFn({ method: "POST" })
   .inputValidator((d) => linkInput.parse(d))
   .handler(async ({ data }) => {
+    try {
+      return await readSignInvite(data.partyId, data.token);
+    } catch (e) {
+      const message = e instanceof Error ? e.message : "";
+      // The checks' own wording (a valid link, a draft, a review) is what the signer acts on; anything else is ours.
+      if (
+        /^(This signing link isn't valid|This agreement is being edited|This agreement is still being reviewed|Signing links are not switched on)/.test(
+          message,
+        )
+      )
+        throw e;
+      console.error("openSignLink failed:", e);
+      throw new Error("We couldn't open this agreement just now. Try again in a moment.");
+    }
+  });
+
+async function readSignInvite(partyId: string, token: string) {
+  {
     const { maskEmail } = await import("./contract-sign.server");
-    const { db, p, k } = await openByLink(data.partyId, data.token);
+    const { db, p, k } = await openByLink(partyId, token);
     const { data: all } = await db
       .from("contract_parties" as never)
       .select("*")
@@ -140,7 +168,8 @@ export const openSignLink = createServerFn({ method: "POST" })
       company_title: k.fields?.["signerTitle"] || "Founder & CEO",
     };
     return invite;
-  });
+  }
+}
 
 /** Emails a 6-digit code to the invited address. One live code per party; a new one replaces the last. */
 export const sendSignCode = createServerFn({ method: "POST" })
@@ -266,9 +295,11 @@ export const signByLink = createServerFn({ method: "POST" })
             reason: `You're receiving this because you're a party to an agreement with ${COMPANY_LEGAL_NAME}.`,
           },
         );
+        // "Received", never "Signed": a partial signature still leaves the agreement unsigned, and a signer must not
+        // read that email as the deal done before everyone has signed (founder, 2026-12-14).
         await sendEmail(
           x.email.trim(),
-          `Signed: "${k.title}"`,
+          `Received: "${k.title}"`,
           html,
           mailKey("contract-signed", k.id, x.id),
         ).catch((e) => console.error("Signed-copy email failed:", e));

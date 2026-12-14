@@ -308,14 +308,19 @@ function LinkSigning({ partyId, token }: { partyId: string; token: string }) {
    * message the signer can act on.
    */
   const load = async () => {
+    // The spinner is set in the click that starts a read, so it never waits for the next render to show (founder,
+    // 2026-12-14: "loading" that never appears is how the page looked stuck).
     setLoaded(false);
     setStep("");
+    if (!isSignTokenShape(token) || !partyId) {
+      traceSignStep("linkshape", "bad or missing token");
+      setError(BAD_LINK);
+      setStep(readSignStep());
+      setLoaded(true);
+      return;
+    }
+    traceSignStep("rendering the agreement", "waiting");
     try {
-      if (!isSignTokenShape(token) || !partyId) {
-        traceSignStep("linkshape", "bad or missing token");
-        throw new Error(BAD_LINK);
-      }
-      traceSignStep("rendering the agreement", "waiting");
       const i = await withinSignWait(open({ data: { partyId, token } }));
       // A newer field the server left empty reads as "" here, so the page renders instead of stopping on it.
       setInvite(i);
@@ -323,7 +328,10 @@ function LinkSigning({ partyId, token }: { partyId: string; token: string }) {
       setValues({ ...(i.block_values ?? {}) });
       traceSignStep("rendering the agreement", "done");
     } catch (e) {
-      setError(signLinkProblem(e) || BAD_LINK);
+      // Whatever the read answered, the wait is over: the page shows the reason, never a spinner that stays.
+      const reason = signLinkProblem(e) || BAD_LINK;
+      traceSignStep("rendering the agreement", reason);
+      setError(reason);
       setStep(readSignStep());
     } finally {
       setLoaded(true);
@@ -460,8 +468,8 @@ function LinkSigning({ partyId, token }: { partyId: string; token: string }) {
           <FileSignature className="mx-auto h-8 w-8 text-destructive" />
           <p className="font-semibold">{error}</p>
           <p className="text-sm text-muted-foreground">
-            The link may have expired, or an email app may have cut off its end. Open the button in your
-            newest email, or ask the sender for a new link.
+            The link may have expired, or an email app may have cut off its end. Open the button in
+            your newest email, or ask the sender for a new link.
           </p>
           <Button
             variant="outline"
