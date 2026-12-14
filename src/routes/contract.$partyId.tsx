@@ -41,6 +41,7 @@ import {
   signLinkPartyId,
   signLinkProblem,
   signLinkToken,
+  withinSignWait,
 } from "@/lib/contract-sign-link";
 import { clearReturn, rememberReturn } from "@/lib/password";
 import { useServerFn } from "@tanstack/react-start";
@@ -282,6 +283,8 @@ function LinkSigning({ partyId, token }: { partyId: string; token: string }) {
   const signFn = useServerFn(signByLink);
   const [invite, setInvite] = useState<(ContractInvite & { email_hint: string }) | null>(null);
   const [error, setError] = useState("");
+  /** The open has finished, answered or not: the spinner shows only until this is true (founder, 2026-12-14). */
+  const [loaded, setLoaded] = useState(false);
   const [codeSent, setCodeSent] = useState(false);
   const [code, setCode] = useState("");
   const [consent, setConsent] = useState(false);
@@ -295,18 +298,26 @@ function LinkSigning({ partyId, token }: { partyId: string; token: string }) {
   // A link whose token is too short or badly formed never reaches the server's check: the message says the link is
   // wrong instead of printing the check's own error (founder, 2026-12-12).
   const BAD_LINK = LINK_PROBLEM;
-  const load = () =>
-    (isSignTokenShape(token) && partyId
-      ? open({ data: { partyId, token } })
-      : Promise.reject(new Error(BAD_LINK))
-    )
-      .then((i) => {
-        // A newer field the server left empty reads as "" here, so the page renders instead of stopping on it.
-        setInvite(i);
-        setError("");
-        setValues({ ...(i.block_values ?? {}) });
-      })
-      .catch((e: unknown) => setError(signLinkProblem(e) || BAD_LINK));
+  /**
+   * The agreement's own read (founder, 2026-12-14): the private link is the only credential, so nothing here waits on a
+   * sign-in or an account. The wait ends after 10 seconds and the spinner always stops, either on the agreement or on a
+   * message the signer can act on.
+   */
+  const load = async () => {
+    setLoaded(false);
+    try {
+      if (!isSignTokenShape(token) || !partyId) throw new Error(BAD_LINK);
+      const i = await withinSignWait(open({ data: { partyId, token } }));
+      // A newer field the server left empty reads as "" here, so the page renders instead of stopping on it.
+      setInvite(i);
+      setError("");
+      setValues({ ...(i.block_values ?? {}) });
+    } catch (e) {
+      setError(signLinkProblem(e) || BAD_LINK);
+    } finally {
+      setLoaded(true);
+    }
+  };
   useEffect(() => {
     void load();
   }, [partyId, token]);
@@ -451,8 +462,22 @@ function LinkSigning({ partyId, token }: { partyId: string; token: string }) {
             Try again
           </Button>
         </div>
-      ) : !invite ? (
+      ) : !invite && !loaded ? (
         <Loader2 className="mx-auto h-6 w-6 animate-spin text-primary" />
+      ) : !invite ? (
+        <div className="space-y-3 rounded-2xl border border-destructive p-8 text-center">
+          <FileSignature className="mx-auto h-8 w-8 text-destructive" />
+          <p className="font-semibold">{LINK_PROBLEM}</p>
+          <Button
+            variant="outline"
+            onClick={() => {
+              setError("");
+              void load();
+            }}
+          >
+            Try again
+          </Button>
+        </div>
       ) : (
         <div className="space-y-8">
           <ContractView invite={invite} from={COMPANY_LEGAL_NAME} values={values} doc={doc} />
@@ -568,9 +593,11 @@ function AccountSigning({ partyId }: { partyId: string }) {
   const [sky, setSky] = useState(false);
 
   const grantTrial = useServerFn(grantCollaboratorTrial);
+  /** Set once the read has answered or timed out, so a page never spins forever (founder, 2026-12-14). */
+  const [read, setRead] = useState(false);
   const load = () => {
     setError("");
-    getContractInvite(partyId)
+    withinSignWait(getContractInvite(partyId))
       .then((d) => {
         setInvite(d);
         clearReturn();
@@ -585,7 +612,8 @@ function AccountSigning({ partyId }: { partyId: string }) {
             })
             .catch(() => {});
       })
-      .catch((e) => setError(signLinkProblem(e) || "Could not open this contract."));
+      .catch((e) => setError(signLinkProblem(e) || "Could not open this contract."))
+      .finally(() => setRead(true));
   };
   // Only remember this page once we know the visitor is logged out; while auth is still loading `user` is null even for
   // signed-in people, and saving then would send them back here on every later sign-in.
@@ -669,13 +697,37 @@ function AccountSigning({ partyId }: { partyId: string }) {
           <p className="mt-2 text-sm text-muted-foreground">
             You're logged in as {user.email}. Log in with the email the request was sent to.
           </p>
+          <Button
+            variant="outline"
+            className="mt-3"
+            onClick={() => {
+              setError("");
+              setRead(false);
+              load();
+            }}
+          >
+            Try again
+          </Button>
         </div>
-      ) : invite === undefined ? (
+      ) : invite === undefined && !read ? (
         <Loader2 className="mx-auto h-6 w-6 animate-spin text-primary" />
       ) : !invite ? (
-        <p className="text-center text-muted-foreground">
-          This signature request no longer exists.
-        </p>
+        <div className="rounded-2xl border border-destructive p-8 text-center">
+          <p className="font-semibold">We couldn't open this contract.</p>
+          <p className="mt-2 text-sm text-muted-foreground">
+            The page did not get an answer. Check your connection and try again.
+          </p>
+          <Button
+            variant="outline"
+            className="mt-3"
+            onClick={() => {
+              setRead(false);
+              load();
+            }}
+          >
+            Try again
+          </Button>
+        </div>
       ) : (
         <div className="space-y-8">
           <ContractView invite={invite} />

@@ -6,6 +6,9 @@ import {
   signLinkRedirect,
   signLinkToken,
   tokenFromInput,
+  withinSignWait,
+  SIGN_PAGE_SLOW,
+  SIGN_PAGE_WAIT_MS,
 } from "./contract-sign-link";
 
 /**
@@ -77,6 +80,17 @@ describe("a broken link says so, in words the signer can act on", () => {
     expect(signLinkProblem(new Error("This agreement is still being reviewed."))).toBe(
       "This agreement is still being reviewed.",
     );
+  });
+
+  it("never leaves the page waiting more than ten seconds", async () => {
+    // A request that never answers ends on its own, so the spinner always stops (founder, 2026-12-14).
+    await expect(withinSignWait(new Promise(() => {}), 20)).rejects.toThrow(SIGN_PAGE_SLOW);
+    expect(SIGN_PAGE_WAIT_MS).toBe(10_000);
+    // An answer, or a refusal, still arrives as it is, and the wait is cleared.
+    await expect(withinSignWait(Promise.resolve("ok"), 20)).resolves.toBe("ok");
+    await expect(withinSignWait(Promise.reject(new Error("nope")), 20)).rejects.toThrow("nope");
+    // The wait's own words reach the signer: they name the connection, not a bad link.
+    expect(signLinkProblem(new Error(SIGN_PAGE_SLOW))).toBe(SIGN_PAGE_SLOW);
   });
 
   it("only lets a 40-character hex token reach the server", () => {

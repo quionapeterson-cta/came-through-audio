@@ -79,11 +79,50 @@ export function tokenFromInput(input: string): string {
 const LINK_PROBLEM =
   "We couldn't open this signing link. Ask for a new link from the sender, or open the one in your email.";
 
-/** A failed open, said in words a signer can act on. A wrong or missing token is never shown as a crash. */
+/**
+ * A signer's page is still waiting after this many milliseconds: the wait ends and the page says why, never a blank
+ * screen with a spinner that never stops (founder, 2026-12-14).
+ */
+export const SIGN_PAGE_WAIT_MS = 10_000;
+
+/** What a signer reads when the page answered nothing in time, which is a server or network trouble, not a bad link. */
+export const SIGN_PAGE_SLOW =
+  "The signing page is taking longer than usual. Check your connection and try again, or open the newest link in your email.";
+
+/**
+ * The request a signer waits on, ended at `SIGN_PAGE_WAIT_MS` so a request that never answers cannot hold the page. The
+ * wait is cleared either way, so nothing is left running after it.
+ */
+export function withinSignWait<T>(request: Promise<T>, waitMs = SIGN_PAGE_WAIT_MS): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(SIGN_PAGE_SLOW)), waitMs);
+    request.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error: unknown) => {
+        clearTimeout(timer);
+        reject(error);
+      },
+    );
+  });
+}
+
+/**
+ * A failed open, said in words a signer can act on. A wrong or missing token is never shown as a crash. The server's own
+ * reason is kept when it has one, because it tells the signer what to do (a draft, a review, a missing send).
+ */
 export function signLinkProblem(e: unknown): string {
   const message = e instanceof Error ? e.message : "";
   if (!message) return LINK_PROBLEM;
-  if (/expected|too_small|too_big|invalid_|\[\{|failed to fetch|network|fetch failed/i.test(message))
+  // A request that never reached the server, a check that refused the values, or the wait above running out is the
+  // page's own trouble, never the link's shape. The server's own plain reason below is what a signer can act on.
+  if (
+    /^\[\{/.test(message) ||
+    /(?:expected|too_small|too_big|invalid_)/i.test(message) ||
+    /(?:failed to fetch|networkerror|network request failed|fetch failed|load failed|timed? ?out)/i.test(message)
+  )
     return LINK_PROBLEM;
   return message;
 }
