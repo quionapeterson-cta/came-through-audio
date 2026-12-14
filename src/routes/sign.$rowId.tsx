@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { Check, FileSignature, Loader2, LogOut, ShieldCheck } from "lucide-react";
+import { Check, FileSignature, Loader2, LogOut, ShieldCheck, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
@@ -39,7 +39,9 @@ function SignPage() {
   const { rowId } = Route.useParams();
   const { user, loading } = useAuth();
   const [invite, setInvite] = useState<SplitInvite | null>();
+  /** Why the request would not open. With an invite on the page, a failed sign shows beside the form instead. */
   const [error, setError] = useState("");
+  const [signError, setSignError] = useState("");
   const [typed, setTyped] = useState("");
   const [pro, setPro] = useState("");
   const [ipi, setIpi] = useState("");
@@ -83,13 +85,18 @@ function SignPage() {
       toast.error("Type your legal name exactly as listed.");
       return;
     }
+    // A failed sign stays on the page (2026-12-14): the toast alone was easy to miss, and a signer saw a button that
+    // did nothing while the reason went to the console.
+    setSignError("");
     setBusy(true);
     try {
       await signSplitInvite(rowId, typed, pro, ipi, user.email ?? "", invite.percentage);
       toast.success("Signed! The owner can now see your signature.");
       load();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not sign.");
+      const why = e instanceof Error ? e.message : "Could not sign.";
+      setSignError(why);
+      toast.error(why);
     } finally {
       setBusy(false);
     }
@@ -244,6 +251,15 @@ function SignPage() {
                   <div className="rounded-lg border border-border p-3 text-sm">
                     <p className="mb-1 font-semibold">Notes</p>
                     <p className="whitespace-pre-wrap text-muted-foreground">{invite.notes}</p>
+                  </div>
+                )}
+                {signError && (
+                  <div
+                    role="alert"
+                    className="flex items-start gap-2 rounded-lg border border-destructive p-3 text-sm text-destructive"
+                  >
+                    <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" />
+                    <p>{signError}</p>
                   </div>
                 )}
                 <label className="block space-y-1 text-sm">
