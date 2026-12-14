@@ -7,31 +7,24 @@ import { crownKeepersHref, crownKeepersImage, sizedMockup, type CrownKeepersItem
  * its picture, price, sizes and colours before it hands them to merch.camethroughaudio.com. Only one button leaves the
  * site, and it opens the card's own product page in a new tab; there is no cart and no payment here.
  *
- * Every word and picture is the card's own data. A colour with no picture of its own keeps the picture that is showing, so
- * a swatch never shows a wrong colour and never a blank one.
+ * Every word and picture is the card's own data.
  *
- * The strip shows every picture of the product, the picked colour's own first (founder, 2026-12-15), so every angle is
- * clickable from the moment the modal opens. A tap on a picture sets it as the main picture, and it stays until another
- * tap, because the main picture is the picture itself.
+ * The strip shows every picture of the product (founder, 2026-12-15), so every angle is clickable from the moment the
+ * modal opens. A tap on a picture sets it as the main picture, and it stays until another tap, because the main picture
+ * is the picture itself. The strip has no colour picker: the pictures alone choose the colour (founder, 2026-12-14).
  */
 export function MerchQuickView({ item, onClose }: { item: CrownKeepersItem; onClose: () => void }) {
   const href = crownKeepersHref(item);
   const card = crownKeepersImage(item);
-  const colours = item.colors ?? [];
-  // The opening picture is the colour whose own picture the card shows, so the picture and the picked swatch agree.
-  const openOn = Math.max(
-    0,
-    colours.findIndex((color) => color.image && color.image === card),
-  );
-  const [picked, setPicked] = useState({ id: item.id, at: openOn, main: card });
-  // The modal is drawn once per card, so a second card opens on its own colours.
-  const pick = (next: Partial<typeof picked>) => setPicked({ id: item.id, at: openOn, main: card, ...next });
-  const state = picked.id === item.id ? picked : { id: item.id, at: openOn, main: card };
+  const [picked, setPicked] = useState({ id: item.id, main: card });
+  // The modal is drawn once per card, so a second card opens on its own picture.
+  const state = picked.id === item.id ? picked : { id: item.id, main: card };
+  const pick = (next: Partial<typeof picked>) => setPicked({ id: item.id, main: card, ...next });
 
-  // Every picture of the product, read at once: the picked colour's own first, then the rest, and the card's picture is
-  // one of them. The shop's pictures change only when the shop's data does.
+  // Every picture of the product, read at once, and the card's picture is one of them. The strip starts with the
+  // colours' pictures in colour order, so the first picture of each colour comes before its later angles.
   const strip = (() => {
-    const own = colours.flatMap((color) => color.images ?? []);
+    const own = (item.colors ?? []).flatMap((color) => color.images ?? []);
     const all = [...own, ...(item.images ?? []), card].map((url) => (url ? sizedMockup(url) : "")).filter(Boolean);
     return [...new Set(all)];
   })();
@@ -48,13 +41,6 @@ export function MerchQuickView({ item, onClose }: { item: CrownKeepersItem; onCl
       return { ...seen, [url]: url.replace(/&revision=\d+/, "") };
     });
   };
-
-  // A colour sets its own first picture as the main picture. A colour with no picture of its own keeps the picture that
-  // is showing, so the main picture is never blank and never another product's.
-  function chooseColour(at: number) {
-    const first = (colours[at]?.images ?? [])[0];
-    pick({ at, ...(first ? { main: sizedMockup(first) || first } : {}) });
-  }
 
   // Escape closes it, like the × button; the page behind stays where it was scrolled.
   useEffect(() => {
@@ -120,25 +106,6 @@ export function MerchQuickView({ item, onClose }: { item: CrownKeepersItem; onCl
             <h3 className="text-base font-bold leading-tight">{item.title}</h3>
             {item.price ? <span className="shrink-0 text-sm font-semibold text-[#EAB308]">{item.price}</span> : null}
           </div>
-
-          {colours.length > 1 ? (
-            <div className="flex flex-wrap items-center gap-2" aria-label="Colours">
-              {colours.map((swatch, at) => (
-                <button
-                  key={swatch.name}
-                  type="button"
-                  title={swatch.name}
-                  aria-label={swatch.name}
-                  aria-pressed={at === state.at}
-                  // A colour opens on its own first picture; one with no picture keeps the picture that is showing.
-                  onClick={() => chooseColour(at)}
-                  className={`h-6 w-6 rounded-full border-2 ${at === state.at ? "border-[#EAB308]" : "border-white/30"}`}
-                  style={{ backgroundColor: swatch.hex }}
-                />
-              ))}
-              <span className="text-xs text-white/55">{colours[state.at]?.name}</span>
-            </div>
-          ) : null}
 
           {item.sizes?.length ? <Line label="Sizes">{item.sizes.join(" · ")}</Line> : null}
           {item.description ? <p className="text-sm leading-relaxed text-white/70">{item.description}</p> : null}
