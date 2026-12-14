@@ -327,7 +327,7 @@ describe("reading the shop through the Printify token", () => {
     process.env["PRINTIFY_PRODUCT_FEED"] = `eyJnone-${Date.now()}`;
     const noShop = vi.fn(async () => new Response(JSON.stringify([]), { status: 200 })) as unknown as typeof fetch;
     expect(await currentFeed(noShop)).toBeNull();
-    expect(CROWN_KEEPERS_ITEMS).toHaveLength(5);
+    expect(CROWN_KEEPERS_ITEMS).toHaveLength(12);
   });
 
   it("changes nothing when the shop lists more products than three pages", async () => {

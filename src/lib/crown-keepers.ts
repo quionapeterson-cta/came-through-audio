@@ -96,10 +96,23 @@ export type MerchColor = {
 };
 
 /**
- * The order the shop shows (read from https://merch.camethroughaudio.com/product/… on 2026-12-13): a new product is
- * first, then the mug, the journal, the tee, the stickers and the hat. A product the feed adds joins here by its title.
+ * The order the shop shows (read from https://merch.camethroughaudio.com/products on 2026-12-14): every product the shop
+ * lists, newest first, as the shop's own page lists them. A product the feed adds joins here by its id.
  */
-const SHELF_ORDER = ["toddler-tee", "classic-tee", "coffee-mug", "hardcover-journal", "graphic-tee", "vinyl-sticker-sheet", "snapback-hat"];
+const SHELF_ORDER = [
+  "eagle-tee",
+  "pure-tee",
+  "gold-logo-tee",
+  "drip-tee",
+  "crown-hoodie",
+  "toddler-tee",
+  "adult-graphic-tee",
+  "coffee-mug",
+  "hardcover-journal",
+  "graphic-tee",
+  "vinyl-sticker-sheet",
+  "snapback-hat",
+];
 
 type ShelfItem = Omit<CrownKeepersItem, "id" | "href"> & { key: string; productId: string };
 
@@ -109,10 +122,67 @@ type ShelfItem = Omit<CrownKeepersItem, "id" | "href"> & { key: string; productI
  * Each link is the product's own page address, so it still opens after the shop changes an id.
  *
  * The price is what the shop's own page shows beside the product's name (the first choice it opens on) — the read of
- * 2026-12-13: journal $16.99, youth tee $42.00, sticker sheet $4.99, snapback $40.00, mug $13.99. The mockups are the
- * face the shop puts on each card. The feed replaces both with the shop's current values every two hours.
+ * 2026-12-14, all twelve products the shop lists: eagle tee $19.99, pure tee $22.99, gold logo tee $28.99, drip tee
+ * $40.00, hoodie $47.77, toddler tee $28.45, adult graphic tee $36.80, mug $13.99, journal $16.99, youth tee $42.00,
+ * sticker sheet $4.99, snapback $40.00. The mockups are the face the shop puts on each card. The feed replaces both
+ * with the shop's current values every two hours.
  */
 const SHELF: ShelfItem[] = [
+  {
+    key: "eagle-tee",
+    productId: "36069760",
+    title: "Crown Keeper Eagle and Crown Legacy T-Shirt",
+    price: "$19.99",
+    image: mockupUrl("6b1ee82cd0457a9bad020b8e/105241/100615/crown-keeper-eagle-and-crown-legacy-t-shirt"),
+    kind: "shirt",
+  },
+  {
+    key: "pure-tee",
+    productId: "36059121",
+    title: "Pure T-Shirt",
+    price: "$22.99",
+    image: mockupUrl("6b1eac0362b2073f7802dc39/38189/97992/pure-t-shirt-heart-brain-coherence-awareness-tee"),
+    kind: "shirt",
+  },
+  {
+    key: "gold-logo-tee",
+    productId: "36058731",
+    title: "Crown Keepers Classic Logo T-Shirt",
+    price: "$28.99",
+    image: mockupUrl("6b1eabb9f93b4642f90a2877/38192/97992/crown-keepers-classic-logo-t-shirt-gold-design"),
+    kind: "shirt",
+  },
+  {
+    key: "drip-tee",
+    productId: "36058661",
+    title: "We Keep the Drip Graphic T-Shirt",
+    price: "$40.00",
+    image: mockupUrl("6b1eabf4f93b4642f90a2893/79083/98446/we-keep-the-drip-graphic-t-shirt-crown-keepers"),
+    kind: "shirt",
+  },
+  {
+    key: "crown-hoodie",
+    productId: "36058503",
+    title: "Don't Let Them Knock You Out of Your Crown Hoodie",
+    price: "$47.77",
+    image: mockupUrl("6b1eac28f93b4642f90a28a5/42253/98424/dont-let-them-knock-you-out-of-your-crown-hoodie"),
+  },
+  {
+    key: "toddler-tee",
+    productId: "36055015",
+    title: "Toddler Tee",
+    price: "$28.45",
+    image: mockupUrl("6b1dc78e1ce7b0e3020d44c2/79228/99202/toddler-tee"),
+    kind: "shirt",
+  },
+  {
+    key: "adult-graphic-tee",
+    productId: "36054956",
+    title: "Adult Crown Keepers Graphic T-Shirt",
+    price: "$36.80",
+    image: mockupUrl("6b1dc7881ce7b0e3020d44be/12124/102001/adult-crown-keepers-graphic-t-shirt"),
+    kind: "shirt",
+  },
   {
     key: "hardcover-journal",
     productId: "36021283",

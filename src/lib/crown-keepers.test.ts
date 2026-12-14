@@ -28,8 +28,15 @@ import { shopCards } from "./shop-cards";
 const byId = (id: string) => CROWN_KEEPERS_ITEMS.find((item) => item.id === id)!;
 
 describe("the fixed shelf", () => {
-  it("has the five live products in the order the shop shows them", () => {
+  it("has every live product in the order the shop shows them", () => {
     expect(CROWN_KEEPERS_ITEMS.map((item) => item.id)).toEqual([
+      "eagle-tee",
+      "pure-tee",
+      "gold-logo-tee",
+      "drip-tee",
+      "crown-hoodie",
+      "toddler-tee",
+      "adult-graphic-tee",
       "coffee-mug",
       "hardcover-journal",
       "graphic-tee",
@@ -46,6 +53,13 @@ describe("the fixed shelf", () => {
 
   it("opens each card's own product, not a neighbour's", () => {
     // The four links were one place out of step on 2026-12-13, so each pair is pinned to the shop's own page.
+    expect(byId("eagle-tee").href).toBe(productUrl("36069760"));
+    expect(byId("pure-tee").href).toBe(productUrl("36059121"));
+    expect(byId("gold-logo-tee").href).toBe(productUrl("36058731"));
+    expect(byId("drip-tee").href).toBe(productUrl("36058661"));
+    expect(byId("crown-hoodie").href).toBe(productUrl("36058503"));
+    expect(byId("toddler-tee").href).toBe(productUrl("36055015"));
+    expect(byId("adult-graphic-tee").href).toBe(productUrl("36054956"));
     expect(byId("hardcover-journal").href).toBe(productUrl("36021283"));
     expect(byId("graphic-tee").href).toBe(productUrl("36021266"));
     expect(byId("vinyl-sticker-sheet").href).toBe(productUrl("36021252"));
@@ -54,8 +68,24 @@ describe("the fixed shelf", () => {
   });
 
   it("shows each product's price and only its own mockup", () => {
-    // The prices the shop's own pages showed on 2026-12-13, not Printify's API range.
-    expect(CROWN_KEEPERS_ITEMS.map((item) => item.price)).toEqual(["$13.99", "$16.99", "$42.00", "$4.99", "$40.00"]);
+    // The prices the shop's own pages showed on 2026-12-14, not Printify's API range.
+    expect(CROWN_KEEPERS_ITEMS.map((item) => item.price)).toEqual([
+      "$19.99",
+      "$22.99",
+      "$28.99",
+      "$40.00",
+      "$47.77",
+      "$28.45",
+      "$36.80",
+      "$13.99",
+      "$16.99",
+      "$42.00",
+      "$4.99",
+      "$40.00",
+    ]);
+    // The two tees the founder named: the eagle tee is $19.99 and the pure tee $22.99 in Printify and on the shop.
+    expect(byId("eagle-tee").price).toBe("$19.99");
+    expect(byId("pure-tee").price).toBe("$22.99");
     expect(byId("graphic-tee").image).toContain("/114271/107995/");
     expect(byId("graphic-tee").image).not.toContain("/114267/");
     expect(byId("coffee-mug").image).toContain("coffee-mug");
