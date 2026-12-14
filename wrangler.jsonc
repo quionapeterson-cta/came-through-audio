@@ -5,7 +5,11 @@
   "name": "came-through-audio",
   "main": ".output/server/index.mjs",
   "compatibility_date": "2026-11-03",
-  "compatibility_flags": ["nodejs_compat"],
+  // `nodejs_compat_populate_process_env` fills `process.env` from the Worker's variables and secrets. The server code
+  // reads them that way (`process.env["SESSION_SECRET"]` and the rest), and a Workers Build deployed from this file
+  // carries only the flags written here — without this one, every secret read as empty (founder, 2026-12-14: every
+  // company signing link was refused).
+  "compatibility_flags": ["nodejs_compat", "nodejs_compat_populate_process_env"],
   "no_bundle": true,
   "rules": [{ "type": "ESModule", "globs": ["**/*.mjs", "**/*.js"] }],
   "assets": {
