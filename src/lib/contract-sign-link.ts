@@ -35,7 +35,10 @@ export const isSignTokenShape = (token: string) => /^[0-9a-f]{16,64}$/i.test(tok
  * Safety-net redirect for a link this app no longer routes itself (`/sign/<id>?t=…`, a link to the party alone):
  * it points at the active signing page with both values in the query. Returns null when the address already works.
  */
-export function signLinkRedirect(href: string, origin = "https://camethroughaudio.com"): string | null {
+export function signLinkRedirect(
+  href: string,
+  origin = "https://camethroughaudio.com",
+): string | null {
   let url: URL;
   try {
     url = new URL(href, origin);
@@ -45,19 +48,26 @@ export function signLinkRedirect(href: string, origin = "https://camethroughaudi
   const search = Object.fromEntries(url.searchParams.entries());
   const pathId = /^\/(?:contract|sign)\/([^/]+)\/?$/.exec(url.pathname)?.[1];
   const pathPartyId = pathId ? decodeURIComponent(pathId) : "";
-  const token = signLinkToken(search);
-  // The query's `id` names the party when the path holds a placeholder instead of a party id.
-  const queryId = typeof search["id"] === "string" && isPartyId(search["id"]) ? search["id"].trim() : "";
-  const partyId = queryId || pathPartyId;
+  // The query's `id` names the party when the path holds a placeholder instead of a party id (an old `/sign/<token>`
+  // link). Kind `t`, `token` and `signerId` name the token first, and `id` is a token only when it is not a party id.
+  const queryId =
+    typeof search["id"] === "string" && isPartyId(search["id"]) ? search["id"].trim() : "";
+  const pathIdIsPlaceholder = !isPartyId(pathPartyId);
+  const partyId = pathIdIsPlaceholder ? queryId || pathPartyId : pathPartyId;
+  // Only `t`, `token` and `signerId` name the token; `id` is a party id or the old party field, never the secret, so
+  // `/contract/<a>?id=<a>` is not mistaken for a link whose token is `<a>`.
+  const token = signLinkToken(
+    typeof search["id"] === "string" && !pathIdIsPlaceholder
+      ? { ...search, id: undefined }
+      : search,
+  );
   if (!partyId) return null;
-  // The page that already works: the party in the path and the token, if any, as `t`.
-  const wanted = token ? new URLSearchParams({ t: token }).toString() : "";
-  const current = url.searchParams.toString();
-  if (url.pathname === `/contract/${partyId}` && current === wanted) return null;
-  const next = new URLSearchParams();
-  next.set("id", partyId);
-  if (token) next.set("t", token);
-  return `/contract/${encodeURIComponent(partyId)}?${next.toString()}`;
+  // The page that already works, and the only address a redirect builds: the party in the path and the token, if any,
+  // as `t` — never `?id=`, which is what once sent the page to itself (2026-12-14: `?id=<party>&t=…` redirected to the
+  // same address until the browser gave up).
+  const next = token ? `?${new URLSearchParams({ t: token }).toString()}` : "";
+  if (url.pathname === `/contract/${partyId}` && url.search === next) return null;
+  return `/contract/${encodeURIComponent(partyId)}${next}`;
 }
 
 /** The signing page for a party, with its token when it has one. The one place a link is built. */
@@ -121,7 +131,11 @@ export function signStepDetail(e: unknown): string {
   if (message.startsWith(SIGN_PAGE_SLOW)) return "no answer yet";
   const status = /\b(\d{3})\b/.exec(message);
   if (status) return `HTTP ${status[1]}`;
-  if (/(?:failed to fetch|networkerror|network request failed|fetch failed|load failed)/i.test(message))
+  if (
+    /(?:failed to fetch|networkerror|network request failed|fetch failed|load failed)/i.test(
+      message,
+    )
+  )
     return "net error";
   return message.replace(/\s+/g, " ").slice(0, 160);
 }
@@ -163,7 +177,9 @@ export function signLinkProblem(e: unknown): string {
   if (
     /^\[\{/.test(message) ||
     /(?:expected|too_small|too_big|invalid_)/i.test(message) ||
-    /(?:failed to fetch|networkerror|network request failed|fetch failed|load failed|timed? ?out)/i.test(message)
+    /(?:failed to fetch|networkerror|network request failed|fetch failed|load failed|timed? ?out)/i.test(
+      message,
+    )
   )
     return LINK_PROBLEM;
   return message;

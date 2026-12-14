@@ -27,26 +27,49 @@ describe("a signing link resolves to the signing page", () => {
   });
 
   it("moves a link that names the token as token, signerId or id", () => {
-    for (const key of ["token", "signerId", "id"])
+    for (const key of ["token", "signerId"])
       expect(signLinkRedirect(`/contract/${PARTY}?${key}=${TOKEN}`)).toBe(
-        `/contract/${PARTY}?id=${PARTY}&t=${TOKEN}`,
+        `/contract/${PARTY}?t=${TOKEN}`,
       );
+    // `id` is a party slot, not the token: a 40-character value under it is read as the token only when it is not a
+    // party id, so `/contract/<party>?id=<token>` opens the party's page without a token there.
+    expect(signLinkRedirect(`/contract/${PARTY}?id=${TOKEN}`)).toBe(`/contract/${PARTY}`);
   });
 
   it("moves an old /sign/<id> link, with or without its token", () => {
-    expect(signLinkRedirect(`/sign/${PARTY}?t=${TOKEN}`)).toBe(
-      `/contract/${PARTY}?id=${PARTY}&t=${TOKEN}`,
-    );
-    expect(signLinkRedirect(`/sign/${PARTY}`)).toBe(`/contract/${PARTY}?id=${PARTY}`);
+    expect(signLinkRedirect(`/sign/${PARTY}?t=${TOKEN}`)).toBe(`/contract/${PARTY}?t=${TOKEN}`);
+    expect(signLinkRedirect(`/sign/${PARTY}`)).toBe(`/contract/${PARTY}`);
   });
 
   it("moves a link that names the party only in the query, and an absolute link", () => {
     expect(signLinkRedirect(`/contract/none?id=${PARTY}&t=${TOKEN}`)).toBe(
-      `/contract/${PARTY}?id=${PARTY}&t=${TOKEN}`,
+      `/contract/${PARTY}?t=${TOKEN}`,
     );
     expect(signLinkRedirect(`https://camethroughaudio.com/sign/${PARTY}?t=${TOKEN}`)).toBe(
-      `/contract/${PARTY}?id=${PARTY}&t=${TOKEN}`,
+      `/contract/${PARTY}?t=${TOKEN}`,
     );
+  });
+
+  it("never moves its own address again, so a link can't redirect in a loop", () => {
+    // Live, 2026-12-14: `/contract/<id>?id=<id>&t=…` redirected to itself until the browser gave up.
+    expect(signLinkRedirect(`/contract/${PARTY}?id=${PARTY}&t=${TOKEN}`)).toBe(
+      `/contract/${PARTY}?t=${TOKEN}`,
+    );
+    expect(signLinkRedirect(`/contract/${PARTY}?id=${PARTY}`)).toBe(`/contract/${PARTY}`);
+    expect(signLinkRedirect(`/contract/${PARTY}?id=${PARTY}`)).not.toBe(
+      `/contract/${PARTY}?id=${PARTY}`,
+    );
+    // A redirect lands somewhere it leaves alone: what it returns, asked again, answers null.
+    for (const href of [
+      `/sign/${PARTY}?t=${TOKEN}`,
+      `/contract/${PARTY}?token=${TOKEN}`,
+      `/contract/none?id=${PARTY}&t=${TOKEN}`,
+      `/sign/${PARTY}`,
+    ]) {
+      const moved = signLinkRedirect(href);
+      expect(moved).not.toBeNull();
+      expect(signLinkRedirect(moved!)).toBeNull();
+    }
   });
 
   it("leaves any other page alone", () => {
