@@ -17,7 +17,33 @@ const OPEN_PREFIXES = ["/store/", "/beat/", "/journal/", "/seat/"];
 const SIGNING_PREFIXES = ["/contract/", "/sign/"];
 
 export function isSigningPage(pathname: string): boolean {
-  return SIGNING_PREFIXES.some((prefix) => pathname.startsWith(prefix) && pathname.length > prefix.length);
+  return SIGNING_PREFIXES.some(
+    (prefix) => pathname.startsWith(prefix) && pathname.length > prefix.length,
+  );
+}
+
+/** The address the browser shows for the workspace; the route itself is `/workspace`. */
+const PUBLIC_NAMES: Record<string, string> = { "/home": "/workspace" };
+
+/**
+ * Where the passcode form sends a visitor next (founder, 2026-12-14): the page they asked for, so a signer who types the
+ * passcode lands on the sheet, not the home page. Only a path inside this app is taken; anything else — another site, a
+ * scheme, the passcode page itself — lands on the workspace, and the public `/home` name becomes `/workspace`.
+ */
+export function forwardNext(next: string | null | undefined): string {
+  const text = (next ?? "").trim();
+  if (!text.startsWith("/")) return "/workspace";
+  let url: URL;
+  try {
+    url = new URL(text, "https://camethroughaudio.com");
+  } catch {
+    return "/workspace";
+  }
+  // `//host` and `/\host` are other sites to a browser, and the origin check catches both.
+  if (url.origin !== "https://camethroughaudio.com") return "/workspace";
+  const path = PUBLIC_NAMES[url.pathname] ?? url.pathname;
+  if (path === "/unlock") return "/workspace";
+  return `${path}${url.search}${url.hash}`;
 }
 
 export function isAccountPage(pathname: string): boolean {

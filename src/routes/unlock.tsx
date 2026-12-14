@@ -1,4 +1,4 @@
-import { safeRedirectPath } from "@/lib/safe-redirect";
+import { forwardNext } from "@/lib/gate-pages";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
@@ -12,7 +12,7 @@ export const Route = createFileRoute("/unlock")({
   // The passcode is off: old links skip straight to where they were going.
   beforeLoad: async ({ search }) => {
     const { unlocked } = await readGateWithRetry(() => getGateStatus());
-    if (unlocked) throw redirect({ href: safeRedirectPath(search.next, "/") });
+    if (unlocked) throw redirect({ href: forwardNext(search.next) });
   },
   head: () => ({
     meta: [
@@ -48,8 +48,8 @@ function Unlock() {
       // A submission is never automatically repeated; only the status read above retries.
       const { ok } = await unlock({ data: { password } });
       if (ok) {
-        const dest = safeRedirectPath(next, "/");
-        window.location.assign(dest);
+        // Back to the page they asked for — `/unlock?next=…` once dropped it and sent everyone to the home page.
+        window.location.assign(forwardNext(next));
       } else setError(true);
     } catch {
       setLoadError(true);
