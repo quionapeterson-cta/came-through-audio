@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { resolveAccess } from "@/lib/departments";
+import { supabaseServiceKey } from "@/integrations/supabase/service-key.server";
 import {
   buildCalendarFeedIcs,
   calendarViewer,
@@ -35,7 +36,9 @@ export const Route = createFileRoute("/api/calendar/feed")({
         if (!TOKEN.test(token))
           return new Response("Not found", { status: 404, headers: { "X-Robots-Tag": "noindex" } });
 
-        if (!process.env["SUPABASE_URL"] || !process.env["SUPABASE_SERVICE_ROLE_KEY"]) {
+        // The secret key's name is read by the one helper, never guessed here: this route once answered 503 because
+        // the Worker holds the key as `SUPABASE_SECRET_KEY` and the check asked only for the older name (2026-12-14).
+        if (!process.env["SUPABASE_URL"] || !supabaseServiceKey()) {
           console.error("Calendar feed: Supabase is not configured, so no feed can be built.");
           return unavailable("The calendar feed isn't available right now.");
         }
