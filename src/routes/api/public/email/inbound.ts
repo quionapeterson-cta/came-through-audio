@@ -5,6 +5,7 @@ import { isInviteAgency, readAgencyEmail } from "@/lib/agency-invites";
 import { threadSubjectKey } from "@/lib/inbox-attachments";
 import { INBOUND_MAILBOXES, type InboundMailbox, type InboxMailbox } from "@/lib/inbox-mailboxes";
 import { storeInfoEmail } from "@/lib/support-intake";
+import { supabaseServiceKey } from "@/integrations/supabase/service-key.server";
 
 /**
  * The Admin Inbox receiver (founder, 2026-11-17): a Cloudflare Email Worker on the admin@ and contracts@ routes posts
@@ -18,7 +19,7 @@ import { storeInfoEmail } from "@/lib/support-intake";
 let _sb: ReturnType<typeof createClient> | null;
 function db() {
   if (!_sb)
-    _sb = createClient(process.env["SUPABASE_URL"]!, process.env["SUPABASE_SERVICE_ROLE_KEY"]!);
+    _sb = createClient(process.env["SUPABASE_URL"]!, supabaseServiceKey()!);
   return _sb;
 }
 
@@ -172,7 +173,7 @@ export const Route = createFileRoute("/api/public/email/inbound")({
         if (!sameSecret(request.headers.get("x-worker-secret"), secret)) {
           return new Response("Unauthorized", { status: 401 });
         }
-        if (!process.env["SUPABASE_URL"] || !process.env["SUPABASE_SERVICE_ROLE_KEY"]) {
+        if (!process.env["SUPABASE_URL"] || !supabaseServiceKey()) {
           console.error("Admin inbox: Supabase is not configured, so mail cannot be stored.");
           return new Response("Inbound email not configured", { status: 503 });
         }

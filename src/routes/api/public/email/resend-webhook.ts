@@ -1,11 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { createClient } from "@supabase/supabase-js";
 import { bounceDetail, deliveryStatusFor, verifyResendSignature } from "@/lib/resend-events";
+import { supabaseServiceKey } from "@/integrations/supabase/service-key.server";
 
 let _sb: ReturnType<typeof createClient> | null = null;
 function db() {
   if (!_sb)
-    _sb = createClient(process.env["SUPABASE_URL"]!, process.env["SUPABASE_SERVICE_ROLE_KEY"]!);
+    _sb = createClient(process.env["SUPABASE_URL"]!, supabaseServiceKey()!);
   return _sb;
 }
 

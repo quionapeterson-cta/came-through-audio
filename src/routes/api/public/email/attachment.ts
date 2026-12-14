@@ -7,6 +7,7 @@ import {
   inboundStoragePath,
   MAX_INBOX_FILE_BYTES,
 } from "@/lib/inbox-attachments";
+import { supabaseServiceKey } from "@/integrations/supabase/service-key.server";
 
 /**
  * Where a received mail's files are kept (founder, 2026-11-17). The Cloudflare Email Worker holds each attachment's
@@ -25,7 +26,7 @@ import {
 let _sb: ReturnType<typeof createClient> | null;
 function db() {
   if (!_sb) {
-    _sb = createClient(process.env["SUPABASE_URL"]!, process.env["SUPABASE_SERVICE_ROLE_KEY"]!);
+    _sb = createClient(process.env["SUPABASE_URL"]!, supabaseServiceKey()!);
   }
   return _sb;
 }
@@ -65,7 +66,7 @@ export const Route = createFileRoute("/api/public/email/attachment")({
         if (!sameSecret(request.headers.get("x-worker-secret"), secret)) {
           return new Response("Unauthorized", { status: 401 });
         }
-        if (!process.env["SUPABASE_URL"] || !process.env["SUPABASE_SERVICE_ROLE_KEY"]) {
+        if (!process.env["SUPABASE_URL"] || !supabaseServiceKey()) {
           console.error("Admin inbox: Supabase is not configured, so attachments cannot be kept.");
           return new Response("Inbound email not configured", { status: 503 });
         }

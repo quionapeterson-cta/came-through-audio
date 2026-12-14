@@ -14,6 +14,7 @@ import type {
 import { beatShareUrl, beatSlugFrom } from "./beat-links";
 import { stickerCoverArt } from "./beat-cover";
 import { beatLicensePath, beatLicenseToken } from "./beat-license";
+import { supabaseServiceKey } from "@/integrations/supabase/service-key.server";
 import { LABEL_STORE_SEGMENT, isSignedProducer, producerSlug } from "./beat-store";
 
 /** The bucket a producer's own beat files sit in: the preview is the one file the demo may stream. */
@@ -2128,7 +2129,8 @@ export async function listBeatDownloads(
   }
   // The license itself, drawn from the order and the same lease terms the page showed. Its address carries a token only
   // this server can make, so a copied order id opens no document.
-  const token = await beatLicenseToken(order.id, process.env["SUPABASE_SERVICE_ROLE_KEY"] ?? "");
+  // The same key name the licence route checks with, so a licence link this list mints opens that route (2026-12-14).
+  const token = await beatLicenseToken(order.id, supabaseServiceKey() ?? "");
   if (token)
     files.push({
       kind: "license",

@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { createClient } from "@supabase/supabase-js";
 import { beatLicenseTokenValid } from "@/lib/beat-license";
 import { buildBeatLicensePdf } from "@/lib/beat-license-pdf";
+import { supabaseServiceKey } from "@/integrations/supabase/service-key.server";
 
 /**
  * One paid order's license PDF (founder, 2026-12-08).
@@ -13,7 +14,7 @@ import { buildBeatLicensePdf } from "@/lib/beat-license-pdf";
 let _sb: ReturnType<typeof createClient> | null = null;
 function db() {
   if (!_sb)
-    _sb = createClient(process.env["SUPABASE_URL"]!, process.env["SUPABASE_SERVICE_ROLE_KEY"]!);
+    _sb = createClient(process.env["SUPABASE_URL"]!, supabaseServiceKey()!);
   return _sb;
 }
 
@@ -21,7 +22,7 @@ export const Route = createFileRoute("/api/beat/license/$orderId")({
   server: {
     handlers: {
       GET: async ({ request, params }) => {
-        const secret = process.env["SUPABASE_SERVICE_ROLE_KEY"] ?? "";
+        const secret = supabaseServiceKey() ?? "";
         if (!secret) return new Response("Licenses are not available right now.", { status: 503 });
         const token = new URL(request.url).searchParams.get("t");
         if (!(await beatLicenseTokenValid(params.orderId, token, secret)))
