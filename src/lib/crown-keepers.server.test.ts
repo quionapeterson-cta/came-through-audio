@@ -109,7 +109,7 @@ const product = (id: string, title: string, visible = true, prices = [2000, 2500
     { src: `https://images-api.printify.com/mockup/${id}/1/2/back.jpg?camera_label=back`, position: "back", is_default: false },
     { src: `https://images-api.printify.com/mockup/${id}/1/2/front.jpg?camera_label=front`, position: "front", is_default: true },
   ],
-  variants: prices.map((price) => ({ id: 1, price })),
+  variants: prices.map((price) => ({ id: 1, price, is_enabled: true, is_available: true })),
   external: { id: link, handle: `https://merch.camethroughaudio.com/product/${link}`, type: 15 },
 });
 
@@ -249,7 +249,7 @@ describe("reading the shop through the Printify token", () => {
     expect(shopFromList([{ id: 2, sales_channel: "tiktok" }])).toBeNull();
   });
 
-  it("reads every visible product of the storefront across its pages, with Printify's price and default picture", async () => {
+  it("reads every visible product of the storefront across its pages, with the shop's price and Printify's default picture", async () => {
     process.env["PRINTIFY_PRODUCT_FEED"] = `eyJshop-${Date.now()}`;
     vi.spyOn(console, "error").mockImplementation(() => {});
     const shop = printify({
@@ -261,8 +261,8 @@ describe("reading the shop through the Printify token", () => {
     });
     const feed = await currentFeed(shop);
     expect(feed?.items.map((item) => item.title)).toEqual(["Coffee Mug", "Crown Keepers Youth T-Shirt"]);
-    // Printify's price is the real price, and the card shows the first variant's with the count of the rest.
-    expect(feed?.items.map((item) => item.price)).toEqual(["$13.99", "$42.00 +1"]);
+    // The card shows the exact retail price of the lowest enabled variant.
+    expect(feed?.items.map((item) => item.price)).toEqual(["$13.99", "$42.00"]);
     // The picture is the product's default mockup, not the first one Printify lists.
     expect(feed?.items[0]?.image).toBe("https://images-api.printify.com/mockup/mug/1/2/front.jpg?camera_label=front");
     // The link carries the number the shop's own product page uses.
@@ -271,12 +271,46 @@ describe("reading the shop through the Printify token", () => {
     expect(feed?.items[1]?.category).toBe("tshirt");
   });
 
-  it("shows the price of the first variant, not a clearance size far below it", async () => {
-    // The eagle tee's Printify variants start at $19.99; its lowest is a clearance size. A card that showed the lowest
-    // read $12.90 while the shop charges $19.99 (founder, 2026-12-14).
-    const items = printifyItems([product("eagle", "Crown Keeper Eagle and Crown Legacy T-Shirt", true, [1999, 1290, 2200])]);
-    expect(items[0]?.price).toBe(`$19.99 +2`);
-    expect(printifyItems([product("pure", "PURE T-Shirt", true, [2299, 2091])])[0]?.price).toBe(`$22.99 +1`);
+  it("shows the lowest enabled retail price, and never a disabled variant's price", async () => {
+    // A disabled variant can carry Printify's own default pricing, so it never sets the card's price (founder,
+    // 2026-12-14). Printify writes a variant's choice as colour first, then size (`["418","21"]` is Black / 5XL).
+    const variants = [
+      { price: 499, options: ["Black", "S"], is_enabled: false },
+      { price: 2299, options: ["Black", "S"], is_enabled: true },
+      { price: 1999, options: ["Black", "XS"], is_enabled: true },
+      { price: 2499, options: ["Royal", "XS"], is_enabled: true },
+    ];
+    // The page names each colour by the variant's own option number: Black is 418, Royal is 425.
+    const variantsOnPage = [
+      { price: 499, options: ["418", "S"], is_enabled: false },
+      { price: 2299, options: ["418", "S"], is_enabled: true },
+      { price: 1999, options: ["418", "XS"], is_enabled: true },
+      { price: 2499, options: ["425", "XS"], is_enabled: true },
+      { price: 1999, options: ["425", "M"], is_enabled: false },
+    ];
+    const item = printifyItems(
+      [{ ...product("eagle", "Eagle", true), variants: variantsOnPage }],
+      [{ externalId: "418", label: "Black" }, { externalId: "425", label: "Royal" }],
+    )[0];
+    expect(item?.price).toBe("$19.99");
+    // The quick view shows the exact price of the colour a shopper picks.
+    expect(item?.colourPrices).toEqual({ Black: "$19.99", Royal: "$24.99" });
+    // A product whose only variant is disabled has no price, so it is not drawn with a wrong one.
+    expect(printifyItems([{ ...product("dead", "Dead", true), variants: [{ price: 499, is_enabled: false }] }])).toHaveLength(0);
+    // A variant priced between $3.33 and $6.99 is the sticker sheet's own: the disabled $3.33 is skipped, and the enabled
+    // price is the store's retail price.
+    const sticker = printifyItems([
+      {
+        ...product("sheet", "Kiss-Cut Sticker Sheet", true),
+        variants: [
+          { price: 499, options: [2018, 2114], is_enabled: true },
+          { price: 333, options: [2019, 2114], is_enabled: false },
+          { price: 699, options: [2020, 2114], is_enabled: true },
+          { price: 399, options: [2017, 2114], is_enabled: true },
+        ],
+      },
+    ]);
+    expect(sticker[0]?.price).toBe("$3.99");
   });
 
   it("shows Printify's price on the next read, so a price changed there lands by itself", async () => {
@@ -310,7 +344,9 @@ describe("reading the shop through the Printify token", () => {
     const first = { ...product("first", "First"), images: [{ src: "https://images-api.printify.com/mockup/first/a.jpg" }, { src: "https://images-api.printify.com/mockup/first/b.jpg" }] };
     expect(printifyItems([first])[0]?.image).toBe("https://images-api.printify.com/mockup/first/a.jpg");
     expect(printifyItems([product("one", "One", true, [1999, 1999])])[0]?.price).toBe("$19.99");
-    expect(productPrice(0, 0)).toBe("");
+    expect(productPrice(0)).toBe("");
+    expect(productPrice(4777)).toBe("$47.77");
+    expect(productPrice(4200)).toBe("$42.00");
   });
 
   it("keeps a card's own place when the shop's product carries the same name", () => {

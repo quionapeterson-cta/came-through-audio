@@ -52,6 +52,10 @@ export function MerchQuickView({ item, onClose }: { item: CrownKeepersItem; onCl
   }, [onClose]);
 
   const shown = state.main || card || strip[0] || undefined;
+  // The price of the colour whose picture is open (founder, 2026-12-14): a colour with a price of its own shows it, so a
+  // shopper reads the exact price of the colour they picked; until one is picked, the card's lowest enabled price shows.
+  const pickedColour = (item.colors ?? []).find((colour) => (colour.images ?? []).some((url) => sizedMockup(url) === sizedMockup(shown ?? "")));
+  const price = (pickedColour && item.colourPrices?.[pickedColour.name]) || item.price;
 
   return (
     <div
@@ -104,7 +108,7 @@ export function MerchQuickView({ item, onClose }: { item: CrownKeepersItem; onCl
         <div className="space-y-3 p-4">
           <div className="flex items-start justify-between gap-3">
             <h3 className="text-base font-bold leading-tight">{item.title}</h3>
-            {item.price ? <span className="shrink-0 text-sm font-semibold text-[#EAB308]">{item.price}</span> : null}
+            {price ? <span className="shrink-0 text-sm font-semibold text-[#EAB308]">{price}</span> : null}
           </div>
 
           {item.sizes?.length ? <Line label="Sizes">{item.sizes.join(" · ")}</Line> : null}

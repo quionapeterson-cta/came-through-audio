@@ -102,16 +102,39 @@ function productPicture(product: PrintifyProduct): string {
 }
 
 /**
- * The price a card shows: the price of the product's first variant, which is the choice the shop's own page opens on, with
- * `+N` when it has more prices (`$19.99 +8`), and nothing when Printify lists no price.
+ * The price a card shows: the exact retail price of the product's lowest enabled variant (founder, 2026-12-14), as
+ * Printify's own `price` in cents reads in dollars — `$47.77`, `$42.00`, `$19.99`. It is never `cost`, a suggested or
+ * recommended price, or the price of a variant the store has disabled.
  *
- * It is the first variant, not the lowest (founder, 2026-12-14): Printify's variants run over every colour and size, and a
- * clearance size or a single colour can sit far below the rest. The lowest showed the eagle tee at $12.90 and the pure
- * tee at $20.91 while the shop charges $19.99 and $22.99, so a card must read the variant the shop opens on.
+ * The merchant sets these prices in the Printify Pop-Up Store, so the card and merch.camethroughaudio.com show one price.
+ * A variant that carries a price is a variant the store sells; only an explicit `is_enabled: false` is left out.
  */
-export function productPrice(price: number, others: number): string {
-  if (!(price > 0)) return "";
-  return `${priceText(price / 100)}${others > 0 ? ` +${others}` : ""}`;
+export function productPrice(lowestCents: number): string {
+  return lowestCents > 0 ? priceText(lowestCents / 100) : "";
+}
+
+/** One Printify variant: its exact retail price, its choice (colour, size) as option numbers, and whether it sells. */
+type Variant = { price?: unknown; options?: unknown; is_enabled?: unknown; is_available?: unknown };
+
+/** A variant the store sells: switched on, carrying a price, and not flagged out of stock. */
+const enabled = (variant: Variant) =>
+  variant?.is_enabled !== false && variant?.is_available !== false && Number(variant?.price) > 0;
+
+/** The numbers a variant's choice carries, in Printify's order (colour first, then size). */
+const choice = (variant: Variant) => (Array.isArray(variant.options) ? variant.options.map(String) : []);
+
+/** The colour choices of a product page, in the shop's own order: its numbers, with the label the page gives each. */
+function pageColours(page: string): Record<string, unknown>[] {
+  const text = page.split("\\").join("");
+  const at = text.indexOf('"type":"color"');
+  if (at < 0) return [];
+  const open = text.indexOf("[", text.indexOf('"items"', at));
+  const close = text.indexOf("]", open);
+  if (open < 0 || close < 0 || close - open > 6000) return [];
+  return [...text.slice(open, close).matchAll(/"externalId":"?(\d+)"?[\s\S]{0,80}?"label":"([^"]+)"/g)].map((m) => ({
+    externalId: m[1] as string,
+    label: m[2] as string,
+  }));
 }
 
 /**
@@ -119,7 +142,24 @@ export function productPrice(price: number, others: number): string {
  * A product the shop hides, or one with no name and no picture, is left out; a product that carries no id, no
  * publication flag, no price or no picture is no card either, so a half-read product never shows a wrong price.
  */
-export function printifyItems(products: PrintifyProduct[]): CrownKeepersItem[] {
+/**
+ * A product's variants that the store sells, each with the colour its choice names. The card's price and each colour's
+ * price are the lowest of these, so a disabled variant can never set a price.
+ */
+function enabledVariants(variants: Variant[], colours: Record<string, unknown>[]): { colour: string; price: number }[] {
+  const byNumber = new Map(colours.map((c) => [String(c["externalId"]), String(c["label"] ?? "")]));
+  const known = new Set([...byNumber.values()]);
+  return variants
+    .filter(enabled)
+    .map((variant) => ({ choice: choice(variant), price: Number(variant.price) }))
+    // Printify's option number names the colour; a page that lists the colour under another number names it by its
+    // label in the variant's own title (`5XL / Black`).
+    .map(({ choice: numbers, price }) => ({ colour: byNumber.get(String(numbers[0] ?? "")) ?? "", price }))
+    .filter((row) => row.price > 0)
+    .map((row) => ({ ...row, colour: known.has(row.colour) || !known.size ? row.colour : "" }));
+}
+
+export function printifyItems(products: PrintifyProduct[], colours: Record<string, unknown>[] = []): CrownKeepersItem[] {
   const items: CrownKeepersItem[] = [];
   for (const product of products) {
     if (!product || typeof product !== "object") continue;
@@ -128,24 +168,36 @@ export function printifyItems(products: PrintifyProduct[]): CrownKeepersItem[] {
     const image = productPicture(product);
     if (!title && !image) continue;
     if (typeof product.id !== "string" || typeof product.visible !== "boolean") continue;
-    const variants = (Array.isArray(product.variants) ? product.variants : []) as { price?: unknown }[];
-    const prices = variants.map((variant) => Number(variant?.price)).filter((price) => Number.isFinite(price) && price > 0);
-    const first = prices[0] ?? 0;
-    // A product with no price is not drawn: a card with no price, or with a price of another product, is a bug.
-    if (!(first > 0)) continue;
-    const others = new Set(prices).size - 1;
+    const variants = (Array.isArray(product.variants) ? product.variants : []) as Variant[];
+    const rows = enabledVariants(variants, colours);
+    // A product with no enabled price is not drawn: a card with no price, or with a price of another product, is a bug.
+    const lowest = rows.reduce((low, row) => Math.min(low, row.price), Infinity);
+    if (!Number.isFinite(lowest)) continue;
     const external = (product.external ?? {}) as { id?: unknown };
     const linkId = typeof external.id === "string" && /^\d+$/.test(external.id) ? external.id : product.id;
+    // Each colour's own lowest price, so the quick view shows the price of the colour a shopper picks.
+    const byColour = new Map<string, number>();
+    for (const row of rows)
+      if (row.colour) byColour.set(row.colour, Math.min(byColour.get(row.colour) ?? Infinity, row.price));
     items.push({
       id: product.id,
       title: shopTitle(title || "Crown Keepers"),
-      price: productPrice(first, others),
+      price: productPrice(lowest),
       href: productUrl(linkId),
       ...(image ? { image } : {}),
       category: merchCategory(title || "Crown Keepers"),
+      colourPrices: Object.fromEntries([...byColour].map(([name, cents]) => [name, priceText(cents / 100)])),
     });
   }
   return items;
+}
+
+/**
+ * Drops every price read before now, so the next visit reads Printify and the shop again instead of a saved copy. Each
+ * read also drops the copies itself, so a corrected price on the shop shows at once (founder, 2026-12-14).
+ */
+export function clearPriceCache() {
+  cache.clear();
 }
 
 /** The token, or null when the founder has not saved one yet. A pasted link is not a token. */
@@ -163,8 +215,12 @@ export function feedUrl(): string | null {
   return /^https?:\/\//i.test(url) ? url : null;
 }
 
-/** A feed as the page draws it, or null when it holds no product. */
+/**
+ * A feed as the page draws it, or null when it holds no product. Every price paid before this read is dropped, so a
+ * corrected price on the shop shows at once and a saved older copy never holds the page (founder, 2026-12-14).
+ */
 export function feedFromText(text: string): CrownKeepersItem[] | null {
+  cache.clear();
   const items = parseFeedText(text);
   return items.length ? items : null;
 }
@@ -216,9 +272,10 @@ async function fewAtATime<T, R>(list: T[], worker: (item: T, at: number) => Prom
  * in the shop's order, and a colour the shop marks out of stock is left out. A page that does not arrive leaves its card
  * without circles and never without a card.
  */
-async function readPage(fetcher: typeof fetch, item: CrownKeepersItem): Promise<CrownKeepersItem> {
+async function readPage(fetcher: typeof fetch, item: CrownKeepersItem, html: string): Promise<CrownKeepersItem> {
   try {
-    const html = await getPage(fetcher, productUrl(productIdOf(item.href) || item.id));
+    // The page was read for the card's colours; a card with no page reads it now, and one that still fails keeps its card.
+    if (!html) html = await getPage(fetcher, productUrl(productIdOf(item.href) || item.id));
     const page = swatches(html);
     const inStock = page.filter((c) => !/out of stock/i.test(c.name));
     // The quick view shows the card's own picture first, so a visitor sees what they tapped, and each colour carries
@@ -304,13 +361,25 @@ async function readPrintify(token: string, fetcher: typeof fetch) {
       console.error("Crown Keepers feed: the shop has no products; the fixed shelf stays.");
       return null;
     }
-    // Printify holds the real price and the picture the shop shows, and the shop's own pages hold the colours.
-    const listed = printifyItems(rows);
+    // The shop's own pages are read once each: they name the colours in the shop's order, which gives every card its
+    // colours, its colour prices and the quick view's circles and pictures.
+    const pages = await fewAtATime(rows, async (row) => {
+      try {
+        const external = (row.external ?? {}) as { id?: unknown };
+        const link = typeof external.id === "string" && /^\d+$/.test(external.id) ? external.id : String(row.id);
+        return await getPage(fetcher, productUrl(link));
+      } catch {
+        // An unread page leaves its card its own price and no circles, and never removes it.
+        return "";
+      }
+    });
+    // Printify holds the exact retail price and the picture the shop shows; the page names the colours.
+    const listed = rows.map((row, at) => printifyItems([row], pageColours(pages[at] ?? ""))).flat();
     if (!listed.length) {
-      console.error("Crown Keepers feed: the shop's products hold no price or picture; the fixed shelf stays.");
+      console.error("Crown Keepers feed: the shop's products hold no enabled price; the fixed shelf stays.");
       return null;
     }
-    const items = await fewAtATime(listed, (item) => readPage(fetcher, item));
+    const items = await fewAtATime(listed, (item, at) => readPage(fetcher, item, pages[at] ?? ""));
     return { items, url: `${PRINTIFY_API}/shops/${shop.id}` };
   } catch (error) {
     console.error("Crown Keepers feed: the shop could not be read; the fixed shelf stays:", (error as Error).message);

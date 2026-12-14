@@ -41,6 +41,11 @@ export type CrownKeepersItem = {
   thumbnails?: number;
   /** What the item is, from its own name, so the Merch grid can lead with clothing. */
   category?: MerchCategory;
+  /**
+   * Each colour's exact price, by the shop's name for it (`{ Black: "$19.99" }`), read from the lowest enabled variant of
+   * that colour, so the quick view shows the price a shopper actually pays (founder, 2026-12-14).
+   */
+  colourPrices?: Record<string, string>;
 };
 
 /**
@@ -859,7 +864,8 @@ export function parseFeedText(text: string): CrownKeepersItem[] {
 
 /**
  * One feed product joins the shelf: the feed's own title, price, link and picture win over the shelf's, and a feed row
- * for a shelf product keeps the shelf's id, so the card holds its place.
+ * for a shelf product keeps the shelf's id, so the card holds its place. A card's colours and colour prices always come
+ * with its own price, so two products' prices are never mixed.
  */
 export function mergeItem(shelf: CrownKeepersItem[], item: CrownKeepersItem, known = findShelf(shelf, item)): CrownKeepersItem {
   const image = item.image || known?.image;
@@ -867,6 +873,7 @@ export function mergeItem(shelf: CrownKeepersItem[], item: CrownKeepersItem, kno
   // A colour list, a size list and the quick view's pictures are the shop's current ones, so a read that
   // carries none (an older feed) never hides them.
   const colors = item.colors?.length ? item.colors : known?.colors;
+  const colourPrices = item.colourPrices ?? known?.colourPrices;
   const sizes = item.sizes?.length ? item.sizes : known?.sizes;
   const images = item.images?.length ? item.images : known?.images;
   return {
@@ -880,6 +887,7 @@ export function mergeItem(shelf: CrownKeepersItem[], item: CrownKeepersItem, kno
     ...(colors?.length ? { colors } : {}),
     ...(sizes?.length ? { sizes } : {}),
     ...(images?.length ? { images } : {}),
+    ...(colourPrices && Object.keys(colourPrices).length ? { colourPrices } : {}),
     ...(item.description ? { description: item.description } : known?.description ? { description: known.description } : {}),
     category: item.category ?? known?.category ?? merchCategory(item.title || known?.title || ""),
   };
