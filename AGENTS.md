@@ -25,10 +25,16 @@
   must move with them. Never regenerate, re-format, re-order or "tidy" a file nobody asked about, never run a formatter
   over the repo, never bump a dependency, and never rewrite a `PLAN-*.md`, a migration or `db-check.sql` because a
   change of your own made it look stale. A diff that touches files the request never mentioned is the bug.
-- **`.env` and its siblings belong to the founder** (founder, 2026-12-08): `.env`, `.env.development`,
-  `.env.production` and `.env.local` are written by the founder and the providers. Never regenerate them, never reorder
-  their lines, never add, swap or "fix" a Supabase key (`sb_publishable_…`, `sb_secret_…` or a legacy `eyJ…` JWT). A key
-  that comes back as a legacy JWT is an outage, so leave the file exactly as found.
+- **The assistant makes every `.env` change; the founder never edits these files by hand** (founder, 2026-12-14,
+  replacing the 2026-12-08 rule that left them to the founder): `.env`, `.env.development`, `.env.production`,
+  `.env.production.local` and `.env.local` are changed by the assistant when a task needs it, because the founder does not
+  edit them herself. Keep the smallest edit: change only the line the task names, keep every other line and its order,
+  never regenerate or re-format the file, and never write a value the founder did not give. A key comes from where it is
+  given (Settings → Project settings → Secrets, the Cloudflare dashboard, or the founder's message); never invent one,
+  never copy a legacy `eyJ…` JWT back in, and never print a secret value in a reply. A Supabase key that reads as a legacy
+  JWT is an outage, so replace it with the current `sb_publishable_…` / `sb_secret_…` key and say that you did. Runtime
+  values still belong to the Worker or the dashboard first; an env file is only for a value that a build or a local script
+  reads. If a value is not in hand, say which setting is missing instead of writing a placeholder.
 - **When a change really does reach further**, say which extra files and why in the reply, and make the smallest diff
   that keeps the branch working. A "Work in progress" commit that carries files the request never mentioned is the
   thing to stop, not a side effect to accept.
