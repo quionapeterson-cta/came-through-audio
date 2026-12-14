@@ -326,6 +326,8 @@ export type ContractInvite = {
   title: string;
   blueprint: string;
   body: string;
+  /** The contract's saved details: a body saved empty prints its blueprint filled with these (founder, 2026-12-14). */
+  fields?: Record<string, string>;
   body_hash: string;
   status: ContractStatus;
   sent_at: string | null;

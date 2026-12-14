@@ -2655,7 +2655,9 @@ function ContractEditor({
   const save = async (quiet = false) => {
     setBusy(true);
     try {
-      const saved = await saveContract({ ...c, body });
+      // A draft with no words of its own saves the contract the panel draws instead of an empty body, or every path that
+      // opens it later hands the signer a blank agreement (founder, 2026-12-14).
+      const saved = await saveContract({ ...c, body: documentText });
       setC(saved);
       if (!quiet) toast.success("Draft saved.");
       return saved;

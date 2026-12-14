@@ -20,7 +20,12 @@ import { BadgeWatcher } from "@/components/Badges";
 import { SIGNATURE_CSS } from "@/lib/signature-font";
 import { requestBadgeCheck } from "@/lib/badge-events";
 import { Button } from "@/components/ui/button";
-import { COMPANY_LEGAL_NAME } from "@/lib/contract-blueprints";
+import {
+  COMPANY_BLUEPRINTS,
+  COMPANY_LEGAL_NAME,
+  blueprintById,
+  renderContract,
+} from "@/lib/contract-blueprints";
 import { downloadContractPdf } from "@/lib/contract-pdf";
 import {
   isCompanyParty,
@@ -178,6 +183,22 @@ const pdf = async (i: ContractInvite) => {
   });
 };
 
+/**
+ * The words the signer reads. A contract saved with no body but made from a blueprint prints that blueprint filled with
+ * the draft's own details and names, so an empty save never shows a signer a blank agreement (founder, 2026-12-14).
+ */
+function agreementText(invite: ContractInvite) {
+  if (invite.body.trim()) return invite.body;
+  const bp =
+    blueprintById(invite.blueprint) ?? COMPANY_BLUEPRINTS.find((b) => b.id === invite.blueprint);
+  if (!bp) return invite.body;
+  return renderContract(
+    bp,
+    invite.fields ?? {},
+    invite.parties.map((p) => ({ role: p.role, legalName: p.name })),
+  );
+}
+
 /** The agreement, who has signed, and the locked text, shared by both ways of signing. */
 function ContractView({
   invite,
@@ -249,7 +270,7 @@ function ContractView({
         />
       ) : (
         <div className="max-h-[36rem] overflow-y-auto whitespace-pre-wrap rounded-2xl border border-border bg-muted/30 p-6 text-sm leading-relaxed">
-          {invite.body}
+          {agreementText(invite)}
         </div>
       )}
       <p className="text-xs text-muted-foreground">

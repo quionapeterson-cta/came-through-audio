@@ -145,6 +145,8 @@ async function readSignInvite(partyId: string, token: string) {
       title: k.title || "Agreement",
       blueprint: k.blueprint ?? "",
       body: k.body ?? "",
+      // A contract saved with no words prints its blueprint filled with these (founder, 2026-12-14).
+      fields: (k.fields as Record<string, string> | null) ?? {},
       body_hash: k.body_hash ?? "",
       status: k.status,
       sent_at: k.sent_at,
