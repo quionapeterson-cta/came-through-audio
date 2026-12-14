@@ -38,9 +38,11 @@ import { contractBrand } from "@/lib/brand-load";
 import { getContractInvite, signContract, type ContractInvite } from "@/lib/contracts";
 import {
   isSignTokenShape,
+  readSignStep,
   signLinkPartyId,
   signLinkProblem,
   signLinkToken,
+  traceSignStep,
   withinSignWait,
 } from "@/lib/contract-sign-link";
 import { clearReturn, rememberReturn } from "@/lib/password";
@@ -294,6 +296,8 @@ function LinkSigning({ partyId, token }: { partyId: string; token: string }) {
   const [values, setValues] = useState<BlockValues>({});
   /** The last signature landed: "It's a done deal!" in the stars (founder, 2026-11-06). */
   const [sky, setSky] = useState(false);
+  /** Which step failed and its own reason, small and muted under Try again (founder, 2026-12-14). */
+  const [step, setStep] = useState("");
 
   // A link whose token is too short or badly formed never reaches the server's check: the message says the link is
   // wrong instead of printing the check's own error (founder, 2026-12-12).
@@ -305,15 +309,22 @@ function LinkSigning({ partyId, token }: { partyId: string; token: string }) {
    */
   const load = async () => {
     setLoaded(false);
+    setStep("");
     try {
-      if (!isSignTokenShape(token) || !partyId) throw new Error(BAD_LINK);
+      if (!isSignTokenShape(token) || !partyId) {
+        traceSignStep("linkshape", "bad or missing token");
+        throw new Error(BAD_LINK);
+      }
+      traceSignStep("rendering the agreement", "waiting");
       const i = await withinSignWait(open({ data: { partyId, token } }));
       // A newer field the server left empty reads as "" here, so the page renders instead of stopping on it.
       setInvite(i);
       setError("");
       setValues({ ...(i.block_values ?? {}) });
+      traceSignStep("rendering the agreement", "done");
     } catch (e) {
       setError(signLinkProblem(e) || BAD_LINK);
+      setStep(readSignStep());
     } finally {
       setLoaded(true);
     }
@@ -461,6 +472,7 @@ function LinkSigning({ partyId, token }: { partyId: string; token: string }) {
           >
             Try again
           </Button>
+          {step && <p className="text-xs text-muted-foreground/70">{step}</p>}
         </div>
       ) : !invite && !loaded ? (
         <Loader2 className="mx-auto h-6 w-6 animate-spin text-primary" />

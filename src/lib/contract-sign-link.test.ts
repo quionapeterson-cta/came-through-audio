@@ -5,6 +5,7 @@ import {
   signLinkProblem,
   signLinkRedirect,
   signLinkToken,
+  signStepDetail,
   tokenFromInput,
   withinSignWait,
   SIGN_PAGE_SLOW,
@@ -91,6 +92,14 @@ describe("a broken link says so, in words the signer can act on", () => {
     await expect(withinSignWait(Promise.reject(new Error("nope")), 20)).rejects.toThrow("nope");
     // The wait's own words reach the signer: they name the connection, not a bad link.
     expect(signLinkProblem(new Error(SIGN_PAGE_SLOW))).toBe(SIGN_PAGE_SLOW);
+  });
+
+  it("names the step that failed in the small line under Try again", () => {
+    // The signer never guesses again: the line says the wait ran out, the HTTP status, or a network error (2026-12-14).
+    expect(signStepDetail(new Error(SIGN_PAGE_SLOW))).toBe("no answer yet");
+    expect(signStepDetail(new Error("HTTP 500: something broke"))).toBe("HTTP 500");
+    expect(signStepDetail(new TypeError("Failed to fetch"))).toBe("net error");
+    expect(signStepDetail(new Error(""))).toBe("no message");
   });
 
   it("only lets a 40-character hex token reach the server", () => {

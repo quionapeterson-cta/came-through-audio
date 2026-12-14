@@ -90,12 +90,54 @@ export const SIGN_PAGE_SLOW =
   "The signing page is taking longer than usual. Check your connection and try again, or open the newest link in your email.";
 
 /**
+ * What the signing page's own read did, step by step, kept in this tab's session so the page can show it under Try
+ * again without a network call of its own (founder, 2026-12-14: never guess a live failure again).
+ */
+export const SIGN_STEP_KEY = "cta.sign.step";
+
+export function traceSignStep(step: string, detail: string) {
+  try {
+    window.sessionStorage.setItem(
+      SIGN_STEP_KEY,
+      `${new Date().toISOString().slice(11, 19)} ${step}: ${detail}`,
+    );
+  } catch {
+    /* Storage blocked: the page still works, it just cannot show the line. */
+  }
+}
+
+export function readSignStep(): string {
+  try {
+    return window.sessionStorage.getItem(SIGN_STEP_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+/** `HTTP 500`, `net error` or `no answer yet` — the plain reason a failed read gave, for the debug line under Try again. */
+export function signStepDetail(e: unknown): string {
+  const message = e instanceof Error ? e.message : typeof e === "string" ? e : "";
+  if (!message) return "no message";
+  if (message.startsWith(SIGN_PAGE_SLOW)) return "no answer yet";
+  const status = /\b(\d{3})\b/.exec(message);
+  if (status) return `HTTP ${status[1]}`;
+  if (/(?:failed to fetch|networkerror|network request failed|fetch failed|load failed)/i.test(message))
+    return "net error";
+  return message.replace(/\s+/g, " ").slice(0, 160);
+}
+
+/**
  * The request a signer waits on, ended at `SIGN_PAGE_WAIT_MS` so a request that never answers cannot hold the page. The
  * wait is cleared either way, so nothing is left running after it.
  */
 export function withinSignWait<T>(request: Promise<T>, waitMs = SIGN_PAGE_WAIT_MS): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error(SIGN_PAGE_SLOW)), waitMs);
+    // Writing the wait down costs nothing when the request answers; the page reads what it left behind only on failure.
+    void request.then(
+      () => traceSignStep("openSignLink", "answered"),
+      (e: unknown) => traceSignStep("openSignLink", signStepDetail(e)),
+    );
     request.then(
       (value) => {
         clearTimeout(timer);
