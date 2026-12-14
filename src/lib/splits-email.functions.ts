@@ -87,7 +87,16 @@ export const sendSplitInvite = createServerFn({ method: "POST" })
     const artist = cleanInviteText(String(t["artist"] ?? t["artist_name"] ?? ""));
     const origin = trustedOrigin(data.origin, SITE_URL);
     const link = `${origin}/sign/${row.id}`;
-    const optOutUrl = `${origin}/invites/stop?e=${encodeURIComponent(recipient)}&t=${optOutToken(recipient)}`;
+    // The "Don't send me invites" line is left out where SESSION_SECRET is missing, like the journal's footer: a missing
+    // secret must not stop the signature request itself (2026-12-14: every split invite failed with "Invite opt-out
+    // signing is not configured").
+    const optOutUrl = (() => {
+      try {
+        return `${origin}/invites/stop?e=${encodeURIComponent(recipient)}&t=${optOutToken(recipient)}`;
+      } catch {
+        return undefined;
+      }
+    })();
     const name = cleanInviteText(row.legal_name) || "there";
 
     const html = emailLayout(
@@ -102,7 +111,7 @@ export const sendSplitInvite = createServerFn({ method: "POST" })
 `,
       {
         reason: `You're receiving this because ${artist || "a Came Through Audio member"} invited you to review and sign a split sheet.`,
-        optOutUrl,
+        ...(optOutUrl ? { optOutUrl } : {}),
       },
     );
 
@@ -122,7 +131,7 @@ export const sendSplitInvite = createServerFn({ method: "POST" })
     });
     if (!res.ok) {
       const body = await res.text();
-      console.error(`Resend failed [${res.status}]: ${body}`);
+      console.error(`Resend failed [${res.status}] for row ${row.id}: ${body}`);
       // Resend refuses mail from a domain it hasn't verified yet; say so instead of a bare status code.
       if (res.status === 403 && /domain/i.test(body))
         throw new Error(
@@ -132,6 +141,7 @@ export const sendSplitInvite = createServerFn({ method: "POST" })
         `Email could not be sent (${res.status}). Copy the signing link and send it yourself for now.`,
       );
     }
+    console.info(`Split invite sent for row ${row.id} to ${recipient} (Resend ${res.status}).`);
     await sends().insert({
       sender_id: context.userId,
       split_row_id: row.id,

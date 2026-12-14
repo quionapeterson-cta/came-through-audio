@@ -207,11 +207,16 @@ export async function listSplitSheets(): Promise<Map<string, SplitCollaborator[]
 export async function saveSplitSheet(
   catalogId: string,
   collaborators: SplitCollaborator[],
+  ownerEmail = "",
 ): Promise<SplitCollaborator[]> {
   const named = collaborators.filter((c) => c.name.trim());
   const toRow = (c: SplitCollaborator) => ({
     catalog_id: catalogId,
-    collaborator_email: c.email.trim() || "unknown@pending.invite",
+    // The owner's own row carries the account's address even when the form left it empty (2026-12-14): the page marks its
+    // owner only while the row keeps an email, so a saved "unknown@pending.invite" owner came back as an ordinary
+    // collaborator with no owner share, and the sheet was then refused to every collaborator who signed.
+    collaborator_email:
+      c.email.trim() || (c.isOwner ? ownerEmail.trim() : "") || "unknown@pending.invite",
     legal_name: c.name.trim(),
     performer_name: c.performerName.trim() || null,
     publisher_name: c.publisherName.trim() || null,

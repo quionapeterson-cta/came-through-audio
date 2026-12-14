@@ -601,11 +601,22 @@ function SplitEditor({
       toast.error("Splits must add up to exactly 100% before requesting signatures.");
       return;
     }
+    // A sheet with no owner share is refused by the server at signing time, after the collaborator has clicked the link
+    // (2026-12-14: a sheet whose owner row had no email signed as the owner, lost its owner share, and every collaborator
+    // was then told "This split sheet is not open for collaborator signatures right now").
+    const ownerShare = collaborators
+      .filter((r) => r.isOwner)
+      .reduce((sum, r) => sum + (Number(r.percentage) || 0), 0);
+    if (!ownerShare) {
+      toast.error('Mark your own row with "This is me" and give it its share first.');
+      return;
+    }
     try {
       // "Requested" only shows once the email really went out (the server records invited_at after sending).
       const saved = await saveSplitSheet(
         track.id,
         collaborators.map((r) => ({ ...r, notes })),
+        accountEmail,
       );
       setCollaborators(saved);
       // saveSplitSheet returns the named rows in order, so this row is found by position, not by name/email
@@ -645,6 +656,7 @@ function SplitEditor({
       await saveSplitSheet(
         track.id,
         collaborators.map((c) => ({ ...c, notes })),
+        accountEmail,
       );
       await saveContributors(
         userId,
