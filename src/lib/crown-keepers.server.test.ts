@@ -261,7 +261,7 @@ describe("reading the shop through the Printify token", () => {
     });
     const feed = await currentFeed(shop);
     expect(feed?.items.map((item) => item.title)).toEqual(["Coffee Mug", "Crown Keepers Youth T-Shirt"]);
-    // Printify's price is the real price, and the card shows the lowest one with the count of the rest.
+    // Printify's price is the real price, and the card shows the first variant's with the count of the rest.
     expect(feed?.items.map((item) => item.price)).toEqual(["$13.99", "$42.00 +1"]);
     // The picture is the product's default mockup, not the first one Printify lists.
     expect(feed?.items[0]?.image).toBe("https://images-api.printify.com/mockup/mug/1/2/front.jpg?camera_label=front");
@@ -269,6 +269,14 @@ describe("reading the shop through the Printify token", () => {
     expect(feed?.items[0]?.href).toBe("https://merch.camethroughaudio.com/product/36054268");
     expect(feed?.items[1]?.href).toBe("https://merch.camethroughaudio.com/product/36021266");
     expect(feed?.items[1]?.category).toBe("tshirt");
+  });
+
+  it("shows the price of the first variant, not a clearance size far below it", async () => {
+    // The eagle tee's Printify variants start at $19.99; its lowest is a clearance size. A card that showed the lowest
+    // read $12.90 while the shop charges $19.99 (founder, 2026-12-14).
+    const items = printifyItems([product("eagle", "Crown Keeper Eagle and Crown Legacy T-Shirt", true, [1999, 1290, 2200])]);
+    expect(items[0]?.price).toBe(`$19.99 +2`);
+    expect(printifyItems([product("pure", "PURE T-Shirt", true, [2299, 2091])])[0]?.price).toBe(`$22.99 +1`);
   });
 
   it("shows Printify's price on the next read, so a price changed there lands by itself", async () => {

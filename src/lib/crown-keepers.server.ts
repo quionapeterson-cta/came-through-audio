@@ -102,8 +102,12 @@ function productPicture(product: PrintifyProduct): string {
 }
 
 /**
- * The price a card shows: the lowest price of the product, with `+N` when it has more prices (`$37.05 +1`), and nothing
- * when Printify lists no price. This is the price a buyer starts at, which is the real price (founder, 2026-12-13).
+ * The price a card shows: the price of the product's first variant, which is the choice the shop's own page opens on, with
+ * `+N` when it has more prices (`$19.99 +8`), and nothing when Printify lists no price.
+ *
+ * It is the first variant, not the lowest (founder, 2026-12-14): Printify's variants run over every colour and size, and a
+ * clearance size or a single colour can sit far below the rest. The lowest showed the eagle tee at $12.90 and the pure
+ * tee at $20.91 while the shop charges $19.99 and $22.99, so a card must read the variant the shop opens on.
  */
 export function productPrice(price: number, others: number): string {
   if (!(price > 0)) return "";
@@ -126,16 +130,16 @@ export function printifyItems(products: PrintifyProduct[]): CrownKeepersItem[] {
     if (typeof product.id !== "string" || typeof product.visible !== "boolean") continue;
     const variants = (Array.isArray(product.variants) ? product.variants : []) as { price?: unknown }[];
     const prices = variants.map((variant) => Number(variant?.price)).filter((price) => Number.isFinite(price) && price > 0);
-    const lowest = prices.length ? Math.min(...prices) : 0;
+    const first = prices[0] ?? 0;
     // A product with no price is not drawn: a card with no price, or with a price of another product, is a bug.
-    if (!(lowest > 0)) continue;
+    if (!(first > 0)) continue;
     const others = new Set(prices).size - 1;
     const external = (product.external ?? {}) as { id?: unknown };
     const linkId = typeof external.id === "string" && /^\d+$/.test(external.id) ? external.id : product.id;
     items.push({
       id: product.id,
       title: shopTitle(title || "Crown Keepers"),
-      price: productPrice(lowest, others),
+      price: productPrice(first, others),
       href: productUrl(linkId),
       ...(image ? { image } : {}),
       category: merchCategory(title || "Crown Keepers"),
