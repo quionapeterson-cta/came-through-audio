@@ -2518,6 +2518,14 @@ function ContractEditor({
     : customized
       ? fillBlanks(bp, c.body, c.fields, c.parties)
       : rendered;
+  /**
+   * A draft whose saved words print nothing: the text a signer needs is in its details and its parties, not its body, so
+   * this is the document the panel already draws (founder, 2026-12-14). Without it, the copy that went out was empty, the
+   * signing page could only answer "This contract is not ready for signing yet.", and the signer had nowhere to go. Saving
+   * it writes these words, so the next save, sign and send carry the agreement itself.
+   */
+  const recovered = !blocksMode && !customized && !body.trim() && rendered.trim() !== "";
+  const documentText = recovered ? rendered : body;
   const owner = c.parties.find((p) => p.isOwner);
   /**
    * You sign in the app with your login email. On a company agreement sent from another (department) address, the
@@ -2567,6 +2575,8 @@ function ContractEditor({
         ]),
       ]
     : [];
+  /** Nothing else is needed: the request that was already sent is waiting on this one signature. */
+  const sendableAsIs = recovered && missing.length === 0;
   const [sections, setSections] = useState({
     details: true,
     parties: true,
@@ -2667,7 +2677,9 @@ function ContractEditor({
    * signature. Sending to the others is a separate click afterwards, so nothing goes out by accident.
    */
   const signAndLock = async () => {
-    if (missing.length) {
+    // The words were empty before this save, so nothing goes out until they are written (see `recovered`).
+    if (recovered) setC((x) => ({ ...x, body: rendered }));
+    if (missing.length && !sendableAsIs) {
       setShowMissing(true);
       return;
     }
@@ -3012,6 +3024,13 @@ function ContractEditor({
                 : undefined
           }
         >
+          {recovered && (
+            <p className="mb-3 flex items-start gap-2 rounded-lg border border-amber-500 bg-amber-500/5 p-3 text-xs text-amber-700 dark:text-amber-400">
+              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              This draft saved no words of its own. The contract below is built from your details
+              and both names, and it is what signs and sends.
+            </p>
+          )}
           {draft && !blocksMode && (
             <div className="mb-3 flex flex-wrap gap-2">
               {!customized ? (
@@ -3065,7 +3084,7 @@ function ContractEditor({
                 className="h-[30rem] w-full rounded-xl border border-border bg-white"
               />
             </div>
-          ) : draft && customized ? (
+          ) : draft && customized && !recovered ? (
             <textarea
               aria-label="Contract text"
               rows={22}
@@ -3075,7 +3094,7 @@ function ContractEditor({
             />
           ) : (
             <div className="max-h-[32rem] overflow-y-auto whitespace-pre-wrap rounded-xl border border-border bg-muted/30 p-5 text-sm leading-relaxed">
-              {body}
+              {documentText}
             </div>
           )}
         </Step>
