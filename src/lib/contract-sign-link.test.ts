@@ -36,16 +36,17 @@ describe("a signing link resolves to the signing page", () => {
     expect(signLinkRedirect(`/contract/${PARTY}?id=${TOKEN}`)).toBe(`/contract/${PARTY}`);
   });
 
-  it("moves an old /sign/<id> link, with or without its token", () => {
-    expect(signLinkRedirect(`/sign/${PARTY}?t=${TOKEN}`)).toBe(`/contract/${PARTY}?t=${TOKEN}`);
-    expect(signLinkRedirect(`/sign/${PARTY}`)).toBe(`/contract/${PARTY}`);
+  it("leaves a split-sheet link on its own page, with or without a token", () => {
+    // Live, 2026-12-14: a collaborator who opened a split-sheet invite was sent to a contract page for the row id and
+    // read "We couldn't open this contract", so no split sheet could ever be signed from its email.
+    expect(signLinkRedirect(`/sign/${PARTY}?t=${TOKEN}`)).toBeNull();
+    expect(signLinkRedirect(`/sign/${PARTY}`)).toBeNull();
+    expect(signLinkRedirect(`https://camethroughaudio.com/sign/${PARTY}`)).toBeNull();
+    expect(signLinkRedirect("/sign/packet/packet-1")).toBeNull();
   });
 
-  it("moves a link that names the party only in the query, and an absolute link", () => {
+  it("moves a link that names the party only in the query", () => {
     expect(signLinkRedirect(`/contract/none?id=${PARTY}&t=${TOKEN}`)).toBe(
-      `/contract/${PARTY}?t=${TOKEN}`,
-    );
-    expect(signLinkRedirect(`https://camethroughaudio.com/sign/${PARTY}?t=${TOKEN}`)).toBe(
       `/contract/${PARTY}?t=${TOKEN}`,
     );
   });
@@ -61,10 +62,8 @@ describe("a signing link resolves to the signing page", () => {
     );
     // A redirect lands somewhere it leaves alone: what it returns, asked again, answers null.
     for (const href of [
-      `/sign/${PARTY}?t=${TOKEN}`,
       `/contract/${PARTY}?token=${TOKEN}`,
       `/contract/none?id=${PARTY}&t=${TOKEN}`,
-      `/sign/${PARTY}`,
     ]) {
       const moved = signLinkRedirect(href);
       expect(moved).not.toBeNull();

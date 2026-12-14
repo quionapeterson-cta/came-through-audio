@@ -32,8 +32,12 @@ export function signLinkPartyId(pathname: string, search?: Record<string, unknow
 export const isSignTokenShape = (token: string) => /^[0-9a-f]{16,64}$/i.test(token);
 
 /**
- * Safety-net redirect for a link this app no longer routes itself (`/sign/<id>?t=…`, a link to the party alone):
- * it points at the active signing page with both values in the query. Returns null when the address already works.
+ * Safety-net redirect for a contract link that names its party in an older shape (`/contract/<id>?token=…`): it points
+ * at the signing page with both values in the query. Returns null when the address already works.
+ *
+ * `/sign/<id>` is never moved (founder, 2026-12-14): that address is the split-sheet signing page, and moving it sent
+ * every collaborator who opened a split-sheet invite to a contract page that could not find them (the row id is not a
+ * contract party id, so the page answered "We couldn't open this contract", or another party's page for the same id).
  */
 export function signLinkRedirect(
   href: string,
@@ -45,8 +49,10 @@ export function signLinkRedirect(
   } catch {
     return null;
   }
+  // The split-sheet page owns /sign/<rowId> and reads no token of its own, so it is left alone.
+  if (url.pathname.startsWith("/sign/")) return null;
   const search = Object.fromEntries(url.searchParams.entries());
-  const pathId = /^\/(?:contract|sign)\/([^/]+)\/?$/.exec(url.pathname)?.[1];
+  const pathId = /^\/contract\/([^/]+)\/?$/.exec(url.pathname)?.[1];
   const pathPartyId = pathId ? decodeURIComponent(pathId) : "";
   // The query's `id` names the party when the path holds a placeholder instead of a party id (an old `/sign/<token>`
   // link). Kind `t`, `token` and `signerId` name the token first, and `id` is a token only when it is not a party id.

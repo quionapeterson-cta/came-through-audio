@@ -82,7 +82,7 @@ export const Route = createFileRoute("/contract/$partyId")({
 function ContractSignPage() {
   const { partyId: paramId } = Route.useParams();
   const search = Route.useSearch();
-  const partyId = signLinkPartyId(`/contract/${paramId}`, search) || paramId;
+  const partyId = signLinkPartyId(paramId, search) || paramId;
   return search.t ? (
     <LinkSigning partyId={partyId} token={search.t} />
   ) : (
