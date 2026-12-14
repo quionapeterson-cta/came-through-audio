@@ -9,6 +9,17 @@
 const OPEN_PAGES = new Set(["/workspace", "/profile", "/store", "/sync"]);
 const OPEN_PREFIXES = ["/store/", "/beat/", "/journal/", "/seat/"];
 
+/**
+ * A signing link stays open before launch (founder, 2026-12-14): a signer — an external recipient or our own company
+ * signer — has no passcode and no session, so a contract page behind the gate is a dead button in an email. The token and
+ * the emailed 6-digit code are what protect it; the page's own server read refuses anything else.
+ */
+const SIGNING_PREFIXES = ["/contract/", "/sign/"];
+
+export function isSigningPage(pathname: string): boolean {
+  return SIGNING_PREFIXES.some((prefix) => pathname.startsWith(prefix) && pathname.length > prefix.length);
+}
+
 export function isAccountPage(pathname: string): boolean {
   return (
     OPEN_PAGES.has(pathname) ||

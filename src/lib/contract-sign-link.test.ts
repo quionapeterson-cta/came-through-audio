@@ -1,0 +1,87 @@
+import { describe, expect, it } from "vitest";
+import {
+  contractSigningPath,
+  isSignTokenShape,
+  signLinkProblem,
+  signLinkRedirect,
+  signLinkToken,
+  tokenFromInput,
+} from "./contract-sign-link";
+
+/**
+ * A signing link in an email must always open the page that serves it (founder, 2026-12-14): the page is
+ * `/contract/<partyId>?t=<token>`, and every shape older or hand-made links use still resolves to it.
+ */
+const PARTY = "3f1c2b9a-7d4e-4c11-9a02-5b6c7d8e9f10";
+const TOKEN = "a".repeat(40);
+
+describe("a signing link resolves to the signing page", () => {
+  it("keeps the page's own link as it is", () => {
+    expect(signLinkRedirect(`/contract/${PARTY}?t=${TOKEN}`)).toBeNull();
+    expect(signLinkRedirect(`/contract/${PARTY}`)).toBeNull();
+    expect(contractSigningPath(PARTY, TOKEN)).toBe(`/contract/${PARTY}?t=${TOKEN}`);
+  });
+
+  it("moves a link that names the token as token, signerId or id", () => {
+    for (const key of ["token", "signerId", "id"])
+      expect(signLinkRedirect(`/contract/${PARTY}?${key}=${TOKEN}`)).toBe(
+        `/contract/${PARTY}?id=${PARTY}&t=${TOKEN}`,
+      );
+  });
+
+  it("moves an old /sign/<id> link, with or without its token", () => {
+    expect(signLinkRedirect(`/sign/${PARTY}?t=${TOKEN}`)).toBe(
+      `/contract/${PARTY}?id=${PARTY}&t=${TOKEN}`,
+    );
+    expect(signLinkRedirect(`/sign/${PARTY}`)).toBe(`/contract/${PARTY}?id=${PARTY}`);
+  });
+
+  it("moves a link that names the party only in the query, and an absolute link", () => {
+    expect(signLinkRedirect(`/contract/none?id=${PARTY}&t=${TOKEN}`)).toBe(
+      `/contract/${PARTY}?id=${PARTY}&t=${TOKEN}`,
+    );
+    expect(signLinkRedirect(`https://camethroughaudio.com/sign/${PARTY}?t=${TOKEN}`)).toBe(
+      `/contract/${PARTY}?id=${PARTY}&t=${TOKEN}`,
+    );
+  });
+
+  it("leaves any other page alone", () => {
+    expect(signLinkRedirect("/store")).toBeNull();
+    expect(signLinkRedirect("/")).toBeNull();
+    expect(signLinkRedirect("/sign")).toBeNull();
+  });
+
+  it("reads the token from every name the links use", () => {
+    expect(signLinkToken({ t: TOKEN })).toBe(TOKEN);
+    expect(signLinkToken({ token: TOKEN })).toBe(TOKEN);
+    expect(signLinkToken({ signerId: TOKEN })).toBe(TOKEN);
+    expect(signLinkToken({ id: TOKEN })).toBe(TOKEN);
+    expect(signLinkToken({})).toBe("");
+    expect(signLinkToken(undefined)).toBe("");
+  });
+
+  it("takes the token out of a whole link typed into the box", () => {
+    expect(tokenFromInput(`https://camethroughaudio.com/contract/${PARTY}?t=${TOKEN}`)).toBe(TOKEN);
+    expect(tokenFromInput(` ${TOKEN} `)).toBe(TOKEN);
+  });
+});
+
+describe("a broken link says so, in words the signer can act on", () => {
+  it("names a bad link instead of a validation message", () => {
+    expect(signLinkProblem(new Error("too_small"))).toContain("couldn't open this signing link");
+    expect(signLinkProblem(new Error(""))).toContain("couldn't open this signing link");
+    expect(signLinkProblem(new TypeError("Failed to fetch"))).toContain("couldn't open");
+  });
+
+  it("keeps the server's own reason when it has one", () => {
+    expect(signLinkProblem(new Error("This agreement is still being reviewed."))).toBe(
+      "This agreement is still being reviewed.",
+    );
+  });
+
+  it("only lets a 40-character hex token reach the server", () => {
+    expect(isSignTokenShape(TOKEN)).toBe(true);
+    expect(isSignTokenShape("abc")).toBe(false);
+    expect(isSignTokenShape("z".repeat(40))).toBe(false);
+  });
+});

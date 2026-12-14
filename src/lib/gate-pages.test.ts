@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from "vitest";
  */
 vi.mock("@tanstack/react-start/server", () => ({ useSession: vi.fn() }));
 
-import { isAccountPage } from "./gate-pages";
+import { isAccountPage, isSigningPage } from "./gate-pages";
 
 describe("the staging gate lets a signed-in account in", () => {
   it("opens the workspace, a tab, the profile, the studio and the stores", () => {
@@ -27,8 +27,16 @@ describe("the staging gate lets a signed-in account in", () => {
   });
 
   it("leaves the pages only a member walks to behind the passcode", () => {
-    for (const path of ["/admin", "/admin/staff", "/sign/row", "/contract/party", "/launch-gift"])
+    for (const path of ["/admin", "/admin/staff", "/launch-gift"])
       expect(isAccountPage(path)).toBe(false);
+  });
+
+  // A signer has no passcode: the button in the email must open the page (founder, 2026-12-14).
+  it("opens every signing link without the passcode", () => {
+    for (const path of ["/contract/party", "/sign/row", "/sign/packet/packet-1"])
+      expect(isSigningPage(path)).toBe(true);
+    for (const path of ["/contract", "/sign", "/contracts", "/admin"])
+      expect(isSigningPage(path)).toBe(false);
   });
 
   it("does not mistake a longer name for an open page", () => {

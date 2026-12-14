@@ -23,7 +23,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { takeReturn } from "@/lib/password";
 import { redirect } from "@tanstack/react-router";
 import { getGateStatus } from "@/lib/gate.functions";
-import { isAccountPage } from "@/lib/gate-pages";
+import { isAccountPage, isSigningPage } from "@/lib/gate-pages";
+import { signLinkRedirect } from "@/lib/contract-sign-link";
 import { isPageLoadError, readGateWithRetry } from "@/lib/page-load";
 import { Button } from "@/components/ui/button";
 // Listens for the browser's one-time install prompt from the first page, for "Install the app" in the workspace.
@@ -113,18 +114,20 @@ const REVIEW_PAGES = new Set([
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   // Staging passcode gate: clear SITE_PASSWORD to open the site at launch.
   beforeLoad: async ({ location }) => {
+    // An older or hand-made signing link (`/sign/<id>?t=…`, the party named only in the query) moves to the page that
+    // serves it, with both values kept, before anything else looks at it.
+    const moved = signLinkRedirect(location.href);
+    if (moved) throw redirect({ href: moved, replace: true });
     // Public share cards stay reachable so social sites can read their preview image; they show only the card.
     // Password reset links stay reachable so the one-time token in the link isn't lost on a detour through /unlock —
     // both the page itself and /auth/verify, the address the emailed token actually lands on (founder, 2026-12-04).
     // Invite opt-out links stay reachable so anyone who got an invite can stop them without a passcode.
     // A producer's shared beat link (/beat/<slug>) stays reachable too: the page itself shows only a beat the producer
     // has both published and made public, and a stranger paste-ing that link has no passcode to get past.
-    // Company agreement links (/contract/<id>?t=<private token>) stay reachable: the signer has no account or passcode,
-    // and the token plus the emailed 6-digit code already protect them.
-    const companyLink =
-      location.pathname.startsWith("/contract/") && !!(location.search as { t?: unknown }).t;
+    // Signing links (/contract/<id>, /sign/<id>) stay reachable: the signer — external or our own company signer — has no
+    // account or passcode, and the token plus the emailed 6-digit code already protect them.
     if (
-      companyLink ||
+      isSigningPage(location.pathname) ||
       location.pathname === "/unlock" ||
       location.pathname === "/reset-password" ||
       // Sign-in stays reachable while the gate is on (founder, 2026-12-11): behind the passcode, `/login` could not be

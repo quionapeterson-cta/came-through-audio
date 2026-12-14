@@ -1,4 +1,5 @@
 import { createHash, createHmac, randomInt, timingSafeEqual } from "node:crypto";
+import { contractSigningPath } from "./contract-sign-link";
 
 /**
  * The private part of a company agreement's signing link. An HMAC of the party id, so it is never stored, can't be
@@ -16,8 +17,12 @@ export function validSignLinkToken(partyId: string, token: string) {
   return got.length === want.length && timingSafeEqual(got, want);
 }
 
+/**
+ * The private signing link. The path and the `t` parameter are the ones the page reads (contract-sign-link.ts); a link
+ * built anywhere else by hand is how an email once pointed at a page that did not open.
+ */
 export const signLink = (origin: string, partyId: string) =>
-  `${origin}/contract/${partyId}?t=${signLinkToken(partyId)}`;
+  `${origin}${contractSigningPath(partyId, signLinkToken(partyId))}`;
 
 export const newSignCode = () => String(randomInt(0, 1_000_000)).padStart(6, "0");
 

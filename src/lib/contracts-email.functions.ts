@@ -5,6 +5,7 @@ import { emailLayout, escapeHtml, SITE_URL } from "./email-layout";
 import { mailKey, sendMail } from "./mailer";
 import { CONTRACT_INVITE_DAILY_LIMIT, trustedOrigin } from "./invite-limits";
 import { COMPANY_LEGAL_NAME } from "./contract-blueprints";
+import { contractSigningPath } from "./contract-sign-link";
 
 const esc = escapeHtml;
 
@@ -63,7 +64,12 @@ export const sendContractInvite = createServerFn({ method: "POST" })
       .select("*")
       .eq("id", p.contract_id)
       .maybeSingle();
-    const k = contract as { title: string; status: string; is_company?: boolean } | null;
+    const k = contract as {
+      title: string;
+      status: string;
+      is_company?: boolean;
+      paid_purchase_id?: string | null;
+    } | null;
     if (!k || k.status !== "sent") throw new Error("Send the contract for signature first.");
     // A $3.99 generated contract can request signatures on any plan.
     if (!canSend && !(k as { paid_purchase_id?: string | null }).paid_purchase_id)
@@ -79,11 +85,12 @@ export const sendContractInvite = createServerFn({ method: "POST" })
     const from = k.is_company
       ? COMPANY_LEGAL_NAME
       : owner?.stage_name || owner?.legal_name || "A Came Through Audio member";
-    // Company agreements sign without an account, through a private link (contract-sign.functions.ts).
+    // Company agreements sign without an account, through a private link (contract-sign.functions.ts); both kinds open
+    // the same signing page, /contract/<partyId>, so the email always matches the route that serves it.
     const origin = trustedOrigin(data.origin, SITE_URL);
     const link = k.is_company
       ? (await import("./contract-sign.server")).signLink(origin, p.id)
-      : `${origin}/contract/${p.id}`;
+      : `${origin}${contractSigningPath(p.id)}`;
     const howToSign = k.is_company
       ? `<b>No account needed.</b> Open the agreement, read it, and sign with a 6-digit code we email to this address (<b>${esc(email)}</b>). Your signature is time-stamped and secured with a verification hash, and you'll get the signed copy when everyone has signed. Take your time before you sign.`
       : `<b>Signing is always free.</b> Log in or create a free account with this email (<b>${esc(email)}</b>) to read the full contract and sign. Your signature is time-stamped and secured with a verification hash, and you can download the signed copy when everyone has signed. Take your time before you sign.`;

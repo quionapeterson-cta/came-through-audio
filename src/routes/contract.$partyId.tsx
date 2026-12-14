@@ -36,6 +36,12 @@ import { templateToPdfBytes } from "@/lib/pdf-template-pdf";
 import { saveBlob } from "@/lib/catalog";
 import { contractBrand } from "@/lib/brand-load";
 import { getContractInvite, signContract, type ContractInvite } from "@/lib/contracts";
+import {
+  isSignTokenShape,
+  signLinkPartyId,
+  signLinkProblem,
+  signLinkToken,
+} from "@/lib/contract-sign-link";
 import { clearReturn, rememberReturn } from "@/lib/password";
 import { useServerFn } from "@tanstack/react-start";
 import { grantCollaboratorTrial } from "@/lib/collab-trial.functions";
@@ -59,14 +65,26 @@ export const Route = createFileRoute("/contract/$partyId")({
       { name: "twitter:card", content: "summary" },
     ],
   }),
-  validateSearch: (s: Record<string, unknown>): { t?: string } =>
-    typeof s["t"] === "string" ? { t: s["t"] } : {},
+  // Every shape a signing link has ever been sent in is read here (founder, 2026-12-14): `?t=` (the email), `?token=`,
+  // `?signerId=` and `?id=`, and the party from the path or from `?id=`, so no link in an inbox can fail to resolve.
+  validateSearch: (s: Record<string, unknown>): { t?: string; id?: string } => {
+    const token = signLinkToken(s);
+    const id = typeof s["id"] === "string" && s["id"].trim() ? s["id"].trim() : undefined;
+    if (id || !token) return { ...(id ? { id } : {}) };
+    return isSignTokenShape(token) ? { t: token } : {};
+  },
   component: ContractSignPage,
 });
 
 function ContractSignPage() {
-  const { t } = Route.useSearch();
-  return t ? <LinkSigning token={t} /> : <AccountSigning />;
+  const { partyId: paramId } = Route.useParams();
+  const search = Route.useSearch();
+  const partyId = signLinkPartyId(`/contract/${paramId}`, search) || paramId;
+  return search.t ? (
+    <LinkSigning partyId={partyId} token={search.t} />
+  ) : (
+    <AccountSigning partyId={partyId} />
+  );
 }
 
 function Shell({ children, right }: { children: React.ReactNode; right?: React.ReactNode }) {
@@ -255,12 +273,10 @@ function SignedNote({ invite }: { invite: ContractInvite }) {
 }
 
 /** What a signer reads when the emailed link is wrong, whatever the check underneath would have said. */
-const LINK_PROBLEM =
-  "We couldn't open this signing link. Ask for a new link from the sender, or open the one in your email.";
+const LINK_PROBLEM = signLinkProblem(new Error(""));
 
 /** Company agreements: no account. The private link opens it; a code emailed to the invited address signs it. */
-function LinkSigning({ token }: { token: string }) {
-  const { partyId } = Route.useParams();
+function LinkSigning({ partyId, token }: { partyId: string; token: string }) {
   const open = useServerFn(openSignLink);
   const sendCode = useServerFn(sendSignCode);
   const signFn = useServerFn(signByLink);
@@ -280,15 +296,17 @@ function LinkSigning({ token }: { token: string }) {
   // wrong instead of printing the check's own error (founder, 2026-12-12).
   const BAD_LINK = LINK_PROBLEM;
   const load = () =>
-    (/^[0-9a-f]{16,64}$/i.test(token) ? open({ data: { partyId, token } }) : Promise.reject(new Error(BAD_LINK)))
+    (isSignTokenShape(token) && partyId
+      ? open({ data: { partyId, token } })
+      : Promise.reject(new Error(BAD_LINK))
+    )
       .then((i) => {
+        // A newer field the server left empty reads as "" here, so the page renders instead of stopping on it.
         setInvite(i);
+        setError("");
         setValues({ ...(i.block_values ?? {}) });
       })
-      .catch((e: unknown) => {
-        const message = e instanceof Error ? e.message : "";
-        setError(message && !/expected|too_small|too_big|invalid_|\[\{/.test(message) ? message : BAD_LINK);
-      });
+      .catch((e: unknown) => setError(signLinkProblem(e) || BAD_LINK));
   useEffect(() => {
     void load();
   }, [partyId, token]);
@@ -416,8 +434,22 @@ function LinkSigning({ token }: { token: string }) {
         />
       )}
       {error ? (
-        <div className="rounded-2xl border border-destructive p-8 text-center">
+        <div className="space-y-3 rounded-2xl border border-destructive p-8 text-center">
+          <FileSignature className="mx-auto h-8 w-8 text-destructive" />
           <p className="font-semibold">{error}</p>
+          <p className="text-sm text-muted-foreground">
+            The link may have expired, or an email app may have cut off its end. Open the button in your
+            newest email, or ask the sender for a new link.
+          </p>
+          <Button
+            variant="outline"
+            onClick={() => {
+              setError("");
+              void load();
+            }}
+          >
+            Try again
+          </Button>
         </div>
       ) : !invite ? (
         <Loader2 className="mx-auto h-6 w-6 animate-spin text-primary" />
@@ -525,8 +557,7 @@ function LinkSigning({ token }: { token: string }) {
   );
 }
 
-function AccountSigning() {
-  const { partyId } = Route.useParams();
+function AccountSigning({ partyId }: { partyId: string }) {
   const { user, loading } = useAuth();
   const [invite, setInvite] = useState<ContractInvite | null>();
   const [error, setError] = useState("");
@@ -554,7 +585,7 @@ function AccountSigning() {
             })
             .catch(() => {});
       })
-      .catch((e) => setError(e instanceof Error ? e.message : "Could not open this contract."));
+      .catch((e) => setError(signLinkProblem(e) || "Could not open this contract."));
   };
   // Only remember this page once we know the visitor is logged out; while auth is still loading `user` is null even for
   // signed-in people, and saving then would send them back here on every later sign-in.
