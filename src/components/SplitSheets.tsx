@@ -30,6 +30,7 @@ import { sendSplitInvite } from "@/lib/splits-email.functions";
 import { InfoTip } from "@/components/InfoTip";
 import { trackFeatureAction } from "@/lib/platform-activity";
 import { splitSummary } from "@/lib/splits-total";
+import { copyOnTap } from "@/lib/clipboard";
 import {
   SPLIT_ROLES,
   catalogWithSplits,
@@ -976,8 +977,12 @@ function SplitEditor({
                       size="sm"
                       variant="ghost"
                       onClick={() => {
-                        void navigator.clipboard.writeText(signLink(c.rowId!));
-                        toast.success("Signing link copied.");
+                        // Claimed on the tap, so a phone can still copy it (founder, 2026-12-14).
+                        void copyOnTap(async () => signLink(c.rowId!)).then((copied) =>
+                          copied
+                            ? toast.success("Signing link copied.")
+                            : toast.info("Select the link and copy it."),
+                        );
                       }}
                     >
                       <Copy className="h-4 w-4" /> Copy link

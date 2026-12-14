@@ -29,6 +29,7 @@ import {
 } from "@/lib/pdf-packets";
 import { SITE_URL } from "@/lib/email-layout";
 import { trustedOrigin } from "@/lib/invite-limits";
+import { copyOnTap } from "@/lib/clipboard";
 import type { PdfTemplate } from "@/lib/pdf-templates";
 import type { SavedTemplate } from "@/lib/pdf-templates.functions";
 import { listPdfTemplates } from "@/lib/pdf-templates.functions";
@@ -95,6 +96,8 @@ export function PdfPacketCenter({ mode = "admin" }: { mode?: "admin" | "hr" } = 
   const [inbox, setInbox] = useState("");
   const [inboxSaved, setInboxSaved] = useState(false);
   const [configured, setConfigured] = useState(true);
+  /** A phone that refused the copy: the link stands on the page, ready to select (founder, 2026-12-14). */
+  const [shownLink, setShownLink] = useState<string | null>(null);
   const [sendOpen, setSendOpen] = useState(false);
   const [review, setReview] = useState<{
     id: string;
@@ -293,11 +296,13 @@ export function PdfPacketCenter({ mode = "admin" }: { mode?: "admin" | "hr" } = 
   }
 
   async function copy(text: string) {
-    try {
-      await navigator.clipboard.writeText(text);
+    // Claimed on the tap, and the link is shown beside the button when the phone refuses (founder, 2026-12-14).
+    if (await copyOnTap(async () => text)) {
+      setShownLink(null);
       toast.success("Signing link copied.");
-    } catch {
-      toast.error("Couldn't copy. Select the link and copy it.");
+    } else {
+      setShownLink(text);
+      toast.info("Select the link and copy it.");
     }
   }
 
@@ -451,6 +456,20 @@ export function PdfPacketCenter({ mode = "admin" }: { mode?: "admin" | "hr" } = 
                 {PACKET_STATUS_LABELS[packet.status]}
               </span>
             </div>
+            {shownLink === signingLink(packet.id) ? (
+              <div className="mt-2 basis-full">
+                <span className="text-xs text-muted-foreground">
+                  This browser didn't allow the copy. Select the link, then copy it:
+                </span>
+                <Input
+                  readOnly
+                  value={shownLink}
+                  aria-label="Signing link"
+                  className="mt-1"
+                  onFocus={(e) => e.currentTarget.select()}
+                />
+              </div>
+            ) : null}
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <Button size="sm" variant="outline" onClick={() => void copy(signingLink(packet.id))}>
                 <Copy /> Copy link

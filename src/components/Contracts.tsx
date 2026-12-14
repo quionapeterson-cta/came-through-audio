@@ -174,6 +174,7 @@ import {
   type ContractParty,
   type ReceivedContract,
 } from "@/lib/contracts";
+import { copyOnTap } from "@/lib/clipboard";
 
 type View =
   | "working"
@@ -2457,14 +2458,25 @@ function ContractEditor({
   const [sending, setSending] = useState<string>();
   const sendInvite = useServerFn(sendContractInvite);
   const privateLink = useServerFn(companySignLink);
+  /** A phone that refused the copy: the link stands beside the button, ready to select (founder, 2026-12-14). */
+  const [showLink, setShowLink] = useState<{ partyId: string; link: string } | null>(null);
   /** Company agreements are signed without an account, through a private link only the server can make. */
   const copyLink = async (p: ContractParty) => {
+    setShowLink(null);
+    let link = "";
     try {
-      const link = c.isCompany
-        ? (await privateLink({ data: { partyId: p.id!, origin: window.location.origin } })).link
-        : contractLink(p.id!);
-      await navigator.clipboard.writeText(link);
-      toast.success("Signing link copied.");
+      // The clipboard is claimed before the server answers, or the phone refuses a copy that waited (founder, 2026-12-14).
+      const copied = await copyOnTap(async () => {
+        link = c.isCompany
+          ? (await privateLink({ data: { partyId: p.id!, origin: window.location.origin } })).link
+          : contractLink(p.id!);
+        return link;
+      });
+      if (copied) toast.success("Signing link copied.");
+      else if (link) {
+        setShowLink({ partyId: p.id!, link });
+        toast.info("Select the link and copy it.");
+      } else toast.error("Couldn't copy the link.");
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Couldn't copy the link.");
     }
@@ -3443,7 +3455,7 @@ function ContractEditor({
                     ) : (
                       (!p.isOwner || !signsHere) &&
                       c.status === "sent" && (
-                        <div className="flex gap-2">
+                        <div className="flex flex-wrap gap-2">
                           <Button size="sm" variant="outline" onClick={() => void copyLink(p)}>
                             <Copy className="h-4 w-4" />
                             Copy link
@@ -3463,6 +3475,20 @@ function ContractEditor({
                         </div>
                       )
                     )}
+                    {!p.signedAt && showLink && showLink.partyId === p.id ? (
+                      <div className="mt-2 basis-full">
+                        <span className="text-xs text-muted-foreground">
+                          This browser didn't allow the copy. Select the link, then copy it:
+                        </span>
+                        <Input
+                          readOnly
+                          value={showLink.link ?? ""}
+                          aria-label="Signing link"
+                          className="mt-1"
+                          onFocus={(e) => e.currentTarget.select()}
+                        />
+                      </div>
+                    ) : null}
                   </div>
                   {p.isOwner && signsHere && !p.signedAt && c.status === "sent" && (
                     <div className="mt-3 flex flex-wrap items-end gap-3 border-t border-border pt-3">

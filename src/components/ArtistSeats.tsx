@@ -16,6 +16,7 @@ import {
 } from "@/lib/seats";
 import { inviteSeatArtist, offerSeatHandoff } from "@/lib/seats.functions";
 import { openCheckout } from "@/lib/checkout";
+import { copyOnTap } from "@/lib/clipboard";
 // ArtistOnboarding renders this panel for "Add another artist", so importing it statically here would be a cycle.
 // Loaded on demand only when an owner opens an accepted artist's defaults.
 const ArtistOnboarding = lazy(() =>
@@ -179,13 +180,9 @@ export function ArtistSeats({ onClose }: { onClose: () => void }) {
   };
 
   const copyInvite = async (link: string) => {
-    try {
-      await navigator.clipboard.writeText(link);
-      toast.success("Invite link copied.");
-    } catch {
-      // A browser that blocks the clipboard still lets them select the field and copy it.
-      toast.info("Select the link and copy it.");
-    }
+    // Claimed on the tap (founder, 2026-12-14); the field beside the button still lets them select it by hand.
+    if (await copyOnTap(async () => link)) toast.success("Invite link copied.");
+    else toast.info("Select the link and copy it.");
   };
 
   /** Opens the invite form filled with the seat's own artist name and address, ready to resend as-is. */
@@ -339,9 +336,7 @@ export function ArtistSeats({ onClose }: { onClose: () => void }) {
                       <Button
                         size="sm"
                         variant="ghost"
-                        onClick={() =>
-                          void copyInvite(`${window.location.origin}/seat/${seat.id}`)
-                        }
+                        onClick={() => void copyInvite(`${window.location.origin}/seat/${seat.id}`)}
                       >
                         <Copy className="h-4 w-4" />
                         Copy invite link
