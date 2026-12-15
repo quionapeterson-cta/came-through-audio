@@ -9,7 +9,10 @@ import { cn } from "@/lib/utils";
 
 type Props = {
   tabs: NavTab[];
-  /** The groups the reader closed. The page keeps it, so a redraw (a task refetch, a tab switch) never reopens them. */
+  /**
+   * The groups the reader closed. The page keeps it for both menus, so a redraw (a task refetch, a tab switch) never
+   * reopens them.
+   */
   closedGroups?: Record<string, boolean> | undefined;
   onToggleGroup?: ((key: string) => void) | undefined;
   active: string;
@@ -18,31 +21,17 @@ type Props = {
 };
 
 /** The grouped navigation itself, shared by the desktop rail and the phone sheet. */
-function NavBody({
-  tabs,
-  active,
-  onSelect,
-  access,
-  closedGroups,
-  onToggleGroup,
-  compact = false,
-}: Props & { compact?: boolean }) {
+function NavBody({ tabs, active, onSelect, access, closedGroups, onToggleGroup }: Props) {
   const groups = groupTabs(tabs);
-  // Without a controlling page (the phone sheet) the body keeps its own groups. State inside it was lost on every redraw
-  // of the drawer, which is why a closed group came back and a tap looked ignored (founder, 2026-12-15).
-  const [own, setOwn] = useState<Record<string, boolean>>({});
-  const closed = closedGroups ?? own;
-  const toggle = (key: string) =>
-    onToggleGroup ? onToggleGroup(key) : setOwn({ ...own, [key]: !own[key] });
   return (
     <nav aria-label="Admin sections" className="space-y-5">
       {groups.map((g) => {
-        const isClosed = !compact && closed[g.key];
+        const isClosed = !!closedGroups?.[g.key];
         return (
           <section key={g.key}>
             <button
               type="button"
-              onClick={() => toggle(g.key)}
+              onClick={() => onToggleGroup?.(g.key)}
               aria-expanded={!isClosed}
               className="group flex w-full items-center gap-1.5 rounded-md px-2 py-1 text-left text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground transition-colors hover:text-foreground"
             >
@@ -130,7 +119,6 @@ export function AdminNavMobile(props: Props) {
             setOpen(false);
             props.onSelect(v);
           }}
-          compact
         />
       </SheetContent>
     </Sheet>

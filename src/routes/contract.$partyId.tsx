@@ -20,12 +20,7 @@ import { BadgeWatcher } from "@/components/Badges";
 import { SIGNATURE_CSS } from "@/lib/signature-font";
 import { requestBadgeCheck } from "@/lib/badge-events";
 import { Button } from "@/components/ui/button";
-import {
-  COMPANY_BLUEPRINTS,
-  COMPANY_LEGAL_NAME,
-  blueprintById,
-  renderContract,
-} from "@/lib/contract-blueprints";
+import { COMPANY_LEGAL_NAME, blueprintById, renderContract } from "@/lib/contract-blueprints";
 import { downloadContractPdf } from "@/lib/contract-pdf";
 import {
   isCompanyParty,
@@ -189,14 +184,14 @@ const pdf = async (i: ContractInvite) => {
  */
 function agreementText(invite: ContractInvite) {
   if (invite.body.trim()) return invite.body;
-  const bp =
-    blueprintById(invite.blueprint) ?? COMPANY_BLUEPRINTS.find((b) => b.id === invite.blueprint);
-  if (!bp) return invite.body;
-  return renderContract(
-    bp,
-    invite.fields ?? {},
-    invite.parties.map((p) => ({ role: p.role, legalName: p.name })),
-  );
+  const bp = blueprintById(invite.blueprint);
+  return bp
+    ? renderContract(
+        bp,
+        invite.fields ?? {},
+        invite.parties.map((p) => ({ role: p.role, legalName: p.name })),
+      )
+    : "";
 }
 
 /** The agreement, who has signed, and the locked text, shared by both ways of signing. */
