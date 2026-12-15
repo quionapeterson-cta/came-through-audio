@@ -189,6 +189,9 @@ function AdminPage() {
   const boardUnread = board.isSuccess ? (board.data ?? 0) : undefined;
   const [view, setView] = useState<Department | "all">("all");
   const [activeTab, setActiveTab] = useState<string>();
+  // A closed group in the sidebar stays closed through a redraw; the rail and the phone sheet share it.
+  const [closedGroups, setClosedGroups] = useState<Record<string, boolean>>({});
+  const toggleGroup = (key: string) => setClosedGroups((x) => ({ ...x, [key]: !x[key] }));
   // Opening a case from the Message Board lands on Registrations with that customer's card already open.
   const [regFocus, setRegFocus] = useState<string | null>(null);
   // A founder escalation opens its own ticket thread from My Queue, so the founder lands on the conversation.
@@ -269,6 +272,8 @@ function AdminPage() {
                 active={current}
                 onSelect={setActiveTab}
                 access={access}
+                closedGroups={closedGroups}
+                onToggleGroup={toggleGroup}
               />
               <div>
                 <div className="text-xs uppercase tracking-widest text-ink-muted">
@@ -348,7 +353,14 @@ function AdminPage() {
         {canAuditPayments(access) && <LivePriceAlert onOpen={() => setActiveTab("prices")} />}
 
         <div className="mx-auto flex max-w-[100rem] gap-8 px-4 py-6 sm:px-6">
-          <AdminSidebar tabs={tabs} active={current} onSelect={setActiveTab} access={access} />
+          <AdminSidebar
+            tabs={tabs}
+            active={current}
+            onSelect={setActiveTab}
+            access={access}
+            closedGroups={closedGroups}
+            onToggleGroup={toggleGroup}
+          />
           <main className="min-w-0 flex-1">
             <h1 className="text-2xl font-bold tracking-tight">{tabLabel(tabs, current)}</h1>
             {/* Which Admin tab this account opened (Platform Insights). Silent, and skipped while no tab is shown. */}

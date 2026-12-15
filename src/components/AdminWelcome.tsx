@@ -109,6 +109,16 @@ export function AdminWelcome({ me, onOpenTasks }: { me: string; onOpenTasks: () 
   useEffect(() => {
     if (open && sound) setHeard(playTone(alert ? "alarm" : "cheer"));
   }, [open, alert?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // It is a full-screen layer at z-[90], so every click on the sidebar or a panel lands on it (founder, 2026-12-15).
+  // An urgent task still waits for a choice; the welcome closes on Escape like any other dialog.
+  useEffect(() => {
+    if (!open || alert) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, alert]);
 
   const snooze = (t: DepartmentTask) => {
     const next = { ...snoozed, [t.id]: snoozeUntil(t) };
@@ -125,7 +135,8 @@ export function AdminWelcome({ me, onOpenTasks }: { me: string; onOpenTasks: () 
   return (
     <div
       role="dialog"
-      aria-modal="true"
+      // The welcome never blocks the page behind it: only an urgent alert is modal (founder, 2026-12-15).
+      aria-modal={alert ? true : undefined}
       aria-label={alert ? "Top priority task needs attention" : "Welcome back"}
       className="fixed inset-0 z-[90] flex items-center justify-center bg-black/80 p-4"
     >
