@@ -2522,9 +2522,11 @@ function ContractEditor({
    * A draft whose saved words print nothing: the text a signer needs is in its details and its parties, not its body, so
    * this is the document the panel already draws (founder, 2026-12-14). Without it, the copy that went out was empty, the
    * signing page could only answer "This contract is not ready for signing yet.", and the signer had nowhere to go. Saving
-   * it writes these words, so the next save, sign and send carry the agreement itself.
+   * it writes these words, so the next save, sign and send carry the agreement itself. Any change to the words (a detail
+   * or a party's name) ends it, because the changed words are the draft's own again.
    */
-  const recovered = !blocksMode && !customized && !body.trim() && rendered.trim() !== "";
+  const recovered =
+    c.blueprint === bp.id && !blocksMode && !customized && !body.trim() && !!rendered.trim();
   const documentText = recovered ? rendered : body;
   const owner = c.parties.find((p) => p.isOwner);
   /**
@@ -2576,7 +2578,7 @@ function ContractEditor({
       ]
     : [];
   /** Nothing else is needed: the request that was already sent is waiting on this one signature. */
-  const sendableAsIs = recovered && missing.length === 0;
+  const sendableAsIs = !!c.bodyHash && missing.length === 0;
   const [sections, setSections] = useState({
     details: true,
     parties: true,
@@ -2680,7 +2682,7 @@ function ContractEditor({
    */
   const signAndLock = async () => {
     // The words were empty before this save, so nothing goes out until they are written (see `recovered`).
-    if (recovered) setC((x) => ({ ...x, body: rendered }));
+    if (recovered) setC((x) => ({ ...x, body: documentText }));
     if (missing.length && !sendableAsIs) {
       setShowMissing(true);
       return;
