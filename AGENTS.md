@@ -28,13 +28,16 @@
 - **The assistant makes every `.env` change; the founder never edits these files by hand** (founder, 2026-12-14,
   replacing the 2026-12-08 rule that left them to the founder): `.env`, `.env.development`, `.env.production`,
   `.env.production.local` and `.env.local` are changed by the assistant when a task needs it, because the founder does not
-  edit them herself. Keep the smallest edit: change only the line the task names, keep every other line and its order,
-  never regenerate or re-format the file, and never write a value the founder did not give. A key comes from where it is
-  given (Settings → Project settings → Secrets, the Cloudflare dashboard, or the founder's message); never invent one,
-  never copy a legacy `eyJ…` JWT back in, and never print a secret value in a reply. A Supabase key that reads as a legacy
-  JWT is an outage, so replace it with the current `sb_publishable_…` / `sb_secret_…` key and say that you did. Runtime
-  values still belong to the Worker or the dashboard first; an env file is only for a value that a build or a local script
-  reads. If a value is not in hand, say which setting is missing instead of writing a placeholder.
+  edit them herself. **The assistant may change and commit `.env`, `.env.development` and `.env.production` to `main`**
+  (founder, 2027-01-01): they hold publishable keys and host URLs. Keep `.env.local`, `.env.production.local` and
+  `.env.development.local` out of git, because they hold real secrets like the service role key. Keep the smallest edit:
+  change only the line the task names, keep every other line and its order, never regenerate or re-format the file, and
+  never write a value the founder did not give. A key comes from where it is given (Settings → Project settings → Secrets,
+  the Cloudflare dashboard, or the founder's message); never invent one, never copy a legacy `eyJ…` JWT back in, and never
+  print a secret value in a reply. A Supabase key that reads as a legacy JWT is an outage, so replace it with the current
+  `sb_publishable_…` / `sb_secret_…` key and say that you did. Runtime values still belong to the Worker or the dashboard
+  first; an env file is only for a value that a build or a local script reads. If a value is not in hand, say which setting
+  is missing instead of writing a placeholder.
 - **When a change really does reach further**, say which extra files and why in the reply, and make the smallest diff
   that keeps the branch working. A "Work in progress" commit that carries files the request never mentioned is the
   thing to stop, not a side effect to accept.
@@ -1212,6 +1215,9 @@ rules keep it consistent as features are added.
   With either one missing, every signed-in page says "Something went wrong on our end" and CTA Studio never opens. Run
   `npx wrangler secret list --name came-through-audio` before the deploy and check both names. Full steps:
   "Deploy notes" in `PLAN-cloudflare-hosting.md`. Never write a secret value into a commit, a command line or a log.
+  Publishable keys and host URLs may be committed to `main` in `.env`, `.env.development` and `.env.production` (see the
+  `.env` rule under "Change Only What Was Asked" above); never commit `.env.local`, `.env.production.local`,
+  `.env.development.local` or token files like `.vercel-token`.
 - **A rotated key goes on the Worker the same day** (2026-12-11): a new value in `.env.local` serves this machine only.
   The live site reads its own copy of `RESEND_API_KEY`, the Stripe keys and every other secret from the Worker. Rotating
   Resend and not running `wrangler secret put RESEND_API_KEY --name came-through-audio` left the live site on the old key
