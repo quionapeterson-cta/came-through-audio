@@ -1,4 +1,7 @@
 # Tasks
+- [ ] Review the 93 Supabase advisory flags and tighten unnecessary function permissions without changing public signing.
+- [ ] Verify the database hardening and report intentional remaining advisories.
+- [ ] Enable compromised-password protection (requires the external Supabase project's Authentication setting).
 - [ ] Selected billing lookup guard (blocked: database migration approval was declined); the other five selected findings are fixed and marked.
 - [x] Selected security fixes: verified live pause/founder guards and expired seat links.
 - [ ] Packet-mail findings: preserve HR sending; recipient restrictions require founder approval.
