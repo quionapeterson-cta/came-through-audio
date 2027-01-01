@@ -3921,6 +3921,100 @@ export type Database = {
         }
         Relationships: []
       }
+      sound_packs: {
+        Row: {
+          blurb: string
+          bpm: string
+          category: string
+          checkout_link: string
+          cover_badge: boolean
+          cover_path: string
+          cover_text: string
+          created_at: string
+          deliverable_name: string
+          deliverable_path: string
+          deliverable_size: number | null
+          demos: NonNullable<Json>
+          filters: string[]
+          formats: string
+          id: string
+          is_builtin: boolean
+          key_label: string
+          price_cents: number
+          producer_credit: string
+          secret_slug: string
+          sort_order: number
+          specs: string
+          stripe_price_id: string
+          title: string
+          updated_at: string
+          updated_by: string | null
+          visibility: string
+          voice: string
+        }
+        ComputedFields: never
+        Insert: {
+          blurb?: string
+          bpm?: string
+          category?: string
+          checkout_link?: string
+          cover_badge?: boolean
+          cover_path?: string
+          cover_text?: string
+          created_at?: string
+          deliverable_name?: string
+          deliverable_path?: string
+          deliverable_size?: number | null
+          demos?: NonNullable<Json>
+          filters?: string[]
+          formats?: string
+          id: string
+          is_builtin?: boolean
+          key_label?: string
+          price_cents?: number
+          producer_credit?: string
+          secret_slug?: string
+          sort_order?: number
+          specs?: string
+          stripe_price_id?: string
+          title: string
+          updated_at?: string
+          updated_by?: string | null
+          visibility?: string
+          voice?: string
+        }
+        Update: {
+          blurb?: string
+          bpm?: string
+          category?: string
+          checkout_link?: string
+          cover_badge?: boolean
+          cover_path?: string
+          cover_text?: string
+          created_at?: string
+          deliverable_name?: string
+          deliverable_path?: string
+          deliverable_size?: number | null
+          demos?: NonNullable<Json>
+          filters?: string[]
+          formats?: string
+          id?: string
+          is_builtin?: boolean
+          key_label?: string
+          price_cents?: number
+          producer_credit?: string
+          secret_slug?: string
+          sort_order?: number
+          specs?: string
+          stripe_price_id?: string
+          title?: string
+          updated_at?: string
+          updated_by?: string | null
+          visibility?: string
+          voice?: string
+        }
+        Relationships: []
+      }
       soundcloud_spotlights: {
         Row: {
           editorial_blurb: string
