@@ -37,10 +37,12 @@ dist-ssr
 # The project uses Bun (bun.lock); npm lockfiles from local installs stay out
 package-lock.json
 
-# Supabase keys and hosts live in each host's own settings, never in a pushed file (founder, 2026-12-11).
-.env
+# .env, .env.development and .env.production hold publishable keys and host URLs; the agent may change and commit them to main (founder, 2027-01-01).
+# .env.local, .env.production.local and .env.development.local hold real secrets like the service role key and stay out of git.
 .env.*
 !.env.example
+!.env.development
+!.env.production
 .env.production.local
 .env.development.local
 .env.local
